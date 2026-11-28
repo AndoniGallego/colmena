@@ -7,10 +7,10 @@ from test_pedido_cursor import RunnerFalso
 from test_pedidos_pestana import SID, apagada_app, enchufe, sender, wall  # noqa: F401
 
 from orquestador import mcp_canal, mcp_colmena, mcp_ops
-from orquestador.colmena_pestana import PREFIJO_PEDIDO
+from orquestador.dominio import PREFIJO_PEDIDO
 from orquestador.pedidos_pestana import PedidosPestanaStore
 from orquestador.pedidos_sesion import PedidosSesion
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 YO = {"sesion_id": "g1:p1", "pane_id": "g1:p1", "nombre": "Yo", "claude_session_id": "c-yo", "modo": None}
 OTRO = {"sesion_id": "g2:p1", "pane_id": "g2:p1", "nombre": "Otra", "claude_session_id": "c-otra", "modo": None}
@@ -49,7 +49,7 @@ def _error(coro) -> mcp_canal.ErrorCanal:
 def test_handlers_cubren_las_acciones_y_el_estado(tmp_path):
     ops, _ = _armar(tmp_path)
     assert set(ops.handlers()) == {"abrir", "cerrar", "cursor", "mensaje", "programar", "tarea_ticket",
-                                   "estado_pedido"}
+                                   "tarea", "estado_pedido", "despertadores", "cancelar_despertador"}
     assert set(ops.handlers()) | {"sesiones", "leer_sesion", "pedidos", "buscar_memoria"} == mcp_canal.OPS
 
 
@@ -101,9 +101,71 @@ def test_mensaje_resuelve_el_destino_y_rechaza_copiloto_y_la_propia(tmp_path):
     assert item["estado"] == "pendiente" and item["envio"]["texto"] == PREFIJO_PEDIDO + "revisá esto"
 
 
-def test_programar_va_a_la_propia_si_no_hay_destino(tmp_path):
+def _con_despertadores(tmp_path):
+    from orquestador.despertadores import Despertadores
+
     ops, store = _armar(tmp_path)
+
+    async def mandar(pane, texto, ident):
+        pass
+
+    ops.ps.despertadores = Despertadores(tmp_path / "d", mandar=mandar, estado_de=lambda p: "idle")
+    return ops, store, ops.ps.despertadores
+
+
+def test_programar_a_la_propia_crea_el_despertador_sin_tarjeta(tmp_path):
+    ops, store, desp = _con_despertadores(tmp_path)
     assert _error(ops.programar(YO, {"texto": "x", "cuando": "mañana"})).codigo == "argumentos_invalidos"
+    res = asyncio.run(ops.programar(YO, {"texto": "acordate", "en_minutos": 30}))
+    assert res["estado"] == "programado" and "pedido_id" not in res
+    assert store._items == {}
+    [d] = desp.listar()
+    assert d["id"] == res["despertador_id"] and d["destino"]["pane_id"] == "g1:p1"
+    assert d["disparo"] == {"tipo": "en", "minutos": 30} and d["origen"]["pane_id"] == "g1:p1"
+    res2 = asyncio.run(ops.programar(YO, {"texto": "seguí", "cuando": "18:00", "sesion": "g1:p1"}))
+    assert res2["estado"] == "programado" and store._items == {}
+
+
+def test_programar_exige_un_solo_disparo(tmp_path):
+    ops, _, _ = _con_despertadores(tmp_path)
+    for args in ({"texto": "x"}, {"texto": "x", "cuando": "18:00", "en_minutos": 5},
+                 {"texto": "x", "en_minutos": 0}, {"texto": "x", "en_minutos": 721},
+                 {"texto": "x", "al_terminar": {"sesion": "g2:p1", "mr": "1:2"}},
+                 {"texto": "x", "al_terminar": "g2:p1"}):
+        assert _error(ops.programar(YO, args)).codigo == "argumentos_invalidos", args
+
+
+def test_programar_a_otra_sesion_siempre_pide_tarjeta(tmp_path):
+    ops, store, desp = _con_despertadores(tmp_path)
+    res = asyncio.run(ops.programar(YO, {"texto": "revisá", "en_minutos": 15, "sesion": "g2:p1"}))
+    item = store.get(res["pedido_id"])
+    assert item["programada"]["disparo"] == {"tipo": "en", "minutos": 15}
+    assert item["programada"]["pane_id"] == "g2:p1" and desp.listar() == []
+
+
+def test_programar_al_terminar_otra_sesion_o_un_mr(tmp_path):
+    ops, _, desp = _con_despertadores(tmp_path)
+    asyncio.run(ops.programar(YO, {"texto": "mirá lo que hizo", "al_terminar": {"sesion": "g2:p1"}}))
+    asyncio.run(ops.programar(YO, {"texto": "mirá el pipeline", "al_terminar": {"mr": "12:34"}}))
+    disparos = sorted((d["disparo"] for d in desp.listar()), key=lambda x: x["tipo"])
+    assert disparos == [{"tipo": "pipeline_termina", "mr": "12:34"},
+                        {"tipo": "sesion_termina", "sesion": "g2:p1", "nombre": "Otra"}]
+    assert _error(ops.programar(YO, {"texto": "x", "al_terminar": {"sesion": "g9:p9"}})).codigo == "no_encontrada"
+
+
+def test_despertadores_y_cancelar_solo_los_propios(tmp_path):
+    ops, _, desp = _con_despertadores(tmp_path)
+    mio = asyncio.run(ops.programar(YO, {"texto": "mío", "en_minutos": 10}))["despertador_id"]
+    ajeno = asyncio.run(ops.programar(OTRO, {"texto": "ajeno", "en_minutos": 10}))["despertador_id"]
+    lista = asyncio.run(ops.despertadores(YO, {}))["items"]
+    assert [d["id"] for d in lista] == [mio] and lista[0]["cuando_texto"]
+    assert _error(ops.cancelar_despertador(YO, {"despertador_id": ajeno})).codigo == "no_encontrada"
+    res = asyncio.run(ops.cancelar_despertador(YO, {"despertador_id": mio}))
+    assert res["estado"] == "cancelado" and desp.get(ajeno)["estado"] == "pendiente"
+
+
+def test_sin_servicio_de_despertadores_a_la_propia_va_por_tarjeta(tmp_path):
+    ops, store = _armar(tmp_path)
     res = asyncio.run(ops.programar(YO, {"texto": "acordate", "cuando": "18:00"}))
     assert store.get(res["pedido_id"])["programada"]["pane_id"] == "g1:p1"
 
@@ -113,6 +175,17 @@ def test_tarea_ticket(tmp_path):
     assert _error(ops.tarea_ticket(YO, {"ticket": "x", "carpeta": str(tmp_path)})).codigo == "argumentos_invalidos"
     res = asyncio.run(ops.tarea_ticket(YO, {"ticket": "SITE-9", "carpeta": str(tmp_path)}))
     assert store.get(res["pedido_id"])["tarea"] == {"ticket": "SITE-9"}
+
+
+def test_tarea_sin_ticket(tmp_path):
+    ops, store = _armar(tmp_path)
+    assert _error(ops.tarea(YO, {"carpeta": str(tmp_path)})).codigo == "argumentos_invalidos"
+    assert _error(ops.tarea(YO, {"carpeta": str(tmp_path), "tarea": "x", "base": "--x"})).codigo == "argumentos_invalidos"
+    assert _error(ops.tarea(YO, {"carpeta": str(tmp_path), "tarea": "x", "otra": 1})).codigo == "argumentos_invalidos"
+    res = asyncio.run(ops.tarea(YO, {"carpeta": str(tmp_path), "tarea": "ordená el módulo", "nombre": "Aux"}))
+    item = store.get(res["pedido_id"])
+    assert res["estado"] == "pendiente" and item["accion"] == "tarea" and item["tarea"]["base"] == "defecto"
+    assert item["tarea"]["rama"].startswith("feature/ordena-el-modulo") and item["nombre"] == "Aux"
 
 
 # --- estado_pedido y ciclo de vida (CA11, CA12, CA13) ---
@@ -311,7 +384,7 @@ def test_aprobar_tarea_con_requiere_confianza_queda_failed(apagada_app, tmp_path
     repo.mkdir()
     vistos = []
 
-    async def nueva_tarea(ctx, body, permiso=None, nota_ajena=False):
+    async def nueva_tarea(ctx, body, permiso=None, nota_ajena=False, copia_de=None):
         vistos.append((body, permiso, nota_ajena))
         raise TraspasoError(409, "revisalo antes de confiar", {"codigo": "requiere_confianza", "confianza": {}})
 
@@ -332,7 +405,7 @@ def test_aprobar_tarea_ok_queda_completed(apagada_app, tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
 
-    async def nueva_tarea(ctx, body, permiso=None, nota_ajena=False):
+    async def nueva_tarea(ctx, body, permiso=None, nota_ajena=False, copia_de=None):
         return {"pane_id": "w8:p1", "ruta": "/r", "rama": "feature/SITE-12", "tarea": body.tarea, "detalle": []}
 
     monkeypatch.setattr(app.state.tacciones, "nueva_tarea", nueva_tarea)
@@ -383,13 +456,22 @@ def test_cierre_del_mcp_trabajando_sigue_pendiente_para_cerrar_igual(apagada_app
 
 # --- rechazos con motivo y qué hacer ---
 
-def test_abrir_en_repo_colmena_explica_que_hacer(tmp_path):
+def test_cursor_en_repo_colmena_explica_que_hacer(tmp_path):
     from orquestador import config
 
     ops, _ = _armar(tmp_path, [str(config.REPO_ROOT)])
-    err = _error(ops.abrir(YO, {"carpeta": str(config.REPO_ROOT), "mensaje": "hacé x"}))
+    err = _error(ops.cursor(YO, {"carpeta": str(config.REPO_ROOT), "nombre": "X", "pedido": "hacé x"}))
     assert err.codigo == "carpeta_colmena"
     assert err.mensaje != "Colmena descartó el pedido." and "subagentes" in err.mensaje and "tablero" in err.mensaje
+
+
+def test_abrir_en_repo_colmena_crea_el_pedido_marcado(tmp_path):
+    from orquestador import config
+
+    ops, store = _armar(tmp_path, [str(config.REPO_ROOT)])
+    out = asyncio.run(ops.abrir(YO, {"carpeta": str(config.REPO_ROOT), "mensaje": "hacé x"}))
+    assert out["estado"] == "pendiente"
+    assert store.get(out["pedido_id"])["colmena"] is True
 
 
 def test_abrir_carpeta_no_permitida_explica_y_queda_en_descartes(tmp_path):

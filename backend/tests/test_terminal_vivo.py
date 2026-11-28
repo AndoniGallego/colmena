@@ -1,5 +1,4 @@
 import asyncio
-import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,10 +9,10 @@ from orquestador.app import create_app
 from orquestador.board import BoardHub
 from orquestador.config import Config, hash_pin
 from orquestador.digest import DigestService
-from orquestador.enchufe import FakeTerminales, NoDisponible, NoExiste
+from orquestador.enchufe import NoDisponible, NoExiste
 from orquestador.enchufe.guardian import FotoVivo
 from orquestador.state import StateStore
-from tests.conftest import PIN, make_snapshot
+from tests.conftest import PIN
 
 ORIGIN = "https://testserver"
 ORIGIN_HDR = {"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"}

@@ -20,7 +20,7 @@ vi.mock('../state/terminalVivo', () => ({ abrirVivo: vi.fn(), loadTerminalConfig
 vi.mock('../state/terminalActions', () => ({ tconfig: { value: null } }))
 vi.mock('./SessionPreview.vue', () => ({ default: { render: () => null } }))
 vi.mock('./Icon.vue', () => ({ default: { props: ['name'], render() { return h('i', { class: 'icon' }) } } }))
-vi.mock('./StatusPill.vue', () => ({ default: { render: () => null } }))
+vi.mock('./StatusPill.vue', () => ({ default: { props: ['status'], render(this: { status: string }) { return h('span', { class: 'pill-mock', 'data-status': this.status }) } } }))
 vi.mock('./MrPipe.vue', () => ({ default: { render: () => null } }))
 vi.mock('./CtxRing.vue', () => ({ default: { render: () => null } }))
 
@@ -51,7 +51,8 @@ describe('AgentRow contraída: solo título, píldoras, tiempo y ctx', () => {
     expect(w.find('.title').text()).toBe('Sesión')
     expect(w.find('.when').text()).toBe('hace 1 min')
     expect(w.find('.new-chip').exists()).toBe(true)
-    expect(w.find('.pide').text()).toContain('Te pregunta')
+    expect(w.get('.pill-mock').attributes('data-status')).toBe('pregunta')
+    expect(w.find('.respond').text()).toBe('Responder')
   })
 
   it('no dibuja la fila de píldoras si no hay ninguna', () => {

@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barras, desglose, diaLabel, fmtTokens } from './tokens'
-
-describe('fmtTokens', () => {
-  it('abrevia en k y M', () => {
-    expect(fmtTokens(950)).toBe('950')
-    expect(fmtTokens(1500)).toBe('1.5 k')
-    expect(fmtTokens(640_000)).toBe('640 k')
-    expect(fmtTokens(1_500_000)).toBe('1.5 M')
-    expect(fmtTokens(2_000_000)).toBe('2 M')
-  })
-})
+import { barras, desglose, diaLabel } from './tokens'
 
 describe('desglose', () => {
   it('reparte en porcentajes que suman 100', () => {

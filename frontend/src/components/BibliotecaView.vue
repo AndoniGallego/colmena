@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { LibItem } from '../api/types'
-import { groupByDay, groupIndex, isFiltering, isTyping, KIND_LABEL, neighbours, pathLabel, pickIds, quitarLabel, safeClaudeUrl, shortcutFor, TYPE_GROUPS, type ShortcutAction } from '../lib/biblioteca'
+import { groupByDay, groupIndex, isFiltering, isTyping, neighbours, pathLabel, pickIds, quitarLabel, safeClaudeUrl, shortcutFor, TYPE_GROUPS, type ShortcutAction } from '../lib/biblioteca'
 import { copyText } from '../lib/clipboard'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { desktop } from '../lib/viewport'
 import { Flip, finePointer, gsap, haptic, isSoft, useGsap } from '../motion'
 import {
-  clearFilters, goToSession, lib, libFilters, libFresh, libItems, libLeaving, libSessions, loadLibrary, loadMoreLibrary, markVisited,
-  quitarItems, selectItem, setFilters, setLayout, setPanel,
+  clearFilters, goToSession, lib, libFilters, libFresh, libItems, libSessions, loadLibrary, loadMoreLibrary, markVisited,
+  quitarConDeshacer, selectItem, setFilters, setLayout, setPanel,
 } from '../state/biblioteca'
 import BibCard from './BibCard.vue'
-import BibQuitarSheet from './BibQuitarSheet.vue'
 import BibViewer from './BibViewer.vue'
 import Icon from './Icon.vue'
 import ViewFrame from './ViewFrame.vue'
@@ -32,7 +31,7 @@ const groups = computed(() => groupByDay(items.value, Date.now()))
 const flat = computed(() => groups.value.flatMap((g) => g.items))
 const index = (it: LibItem) => flat.value.indexOf(it)
 const selected = computed(() => items.value.find((i) => i.id === lib.selectedId) ?? null)
-const near = computed(() => (selected.value ? neighbours(items.value, selected.value.id) : { prev: null, next: null }))
+const near = computed(() => (selected.value ? neighbours(flat.value, selected.value.id) : { prev: null, next: null }))
 const filtering = computed(() => isFiltering(libFilters))
 const popActive = computed(() => !!libFilters.session || !!libFilters.desde || !!libFilters.hasta)
 const activeGroup = computed(() => groupIndex(libFilters.tipo))
@@ -122,32 +121,18 @@ function closeViewer() {
   void selectItem(null)
 }
 
-// ---------- quitar: confirmación, selección múltiple ----------
-const ask = ref<string[] | null>(null)
+// ---------- quitar (con Deshacer), selección múltiple ----------
 const selecting = ref(false)
 const picked = ref<string[]>([])
 const lastPick = ref<string | null>(null)
-const nameOf = (it: LibItem) => it.title || it.nombre || KIND_LABEL[it.kind]
-const askName = computed(() => {
-  const one = ask.value?.length === 1 ? items.value.find((i) => i.id === ask.value![0]) : null
-  return one ? nameOf(one) : ''
-})
-
 function askQuitar(ids: string[]) {
-  if (ids.length) ask.value = ids
-}
-
-async function confirmQuitar() {
-  const ids = ask.value
-  ask.value = null
-  if (!ids) return
+  if (!ids.length) return
   haptic(8)
-  if (await quitarItems(ids)) {
-    picked.value = picked.value.filter((id) => !ids.includes(id))
-    if (selecting.value && !picked.value.length) selecting.value = false
-    const n = Math.min(focusIdx.value, flat.value.length - 1)
-    focusIdx.value = Math.max(0, n)
-  }
+  quitarConDeshacer(ids)
+  picked.value = picked.value.filter((id) => !ids.includes(id))
+  if (selecting.value && !picked.value.length) selecting.value = false
+  const n = Math.min(focusIdx.value, flat.value.length - 1)
+  focusIdx.value = Math.max(0, n)
 }
 
 function toggleSelecting(on = !selecting.value) {
@@ -340,8 +325,7 @@ function act(a: ShortcutAction, e: KeyboardEvent): boolean {
       else viewerRef.value?.toggleFullscreen()
       return true
     case 'escape':
-      if (ask.value) ask.value = null
-      else if (help.value) help.value = false
+      if (help.value) help.value = false
       else if (selecting.value) toggleSelecting(false)
       else if (quick.value) quick.value = false
       else if (selected.value) closeViewer()
@@ -373,7 +357,7 @@ function act(a: ShortcutAction, e: KeyboardEvent): boolean {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (!props.visible || !desktop.value || ask.value) return
+  if (!props.visible || !desktop.value) return
   const a = shortcutFor(e, isTyping(document.activeElement))
   if (a && act(a, e)) e.preventDefault()
 }
@@ -488,7 +472,7 @@ onBeforeUnmount(() => {
 const SHORTCUTS: [string, string][] = [
   ['/', 'Buscar'], ['← → ↑ ↓  ·  h j k l', 'Mover la selección'], ['Enter', 'Abrir; con el panel abierto, pantalla completa'],
   ['Espacio', 'Vista rápida'], ['[  ]', 'Anterior / siguiente'], ['F', 'Pantalla completa'], ['Esc', 'Salir, cerrar, limpiar búsqueda'],
-  ['Supr', 'Quitar de la Biblioteca (pide confirmación)'], ['O', 'Abrir en claude.ai'], ['S', 'Ir a la sesión'], ['C', 'Copiar la ruta'], ['R', 'Recargar el visor'],
+  ['Supr', 'Quitar de la Biblioteca (con Deshacer)'], ['O', 'Abrir en claude.ai'], ['S', 'Ir a la sesión'], ['C', 'Copiar la ruta'], ['R', 'Recargar el visor'],
   ['1 … 6', 'Todo · Páginas · Imágenes · PDF · Diagramas · Otros'], ['G', 'Grilla / lista'], ['?', 'Esta hoja'],
 ]
 </script>
@@ -604,7 +588,6 @@ const SHORTCUTS: [string, string][] = [
                 :tab="index(it) === focusIdx"
                 :selecting="selecting"
                 :checked="picked.includes(it.id)"
-                :leaving="libLeaving.includes(it.id)"
                 @quitar="askQuitar([it.id])"
                 @toggle="pick(it, $event)"
                 @open="open(it)"
@@ -707,7 +690,6 @@ const SHORTCUTS: [string, string][] = [
         </div>
       </Transition>
     </Teleport>
-    <BibQuitarSheet :open="!!ask" :count="ask?.length ?? 0" :name="askName" @confirm="confirmQuitar" @cancel="ask = null" />
   </div>
 </template>
 
@@ -775,11 +757,11 @@ const SHORTCUTS: [string, string][] = [
   flex: 0 1 340px;
   color: var(--text-3);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: box-shadow 0.25s, background 0.25s;
 }
 .search:focus-within {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: var(--sombra-marca-15);
   background: var(--surface-2);
 }
 .search input {
@@ -800,9 +782,9 @@ const SHORTCUTS: [string, string][] = [
 }
 .search kbd {
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--r-5);
   color: var(--text-4);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .types {
   display: flex;
@@ -810,7 +792,7 @@ const SHORTCUTS: [string, string][] = [
   padding: 3px;
   border-radius: var(--r-pill);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .type {
   height: 28px;
@@ -848,7 +830,7 @@ input[type='date'] {
   color: var(--text-2);
   background: var(--surface);
   border: 0;
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   max-width: 220px;
   min-width: 0;
   color-scheme: inherit;
@@ -859,7 +841,7 @@ input[type='date'] {
 select:focus,
 input[type='date']:focus {
   outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: var(--sombra-marca-15);
 }
 .clear {
   font-size: var(--t-md);
@@ -886,7 +868,7 @@ input[type='date']:focus {
   font-size: var(--t-md);
   color: var(--text-2);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: color 0.2s, background 0.2s, box-shadow 0.2s;
 }
 .fbtn:hover {
@@ -894,12 +876,12 @@ input[type='date']:focus {
 }
 .fbtn.on {
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .pip {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
 }
 .pop {
@@ -946,21 +928,21 @@ input[type='date']:focus {
   padding: 3px;
   border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .layout button {
   display: grid;
   place-items: center;
   width: 30px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   color: var(--text-3);
   transition: color 0.2s, background 0.25s;
 }
 .layout button.on {
   color: var(--text);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 
 .scroller {
@@ -1043,7 +1025,7 @@ input[type='date']:focus {
   font-size: var(--t-md);
   color: var(--text-2);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: color 0.2s, background 0.2s, box-shadow 0.2s;
 }
 .selbtn:hover {
@@ -1051,7 +1033,7 @@ input[type='date']:focus {
 }
 .selbtn.on {
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .bib:not(.desktop) .selbtn {
   width: 38px;
@@ -1059,7 +1041,7 @@ input[type='date']:focus {
   padding: 0;
   background: none;
   box-shadow: none;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .selbar {
   position: absolute;
@@ -1098,7 +1080,7 @@ input[type='date']:focus {
   font-size: 13px;
   white-space: nowrap;
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .sel-btn.danger {
   color: var(--danger-ink);
@@ -1158,7 +1140,7 @@ input[type='date']:focus {
   translate: 0 -50%;
   width: 3px;
   height: 44px;
-  border-radius: 3px;
+  border-radius: var(--r-3);
   background: var(--line-2);
   transition: background 0.2s, height 0.3s var(--spring);
 }
@@ -1209,14 +1191,14 @@ input[type='date']:focus {
 .quick-card {
   width: min(1200px, 100%);
   height: 100%;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   overflow: hidden;
   box-shadow: var(--shadow-pop);
 }
 .help {
   width: min(520px, 100%);
   padding: 20px 24px 24px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
 }
@@ -1281,7 +1263,7 @@ input[type='date']:focus {
   place-items: center;
   width: 38px;
   height: 36px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   color: var(--text-2);
 }
 .filter-btn.on {
@@ -1306,7 +1288,7 @@ input[type='date']:focus {
 }
 .bib:not(.desktop) .type {
   flex: none;
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .bib:not(.desktop) .type.on {
   box-shadow: none;

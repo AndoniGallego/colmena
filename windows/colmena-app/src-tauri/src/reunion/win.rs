@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use colmena_nucleo::posicion::Rect;
-use colmena_nucleo::reunion::cajita::{es_acoplada, Accion, Escondedor, MOTIVO_ACOPLADA, MOTIVO_ESCONDIDA};
+use colmena_nucleo::reunion::cajita::{es_acoplada, estilo_escondido, estilo_visible, Accion, Escondedor, MOTIVO_ACOPLADA, MOTIVO_ESCONDIDA};
 use colmena_nucleo::reunion::dedup::{contar_repetidas, Deduplicador};
 use colmena_nucleo::reunion::tanda::Tanda;
 use colmena_nucleo::reunion::subtitulos;
@@ -11,7 +11,7 @@ use colmena_nucleo::reunion::{espera, Espera, ESTADO_APAGADO, ESTADO_ESCUCHANDO,
 use tauri::{AppHandle, Emitter, Manager};
 use windows::core::{implement, w, Ref, BSTR, PWSTR};
 use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -27,8 +27,8 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsWindow,
-    IsWindowVisible, PostMessageW, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_RESTORE, SW_SHOWMINNOACTIVE, WM_CLOSE,
-    WS_EX_TOOLWINDOW,
+    IsIconic, IsWindowVisible, PostMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE,
+    LWA_ALPHA, SW_SHOWNOACTIVATE, WM_CLOSE, WS_EX_TOOLWINDOW,
 };
 
 use super::{Fuente, Mensaje, PedidoLector};
@@ -127,18 +127,25 @@ fn tiene_toolwindow(hwnd: HWND) -> bool {
     estilo_ex(hwnd) & WS_EX_TOOLWINDOW.0 as isize != 0
 }
 
-/// Fuera de la barra de tareas y de Alt+Tab, minimizada sin robar el foco. UIA la sigue leyendo.
+/// Fuera de la barra de tareas y de Alt+Tab, restaurada pero invisible (alpha 0) y sin tomar clics.
+/// No se minimiza: Windows dejaba una tirita abajo a la izquierda. UIA la sigue leyendo.
 fn esconder(hwnd: HWND) {
     unsafe {
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, estilo_ex(hwnd) | WS_EX_TOOLWINDOW.0 as isize);
-        let _ = ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, estilo_escondido(estilo_ex(hwnd) as isize) as isize);
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 0, LWA_ALPHA);
     }
 }
 
 fn restaurar(hwnd: HWND) {
     unsafe {
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, estilo_ex(hwnd) & !(WS_EX_TOOLWINDOW.0 as isize));
-        let _ = ShowWindow(hwnd, SW_RESTORE);
+        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, estilo_visible(estilo_ex(hwnd) as isize) as isize);
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        }
     }
 }
 

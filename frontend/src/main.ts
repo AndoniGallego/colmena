@@ -8,6 +8,7 @@ import './styles/ui.css'
 import { createHttpApi } from './api/http'
 import type { Api } from './api/types'
 import { boot, init, onUnauthorized } from './state/app'
+import './state/enganches'
 import { loadTheme } from './lib/storage'
 import { aplicarBarraScroll } from './lib/scrollbar'
 import { instalarCopiaCodigo } from './lib/codeCopy'
@@ -34,9 +35,11 @@ if (usarMock({ demo: DEMO, dev: import.meta.env.DEV, search: location.search }))
   const { createMockMrs } = await import('./mock/mockMrs')
   const { setMrsApi } = await import('./state/mrs')
   setMrsApi(createMockMrs())
-  const { mockCambios } = await import('./mock/mockCambios')
+  const { mockCambiosApi } = await import('./mock/mockCambios')
   const { setCambiosApi } = await import('./state/cambios')
-  setCambiosApi(mockCambios)
+  setCambiosApi(mockCambiosApi)
+  const { setPendientesApi } = await import('./state/diffComentarios')
+  setPendientesApi({ get: async () => ({ comentarios: [], op: '' }), put: async () => {} })
 }
 
 const pcNudo = notch && typeof window.__TAURI__?.core?.invoke === 'function'

@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import tempfile
 from pathlib import Path
 
 import pytest
 
-from orquestador.guardian.protocolo import VERSION
 from orquestador.guardian.servidor import ServidorGuardian
 from orquestador.ver_terminal import (
     _enganchar,
@@ -15,7 +13,6 @@ from orquestador.ver_terminal import (
     buscar_indice,
     filas_de_tablero,
     imprimir_listado,
-    ruta_guardian_socket,
 )
 from orquestador.ver_terminal import _ESCAPE_SALIR
 from tests.guardian.test_guardian_servidor import GuardianFalso
@@ -23,9 +20,6 @@ from tests.guardian.test_guardian_servidor import GuardianFalso
 pytestmark = pytest.mark.unix
 
 
-def test_ruta_guardian_socket():
-    assert ruta_guardian_socket({"XDG_RUNTIME_DIR": "/run/u"}) == Path("/run/u/colmena-guardian/guardian.sock")
-    assert ruta_guardian_socket({}) is None
 
 
 def test_filas_de_tablero_sintetico():

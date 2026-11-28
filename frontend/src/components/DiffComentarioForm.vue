@@ -54,7 +54,7 @@ onMounted(() => {
 .rango { margin: 0; font-size: 12px; font-weight: 600; color: var(--accent); }
 .frag { margin: 0; max-height: calc(4 * 1.45em + 12px); overflow: auto; padding: 6px 8px; border-radius: var(--r-sm, 8px); background: var(--bg-2); font-size: 12px; line-height: 1.45; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .texto { box-sizing: border-box; width: 100%; min-height: 76px; padding: 10px 12px; border-radius: var(--r-md); font: inherit; font-size: 16px; line-height: 1.4; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; resize: vertical; }
-.texto:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.texto:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .acciones { display: flex; flex-direction: row-reverse; gap: 8px; }
 .acciones .btn { flex: 1; min-height: 44px; touch-action: manipulation; }
 @media (min-width: 640px) {

@@ -57,6 +57,15 @@ describe('state/tareas', () => {
     expect(tareas.errorAccion).toBe('Ya hay una corrida abierta')
   })
 
+  it('borrar propaga el error sin tocar errorAccion y recarga igual', async () => {
+    api.get.mockResolvedValue(datos())
+    const e = new ApiError(500, 'x')
+    api.borrar.mockRejectedValue(e)
+    await expect(borrar(prog())).rejects.toBe(e)
+    expect(tareas.errorAccion).toBe('')
+    expect(api.get).toHaveBeenCalled()
+  })
+
   it('borrar y guardar actualizan y recargan', async () => {
     api.get.mockResolvedValue(datos())
     api.borrar.mockResolvedValue(undefined)

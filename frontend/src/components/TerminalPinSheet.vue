@@ -143,28 +143,26 @@ function onLeave(el: Element, done: () => void) {
 <style scoped>
 .ps { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
 .ps-panel { position: relative; }
-.grip { display: block; width: 38px; height: 4px; border-radius: 4px; margin: 0 auto 12px; background: var(--line-2); }
+.grip { display: block; width: 38px; height: 4px; border-radius: var(--r-4); margin: 0 auto 12px; background: var(--line-2); }
 .ps-stagger { display: grid; gap: 12px; }
 .title { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--font-display); font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
 .note { margin: 0; font-size: var(--t-lg); line-height: 1.5; color: var(--text-2); }
-.pin { width: 100%; height: 50px; padding: 0 14px; border-radius: 12px; font: inherit; font-size: 18px; letter-spacing: 0.3em; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
+.pin { width: 100%; height: 50px; padding: 0 14px; border-radius: var(--r-12); font: inherit; font-size: 18px; letter-spacing: 0.3em; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
 .pin::placeholder { letter-spacing: 0; color: var(--text-4); }
-.pin:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.pin:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .problem { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px; border-radius: var(--r-md); font-size: 13px; line-height: 1.4; color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
 .problem svg { flex: none; margin-top: 2px; }
 .actions { display: flex; flex-direction: column-reverse; gap: 8px; margin-top: 4px; }
 @media (min-width: 640px) { .actions { flex-direction: row-reverse; } .actions .btn { flex: 1; } }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 12px; font-size: 14px; font-weight: 600; transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s; }
-.btn:active:not(:disabled) { scale: var(--press-scale); }
-.btn:disabled { cursor: not-allowed; }
+.btn { gap: 8px; height: 44px; padding: 0 16px; border-radius: var(--r-12); transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s; }
 .go { background: var(--accent); color: var(--accent-ink); }
-.go:hover:not(:disabled) { box-shadow: 0 0 0 4px var(--accent-soft), 0 8px 26px -10px var(--accent); }
-.go:disabled { background: var(--surface-2); color: var(--text-4); box-shadow: inset 0 0 0 1px var(--line-2); }
+.go:hover:not(:disabled) { box-shadow: var(--sombra-resalte); }
+.go:disabled { background: var(--surface-2); color: var(--text-4); box-shadow: var(--sombra-aro-2); }
 .go.danger:not(:disabled) { background: var(--danger); color: var(--danger-ink); }
 .go.danger:hover:not(:disabled) { box-shadow: 0 0 0 4px var(--danger-soft), 0 8px 26px -10px var(--danger); }
 .go.busy:disabled { background: var(--accent); color: var(--accent-ink); box-shadow: none; opacity: 0.85; }
-.ghost { color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.ghost { color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); }
 .ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); }
-.spin { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+.spin { width: 14px; height: 14px; border-radius: var(--r-circulo); border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 </style>

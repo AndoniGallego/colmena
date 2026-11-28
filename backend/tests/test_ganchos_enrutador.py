@@ -1,5 +1,4 @@
 import asyncio
-import copy
 import json
 
 from conftest import SID
@@ -9,7 +8,7 @@ from orquestador.board import fingerprint
 from orquestador.ganchos.enrutador import Enrutador
 from orquestador.ganchos.mensaje import Ids, MensajeGancho
 from conftest import ORIGIN
-from permisos_support import FakeConexion, enlazar_al_cambiar, esperar_pedido_abierto, pr
+from permisos_support import FakeConexion, esperar_pedido_abierto, pr
 
 
 async def _flush_push(app):

@@ -3,7 +3,6 @@ import type { Agent, AgentStatus, Workspace } from '../api/types'
 import {
   aplicarOrdenManual,
   aplicarOrdenPestanas,
-  agentIsActive,
   claveGrupoPestanas,
   findFirst,
   idDePane,
@@ -15,7 +14,6 @@ import {
   trackAttention,
   wsEsActivoParaOrden,
   wsFlags,
-  wsIsActive,
   wsNeedsUser,
   agentEsActivoParaOrden,
   type AttentionSince,
@@ -228,23 +226,11 @@ describe('aplicarOrdenPestanas', () => {
     expect(aplicarOrdenPestanas(sortAgents(base, since), manual).map(idDePane)).toEqual(['quiet', 'asks'])
   })
 
-  it('detecta pestaña activa', () => {
-    expect(agentIsActive(ag('w', 'working', 0))).toBe(true)
-    expect(agentIsActive(ag('q', 'idle', 1, true))).toBe(true)
-    expect(agentIsActive(ag('q', 'idle', 1))).toBe(false)
-  })
-
   it('sin leer no cuenta activa para orden de pestañas', () => {
     expect(agentEsActivoParaOrden(ag('u', 'idle', 1, false, true))).toBe(false)
     expect(agentEsActivoParaOrden(ag('a', 'idle', 1, true))).toBe(true)
     const base = [ag('quiet', 'idle', 5), ag('unread', 'idle', 1, false, true)]
     expect(aplicarOrdenPestanas(sortAgents(base), ['quiet', 'unread']).map(idDePane)).toEqual(['quiet', 'unread'])
-  })
-})
-
-describe('wsIsActive', () => {
-  it('working cuenta como activa', () => {
-    expect(wsIsActive(ws('w', 1, [ag('w', 'working', 0)], 'working'))).toBe(true)
   })
 })
 

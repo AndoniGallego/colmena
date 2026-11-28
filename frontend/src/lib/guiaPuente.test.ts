@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ErrorHttpGuia, MENSAJE_GUIA, pedirGuia, postGuia, salirGuia, siguienteGuia } from './guiaPuente'
+import { ApiError } from '../api/types'
+import { MENSAJE_GUIA, pedirGuia, postGuia, salirGuia, siguienteGuia } from './guiaPuente'
 
 const captura = {
   foto: 7,
@@ -13,13 +14,16 @@ describe('pedirGuia', () => {
   it('limpia antes de mirar y postea G1 exacto', async () => {
     const invoke = invokeOk()
     const post = vi.fn().mockResolvedValue({ guia: 3, estado: 'preparando' })
-    const r = await pedirGuia({ invoke, post, device: 'dev-1', pregunta: 'Cómo imprimo' })
+    const ahora = vi.fn().mockReturnValueOnce(1000).mockReturnValueOnce(1350.6)
+    const r = await pedirGuia({ invoke, post, device: 'dev-1', pregunta: 'Cómo imprimo', ahora })
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(['nudo_limpiar', 'nudo_mostrar'])
+    expect(invoke.mock.calls[0]).toEqual(['nudo_limpiar'])
     expect(post).toHaveBeenCalledWith('/api/guia/pedir', {
       device: 'dev-1',
       pregunta: 'Cómo imprimo',
       foto: { foto: 7, ventana: captura.ventana, controles: captura.controles },
       imagen: captura.imagen,
+      ms_pc: 351,
     })
     expect(r).toEqual({ ok: true, guia: 3, estado: 'preparando' })
   })
@@ -50,16 +54,16 @@ describe('pedirGuia', () => {
     expect(await pedirGuia({ invoke: basura, post: vi.fn(), device: 'd', pregunta: 'x' })).toEqual({ ok: false, error: 'fallo' })
   })
   it.each([
-    [new ErrorHttpGuia(409, 'reunion'), 'reunion'],
-    [new ErrorHttpGuia(409, 'otra_pc'), 'otra_pc'],
-    [new ErrorHttpGuia(409, 'mirando'), 'mirando'],
-    [new ErrorHttpGuia(409, 'sin_guia'), 'sin_guia'],
-    [new ErrorHttpGuia(422, 'sin_pregunta'), 'sin_pregunta'],
-    [new ErrorHttpGuia(422, 'invalida'), 'invalida'],
-    [new ErrorHttpGuia(413, null), 'grande'],
-    [new ErrorHttpGuia(422, null), 'invalida'],
-    [new ErrorHttpGuia(500, null), 'fallo'],
-    [new ErrorHttpGuia(409, 'rara'), 'fallo'],
+    [new ApiError(409, 'x', null, [], true, 'reunion'), 'reunion'],
+    [new ApiError(409, 'x', null, [], true, 'otra_pc'), 'otra_pc'],
+    [new ApiError(409, 'x', null, [], true, 'mirando'), 'mirando'],
+    [new ApiError(409, 'x', null, [], true, 'sin_guia'), 'sin_guia'],
+    [new ApiError(422, 'x', null, [], true, 'sin_pregunta'), 'sin_pregunta'],
+    [new ApiError(422, 'x', null, [], true, 'invalida'), 'invalida'],
+    [new ApiError(413, 'x', null, [], true), 'grande'],
+    [new ApiError(422, 'x', null, [], true), 'invalida'],
+    [new ApiError(500, 'x', null, [], true), 'fallo'],
+    [new ApiError(409, 'x', null, [], true, 'rara'), 'fallo'],
     [new TypeError('Failed to fetch'), 'sin_conexion'],
     [new Error('x'), 'fallo'],
   ])('error HTTP %# se mapea', async (err, esperado) => {
@@ -76,14 +80,29 @@ describe('siguienteGuia', () => {
   it('postea {device, foto, imagen} a /api/guia/siguiente', async () => {
     const invoke = invokeOk()
     const post = vi.fn().mockResolvedValue({ guia: 3, estado: 'mirando' })
-    const r = await siguienteGuia({ invoke, post, device: 'dev-1' })
+    const ahora = vi.fn().mockReturnValueOnce(5).mockReturnValueOnce(125)
+    const r = await siguienteGuia({ invoke, post, device: 'dev-1', ahora })
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(['nudo_limpiar', 'nudo_mostrar'])
+    expect(invoke.mock.calls[0]).toEqual(['nudo_limpiar', { mirar: true }])
     expect(post).toHaveBeenCalledWith('/api/guia/siguiente', {
       device: 'dev-1',
       foto: { foto: 7, ventana: captura.ventana, controles: captura.controles },
       imagen: captura.imagen,
+      ms_pc: 120,
     })
     expect(r).toEqual({ ok: true, guia: 3, estado: 'mirando' })
+  })
+})
+
+describe('ms_pc', () => {
+  it('un reloj raro no manda un ms_pc fuera de rango', async () => {
+    const post = vi.fn().mockResolvedValue({ guia: 1, estado: 'mirando' })
+    const atras = vi.fn().mockReturnValueOnce(500).mockReturnValueOnce(100)
+    await siguienteGuia({ invoke: invokeOk(), post, device: 'd', ahora: atras })
+    expect(post.mock.calls[0][1].ms_pc).toBeUndefined()
+    const lejos = vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(700_000)
+    await siguienteGuia({ invoke: invokeOk(), post, device: 'd', ahora: lejos })
+    expect(post.mock.calls[1][1].ms_pc).toBeUndefined()
   })
 })
 
@@ -107,9 +126,9 @@ describe('postGuia', () => {
     vi.stubGlobal('fetch', resp(409, { detail: { codigo: 'reunion', mensaje: 'x' } }))
     await expect(postGuia('/u', {})).rejects.toMatchObject({ status: 409, codigo: 'reunion' })
   })
-  it('sin codigo, codigo es null', async () => {
+  it('sin codigo, no hay codigo', async () => {
     vi.stubGlobal('fetch', resp(413, { detail: 'grande' }))
-    await expect(postGuia('/u', {})).rejects.toMatchObject({ status: 413, codigo: null })
+    await expect(postGuia('/u', {})).rejects.toMatchObject({ status: 413, codigo: undefined })
   })
 })
 

@@ -1,4 +1,4 @@
-import type { DiosDia, DiosTokens } from '../api/types'
+import type { DiosDia, DiosTokens } from '../lib/usoClaude'
 import type { ClaudeUso, UsoAgrupar, UsoFila, UsoRango } from '../lib/usoClaude'
 
 const tk = (n: number): DiosTokens => ({ input: Math.round(n * 0.01), cache_write: Math.round(n * 0.06), cache_read: Math.round(n * 0.9), output: Math.round(n * 0.03), mensajes: Math.ceil(n / 400_000), total: n })

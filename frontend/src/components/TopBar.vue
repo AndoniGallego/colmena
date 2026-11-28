@@ -24,7 +24,7 @@ import NavMark from './NavMark.vue'
 import AvisosBell from './AvisosBell.vue'
 import UsoPlanPill from './UsoPlanPill.vue'
 import RollingNumber from './RollingNumber.vue'
-import { gsap, isSoft, ring, useGsap } from '../motion'
+import { gsap, isSoft, useGsap } from '../motion'
 import { useTopBarMenu } from './useTopBarMenu'
 import { ACCIONES_BARRA as AB } from '../lib/accionesBarra'
 import { vCartel } from '../lib/vCartel'
@@ -90,8 +90,12 @@ watch(
       const was = Number(before[c.kind] ?? 0)
       const el = chipEls.get(c.kind)
       if (!el || !was || c.n === was) continue
-      run(() => gsap.fromTo(el, { scale: c.n > was ? 1.16 : 0.9 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1, 0.45)' }))
-      if (c.n > was && c.kind !== 'working') ring(el, getComputedStyle(el).color, 44)
+      run(() => gsap.fromTo(el, { scale: c.n > was ? 1.16 : 0.9 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1, 0.45)', clearProps: 'scale' }))
+      if (c.n > was && c.kind !== 'working') {
+        // Pulso de color sobre el propio chip: no crea nodos, así no quedan círculos fantasma.
+        const col = getComputedStyle(el).color
+        run(() => gsap.fromTo(el, { boxShadow: `0 0 0 0 color-mix(in srgb, ${col} 55%, transparent)` }, { boxShadow: `0 0 0 9px color-mix(in srgb, ${col} 0%, transparent)`, duration: 0.6, ease: 'power2.out', clearProps: 'boxShadow' }))
+      }
     }
   },
 )
@@ -100,7 +104,7 @@ watch(menuOpen, async (o) => {
   if (!o || isSoft()) return
   await nextTick()
   const items = menuPop.value?.querySelectorAll(':scope > *')
-  if (items?.length) run(() => gsap.from(items, { y: -6, opacity: 0, duration: 0.4, ease: 'power3.out', stagger: 0.05, delay: 0.05 }))
+  if (items?.length) run(() => gsap.from(items, { y: -4, opacity: 0, duration: 0.22, ease: 'power3.out', stagger: 0.025, delay: 0 }))
 })
 
 onMounted(() => {
@@ -164,7 +168,7 @@ onBeforeUnmount(() => {
         @click="libVisible = mrsVisible = false; apagarPiezas(); notasVisible = true"
       >
         <Icon name="hex" :size="15" /> <span class="sec-lbl">Notas</span>
-        <b v-if="notasPendientes" class="sec-miel mono">{{ notasPendientes }}</b>
+        <b v-if="notasPendientes" class="sec-miel num">{{ notasPendientes }}</b>
       </button>
       <button class="sec" title="Biblioteca" :class="{ on: libVisible }" :aria-current="libVisible ? 'page' : undefined" @click="mrsVisible = notasVisible = false; apagarPiezas(); libVisible = true">
         <NavMark name="library" :size="15" :active="libVisible" /> <span class="sec-lbl">Biblioteca</span>
@@ -185,7 +189,7 @@ onBeforeUnmount(() => {
           @click="jumpTo(c.kind)"
         >
           <Icon :name="c.icon" :size="13" />
-          <b class="mono"><RollingNumber :value="c.n" /></b>
+          <b class="num"><RollingNumber :value="c.n" /></b>
           <span class="lbl">{{ c.label }}</span>
         </button>
       </TransitionGroup>
@@ -198,7 +202,7 @@ onBeforeUnmount(() => {
         <i />
         <span class="conn-lbl">{{ connLabel }}</span>
       </span>
-      <span class="clock mono">{{ clock(now) }}</span>
+      <span class="clock num">{{ clock(now) }}</span>
       <button v-if="!compact" class="search" aria-label="Buscar" aria-keyshortcuts="Control+K Meta+K" @click="abrirPaleta">
         <Icon name="search" :size="14" />
         <span>Buscar</span>
@@ -284,7 +288,7 @@ onBeforeUnmount(() => {
   padding: 3px;
   border-radius: var(--r-pill);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .sec {
   position: relative;
@@ -305,7 +309,7 @@ onBeforeUnmount(() => {
 .sec.on {
   color: var(--text);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .sec.on :deep(svg) {
   color: var(--accent);
@@ -343,9 +347,9 @@ onBeforeUnmount(() => {
 .sec-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+  box-shadow: var(--sombra-brillo-8);
 }
 .readout {
   display: flex;
@@ -422,7 +426,7 @@ onBeforeUnmount(() => {
 .conn i {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--st-blocked);
   transition: background 0.4s;
 }
@@ -434,7 +438,7 @@ onBeforeUnmount(() => {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--st-done);
   pointer-events: none;
   animation: ring 2.4s var(--ease-out) infinite;
@@ -494,8 +498,8 @@ onBeforeUnmount(() => {
   padding: 0 6px;
   display: inline-grid;
   place-items: center;
-  border-radius: 6px;
-  font: 600 10.5px/1 var(--font-mono);
+  border-radius: var(--r-xs);
+  font: 600 10.5px/1 var(--font-ui);
   color: var(--text-3);
   background: var(--keycap);
   box-shadow: inset 0 0 0 1px var(--keycap-rim);
@@ -506,8 +510,8 @@ onBeforeUnmount(() => {
 .menu {
   position: fixed;
   width: 262px;
-  padding: 6px;
-  border-radius: 12px;
+  padding: 4px;
+  border-radius: var(--r-12);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   transform-origin: top right;
@@ -519,7 +523,7 @@ onBeforeUnmount(() => {
   gap: 9px;
   width: 100%;
   padding: 9px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 13px;
   color: var(--text-2);
   text-align: left;
@@ -538,6 +542,7 @@ onBeforeUnmount(() => {
 }
 .item-txt small {
   font-size: var(--t-sm);
+  line-height: 1.3;
   color: var(--text-4);
 }
 .confirm p {
@@ -554,7 +559,7 @@ onBeforeUnmount(() => {
 .c-btn {
   height: 30px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: var(--t-md);
   font-weight: 540;
   color: var(--text-2);
@@ -577,7 +582,7 @@ onBeforeUnmount(() => {
 .c-btn.danger:hover {
   background: color-mix(in srgb, var(--danger) 26%, transparent);
 }
-.pop-enter-active { transition: opacity 0.2s, transform 0.45s var(--spring); }
+.pop-enter-active { transition: opacity 0.15s, transform 0.25s var(--ease-out); }
 .pop-leave-active { transition: opacity 0.12s, transform 0.12s; }
 .pop-enter-from,
 .pop-leave-to { opacity: 0; transform: scale(0.92) translateY(-4px); }

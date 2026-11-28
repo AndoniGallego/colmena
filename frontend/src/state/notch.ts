@@ -1,56 +1,21 @@
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   asignarCeldas,
   estadosCeldas,
   gruposPanel,
   resumenNotch,
-  sesionesNotch,
 } from '../lib/notchCeldas'
-import type { ModoNotch } from '../lib/notchMovimiento'
-import { emitir, escuchar, type Puente } from '../lib/notchPuente'
-import { agentesTeToca, teTocaItems } from '../lib/teToca'
+import { emitir, escuchar } from '../lib/notchPuente'
 import { boardState } from './app'
+import { agentesTeToca, teTocaItems } from '../lib/teToca'
+import { enviadas, modo, puente, sesiones } from './notchEstado'
 import { pedidosAbiertos } from './permisos'
 import { pedidosPestana } from './pedidosPestana'
 
-export const modo = ref<ModoNotch>('cerrado')
+// Estado hoja del notch: lo leen los módulos que notch.ts carga bajo demanda (guía, avisos, respuesta).
+export { enviadas, modo, puente, sesiones, setPuente } from './notchEstado'
+
 export const asignacion = ref<(string | null)[]>([])
-export const enviadas = reactive(new Map<string, number>())
-
-const puenteStub: Puente = {
-  enPrograma: false,
-  tamano() {},
-  forma() {},
-  arrastrar() {},
-  abrirColmena() {},
-  abrirBiblioteca() {},
-  aviso() {},
-  mostrarReunion() {},
-}
-let bridge: Puente = puenteStub
-
-export function setPuente(p: Puente) {
-  bridge = p
-}
-
-export function puente() {
-  return bridge
-}
-
-export const sesiones = computed(() => {
-  const board = boardState.value.board
-  const items = teTocaItems({
-    agentes: agentesTeToca(board),
-    pedidos: pedidosAbiertos,
-    pedidosPestana: pedidosPestana.items,
-    now: Date.now(),
-  })
-  return sesionesNotch({
-    board,
-    items,
-    enviadas: new Set(enviadas.keys()),
-  })
-})
 
 watch(
   sesiones,
@@ -126,17 +91,17 @@ export function cerrarReunion() {
 }
 
 export function abrirSesion(sessionId: string) {
-  bridge.abrirColmena(sessionId)
+  puente().abrirColmena(sessionId)
   if (modo.value === 'panel') cerrarPanel()
 }
 
 export function abrirColmena() {
-  bridge.abrirColmena(null)
+  puente().abrirColmena(null)
   if (modo.value === 'panel') cerrarPanel()
 }
 
 export function abrirBiblioteca(item: string) {
-  bridge.abrirBiblioteca(item)
+  puente().abrirBiblioteca(item)
   if (modo.value === 'panel') cerrarPanel()
 }
 

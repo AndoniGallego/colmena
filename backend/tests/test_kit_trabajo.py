@@ -1,5 +1,4 @@
 """Integraciones con un kit de trabajo externo: valores genéricos sin config, los configurados con ella."""
-import asyncio
 from pathlib import Path
 
 import pytest

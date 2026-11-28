@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import { etiquetaRango, type ComentarioDiff } from '../lib/diffComentarios'
 import DiffComentarioSheet from './DiffComentarioSheet.vue'
 
-const props = defineProps<{ open: boolean; comentarios: ComentarioDiff[] }>()
+const props = defineProps<{ open: boolean; comentarios: ComentarioDiff[]; fuera?: Set<string> }>()
 const emit = defineEmits<{ close: []; editar: [id: string, texto: string]; quitar: [id: string] }>()
 
 const editando = ref('')
@@ -26,6 +26,7 @@ function guardar() {
     <ol class="lista" data-test="comentarios-lista">
       <li v-for="(c, i) in comentarios" :key="c.id" class="item">
         <p class="cab mono">{{ i + 1 }}) {{ c.path }}:{{ etiquetaRango(c) }} <span class="lado">{{ c.lado === 'nuevo' ? 'nuevas' : 'borradas' }}</span></p>
+        <p v-if="fuera?.has(c.id)" class="fuera" data-test="ya-no-esta">Ya no está en el diff</p>
         <template v-if="editando === c.id">
           <textarea v-model="borrador" class="texto" rows="3" maxlength="1000" aria-label="Comentario" />
           <div class="fila">
@@ -54,6 +55,7 @@ function guardar() {
 .item { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
 .cab { margin: 0; font-size: 12px; color: var(--accent); overflow-wrap: anywhere; }
 .lado { color: var(--text-4); }
+.fuera { margin: 0; font-size: 12px; font-weight: 600; color: var(--st-blocked); }
 .txt { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
 .texto { box-sizing: border-box; width: 100%; padding: 10px 12px; border-radius: var(--r-md); font: inherit; font-size: 16px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; resize: vertical; }
 .texto:focus { border-color: var(--accent); }

@@ -32,7 +32,7 @@ const dash = computed(() => `${view.p.toFixed(2)} 100`)
         <circle class="arc" cx="90" cy="90" :r="R" pathLength="100" :stroke-dasharray="dash" />
       </svg>
       <div class="mid">
-        <b class="num mono">{{ vencido ? '—' : `${Math.round(view.p)}%` }}</b>
+        <b class="num">{{ vencido ? '—' : `${Math.round(view.p)}%` }}</b>
         <span class="sub">{{ vencido ? 'sin dato nuevo' : 'usado' }}</span>
       </div>
     </div>

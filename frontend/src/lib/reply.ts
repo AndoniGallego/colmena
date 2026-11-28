@@ -1,4 +1,4 @@
-export const MAX_TEXTO = 4000
+export const MAX_TEXTO = 20000
 export const BLOCKED_REPLY = 'Está esperando una aprobación en la terminal'
 
 export function textoProblem(texto: string): string | null {

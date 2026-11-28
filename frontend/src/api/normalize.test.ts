@@ -276,6 +276,16 @@ describe('normalizePedidosPestana: acciones del MCP y lectura previa', () => {
     expect(t.tarea).toEqual({ ticket: 'SITE-12' })
   })
 
+  it('conserva una tarea sin ticket (copia aparte) con su rama y su origen', async () => {
+    const { normalizePedidosPestana } = await import('./normalize')
+    const [a, b] = normalizePedidosPestana([
+      { ...base, carpeta: '/r', accion: 'tarea', tarea: { base: 'defecto', rama: 'feature/x' } },
+      { ...base, carpeta: '/r', accion: 'tarea', tarea: { base: 'mi_rama', rama: 'copia/x-1abc', origen_rama: 'feature/o', origen_nombre: 'Uno', extra: 'y' } },
+    ])
+    expect(a.tarea).toEqual({ base: 'defecto', rama: 'feature/x' })
+    expect(b.tarea).toEqual({ base: 'mi_rama', rama: 'copia/x-1abc', origen_rama: 'feature/o', origen_nombre: 'Uno' })
+  })
+
   it('sin los datos de su acción se descartan', async () => {
     const { normalizePedidosPestana } = await import('./normalize')
     expect(normalizePedidosPestana([
@@ -283,6 +293,31 @@ describe('normalizePedidosPestana: acciones del MCP y lectura previa', () => {
       { ...base, accion: 'programada', programada: { pane_id: 'w1:p1' } },
       { ...base, accion: 'tarea', tarea: {} },
     ])).toEqual([])
+  })
+
+  it('programada por minutos o por evento trae cuando_texto aunque no tenga hora', async () => {
+    const { normalizePedidosPestana } = await import('./normalize')
+    const [a] = normalizePedidosPestana([
+      { ...base, accion: 'programada',
+        programada: { pane_id: 'w2:p1', nombre: 'Dos', cuando_texto: 'cuando termine el pipeline del MR !22',
+          disparo: { tipo: 'pipeline_termina', mr: '7:22' } } },
+    ])
+    expect(a.programada).toEqual({ cuando: '', cuando_texto: 'cuando termine el pipeline del MR !22', pane_id: 'w2:p1', nombre: 'Dos' })
+  })
+
+  it('mr_error: lo arma Colmena (sin pane de origen) y trae el job y la cola del log', async () => {
+    const { normalizePedidosPestana } = await import('./normalize')
+    const info = { ref: '7:1', project_id: 7, iid: 1, titulo: 'Arreglar login', repo_corto: 'repo7', url: 'https://gitlab.com/x',
+      pipeline_id: 501, job: { id: 901, nombre: 'unit', etapa: 'test', url: '' }, mas: 1, log: 'AssertionError',
+      session_id: '11111111-1111-4111-8111-111111111111', pane_id: 'w1:p4', nombre_sesion: 'Backend', auto: false }
+    const [e] = normalizePedidosPestana([
+      { ...base, origen: { pane_id: '', nombre: 'Colmena', session_id: '' }, accion: 'mr_error', mr_error: info },
+      { ...base, origen: { pane_id: '', nombre: 'Colmena' }, accion: 'mr_error', mr_error: { ref: '7:1' } },
+      { ...base, origen: { pane_id: '', nombre: 'Colmena' } },
+    ])
+    expect(e.accion).toBe('mr_error')
+    expect(e.mr_error).toMatchObject({ iid: 1, repo_corto: 'repo7', job: { id: 901, nombre: 'unit' }, mas: 1, nombre_sesion: 'Backend' })
+    expect(normalizePedidosPestana([{ ...base, origen: { pane_id: '', nombre: 'Colmena' }, accion: 'mr_error', mr_error: { ref: '7:1' } }])).toEqual([])
   })
 
   it('conserva leyo_otra_sesion solo si es válido', async () => {
@@ -293,6 +328,18 @@ describe('normalizePedidosPestana: acciones del MCP y lectura previa', () => {
     ])
     expect(a.leyo_otra_sesion).toEqual({ nombre: 'Pagos', ts: 5 })
     expect(b.leyo_otra_sesion).toBeUndefined()
+  })
+
+  it('conserva la marca colmena solo si es true, también en una tarea', async () => {
+    const { normalizePedidosPestana } = await import('./normalize')
+    const [a, b, c] = normalizePedidosPestana([
+      { ...base, colmena: true },
+      { ...base, colmena: 'si' },
+      { ...base, colmena: true, accion: 'tarea', tarea: { base: 'defecto', rama: 'tarea/x' } },
+    ])
+    expect(a.colmena).toBe(true)
+    expect(b.colmena).toBeUndefined()
+    expect(c.colmena).toBe(true)
   })
 
   it('el evento descartado se acepta (el pedido sale de la lista)', async () => {

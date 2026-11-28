@@ -3,8 +3,9 @@ import { ApiError, type LibFilters, type LibItem, type LibSession } from '../api
 import { chunkIds, emptyFilters, insertNuevos, matchesFilters, mergePage, needsRenewal, parseLibLink, quitadoToast, removeIds } from '../lib/biblioteca'
 import { loadBibPrefs, saveBibPrefs } from '../lib/storage'
 import { desktop } from '../lib/viewport'
-import { isSoft } from '../motion'
 import { auth, boardState, getLibrary, getLibraryItem, getLibrarySessions, libraryEvent, quitarLibrary } from './app'
+import { borrarConDeshacer } from './avisoAccion'
+import { estaOculto, mostrar, ocultar } from './ocultos'
 import { findSession } from '../lib/transcript'
 import { openSessionChat, openSessionId } from './session'
 import { sumarSinVer, verItem, verSesion, type SinVer } from '../lib/bibSinVer'
@@ -30,7 +31,6 @@ export const lib = reactive({
   newCount: 0,
   /** True while removed cards leave the list: the view animates the reflow. */
   removing: false,
-  quitarErr: '',
   aviso: '',
 })
 /** Section visible (desktop layer or mobile pager page). */
@@ -38,7 +38,6 @@ export const libVisible = ref(false)
 /** Viewer opened over another screen (chat chip, deep link on mobile): fullscreen on phones, large drawer on desktop. */
 export const overlayItem = shallowRef<LibItem | null>(null)
 /** Ids being removed: their card plays the exit animation. */
-export const libLeaving = ref<string[]>([])
 /** Ids that just arrived: their card pulses once. */
 export const libFresh = ref<string[]>([])
 
@@ -69,6 +68,9 @@ function remember(items: LibItem[], now = Date.now()) {
   for (const i of items) fetchedAt.set(i.id, now)
 }
 
+/** Lo que tiene un borrado pendiente no se vuelve a listar aunque el servidor todavía lo devuelva. */
+const sinPendientes = (items: LibItem[]) => items.filter((i) => !estaOculto('biblioteca', i.id))
+
 const snapshot = (): LibFilters => ({ ...libFilters, tipo: [...libFilters.tipo] })
 
 export async function loadLibrary(): Promise<void> {
@@ -79,9 +81,9 @@ export async function loadLibrary(): Promise<void> {
     const page = await getLibrary(snapshot(), null, PAGE)
     if (mine !== seq) return
     remember(page.items)
-    libItems.value = page.items
+    libItems.value = sinPendientes(page.items)
     lib.cursor = page.cursor
-    lib.total = page.total
+    lib.total = Math.max(0, page.total - (page.items.length - libItems.value.length))
     lib.indexando = page.indexando
     if (!lib.loaded && prefs.visit) setSinVer(sumarSinVer(sinVer, page.items.filter((i) => i.ts > prefs.visit), openSessionId.value))
     lib.loaded = true
@@ -101,7 +103,7 @@ export async function loadMoreLibrary(): Promise<void> {
     const page = await getLibrary(snapshot(), lib.cursor, PAGE)
     if (mine !== seq) return
     remember(page.items)
-    libItems.value = mergePage(libItems.value, page.items)
+    libItems.value = mergePage(libItems.value, sinPendientes(page.items))
     lib.cursor = page.cursor
   } catch {
     /* el centinela reintenta en el próximo scroll */
@@ -174,48 +176,59 @@ export async function selectItem(id: string | null) {
   }
   if (!libItems.value.some((i) => i.id === id)) {
     const item = await refreshItem(id)
-    if (item && lib.selectedId === id) libItems.value = insertNuevos(libItems.value, [item])
+    if (item && lib.selectedId === id) libItems.value = insertNuevos(libItems.value, sinPendientes([item]))
     else if (!item) lib.selectedId = null
   }
 }
 
 // ---------- quitar ----------
-const EXIT_MS = 300
-
-/** Quita ítems de la Biblioteca (índice y copias propias; los archivos originales no se tocan). */
-export async function quitarItems(ids: string[]): Promise<boolean> {
-  const wanted = [...new Set(ids)]
-  if (!wanted.length) return false
-  try {
-    for (const part of chunkIds(wanted)) await quitarLibrary(part)
-  } catch (e) {
-    if (!(e instanceof ApiError && e.status === 401)) lib.quitarErr = 'No pude quitarlo, probá de nuevo'
-    return false
+/** Quita con aviso y Deshacer: el pedido al servidor sale recién cuando vence el aviso. */
+export function quitarConDeshacer(ids: string[]): void {
+  const wanted = [...new Set(ids)].filter((id) => !estaOculto('biblioteca', id))
+  const guardados = libItems.value.filter((i) => wanted.includes(i.id))
+  if (!guardados.length) return
+  const idsGuardados = guardados.map((i) => i.id)
+  const borrados = new Set<string>()
+  const sacar = (quitar: string[]) => {
+    const antes = libItems.value.length
+    libItems.value = removeIds(libItems.value, quitar)
+    lib.total = Math.max(0, lib.total - (antes - libItems.value.length))
   }
-  libLeaving.value = wanted
-  await new Promise((r) => setTimeout(r, isSoft() ? 60 : EXIT_MS))
-  const before = libItems.value.length
-  lib.removing = true
-  libItems.value = removeIds(libItems.value, wanted)
-  lib.total = Math.max(0, lib.total - (before - libItems.value.length))
-  libLeaving.value = []
-  for (const id of wanted) {
-    itemCache.delete(id)
-    fetchedAt.delete(id)
+  const devolver = (items: LibItem[]) => {
+    for (const i of items) mostrar('biblioteca', i.id)
+    const vuelven = items.filter((i) => matchesFilters(i, libFilters))
+    const antes = libItems.value.length
+    libItems.value = insertNuevos(libItems.value, vuelven)
+    lib.total += libItems.value.length - antes
   }
-  if (lib.selectedId && wanted.includes(lib.selectedId)) {
-    lib.selectedId = null
-    lib.fullscreen = false
-  }
-  if (overlayItem.value && wanted.includes(overlayItem.value.id)) closeOverlay()
-  lib.aviso = quitadoToast(wanted.length)
-  setTimeout(() => {
-    if (lib.aviso === quitadoToast(wanted.length)) lib.aviso = ''
-  }, 2000)
-  void loadLibrarySessions()
-  await nextTick()
-  lib.removing = false
-  return true
+  borrarConDeshacer({
+    texto: quitadoToast(guardados.length),
+    ocultar: () => {
+      for (const id of idsGuardados) ocultar('biblioteca', id)
+      lib.removing = true
+      sacar(idsGuardados)
+      void nextTick(() => (lib.removing = false))
+      if (lib.selectedId && idsGuardados.includes(lib.selectedId)) {
+        lib.selectedId = null
+        lib.fullscreen = false
+      }
+      if (overlayItem.value && idsGuardados.includes(overlayItem.value.id)) closeOverlay()
+    },
+    mostrar: () => devolver(guardados),
+    borrar: async () => {
+      for (const part of chunkIds(idsGuardados)) {
+        await quitarLibrary(part)
+        for (const id of part) {
+          borrados.add(id)
+          itemCache.delete(id)
+          fetchedAt.delete(id)
+        }
+      }
+      void loadLibrarySessions()
+    },
+    // Si falló a mitad, los lotes ya borrados quedan fuera y vuelve solo lo que sigue en el servidor.
+    alFallar: () => devolver(guardados.filter((i) => !borrados.has(i.id))),
+  })
 }
 
 // ---------- viewer over another screen ----------
@@ -273,9 +286,9 @@ async function onNuevos(ids: string[]) {
   if (!items.length) return
   remember(items)
   const known = new Set(libItems.value.map((i) => i.id))
-  const added = items.filter((i) => !known.has(i.id) && matchesFilters(i, libFilters))
+  const added = sinPendientes(items).filter((i) => !known.has(i.id) && matchesFilters(i, libFilters))
   if (lib.loaded) {
-    libItems.value = insertNuevos(libItems.value, items.filter((i) => matchesFilters(i, libFilters)))
+    libItems.value = insertNuevos(libItems.value, sinPendientes(items).filter((i) => matchesFilters(i, libFilters)))
     lib.total += added.length
   }
   if (!libVisible.value) setSinVer(sumarSinVer(sinVer, items.filter((i) => !known.has(i.id)), openSessionId.value))

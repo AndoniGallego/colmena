@@ -113,6 +113,28 @@
     return { p: interpolar(desde, origen, suave(t) * TRAMO_SALIDA), alfa: 1 - t };
   }
 
+  // Viaje de la abejita entre la ventana Reunión y el notch: tramos como fracción de `dur_ms`.
+  // Aparece (sale del punto o del botón), vuela en curva y entra (al botón o al punto de la tarjeta).
+  const VIAJE_APARECE = 0.16;
+  const VIAJE_ENTRA = 0.84;
+
+  function estadoViaje(v, ms, m) {
+    const k = v.dur_ms > 0 ? Math.min(Math.max(ms / v.dur_ms, 0), 1) : 1;
+    const fin = k >= 1;
+    const ida = v.sentido === 'ida';
+    if (k < VIAJE_APARECE) {
+      const e = suave(k / VIAJE_APARECE);
+      return { p: v.desde, escala: e, alfa: ida ? 1 : e, destello: ida, fin };
+    }
+    if (k < VIAJE_ENTRA) {
+      const t = suave((k - VIAJE_APARECE) / (VIAJE_ENTRA - VIAJE_APARECE));
+      const c = controlCurva(v.desde, v.hasta, m, 12);
+      return { p: puntoCurva(v.desde, c, v.hasta, t), escala: 1, alfa: 1, destello: false, fin };
+    }
+    const t = (k - VIAJE_ENTRA) / (1 - VIAJE_ENTRA);
+    return { p: v.hasta, escala: 1 - 0.8 * suave(t), alfa: 1 - t, destello: !ida, fin };
+  }
+
   const NudoGeo = {
     acotar,
     cercano,
@@ -124,6 +146,7 @@
     duracionVuelo,
     masCercano,
     salidaAbejita,
+    estadoViaje,
   };
   if (typeof module === 'object' && module.exports) module.exports = NudoGeo;
   else raiz.NudoGeo = NudoGeo;

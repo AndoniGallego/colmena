@@ -119,7 +119,7 @@ function onKey(e: KeyboardEvent) {
   gap: 8px;
   min-width: 0;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--accent-line);
   background: var(--surface);
   outline: none;
@@ -142,10 +142,8 @@ function onKey(e: KeyboardEvent) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: var(--t-xs);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: var(--t-sm);
+  font-weight: 500;
   color: var(--text-3);
 }
 .kbd {
@@ -175,7 +173,7 @@ function onKey(e: KeyboardEvent) {
   text-align: left;
 }
 .rara {
-  border-radius: 3px;
+  border-radius: var(--r-3);
   background: color-mix(in srgb, var(--st-blocked) 22%, transparent);
   color: inherit;
   outline: 1px solid var(--st-blocked);
@@ -212,7 +210,6 @@ function onKey(e: KeyboardEvent) {
   padding: 0 16px;
   border-radius: var(--r-pill);
   font-size: 13px;
-  font-weight: 600;
   transition: filter 0.2s, scale 0.25s var(--spring);
 }
 .btn:active {
@@ -242,7 +239,7 @@ function onKey(e: KeyboardEvent) {
   flex: none;
   width: 11px;
   height: 11px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid var(--accent);
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;

@@ -6,7 +6,8 @@ import { mrDetailEscapeAllowed } from '../lib/mrDetailEscape'
 import { agruparActividad, gitlabCtx, renderGitlabMarkdown } from '../lib/gitlabMarkdown'
 import { ago, fechaLarga, useNow } from '../lib/time'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
-import { aprobar, cambiarReviewers, cargarDetalle, comentar, envio, mandarASesion, marcarDraft, mrSel, mrs, mrsApi, mrsPin, mrsVisible, pausar, pedirActualizacion, pedirPin, reintentar, sesionDeMr, type Accion } from '../state/mrs'
+import { aprobar, cambiarReviewers, cargarDetalle, comentar, envio, mandarASesion, marcarDraft, mrSel, mrs, mrsApi, mrsPin, mrsVisible, pausar, pedirActualizacion, pedirPin, ponerAutoMandar, reintentar, sesionDeMr, type Accion } from '../state/mrs'
+import SwitchFila from './SwitchFila.vue'
 import CopyBtn from './CopyBtn.vue'
 import Icon from './Icon.vue'
 import InlineAlert from './InlineAlert.vue'
@@ -84,6 +85,8 @@ function pedirAprobar() {
   pedir({ id: si ? 'aprobar' : 'desaprobar', texto: si ? `¿Aprobar ${nombre.value}?` : `¿Sacar tu aprobación de ${nombre.value}?`, cta: si ? 'Aprobar' : 'Sacar aprobación', go: () => aprobar(ref_.value, si) })
 }
 const sesion = computed(() => (m.value ? sesionDeMr(m.value.ref) : null))
+const hora = (ts: number) =>
+  new Date(ts * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
 function pedirASesion() {
   pedir({
     id: 'pedir',
@@ -267,6 +270,14 @@ function barLeave(el: Element, done: () => void) {
             <a v-if="d.pipeline.url" class="link" :href="d.pipeline.url" target="_blank" rel="noopener noreferrer">#{{ d.pipeline.id }}</a>
             <button v-if="d.pipeline.estado === 'fallo' && d.pipeline.id" class="chip" :disabled="!!mrs.busy" @click="pedirReintentoPipeline"><Icon name="refresh" :size="13" /> Reintentar pipeline</button>
           </header>
+          <div v-if="sesion" class="solo">
+            <SwitchFila
+              :on="mrs.autoMandar.includes(m.ref)"
+              label="Mandar solo"
+              hint="Si falla un job que no podía fallar, le mando el error a la sesión sin preguntarte"
+              @cambiar="(on) => m && void ponerAutoMandar(m.ref, on)"
+            />
+          </div>
           <p v-if="!etapas.length" class="muted">{{ d.pipeline.estado === 'sin' ? 'Este MR no tiene pipeline.' : 'No hay jobs para mostrar.' }}</p>
           <div v-for="e in etapas" :key="e.etapa" class="etapa">
             <span class="et">{{ e.etapa }}</span>
@@ -292,6 +303,7 @@ function barLeave(el: Element, done: () => void) {
                   <Icon :name="envio.hecho === `job:${j.id}` ? 'check' : 'arrow-up'" :size="14" />
                 </button>
                 <p v-if="envio.error.clave === `job:${j.id}`" class="mandar-err" role="alert">{{ envio.error.msg }}</p>
+                <p v-if="j.mandado" class="mandado">Mandado a {{ j.mandado.a }} {{ hora(j.mandado.ts) }}</p>
               </li>
             </ul>
           </div>
@@ -453,7 +465,7 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 
 .ramas { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin: 0; font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
 .ramas i { font-style: normal; color: var(--text-4); }
 .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.b { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-style: normal; font-size: var(--t-sm); font-weight: 560; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.b { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-style: normal; font-size: var(--t-sm); font-weight: 560; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); }
 .b.mini { height: 18px; padding: 0 7px; font-size: var(--t-xs); }
 .b.who { color: var(--text-3); background: transparent; }
 .b.bad { color: var(--danger); background: var(--danger-soft); box-shadow: none; }
@@ -464,7 +476,7 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 
 .blk { display: grid; gap: 10px; padding: 14px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .blk > *, .hilo > *, .nota > *, .etapa > * { min-width: 0; }
 .bh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-h3 { margin: 0 auto 0 0; font-size: 11px; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-4); }
+h3 { margin: 0 auto 0 0; font-size: 11px; font-weight: 650; letter-spacing: 0.01em; color: var(--text-4); }
 .count { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .count.good { color: var(--st-done); }
 .count.bad { color: var(--danger); }
@@ -480,6 +492,8 @@ h3 { margin: 0 auto 0 0; font-size: 11px; font-weight: 650; letter-spacing: 0.09
 .chip.go { color: var(--accent-ink); background: var(--accent); border-color: transparent; }
 .etapa { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .et { font-size: var(--t-sm); font-weight: 600; color: var(--text-3); text-transform: capitalize; }
+.solo { margin: -4px 0 6px; }
+.mandado { flex-basis: 100%; margin: 0; padding-left: 26px; font-size: 11px; color: var(--text-4); }
 .jobs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
 .job { display: flex; min-width: 0; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px 0 8px; border-radius: var(--r-md); transition: background 0.2s; }
 .job:hover { background: var(--surface-hover); }
@@ -491,15 +505,15 @@ a.jn:hover { text-decoration: underline; }
 .ib:hover:not(:disabled) { background: var(--accent-soft); rotate: 90deg; }
 .ib:active:not(:disabled) { scale: var(--press-scale); }
 .people, .pick { display: flex; flex-wrap: wrap; gap: 6px; }
-.person { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: var(--r-pill); font-size: var(--t-md); font-weight: 540; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.person { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: var(--r-pill); font-size: var(--t-md); font-weight: 540; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); }
 .person.aprob { color: var(--st-done); background: var(--st-done-soft); box-shadow: none; }
 .pickable { height: 34px; transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s; }
 .pickable:active { scale: var(--press-scale); }
-.pickable.on { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.pickable.on { color: var(--accent); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .pick-act { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
 .sub-h { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .desc { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
-.hilo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
+.hilo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 12px; border-radius: var(--r-12); background: var(--bg-2); border: 1px solid var(--line); }
 .hilo.open { border-color: color-mix(in srgb, var(--st-blocked) 45%, transparent); }
 .hilo.res { opacity: 0.62; }
 .donde { display: flex; align-items: center; gap: 5px; margin: 0; font-size: var(--t-sm); color: var(--text-3); overflow-wrap: anywhere; }
@@ -513,7 +527,7 @@ a.jn:hover { text-decoration: underline; }
 .desc :deep(.md-code), .desc :deep(.md-table), .cuerpo :deep(.md-code), .cuerpo :deep(.md-table) { contain: inline-size; overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
 .desc :deep(.md-details), .cuerpo :deep(.md-details) { min-width: 0; }
 .actividad { display: grid; gap: 2px; padding: 2px 2px 0; }
-.act-more { justify-self: start; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: 8px; font-size: var(--t-sm); font-weight: 600; color: var(--text-3); transition: background 0.2s, color 0.2s; }
+.act-more { justify-self: start; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: var(--r-sm); font-size: var(--t-sm); font-weight: 600; color: var(--text-3); transition: background 0.2s, color 0.2s; }
 .act-more:hover { background: var(--surface-hover); color: var(--text-2); }
 .act-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .act { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 3px 4px 3px 18px; font-size: 12px; line-height: 1.4; color: var(--text-3); }
@@ -521,7 +535,7 @@ a.jn:hover { text-decoration: underline; }
 .act:first-child::before { top: 50%; }
 .act:last-child::before { bottom: 50%; }
 .act:only-child::before { display: none; }
-.dot { position: absolute; left: 5px; top: calc(3px + 0.7em - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--text-4); }
+.dot { position: absolute; left: 5px; top: calc(3px + 0.7em - 2.5px); width: 5px; height: 5px; border-radius: var(--r-circulo); background: var(--text-4); }
 .act-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .act-t b { font-weight: 600; color: var(--text-2); }
 .veces { font-style: normal; font-weight: 600; color: var(--text-4); }
@@ -534,14 +548,14 @@ a.jn:hover { text-decoration: underline; }
 .hilo-acc .mandar-err { flex-basis: auto; margin: 0; }
 .resuelto { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-sm); font-weight: 600; color: var(--st-done); }
 .comentar { display: grid; gap: 8px; justify-items: end; }
-.comentar textarea { width: 100%; min-height: 64px; padding: 10px 12px; resize: vertical; border-radius: 12px; font: inherit; font-size: 14px; line-height: 1.45; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
-.comentar textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.comentar textarea { width: 100%; min-height: 64px; padding: 10px 12px; resize: vertical; border-radius: var(--r-12); font: inherit; font-size: 14px; line-height: 1.45; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
+.comentar textarea:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .file { min-width: 0; }
 .fh { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: var(--r-md); text-align: left; transition: background 0.2s; }
 .fh:hover:not(:disabled) { background: var(--surface-hover); }
 .fh:disabled { cursor: default; }
-.kind { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; font-style: normal; font-size: var(--t-xs); font-weight: 700; color: var(--st-blocked); background: var(--st-blocked-soft); }
+.kind { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: var(--r-5); font-style: normal; font-size: var(--t-xs); font-weight: 700; color: var(--st-blocked); background: var(--st-blocked-soft); }
 .kind.add { color: var(--st-done); background: var(--st-done-soft); }
 .kind.del { color: var(--danger); background: var(--danger-soft); }
 .kind.mv { color: var(--st-working); background: var(--st-working-soft); }
@@ -564,20 +578,19 @@ a.jn:hover { text-decoration: underline; }
 .confirm { display: grid; gap: 8px; }
 .confirm p { margin: 0; font-size: var(--t-lg); font-weight: 560; color: var(--text); }
 .confirm .btn { flex: 1; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 14px; border-radius: 12px; font-size: 14px; font-weight: 620; white-space: nowrap; transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s, filter 0.2s; }
-.btn:active:not(:disabled) { scale: var(--press-scale); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn { height: 44px; border-radius: var(--r-12); font-weight: 620; transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s, filter 0.2s; }
+.btn:disabled { opacity: 0.45; }
 .go { background: var(--accent); color: var(--accent-ink); }
-.go:hover:not(:disabled) { box-shadow: 0 0 0 4px var(--accent-soft), 0 8px 26px -10px var(--accent); }
+.go:hover:not(:disabled) { box-shadow: var(--sombra-resalte); }
 .go.busy:disabled { opacity: 0.85; }
 .ok { color: var(--st-done); background: var(--st-done-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-done) 40%, transparent); }
 .aprob:hover:not(:disabled) { filter: brightness(1.1); }
-.ghost { color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.ghost { color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); }
 .ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); }
 .danger-ghost { color: var(--danger); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent); }
 .danger-ghost:hover:not(:disabled) { background: var(--danger-soft); }
 .lbl-x { display: none; }
-.spin { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+.spin { width: 14px; height: 14px; border-radius: var(--r-circulo); border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
 @keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
 @media (max-width: 1023.98px) {
   .det { background: var(--bg); }

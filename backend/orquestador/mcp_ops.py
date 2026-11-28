@@ -15,7 +15,7 @@ from .mcp_canal import MODOS_NO_PERMITIDOS, ErrorCanal
 from .redaccion import redactar
 from .transcript import parse_items
 
-log = logging.getLogger("orquestador.mcp")
+log = logging.getLogger(__name__)
 
 MAX_SESIONES = 50
 MAX_PEDIDOS = 10
@@ -274,15 +274,75 @@ class OpsAcciones:
         texto = _texto(args, "texto", 3900)
         return self._respuesta(self.ps.mensaje(destino, texto, *self._quien(ident), via="mcp"))
 
+    async def _disparo(self, ident: dict, args: dict) -> dict:
+        claves = [k for k in ("cuando", "en_minutos", "al_terminar") if k in args]
+        if len(claves) != 1:
+            raise ErrorCanal("argumentos_invalidos", "Pasá exactamente uno: `cuando`, `en_minutos` o `al_terminar`.")
+        if "cuando" in args:
+            return {"tipo": "hora", "hora": _texto(args, "cuando", 40)}
+        if "en_minutos" in args:
+            return {"tipo": "en", "minutos": _entero(args, "en_minutos", 0, 1, 720)}
+        al = args["al_terminar"]
+        if not isinstance(al, dict) or len(al) != 1 or not set(al) <= {"sesion", "mr"}:
+            raise ErrorCanal("argumentos_invalidos", "`al_terminar` es {\"sesion\": id} o {\"mr\": \"proyecto:iid\"}.")
+        if "mr" in al:
+            return {"tipo": "pipeline_termina", "mr": al["mr"] if isinstance(al["mr"], str) else ""}
+        sel = al["sesion"]
+        if not isinstance(sel, str) or not sel.strip() or len(sel) > 64:
+            raise ErrorCanal("argumentos_invalidos", "`al_terminar.sesion` tiene que ser el id de una sesión.")
+        ses = next((s for s in await self._sesiones() if s.get("id") == sel.strip()), None)
+        if ses is None:
+            raise ErrorCanal("no_encontrada", "No hay una sesión con ese id.")
+        return {"tipo": "sesion_termina", "sesion": ses["id"], "nombre": ses.get("nombre") or ses["id"]}
+
     async def programar(self, ident: dict, args: dict) -> dict:
-        _solo(args, ("texto", "cuando", "sesion"))
+        from .despertadores import DespertadorError, validar_disparo
+
+        _solo(args, ("texto", "cuando", "en_minutos", "al_terminar", "sesion"))
         texto = _texto(args, "texto", 3900)
-        cuando = _texto(args, "cuando", 40)
-        if "sesion" in args:
-            destino = await self._destino(ident, args.get("sesion"))
-        else:
+        disparo = await self._disparo(ident, args)
+        try:
+            disparo = validar_disparo(disparo)
+        except DespertadorError as exc:
+            raise ErrorCanal("argumentos_invalidos", exc.mensaje)
+        propia = "sesion" not in args or (isinstance(args["sesion"], str) and args["sesion"].strip()
+                                          in (ident["sesion_id"], ident["pane_id"]))
+        if propia and self.ps.despertadores is not None:
+            pane, _, nombre = self._quien(ident)
+            try:
+                d = self.ps.despertar_propia(texto, disparo, pane, nombre)
+            except DespertadorError as exc:
+                raise ErrorCanal(exc.codigo, exc.mensaje)
+            return {"despertador_id": d["id"], "estado": "programado", "cuando": d["cuando_texto"]}
+        if propia:
             destino = {"pane_id": ident["sesion_id"], "nombre": ident.get("nombre") or ident["sesion_id"]}
-        return self._respuesta(self.ps.programada(texto, cuando, destino, *self._quien(ident), via="mcp"))
+        else:
+            destino = await self._destino(ident, args.get("sesion"))
+        return self._respuesta(self.ps.programada(texto, None, destino, *self._quien(ident), via="mcp",
+                                                  disparo=disparo))
+
+    def _servicio_despertadores(self):
+        if self.ps.despertadores is None:
+            raise ErrorCanal("no_disponible", "Los despertadores no están disponibles.")
+        return self.ps.despertadores
+
+    async def despertadores(self, ident: dict, args: dict) -> dict:
+        _solo(args, ())
+        desp = self._servicio_despertadores()
+        campos = ("id", "destino", "texto", "disparo", "estado", "cuando_texto", "vence", "entregado")
+        items = [{k: d.get(k) for k in campos} for d in desp.listar(origen_pane=ident["pane_id"])[:30]]
+        return {"items": items}
+
+    async def cancelar_despertador(self, ident: dict, args: dict) -> dict:
+        from .despertadores import DespertadorError
+
+        _solo(args, ("despertador_id",))
+        did = _texto(args, "despertador_id", 64)
+        try:
+            d = self._servicio_despertadores().cancelar(did, origen_pane=ident["pane_id"])
+        except DespertadorError as exc:
+            raise ErrorCanal(exc.codigo, exc.mensaje)
+        return {"despertador_id": d["id"], "estado": d["estado"]}
 
     async def tarea_ticket(self, ident: dict, args: dict) -> dict:
         _solo(args, ("ticket", "carpeta", "nota"))
@@ -292,6 +352,15 @@ class OpsAcciones:
         if not isinstance(nota, str) or len(nota) > 2000:
             raise ErrorCanal("argumentos_invalidos", "`nota` tiene que ser un texto de hasta 2000 caracteres.")
         return self._respuesta(self.ps.tarea(ticket, carpeta, nota, *self._quien(ident), via="mcp"))
+
+    async def tarea(self, ident: dict, args: dict) -> dict:
+        _solo(args, ("carpeta", "tarea", "nombre", "base"))
+        data = {"accion": "tarea", "carpeta": _texto(args, "carpeta", 4096), "mensaje": _texto(args, "tarea", 3500)}
+        if args.get("nombre") is not None:
+            data["nombre"] = args["nombre"]
+        if args.get("base") is not None:
+            data["base"] = args["base"]
+        return await self._desde_payload(ident, data)
 
     def _propio(self, ident: dict, pid: str) -> dict:
         item = self.store.get(pid)
@@ -337,4 +406,6 @@ class OpsAcciones:
 
     def handlers(self) -> dict:
         return {"abrir": self.abrir, "cerrar": self.cerrar, "cursor": self.cursor, "mensaje": self.mensaje,
-                "programar": self.programar, "tarea_ticket": self.tarea_ticket, "estado_pedido": self.estado_pedido}
+                "programar": self.programar, "tarea_ticket": self.tarea_ticket, "tarea": self.tarea,
+                "estado_pedido": self.estado_pedido,
+                "despertadores": self.despertadores, "cancelar_despertador": self.cancelar_despertador}

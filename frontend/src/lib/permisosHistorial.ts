@@ -25,14 +25,15 @@ function horaTexto(iso?: string): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const dos = (n: number) => String(n).padStart(2, '0')
+  return `${dos(d.getDate())}/${dos(d.getMonth() + 1)} ${dos(d.getHours())}:${dos(d.getMinutes())}`
 }
 
 function decisionTexto(it: RegistroPermiso): string {
   if (it.decision) return DECISION[it.decision]
   if (it.quien === 'politica' || it.quien === 'centinela') return 'Aprobado'
   if (it.categoria === 'usuario') return 'Te preguntó'
-  return '—'
+  return 'Sin decisión'
 }
 
 function detalleTexto(entrada: RegistroPermiso['entrada']): string {

@@ -173,7 +173,6 @@ watch(
 <template>
   <Transition :css="false" appear @enter="onEnter" @leave="onLeave">
     <section v-if="show" ref="card" class="dc" :data-kind="view?.tipo" :data-done="done" aria-label="Pedido de Claude Code" data-dialog>
-      <i class="edge" aria-hidden="true" />
       <div class="stagger">
         <!-- pedido de permiso (ganchos) -->
         <PedidoCard
@@ -191,7 +190,7 @@ watch(
         <!-- permission -->
         <template v-else-if="permiso">
           <div class="top">
-            <span class="kicker mono">permiso</span>
+            <span class="kicker">Permiso</span>
             <span class="tool mono">{{ permiso.herramienta }}</span>
             <span v-if="done" class="stamp mono"><Icon name="check" :size="12" /> Respondido</span>
           </div>
@@ -228,7 +227,7 @@ watch(
         <!-- question -->
         <template v-else-if="pregunta && cur">
           <div class="top">
-            <span class="kicker mono">pregunta</span>
+            <span class="kicker">Pregunta</span>
             <span v-if="many" class="tool mono">{{ summary ? 'Revisá' : `${step + 1} de ${qs.length}` }}</span>
             <span v-else-if="cur.header" class="tool mono">{{ cur.header }}</span>
             <span v-if="done" class="stamp mono"><Icon name="check" :size="12" /> Respondido</span>
@@ -285,7 +284,7 @@ watch(
 
         <!-- unknown -->
         <template v-else-if="view?.tipo === 'desconocido'">
-          <div class="top"><span class="kicker mono">sin reconocer</span></div>
+          <div class="top"><span class="kicker">Sin reconocer</span></div>
           <h2 class="title">Claude espera algo que no sé mostrarte</h2>
           <p class="desc">{{ vivo ? 'Abrí la terminal para verlo y responderlo. Desde acá no mando nada que no entienda.' : 'Respondelo en la terminal. Desde acá no mando nada que no entienda.' }}</p>
           <div class="actions">
@@ -317,18 +316,9 @@ watch(
   overflow: hidden;
   transition: border-color 0.4s, box-shadow 0.5s;
 }
-.edge {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--st-blocked);
-}
 .dc[data-done='true'] {
   border-color: color-mix(in srgb, var(--st-done) 45%, transparent);
   box-shadow: 0 0 0 4px var(--st-done-soft);
-}
-.dc[data-done='true'] .edge {
-  background: var(--st-done);
 }
 .stagger {
   display: grid;
@@ -342,16 +332,17 @@ watch(
   flex-wrap: wrap;
 }
 .kicker {
-  font-size: var(--t-xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: var(--t-sm);
   font-weight: 600;
   color: var(--st-blocked);
+}
+.dc[data-done='true'] .kicker {
+  color: var(--text-3);
 }
 .tool {
   font-size: 11px;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   color: var(--text-3);
   background: var(--bg-2);
   border: 1px solid var(--line);
@@ -362,11 +353,9 @@ watch(
   align-items: center;
   gap: 5px;
   font-size: var(--t-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--st-done);
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   border: 1px solid color-mix(in srgb, var(--st-done) 45%, transparent);
 }
 .title {
@@ -445,23 +434,16 @@ watch(
   margin-top: 2px;
 }
 .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
   height: 46px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 15px;
   font-weight: 620;
   transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s;
 }
-.btn:active:not(:disabled) {
-  scale: var(--press-scale);
-}
 .btn:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 .btn.busy:disabled {
   opacity: 0.85;
@@ -476,7 +458,7 @@ watch(
 .ghost {
   color: var(--text-2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .ghost:hover:not(:disabled) {
   color: var(--text);
@@ -487,7 +469,7 @@ watch(
   font-size: var(--t-lg);
   color: var(--st-blocked);
   background: transparent;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-blocked) 40%, transparent);
+  box-shadow: var(--sombra-aro-bloqueado);
 }
 .always:hover:not(:disabled) {
   background: var(--st-blocked-soft);
@@ -497,7 +479,7 @@ watch(
   font-size: var(--t-lg);
   color: var(--text-2);
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .mode svg {
   color: var(--st-blocked);
@@ -529,9 +511,9 @@ watch(
   min-height: 48px;
   padding: 11px 14px;
   text-align: left;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, box-shadow 0.25s, scale 0.3s var(--spring);
 }
 .choice:active:not(:disabled) {
@@ -539,7 +521,7 @@ watch(
 }
 .choice[aria-checked='true'] {
   background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: var(--sombra-marca-15);
 }
 .choice:disabled {
   opacity: 0.6;
@@ -550,16 +532,16 @@ watch(
   width: 18px;
   height: 18px;
   margin-top: 1px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   box-shadow: inset 0 0 0 1.5px var(--text-4);
   transition: box-shadow 0.25s, background 0.25s;
 }
 .choice[aria-checked='true'] .dot {
   background: radial-gradient(circle, var(--accent) 0 4.5px, transparent 5.5px);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: var(--sombra-marca-15);
 }
 .choice.multi .dot {
-  border-radius: 6px;
+  border-radius: var(--r-xs);
 }
 .choice.multi[aria-checked='true'] .dot {
   background: var(--accent) radial-gradient(circle, transparent 0, transparent 0);
@@ -586,9 +568,9 @@ watch(
   width: 100%;
   padding: 11px 14px;
   text-align: left;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .rq {
   font-size: 13px;
@@ -626,7 +608,7 @@ watch(
   width: 100%;
   resize: none;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font: inherit;
   font-size: 16px;
   line-height: 1.45;
@@ -638,7 +620,7 @@ watch(
 }
 .otro textarea:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: var(--sombra-foco);
 }
 .count {
   margin: 0;
@@ -652,7 +634,7 @@ watch(
 .spin {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;

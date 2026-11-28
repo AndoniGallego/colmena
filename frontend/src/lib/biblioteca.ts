@@ -1,5 +1,5 @@
 import type { LibFilters, LibItem, LibKind, ResumenSemanal } from '../api/types'
-import { lenientJson } from './fence'
+import { lenientJson } from './bloques'
 import { toDiagrama, type Diagrama } from './diagrama'
 import { toPruebas, type Pruebas } from './pruebas'
 import { toReunion, type ReunionGuardada } from './reunion'
@@ -72,9 +72,9 @@ export const TYPE_GROUPS: TypeGroup[] = [
   { key: '1', label: 'Todo', tipo: [] },
   { key: '2', label: 'Páginas', tipo: ['html'] },
   { key: '3', label: 'Imágenes', tipo: ['image', 'svg', 'gif'] },
-  { key: '4', label: 'PDF', tipo: ['pdf'] },
+  { key: '4', label: 'PDF y Office', tipo: ['pdf', 'office'] },
   { key: '5', label: 'Diagramas', tipo: ['diagrama'] },
-  { key: '6', label: 'Otros', tipo: ['text', 'video', 'remoto', 'otro'] },
+  { key: '6', label: 'Otros', tipo: ['markdown', 'text', 'video', 'remoto', 'otro'] },
   { key: '7', label: 'Pruebas', tipo: ['pruebas'] },
   { key: '8', label: 'Reuniones', tipo: ['reunion'] },
   { key: '9', label: 'Resúmenes', tipo: ['resumen'] },
@@ -172,6 +172,8 @@ export function resumenOf(item: LibItem): ResumenSemanal | null {
 
 export const KIND_LABEL: Record<LibKind, string> = {
   html: 'Página',
+  markdown: 'Texto',
+  office: 'Documento',
   image: 'Imagen',
   svg: 'SVG',
   gif: 'GIF',
@@ -211,20 +213,19 @@ export interface DayGroup {
 }
 
 export function groupByDay(items: LibItem[], now: number): DayGroup[] {
-  const out: DayGroup[] = []
-  for (const item of items) {
-    const key = dayKey(item.ts)
-    const last = out[out.length - 1]
-    if (last?.key === key) last.items.push(item)
-    else out.push({ key, label: dayLabel(key, now), items: [item] })
+  const time = (i: LibItem) => {
+    const t = Date.parse(i.ts)
+    return Number.isNaN(t) ? -Infinity : t
   }
-  return out
-}
-
-export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  const sorted = [...items].sort((a, b) => time(b) - time(a))
+  const byKey = new Map<string, DayGroup>()
+  for (const item of sorted) {
+    const key = dayKey(item.ts)
+    const g = byKey.get(key)
+    if (g) g.items.push(item)
+    else byKey.set(key, { key, label: dayLabel(key, now), items: [item] })
+  }
+  return [...byKey.values()]
 }
 
 /** Gradient seed from the id, so a cover looks the same every time. */
@@ -243,10 +244,10 @@ export function viewerKind(item: LibItem): ViewerKind {
   if (item.kind === 'reunion') return 'reunion'
   if (item.kind === 'resumen') return 'resumen'
   if (!item.servible) return 'gone'
-  if (item.kind === 'html' || item.kind === 'svg') return 'frame'
+  if (item.kind === 'html' || item.kind === 'svg' || item.kind === 'markdown') return 'frame'
   if (item.kind === 'image' || item.kind === 'gif') return 'image'
   if (item.kind === 'video') return 'video'
-  if (item.kind === 'pdf') return 'pdf'
+  if (item.kind === 'pdf' || item.kind === 'office') return 'pdf'
   return item.kind === 'text' ? 'text' : 'gone'
 }
 

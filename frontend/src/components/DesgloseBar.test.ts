@@ -28,7 +28,7 @@ describe('DesgloseBar', () => {
     expect(html).toContain('tienda')
     expect(html).not.toContain('data-tipo="centinela"')
     expect(html).toContain('aria-expanded="false"')
-    expect(html).toContain('900 entrada · 7.2 k caché · 900 salida · 4 mensajes')
+    expect(html).toContain('900 entrada · 7k caché · 900 salida · 4 mensajes')
     expect(html).toMatch(/>90<!--[^>]*-->%|>90%/)
     expect(html).toContain('2,50')
     expect(html).toMatch(/≈ —/)

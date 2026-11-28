@@ -2,10 +2,14 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import { auth, boardState, boot, viewRequest } from './state/app'
 import { summarize } from './state/boardReducer'
+import { CLAVES } from './lib/storage'
 import LoginScreen from './components/LoginScreen.vue'
 import TopBar from './components/TopBar.vue'
 import CartelRapido from './components/CartelRapido.vue'
+import AvisoAccion from './components/AvisoAccion.vue'
+import { cancelarAvisosAlPerderSesion } from './state/avisoSesion'
 import BoardPanel from './components/BoardPanel.vue'
+import PanelVacio from './components/PanelVacio.vue'
 import MobileTabs from './components/MobileTabs.vue'
 import { initTerminalNav, openTerminalId } from './state/terminales'
 import { correrGancho, piezas } from './piezas'
@@ -60,6 +64,7 @@ const esVistaPieza = (v: View) => seccionesPieza.some((s) => s.id === v)
 const PAGES = computed(() => mobilePageOrder(mrs.habilitado, seccionesPieza))
 const pageOf = (v: View) => mobilePageIndex(PAGES.value, v)
 const mobileCols = computed(() => (!desktop.value ? PAGES.value.length : 6))
+cancelarAvisosAlPerderSesion()
 watch(
   () => mrs.habilitado,
   (on) => {
@@ -129,7 +134,7 @@ watch(openTerminalId, (id) => {
 })
 
 // ---------- desktop: ancho del tablero, arrastrable ----------
-const tablero = useAncho({ clave: 'orq.anchoTablero', min: 320, minResto: 560, porDefecto: (c) => c * 0.4 })
+const tablero = useAncho({ clave: CLAVES.anchoTablero, min: 320, minResto: 560, porDefecto: (c) => c * 0.4 })
 const columnas = computed(() => desktop.value && view.value !== 'biblioteca' && !esVistaPieza(view.value) && view.value !== 'mrs' && view.value !== 'notas')
 
 // ---------- desktop: the right column swaps between conversations ----------
@@ -317,7 +322,7 @@ onMounted(() => {
     />
 
     <div v-else-if="auth === 'forbidden' || auth === 'offline'" key="error" class="fallback">
-      <p class="fallback-code mono">{{ auth === 'forbidden' ? '403' : 'sin señal' }}</p>
+      <p class="fallback-code mono">{{ auth === 'forbidden' ? '403' : 'Sin señal' }}</p>
       <h1>{{ auth === 'forbidden' ? 'Esta red no tiene acceso' : 'No llego al servidor' }}</h1>
       <p class="fallback-sub">
         {{
@@ -354,6 +359,7 @@ onMounted(() => {
           :style="!desktop ? { gridTemplateColumns: `repeat(${mobileCols}, 100%)` } : undefined"
         >
           <BoardPanel ref="boardPane" class="pane pane-board" :inert="!desktop && view !== 'board'" />
+          <PanelVacio v-if="desktop && columnas && !openSessionId && !openTerminalId" class="pane pane-vacio" />
           <MrsView
             v-if="mrs.habilitado"
             ref="mrsPane"
@@ -410,6 +416,7 @@ onMounted(() => {
   </template>
   <CommandPalette v-if="auth === 'ready'" />
   <CartelRapido v-if="auth === 'ready'" />
+  <AvisoAccion v-if="auth === 'ready'" />
 
 </template>
 
@@ -499,6 +506,10 @@ onMounted(() => {
 .desktop .pane-board {
   border-right: 1px solid var(--line);
 }
+.pane-vacio {
+  grid-column: 2;
+  grid-row: 1;
+}
 
 .splash {
   height: 100dvh;
@@ -517,8 +528,7 @@ onMounted(() => {
 .fallback-code {
   color: var(--st-blocked);
   font-size: 13px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   margin: 0 0 10px;
 }
 .fallback h1 {

@@ -14,6 +14,8 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
+from .almacen import private_write
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PBKDF2_ITERATIONS = 200_000
 MIN_PIN_LENGTH = 8
@@ -22,33 +24,6 @@ DEFAULT_CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "htt
                 "https://cdn.tailwindcss.com", "https://code.jquery.com"]
 UPLOADS_DIR = Path.home() / ".local" / "share" / "orquestador" / "uploads"
 DEFAULT_PLAN_CWDS: list = []
-
-
-def private_write(path: Path, text: str) -> None:
-    tmp = path.with_name(f"{path.name}.{secrets.token_hex(6)}.tmp")
-    try:
-        fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-        try:
-            dir_fd = os.open(path.parent, os.O_RDONLY)
-            try:
-                os.fsync(dir_fd)
-            finally:
-                os.close(dir_fd)
-        except OSError:
-            pass
-    except Exception:
-        if tmp.exists():
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-        raise
 
 
 def normalize_origin(value: str) -> str:

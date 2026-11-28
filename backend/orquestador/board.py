@@ -12,11 +12,11 @@ from .fondo import FondoService
 from .internas import filtrar_snapshot
 from .enchufe import Terminales, como_snapshot, sesion_propia
 from .enchufe.base import Ilegible, TerminalesError
-from .estado_sesiones import EstadoSesiones, aplicar_fuente
+from .estado_sesiones import EstadoSesiones, agentes_del_tablero, aplicar_fuente
 from .opciones import analizar
 from .terminales import ProcessInfoCache, terminal_panes, terminals_by_tab
 
-log = logging.getLogger("orquestador.board")
+log = logging.getLogger(__name__)
 DEBOUNCE = 0.3
 STATUSES = {"idle", "working", "blocked", "done", "unknown"}
 
@@ -140,18 +140,12 @@ def fingerprint(board: dict) -> str:
     return json.dumps({k: v for k, v in board.items() if k != "updated_at"}, sort_keys=True)
 
 
-def _agents(board: dict):
-    for ws in board.get("workspaces", []):
-        for tab in ws.get("tabs", []):
-            yield from tab.get("agents", [])
-
-
 def find_session_agent(board: dict, session_id: str) -> Optional[dict]:
-    return next((a for a in _agents(board) if a.get("session_id") == session_id), None)
+    return next((a for a in agentes_del_tablero(board) if a.get("session_id") == session_id), None)
 
 
 def session_activity(board: dict) -> dict:
-    return {a["session_id"]: a.get("transcript_mtime") for a in _agents(board) if a.get("session_id")}
+    return {a["session_id"]: a.get("transcript_mtime") for a in agentes_del_tablero(board) if a.get("session_id")}
 
 
 class BoardHub:
@@ -188,7 +182,7 @@ class BoardHub:
     def _marcar_trabas(self, board: dict) -> None:
         if self.trabas is None:
             return
-        for agent in _agents(board):
+        for agent in agentes_del_tablero(board):
             sid = agent.get("session_id")
             traba = self.trabas(sid) if sid else None
             if traba:

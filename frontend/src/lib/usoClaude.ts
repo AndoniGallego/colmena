@@ -1,5 +1,17 @@
-import type { DiosDia, DiosTokens } from '../api/types'
-import { fmtTokens } from './tokens'
+import { fmtTokens } from './formato'
+
+export interface DiosTokens {
+  input: number
+  cache_write: number
+  cache_read: number
+  output: number
+  mensajes: number
+  total: number
+}
+
+export interface DiosDia extends DiosTokens {
+  fecha: string
+}
 
 export type UsoRango = 'hoy' | '7d' | '30d'
 export type UsoAgrupar = 'sesiones' | 'proyectos' | 'modelos'

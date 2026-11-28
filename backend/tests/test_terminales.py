@@ -3,13 +3,10 @@ import json
 
 import pytest
 
-from conftest import SID, make_snapshot
-from orquestador.board import build_board
-from orquestador.digest import DigestService
 from orquestador.enchufe import TerminalesError
 from orquestador.enchufe.herdr import info_de_process_json
 from orquestador.terminales import cortar, huella_de, parse_process, short_cwd
-from terminales_support import ANSI, aplicar_snapshot, info_proceso, make_terminales, process_info, snap_de
+from terminales_support import ANSI, aplicar_snapshot, info_proceso, make_terminales, snap_de
 
 
 @pytest.fixture

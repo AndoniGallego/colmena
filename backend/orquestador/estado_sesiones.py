@@ -31,7 +31,8 @@ _ACTIVIDAD = frozenset({"SessionStart", "UserPromptSubmit", "PreToolUse", "Permi
 class RegistroSesion:
     pane_id: str
     session_id: str | None
-    estado: str
+    # Estado del hilo principal; `estado` es el efectivo (bloqueado si un subagente espera un permiso).
+    principal: str
     usando: str | None
     ultimo_mensaje: str | None
     ultimo_evento: float
@@ -40,16 +41,27 @@ class RegistroSesion:
     stop_en: float | None
     herramientas_en_turno: bool = False
     herramientas_previas_stop: set[str] = field(default_factory=set)
+    # Permisos pendientes de subagentes: agent_id -> tool_use_id ("" si no vino).
+    permisos_sub: dict[str, set[str]] = field(default_factory=dict)
+
+    @property
+    def estado(self) -> str:
+        return "blocked" if self.permisos_sub else self.principal
+
+    @estado.setter
+    def estado(self, valor: str) -> None:
+        self.principal = valor
 
 
-def _agentes(board: dict):
-    for ws in board.get("workspaces", []):
+def agentes_del_tablero(board: "dict | None"):
+    """Los agentes (sesiones) de todas las pestañas del tablero; tolera None."""
+    for ws in (board or {}).get("workspaces", []):
         for tab in ws.get("tabs", []):
             yield from tab.get("agents", [])
 
 
 def _pane_ids(board: dict) -> set[str]:
-    return {a["pane_id"] for a in _agentes(board) if a.get("pane_id")}
+    return {a["pane_id"] for a in agentes_del_tablero(board) if a.get("pane_id")}
 
 
 def dueno_de(ids: Ids, board: dict | None) -> str | None:
@@ -63,7 +75,7 @@ def dueno_de(ids: Ids, board: dict | None) -> str | None:
     if ids.herdr_pane and ids.herdr_pane in panes:
         return ids.herdr_pane
     if ids.claude:
-        for agent in _agentes(board):
+        for agent in agentes_del_tablero(board):
             if agent.get("session_id") == ids.claude:
                 return agent.get("pane_id")
     return None
@@ -112,6 +124,9 @@ class EstadoSesiones:
         tid = msg.tool_use_id
         if tid is not None:
             return (scope, msg.evento, tid)
+        if msg.agent_id is not None:
+            # Dos subagentes pueden pedir permiso a la vez sin tool_use_id: no son el mismo evento.
+            return (scope, msg.evento, None, msg.agent_id)
         extra = None
         if msg.evento == "Notification":
             nt = msg.datos.get("notification_type")
@@ -143,7 +158,7 @@ class EstadoSesiones:
             reg = RegistroSesion(
                 pane_id=pane_id,
                 session_id=msg.ids.claude,
-                estado="idle",
+                principal="idle",
                 usando=None,
                 ultimo_mensaje=None,
                 ultimo_evento=ahora,
@@ -185,12 +200,22 @@ class EstadoSesiones:
         reg.ultimo_evento = ahora
 
         evento = msg.evento
+        agente = msg.agent_id
+        if evento == "SubagentStop" and agente is None:
+            return True
+        if agente is not None:
+            # Las herramientas de un subagente no dicen nada del turno principal: no lo reabren ni cortan la espera.
+            self._de_subagente(reg, msg, agente, ahora)
+            self._avisar(pane_id, evento)
+            return True
         if evento in _ACTIVIDAD:
             self._cancelar_espera(pane_id)
         if evento == "SessionStart":
             reg.estado = "idle"
+            reg.permisos_sub.clear()
         elif evento == "UserPromptSubmit":
             reg.estado = "working"
+            reg.permisos_sub.clear()
             reg.herramientas_previas_stop.clear()
             reg.herramientas_en_turno = False
             self._pre_pendientes.pop(pane_id, None)
@@ -205,9 +230,14 @@ class EstadoSesiones:
         elif evento in ("PostToolUse", "PostToolUseFailure"):
             tid = msg.tool_use_id
             pend = self._pre_pendientes.get(pane_id)
+            if evento == "PostToolUseFailure" and msg.datos.get("is_interrupt") is True and pend and tid in pend:
+                # Esc en la terminal: Claude Code corta el turno sin Stop. Una interrupción de otro turno no cuenta.
+                self._cortar_turno(reg, pane_id)
+                self._avisar(pane_id, evento)
+                return True
             if pend and tid:
                 pend.discard(tid)
-            mantener_estado = (reg.estado == "done" and not tid) or (
+            mantener_estado = (reg.principal == "done" and not tid) or (
                 bool(tid) and tid in reg.herramientas_previas_stop
             )
             if not mantener_estado:
@@ -216,7 +246,7 @@ class EstadoSesiones:
             reg.estado = "blocked"
             reg.pr_desde = ahora
         elif evento == "Notification" and notif == "permission_prompt":
-            if reg.estado != "done":
+            if reg.principal != "done":
                 pend = self._pre_pendientes.get(pane_id) or set()
                 if pend and (reg.pr_desde is None or reg.pr_desde < reg.pre_desde):
                     reg.estado = "blocked"
@@ -243,6 +273,40 @@ class EstadoSesiones:
             except Exception:
                 log.exception("al_stop falló")
 
+    def _de_subagente(self, reg: RegistroSesion, msg: MensajeGancho, agente: str, ahora: float) -> None:
+        evento = msg.evento
+        tid = msg.tool_use_id or ""
+        if evento == "PermissionRequest":
+            reg.permisos_sub.setdefault(agente, set()).add(tid)
+            reg.pr_desde = ahora
+            return
+        pend = reg.permisos_sub.get(agente)
+        if pend is None:
+            return
+        # Solo suelta que ese subagente siguió o terminó; una notificación suya no dice que se resolvió.
+        if evento in ("PreToolUse", "SubagentStop"):
+            pend.clear()
+        elif evento in ("PostToolUse", "PostToolUseFailure"):
+            pend.discard(tid if tid in pend else "")
+        if not pend:
+            del reg.permisos_sub[agente]
+
+    def _cortar_turno(self, reg: RegistroSesion, pane_id: str) -> None:
+        self._cancelar_espera(pane_id)
+        reg.estado = "idle"
+        reg.herramientas_en_turno = False
+        # Los PostToolUse tardíos de lo que quedó cortado no reabren el turno (como tras un Stop).
+        reg.herramientas_previas_stop = set(self._pre_pendientes.pop(pane_id, ()))
+
+    def interrumpir(self, pane_id: str) -> bool:
+        """Frenar de Colmena mandó el Esc: Claude Code corta el turno y no dispara Stop."""
+        reg = self._registros.get(pane_id)
+        if reg is None or reg.principal != "working":
+            return False
+        self._cortar_turno(reg, pane_id)
+        self._avisar(pane_id, "Interrupcion")
+        return True
+
     def _aplicar_stop(self, reg: RegistroSesion, pane_id: str, msg: MensajeGancho, ahora: float) -> None:
         reg.estado = "done"
         reg.stop_en = ahora
@@ -255,7 +319,7 @@ class EstadoSesiones:
         self._pre_pendientes.pop(pane_id, None)
 
     def _debe_esperar(self, reg: RegistroSesion, pane_id: str, msg: MensajeGancho) -> bool:
-        if not es_guardian(pane_id) or reg.estado != "working" or not reg.herramientas_en_turno:
+        if not es_guardian(pane_id) or reg.principal != "working" or not reg.herramientas_en_turno:
             return False
         if self._hook_instalado is None or not self._hook_instalado():
             return False
@@ -310,7 +374,7 @@ class EstadoSesiones:
     def marcar_visto(self, session_id: str) -> bool:
         cambio = False
         for reg in self._registros.values():
-            if reg.session_id == session_id and reg.estado == "done":
+            if reg.session_id == session_id and reg.principal == "done":
                 reg.estado = "idle"
                 cambio = True
         return cambio
@@ -328,7 +392,7 @@ def _estado_workspace(statuses: list[str]) -> str:
 
 def _aplicar_ganchos_guardian(out: dict, por_pane: dict[str, RegistroSesion]) -> None:
     tocado = False
-    for agent in _agentes(out):
+    for agent in agentes_del_tablero(out):
         pane_id = agent.get("pane_id")
         if not pane_id or not es_guardian(pane_id):
             continue
@@ -364,7 +428,7 @@ def aplicar_fuente(board: dict, estados: EstadoSesiones | None, fuente: str) -> 
         _aplicar_ganchos_guardian(out, por_pane)
         return out
 
-    for agent in _agentes(out):
+    for agent in agentes_del_tablero(out):
         herdr = agent.get("status")
         agent["status_herdr"] = herdr
         pane_id = agent.get("pane_id")

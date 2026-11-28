@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOGO, LOGO_VARIANTS, abejaGeo, hexPoints, iconSvg, isLogoVariant, monoGeo, panalGeo } from './colmena'
+import { DEFAULT_LOGO, LOGO_VARIANTS, abejaGeo, hexPoints, isLogoVariant, monoGeo, panalGeo } from './colmena'
 import { litCount, markMode } from '../components/logo/marca'
 
 describe('geometría de Colmena', () => {
@@ -21,10 +21,6 @@ describe('geometría de Colmena', () => {
   it('la abeja arranca en un vértice del hexágono grande', () => {
     const g = abejaGeo()
     expect(g.track.startsWith(`M${+g.bee.x.toFixed(2)} ${+g.bee.y.toFixed(2)}`)).toBe(true)
-  })
-
-  it('cada variante genera un SVG de ícono', () => {
-    for (const v of LOGO_VARIANTS) expect(iconSvg(v)).toMatch(/^<svg[^>]+viewBox="0 0 512 512".*<\/svg>$/)
   })
 
   it('valida variantes', () => {

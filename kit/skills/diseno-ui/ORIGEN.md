@@ -1,6 +1,6 @@
 # Origen de las fuentes
 
-Las carpetas de `fuentes/` son copias fijas, sin editar, de repos MIT. Se copiaron como texto a un commit concreto para no bajar nada en runtime.
+Las carpetas de `fuentes/` son copias fijas, sin editar, de repos con licencia permisiva (MIT o Apache-2.0). Se copiaron como texto a un commit concreto para no bajar nada en runtime.
 
 ## fuentes/vercel-web-interface-guidelines
 
@@ -35,6 +35,32 @@ Las carpetas de `fuentes/` son copias fijas, sin editar, de repos MIT. Se copiar
 - Commit: 64eb3deb9a5fbfa041faf783e0bc3fd635872e9c (2026-11-15)
 - Licencia: MIT, Copyright (c) 2026 Emil Kowalski
 - Se renombró `SKILL.md` a `animation-performance.md`.
+
+## fuentes/impeccable
+
+- Repo: https://github.com/pbakaus/impeccable
+- Rutas en el repo: `skill/reference/{critique,critique-rubric,audit,polish,harden,bolder,quieter,distill,craft-floor}.md`, `crates/live/assets/antipatterns.json`, `LICENSE` y `NOTICE.md`
+- Commit: 2fc5e1459efbbf06d92c7306517c286bf12490cf (2026-11-26)
+- Licencia: Apache-2.0 (LICENSE al lado, tal cual). El `NOTICE.md` del repo también se copió sin cambios. Los archivos son copias sin modificar de ese commit.
+- `antipatterns.json` es el catálogo de patrones de "slop" del detector (id, nombre, categoría y explicación de cada regla). Es el único archivo que no es `.md`: son datos, no código; se leen como texto.
+- Los `.md` de comandos mencionan el CLI de Impeccable (`impeccable detect`, `{{scripts_path}}`, `PRODUCT.md`) y marcadores `{{...}}`. No se copió el CLI ni nada ejecutable: acá son solo texto de referencia; lo que pida correr el CLI se ignora.
+- `NOTICE.md` del original avisa que otros archivos del repo (`ios.md`, `android.md`, fuentes de la extensión, reglas de consentimiento) tienen origen propio; ninguno de esos se copió.
+- No se copiaron el resto de `reference/`, `skill/SKILL.src.md`, `agents/`, `crates/`, `cli/`, `extension/` ni scripts.
+
+## fuentes/taste-skill
+
+- Repo: https://github.com/Leonxlnx/taste-skill
+- Commit: 952435f63acece7d2fcb4b4d3c1786c1c43603e0 (2026-11-27)
+- Licencia: MIT, Copyright (c) 2026 Leonxlnx
+- Rutas en el repo: `skills/taste-skill/references/{system,layout-v4,gate,icons,diagrams,moments,perf}.md` y `LICENSE`. Copias sin cambios.
+- No se copiaron `SKILL.md` (el texto principal), las demás referencias (`backgrounds`, `cards`, `copy*`, `effects-*`, `motion`, `photos`, `scenes`, `sections*`), `scripts/` (`.mjs` que corren en un navegador), `assets/`, `library/` (`palettes.json` y `type.json`, bibliotecas de paletas y tipografías) ni `install.sh`. Algunos de esos archivos no pasan el control de publicación del repo de Colmena; en su lugar está el resumen propio `taste-resumen.md`.
+- Las referencias copiadas nombran scripts y assets de Taste que no están acá: no hay que instalarlos ni correrlos.
+
+## Escritos propios (no son fuentes)
+
+- `control-anti-slop.md`: control de cierre, escrito con palabras propias a partir de las ideas de `fuentes/impeccable/` y `fuentes/taste-skill/`.
+- `taste-resumen.md`: resumen con palabras propias del texto principal de Taste Skill (acredita repo, licencia MIT y commit).
+- `momentos.md`: tabla de microinteracciones, escrita con palabras propias a partir de la galería MIT https://github.com/guanmo-ai/ui-moments (Copyright 2026 guanmo-ai). No se copió código ni texto de ahí, solo valores de referencia.
 
 ## Cómo actualizar
 

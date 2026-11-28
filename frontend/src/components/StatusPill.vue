@@ -1,25 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { AgentDisplayStatus } from '../api/types'
+import { ESTADOS, type EstadoVisual } from '../lib/estadoVisual'
 import Icon from './Icon.vue'
 
-const props = defineProps<{ status: AgentDisplayStatus; small?: boolean; label?: string }>()
-const LABEL: Record<AgentDisplayStatus, string> = {
-  idle: 'En espera',
-  working: 'Trabajando',
-  fondo: 'En segundo plano',
-  blocked: 'Bloqueado',
-  done: 'Terminado',
-  unknown: 'Sin agente',
-}
-const text = computed(() => props.label ?? LABEL[props.status])
+const props = defineProps<{ status: EstadoVisual; small?: boolean; label?: string }>()
+const ap = computed(() => ESTADOS[props.status] ?? ESTADOS.unknown)
+const text = computed(() => props.label ?? ap.value.texto)
 </script>
 
 <template>
-  <span class="pill" :class="{ small }" :data-st="status">
+  <span class="pill" :class="{ small }" :data-st="ap.tono" :data-estado="status">
     <span class="glyph">
-      <Icon v-if="status === 'blocked'" name="warn" :size="small ? 11 : 12" />
-      <Icon v-else-if="status === 'done'" name="check" :size="small ? 11 : 12" />
+      <Icon v-if="ap.icono" :name="ap.icono" :size="small ? 11 : 12" />
       <i v-else class="dot" />
     </span>
     <Transition name="lbl" mode="out-in">
@@ -58,9 +50,15 @@ const text = computed(() => props.label ?? LABEL[props.status])
 .pill[data-st='fondo'] { --c: var(--st-fondo); --bg: var(--st-fondo-soft); }
 .pill[data-st='blocked'] { --c: var(--st-blocked); --bg: var(--st-blocked-soft); }
 .pill[data-st='done'] { --c: var(--st-done); --bg: var(--st-done-soft); }
-.pill[data-st='unknown'] { --c: var(--st-unknown); --bg: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+.pill[data-st='unknown'] { --c: var(--st-unknown); --bg: transparent; box-shadow: var(--sombra-aro-2); }
 
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .glyph {
+  flex: none;
   display: grid;
   place-items: center;
   width: 12px;
@@ -69,14 +67,14 @@ const text = computed(() => props.label ?? LABEL[props.status])
   position: relative;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: currentColor;
 }
 .dot::after {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: currentColor;
   opacity: 0.5;
   pointer-events: none;
@@ -93,7 +91,7 @@ const text = computed(() => props.label ?? LABEL[props.status])
 .pill[data-st='fondo'] .dot::after {
   animation: breathe-halo 2.8s var(--ease-in-out) infinite;
 }
-.pill[data-st='blocked'] .glyph {
+.pill[data-estado='blocked'] .glyph {
   animation: nudge 4.2s var(--ease-in-out) infinite;
   transform-origin: 50% 80%;
 }
@@ -102,6 +100,13 @@ const text = computed(() => props.label ?? LABEL[props.status])
   86% { transform: rotate(-14deg); }
   90% { transform: rotate(11deg); }
   94% { transform: rotate(-6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill .glyph,
+  .pill .dot,
+  .pill .dot::after {
+    animation: none;
+  }
 }
 :root[data-motion='soft'] .pill .glyph,
 :root[data-motion='soft'] .pill::after {

@@ -1,10 +1,11 @@
 import { computed, reactive, watch } from 'vue'
-import { ApiError, type CloseSession, type Guardado, type GuardadoAccion, type LimpiezaItem, type LimpiezaPreviewItem } from '../api/types'
+import { ApiError, type CloseSession, type CopiaHuerfana, type Guardado, type GuardadoAccion, type LimpiezaItem, type LimpiezaPreviewItem } from '../api/types'
 import { clampDias, itemKey, marcasIniciales, motivoRevision, selectable } from '../lib/limpieza'
 import { loadLimpiezaDias, saveLimpiezaDias } from '../lib/storage'
 import { newId } from '../lib/reply'
 import { haptic } from '../motion'
-import { accionGuardado, boardState, ejecutarLimpieza, getLimpieza, previewLimpieza } from './app'
+import { accionGuardado, boardState, ejecutarLimpieza, getLimpieza, getLimpiezaCopias, postBorrarCopia, previewLimpieza } from './app'
+import { detalleApi } from '../lib/errores'
 
 export type LimpiezaPaso = 'elegir' | 'revisar' | 'cerrando' | 'fin'
 
@@ -40,8 +41,38 @@ export const lm = reactive({
   tick: 0,
 })
 
+export type CopiaFila = CopiaHuerfana & { estado?: 'borrando' | 'error'; error?: string }
+
+/** Copias aparte sin sesión abierta. Se piden al abrir la hoja; si falla, la sección simplemente no aparece. */
+export const copias = reactive({ lista: [] as CopiaFila[], cargada: false })
+
+export async function refreshCopias(): Promise<void> {
+  try {
+    const lista = await getLimpiezaCopias()
+    copias.lista = lista.map((c) => ({ ...c }))
+    copias.cargada = true
+  } catch {
+    copias.lista = []
+    copias.cargada = false
+  }
+}
+
+/** Solo las borrables o las que ya no están (olvidar); el servidor vuelve a revisar y nunca fuerza. */
+export async function borrarCopiaHuerfana(ruta: string): Promise<void> {
+  const c = copias.lista.find((x) => x.ruta === ruta)
+  if (!c || !(c.borrable || c.olvidable) || c.estado === 'borrando') return
+  c.estado = 'borrando'
+  c.error = ''
+  try {
+    await postBorrarCopia(ruta)
+    copias.lista = copias.lista.filter((x) => x.ruta !== ruta)
+  } catch (e) {
+    c.estado = 'error'
+    c.error = detalleApi(e)
+  }
+}
+
 export const libres = computed(() => lm.items.filter(selectable))
-export const hayCandidatas = computed(() => libres.value.length > 0)
 export const marcadas = computed(() => lm.items.filter((i) => selectable(i) && lm.marcas[itemKey(i)]))
 export const revisadas = computed(() => marcadas.value.filter((i) => !lm.motivos[itemKey(i)] && lm.previews[itemKey(i)]?.preview))
 export const fallidas = computed(() => lm.items.filter((i) => lm.resultados[itemKey(i)] && !lm.resultados[itemKey(i)].ok))
@@ -71,7 +102,7 @@ export async function refreshLimpieza(preseleccion?: string[] | null): Promise<v
     mergeMarks(preseleccion)
   } catch (e) {
     if (mine !== seq) return
-    lm.error = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    lm.error = detalleApi(e)
   } finally {
     if (mine === seq) lm.recalculando = false
   }
@@ -111,6 +142,7 @@ export function abrirLimpieza(preseleccion?: string[] | null) {
   Object.assign(lm, { open: true, paso: 'elegir', previews: {}, motivos: {}, resultados: {}, aviso: '', lote: null, accionando: false, cerrados: 0, salteados: 0, revisando: false })
   if (lm.loaded) mergeMarks(preseleccion)
   void refreshLimpieza(preseleccion)
+  void refreshCopias()
   bump()
 }
 
@@ -183,7 +215,7 @@ export async function revisar(): Promise<void> {
   } catch (e) {
     if (mine !== revSeq) return
     lm.paso = 'elegir'
-    lm.aviso = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    lm.aviso = detalleApi(e)
     bump()
   } finally {
     if (mine === revSeq) lm.revisando = false
@@ -228,7 +260,7 @@ export async function confirmar(sinGuardar = false): Promise<void> {
       abort.signal,
     )
   } catch (e) {
-    const detail = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    const detail = detalleApi(e)
     for (const i of items) if (!lm.resultados[itemKey(i)]) done(i.target_id, { ok: false, error: e instanceof ApiError ? detail : 'No pude confirmar si se cerró: revisá el tablero', sesiones: [] })
   }
   for (const i of items) if (!lm.resultados[itemKey(i)]) done(i.target_id, { ok: false, error: 'No pude confirmar si se cerró: revisá el tablero', sesiones: [] })
@@ -248,7 +280,7 @@ export async function accionLimpieza(accion: GuardadoAccion): Promise<void> {
   try {
     lm.lote = await accionGuardado(g.id, accion)
   } catch (e) {
-    lm.aviso = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    lm.aviso = detalleApi(e)
   } finally {
     lm.accionando = false
   }

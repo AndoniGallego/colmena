@@ -1,4 +1,5 @@
 import { ApiError } from './types'
+import { pedir } from './cliente'
 
 export type PipeEstado = 'ok' | 'fallo' | 'corriendo' | 'cancelado' | 'manual' | 'sin'
 
@@ -50,6 +51,8 @@ export interface MrJob {
   duracion: number
   reintentable: boolean
   permitido_fallar: boolean
+  /** A qué sesión se mandó el error de este job y cuándo (segundos). */
+  mandado: { a: string; ts: number } | null
 }
 
 export interface MrNota {
@@ -105,6 +108,12 @@ export interface MrsListado {
   habilitado: boolean
   /** session_id → ref del MR de su rama. */
   sesiones: Record<string, string>
+  /** Vigilar pipelines tras el push de una sesión (ajuste). */
+  vigilar: boolean
+  /** Refs cuyo pipeline Colmena está mirando ahora. */
+  vigilados: string[]
+  /** Refs con «Mandar solo»: el error va a la sesión sin tarjeta. */
+  autoMandar: string[]
 }
 
 export interface MrRepo {
@@ -162,6 +171,8 @@ export interface MrsApi {
   reviewers(ref: string, usernames: string[]): Promise<void>
   draft(ref: string, draft: boolean): Promise<void>
   pausar(ref: string, pausar: boolean): Promise<void>
+  vigilar(activo: boolean): Promise<void>
+  autoMandar(ref: string, activo: boolean): Promise<void>
   pedirActualizar(ref: string): Promise<void>
   destinos(ref: string): Promise<MrDestinos>
   jobASesion(ref: string, jobId: number, sessionId: string): Promise<void>
@@ -242,7 +253,20 @@ export function normalizeListado(raw: any): MrsListado {
     disponible: raw?.disponible !== false,
     habilitado: raw?.habilitado !== false,
     sesiones,
+    vigilar: raw?.vigilar !== false,
+    vigilados: refs(raw?.vigilados),
+    autoMandar: refs(raw?.auto_mandar),
   }
+}
+
+function refs(raw: unknown): string[] {
+  return lista(raw).filter((r): r is string => typeof r === 'string' && REF_RE.test(r))
+}
+
+function mandado(raw: any): { a: string; ts: number } | null {
+  const a = str(raw?.a, 120)
+  const ts = int(raw?.ts)
+  return a && ts > 0 ? { a, ts } : null
 }
 
 export function normalizeDetalle(raw: any): MrDetalle | null {
@@ -261,6 +285,7 @@ export function normalizeDetalle(raw: any): MrDetalle | null {
       duracion: int(j?.duracion),
       reintentable: bool(j?.reintentable),
       permitido_fallar: bool(j?.permitido_fallar),
+      mandado: mandado(j?.mandado),
     })).filter((j) => j.id),
     hilos: lista(raw.hilos).map((h) => ({
       id: str(h?.id, 64),
@@ -309,28 +334,7 @@ function aSesionBody(sessionId: string) {
 }
 
 async function call(path: string, body?: unknown): Promise<any> {
-  let res: Response
-  try {
-    res = await fetch(path, {
-      method: body === undefined ? 'GET' : 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.status === 401 ? 'La sesión venció, volvé a entrar' : 'GitLab no respondió'
-    try {
-      const d = await res.json()
-      if (typeof d?.detail === 'string') detail = d.detail
-    } catch {
-      /* not json */
-    }
-    const ra = Number(res.headers.get('Retry-After'))
-    throw new ApiError(res.status, detail, Number.isFinite(ra) && ra > 0 ? ra : null)
-  }
+  const res = await pedir(path, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, { fallo: 'GitLab no respondió' })
   return res.json()
 }
 
@@ -350,6 +354,8 @@ export const httpMrsApi: MrsApi = {
   reviewers: async (ref, reviewers) => void (await call(`/api/mrs/${refPath(ref)}/reviewers`, { reviewers })),
   draft: async (ref, draft) => void (await call(`/api/mrs/${refPath(ref)}/draft`, { draft })),
   pausar: async (ref, pausar) => void (await call(`/api/mrs/${refPath(ref)}/pausa`, { pausar })),
+  vigilar: async (activo) => void (await call('/api/mrs/vigilar', { activo })),
+  autoMandar: async (ref, activo) => void (await call(`/api/mrs/${refPath(ref)}/auto-mandar`, { activo })),
   pedirActualizar: async (ref) => void (await call(`/api/mrs/${refPath(ref)}/pedir-actualizar`, {})),
   destinos: async (ref) => normalizeDestinos(await call(`/api/mrs/${refPath(ref)}/destinos`)),
   async jobASesion(ref, jobId, sessionId) {

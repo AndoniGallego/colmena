@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avisoStatus, toAvisoRef } from './avisoCard'
+import { toAvisoRef } from './avisoCard'
 
 describe('toAvisoRef', () => {
   it('acepta pane o session', () => {
@@ -15,8 +15,4 @@ describe('toAvisoRef', () => {
     expect(toAvisoRef({ pane_id: 'w1:p1', tipo: 'otro', titulo: 'a', texto: 'b' })).toBeNull()
   })
 
-  it('mapea tipo a status visual', () => {
-    expect(avisoStatus('pregunta')).toBe('blocked')
-    expect(avisoStatus('fin')).toBe('done')
-  })
 })

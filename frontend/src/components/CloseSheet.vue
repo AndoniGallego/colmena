@@ -249,7 +249,7 @@ function onLeave(el: Element, done: () => void) {
 .btn-danger:disabled {
   background: var(--surface-2);
   color: var(--text-4);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .btn-danger.spinning:disabled {
   background: var(--danger);
@@ -265,7 +265,7 @@ function onLeave(el: Element, done: () => void) {
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   color: var(--st-done);
   background: var(--st-done-soft);
 }

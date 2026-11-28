@@ -1,5 +1,5 @@
 import type { Aviso, AvisoKindBase, FiltroAvisos } from '../api/types'
-import { fechaLarga, hoyLocal, shiftFecha, ymd } from './fechas'
+import { diaLargo, hoyLocal, shiftFecha, ymd } from './fechas'
 
 export type IconoAviso = 'ask' | 'warn' | 'check' | 'terminal' | 'clock' | 'bell' | 'link' | 'merge' | 'moon' | 'calendar' | 'board' | 'library' | 'chat' | 'grid' | 'sun' | 'sparkle' | 'pulse' | 'doc' | 'diagrama' | 'image' | 'film'
 
@@ -57,7 +57,7 @@ export const diaDeAviso = (ts: number) => ymd(new Date(ts * 1000))
 export function etiquetaDia(fecha: string, hoy = hoyLocal()): string {
   if (fecha === hoy) return 'Hoy'
   if (fecha === shiftFecha(hoy, -1)) return 'Ayer'
-  return fechaLarga(fecha)
+  return diaLargo(fecha)
 }
 
 export function horaDeAviso(ts: number): string {

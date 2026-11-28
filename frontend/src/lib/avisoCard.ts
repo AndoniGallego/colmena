@@ -1,3 +1,5 @@
+import { clip } from './formato'
+
 export type AvisoTipo = 'fin' | 'pregunta' | 'error' | 'info'
 
 export interface AvisoRef {
@@ -9,11 +11,6 @@ export interface AvisoRef {
 }
 
 const TIPOS = new Set<AvisoTipo>(['fin', 'pregunta', 'error', 'info'])
-
-const clip = (v: unknown, max: number) => {
-  const t = typeof v === 'string' ? v.trim() : ''
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
-}
 
 export function toAvisoRef(value: unknown): AvisoRef | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
@@ -31,6 +28,3 @@ export function toAvisoRef(value: unknown): AvisoRef | null {
   if (sid) out.session_id = sid
   return out
 }
-
-export const avisoStatus = (tipo: AvisoTipo) =>
-  ({ fin: 'done', pregunta: 'blocked', error: 'blocked', info: 'idle' } as const)[tipo]

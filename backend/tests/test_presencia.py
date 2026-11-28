@@ -11,7 +11,7 @@ from orquestador.digest import DigestService
 from orquestador.presencia import MAX_CLIENTS, TTL, Presencia
 from orquestador.push import PushService
 from orquestador.state import StateStore
-from test_avisos import APPLE, EVENT, KEYS, Sender, sub
+from test_avisos import APPLE, EVENT, Sender, sub
 
 DEV = "device-abc123"
 

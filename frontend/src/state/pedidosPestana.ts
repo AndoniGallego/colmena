@@ -143,8 +143,18 @@ function avisarListo(txt: string) {
   }, 1100)
 }
 
-export async function abrirPedidoPestana(id: string): Promise<void> {
+export const SIN_CONFIRMAR_COLMENA = 'Toca el repo de Colmena: confirmalo en la tarjeta del pedido'
+
+export async function abrirPedidoPestana(
+  id: string,
+  opciones?: { session_id?: string; confirmo_colmena?: boolean },
+): Promise<void> {
   if (pedidosPestana.porId[id]?.enviando) return
+  if (pedidoPestanaPorId(id)?.colmena && opciones?.confirmo_colmena !== true) {
+    // Solo la tarjeta en rojo («Abrir igual») lo aprueba; el resto de los atajos no.
+    pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { ...pedidosPestana.porId[id], error: SIN_CONFIRMAR_COLMENA } }
+    return
+  }
   marcarEnviando(id, true)
   try {
     const p = pedidoPestanaPorId(id)
@@ -162,7 +172,15 @@ export async function abrirPedidoPestana(id: string): Promise<void> {
       avisarListo(r.guardando ? 'Guardando y cerrando' : 'Cerrado')
       return
     }
-    const r = await apiAbrir(id)
+    if (p?.accion === 'mr_error') {
+      // Mandar el error de un job a una sesión: no abre nada, así que no hay terminal que enfocar.
+      await (opciones?.session_id ? apiAbrir(id, { session_id: opciones.session_id }) : apiAbrir(id))
+      quitar(id)
+      pedidosPestana.porId = { ...pedidosPestana.porId, [id]: {} }
+      avisarListo('Mandado')
+      return
+    }
+    const r = await (p?.colmena ? apiAbrir(id, { confirmo_colmena: true }) : apiAbrir(id))
     quitar(id)
     if (p?.accion === 'cerrar') {
       pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { pane_id: r.pane_id } }
@@ -201,6 +219,11 @@ export async function abrirPedidoPestana(id: string): Promise<void> {
       const decidido = status === 409 && /ya no está pendiente/.test(detail)
       pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { ...pedidosPestana.porId[id], error: decidido ? 'Ya se decidió' : terminalError(e) } }
       if (status === 404 || decidido || /descarté el pedido/.test(detail)) quitar(id)
+      return
+    }
+    if (e instanceof ApiError && e.codigo === 'confirmar_colmena') {
+      // Sigue pendiente: el servidor pide la confirmación de la tarjeta en rojo.
+      pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { error: e.detail || SIN_CONFIRMAR_COLMENA } }
       return
     }
     pedidosPestana.porId = {

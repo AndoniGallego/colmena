@@ -68,6 +68,15 @@ def test_proyecto_solo_basename():
     assert proyecto_de("/tmp/con espacio") is None and proyecto_de("") is None and proyecto_de(None) is None
 
 
+def test_guia_paso_mide_tramos(tmp_path):
+    t = Telemetria(tmp_path, wall=lambda: T, estricto=True)
+    assert t.anotar("guia_paso", turno=2, arranque=False, controles=12, estado="paso",
+                    captura_ms=350, pegar_ms=600, senalar_ms=None, stop_ms=1500) is True
+    (l,) = lineas(tmp_path)
+    assert l["ev"] == "guia_paso" and l["estado"] == "paso" and l["senalar_ms"] is None
+    assert l["captura_ms"] == 350 and l["stop_ms"] == 1500 and l["controles"] == 12
+
+
 def test_evento_desconocido_no_escribe(tmp_path):
     assert Telemetria(tmp_path, wall=lambda: T).anotar("cualquiera", a=1) is False
     assert not list(tmp_path.glob("*.jsonl"))

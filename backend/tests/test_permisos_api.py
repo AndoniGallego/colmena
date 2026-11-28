@@ -8,11 +8,7 @@ from conftest import PIN, SID
 from orquestador.permisos import AuditoriaPermisos
 from permisos_support import (
     FakeConexion,
-    cliente,
-    cliente_logueado_sin_origin,
-    cliente_sin_login,
     enlazar_al_cambiar,
-    pedido,
     pr,
 )
 

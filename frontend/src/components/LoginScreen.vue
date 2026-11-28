@@ -328,7 +328,7 @@ h1 {
 .dot {
   width: 11px;
   height: 11px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--text);
 }
 .error .dot {
@@ -406,7 +406,7 @@ input::placeholder {
 .spinner {
   width: 16px;
   height: 16px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 2px solid currentColor;
   border-right-color: transparent;
   animation: spin 0.7s linear infinite;

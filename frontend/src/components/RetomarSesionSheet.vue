@@ -221,11 +221,11 @@ function onLeave(el: Element, done: () => void) {
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > span { font-size: 12px; font-weight: 600; color: var(--text-3); }
 input,
-.sel { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; font: inherit; font-size: 14px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; }
+.sel { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--r-12); font: inherit; font-size: 14px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; }
 input:focus,
-.sel:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.sel:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: min(50dvh, 360px); overflow-y: auto; }
-.fila { width: 100%; text-align: left; display: grid; gap: 4px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); font: inherit; color: var(--text-2); cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+.fila { width: 100%; text-align: left; display: grid; gap: 4px; padding: 12px; border-radius: var(--r-12); border: 1px solid var(--line); background: var(--surface-2); font: inherit; color: var(--text-2); cursor: pointer; transition: background 0.2s, border-color 0.2s; }
 .fila:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
 .fila-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .fila-tit { font-size: 14px; color: var(--text); }

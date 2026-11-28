@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 from .agenda import parse_dias, parse_hora, seconds_until_next
-from .config import private_write
+from .almacen import leer_json, private_write
 
 log = logging.getLogger(__name__)
 STATE_FILE = "resumen-semanal.json"
@@ -373,11 +373,7 @@ class PropuestasStore:
         self.path, self.wall = path, wall
 
     def cargar(self) -> dict:
-        try:
-            datos = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return datos if isinstance(datos, dict) else {}
+        return leer_json(self.path, dict, tragar_oserror=True) or {}
 
     def _guardar(self, datos: dict) -> None:
         private_write(self.path, json.dumps(datos, ensure_ascii=False, indent=1))
@@ -576,10 +572,7 @@ class ResumenSemanal:
         self._sleep = sleep
 
     def _ultima(self) -> str:
-        try:
-            valor = json.loads(self.path.read_text(encoding="utf-8")).get("ultima_semana")
-        except (OSError, ValueError, AttributeError):
-            return ""
+        valor = (leer_json(self.path, dict, tragar_oserror=True) or {}).get("ultima_semana")
         return valor if isinstance(valor, str) else ""
 
     def marcar(self, semana: str) -> None:

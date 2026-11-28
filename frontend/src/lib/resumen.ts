@@ -1,4 +1,5 @@
 import type { Propuesta, ResumenSemanal, Seguimiento } from '../api/types'
+import { plural } from './formato'
 
 const obj = (v: unknown): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {})
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -64,7 +65,6 @@ export interface SeccionResumen {
   frase: string
 }
 
-const veces = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
 /** Una línea por sección del resumen: el número grande y una frase. Las que faltan dan 0. */
 export function seccionesDe(r: ResumenSemanal): SeccionResumen[] {
@@ -84,13 +84,13 @@ export function seccionesDe(r: ResumenSemanal): SeccionResumen[] {
   const desconexiones = num(s.app?.desconexiones) ?? 0
   const seguidas = (r.propuestas?.seguimiento ?? []).length
   return [
-    { clave: 'errores', titulo: 'Errores', numero: errores, frase: errores ? `veces se repitieron los errores más comunes (${veces(top.length, 'distinto', 'distintos')})` : 'No hubo errores repetidos' },
+    { clave: 'errores', titulo: 'Errores', numero: errores, frase: errores ? `veces se repitieron los errores más comunes (${plural(top.length, 'distinto', 'distintos')})` : 'No hubo errores repetidos' },
     { clave: 'pedidos', titulo: 'Pedidos', numero: pedidos, frase: pedidos ? 'pedidos de Claude que pasaron por la app' : 'No hubo pedidos' },
     { clave: 'respuesta', titulo: 'Respuesta', numero: sinRespuesta, frase: sinRespuesta ? 'avisos que quedaron sin respuesta' : 'Todos los avisos tuvieron respuesta' },
     { clave: 'trabas', titulo: 'Trabas', numero: trabas, frase: trabas ? 'veces que una sesión quedó trabada' : 'No hubo trabas' },
-    { clave: 'comandos', titulo: 'Comandos', numero: corridos, frase: `comandos corridos; ${veces(fallaron, 'falló', 'fallaron')} y ${veces(noCorridos, 'se rechazó', 'se rechazaron')}` },
+    { clave: 'comandos', titulo: 'Comandos', numero: corridos, frase: `comandos corridos; ${plural(fallaron, 'falló', 'fallaron')} y ${plural(noCorridos, 'se rechazó', 'se rechazaron')}` },
     { clave: 'cierres', titulo: 'Cierres', numero: frenados, frase: frenados ? `cierres frenados${pct === undefined ? '' : `; se resolvió el ${pct}%`}` : 'No se frenó ningún cierre' },
-    { clave: 'app', titulo: 'App', numero: appErrores, frase: `errores de la app; ${veces(tuneles, 'túnel fallido', 'túneles fallidos')} y ${veces(desconexiones, 'desconexión', 'desconexiones')}` },
+    { clave: 'app', titulo: 'App', numero: appErrores, frase: `errores de la app; ${plural(tuneles, 'túnel fallido', 'túneles fallidos')} y ${plural(desconexiones, 'desconexión', 'desconexiones')}` },
     { clave: 'seguimiento', titulo: 'Seguimiento', numero: seguidas, frase: seguidas ? 'propuestas que estás siguiendo' : 'Nada en seguimiento' },
   ]
 }

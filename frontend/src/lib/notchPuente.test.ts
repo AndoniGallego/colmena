@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { anchoVentanaFijo } from './notchMovimiento'
-import { crearPuente, escuchar, esRutaNotch, esVistaReunion, formaPara, pasosVentana, ventanaPara } from './notchPuente'
+import { crearPuente, escuchar, escucharDato, esRutaNotch, esVistaReunion, formaPara, pasosFinMorph, pasosVentana, ventanaPara } from './notchPuente'
 
 describe('notchPuente', () => {
   it('reconoce la ruta del notch', () => {
@@ -14,7 +14,7 @@ describe('notchPuente', () => {
   it('mostrarReunion trae la ventana en el programa y no hace nada fuera', () => {
     const invoke = vi.fn().mockResolvedValue(undefined)
     crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window).mostrarReunion()
-    expect(invoke).toHaveBeenCalledWith('reunion_mostrar_ventana')
+    expect(invoke).toHaveBeenCalledWith('reunion_mostrar_ventana', { animar: true })
     expect(() => crearPuente({} as unknown as Window).mostrarReunion()).not.toThrow()
   })
 
@@ -156,5 +156,47 @@ describe('pasosVentana', () => {
     const cb = vi.fn()
     expect(() => escuchar('notas-abrir', cb, {} as unknown as Window)).not.toThrow()
     expect(cb).not.toHaveBeenCalled()
+  })
+})
+
+describe('notchPuente y la ventana Reunión', () => {
+  it('mostrarReunion pasa si anima el vuelo', () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window).mostrarReunion(false)
+    expect(invoke).toHaveBeenCalledWith('reunion_mostrar_ventana', { animar: false })
+  })
+
+  it('mostrarReunion manda el punto de la pastilla tocada, de donde sale la abejita', () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window).mostrarReunion(true, [120, 22])
+    expect(invoke).toHaveBeenCalledWith('reunion_mostrar_ventana', { animar: true, punto: [120, 22] })
+  })
+
+  it('escucharDato entrega el payload del evento', async () => {
+    let oyente: ((e: unknown) => void) | undefined
+    const listen = vi.fn(async (_e: string, cb: (e: unknown) => void) => {
+      oyente = cb
+    })
+    const cb = vi.fn()
+    expect(await escucharDato('reunion-en-notch', cb, { __TAURI__: { event: { listen } } } as unknown as Window)).toBe(true)
+    oyente!({ payload: true })
+    expect(cb).toHaveBeenCalledWith(true)
+    expect(await escucharDato('x', cb, {} as unknown as Window)).toBe(false)
+  })
+
+  it('ventanaEnNotch pregunta a la app y da false si falla o fuera del programa', async () => {
+    expect(await crearPuente({ __TAURI__: { core: { invoke: vi.fn().mockResolvedValue(true) } } } as unknown as Window).ventanaEnNotch()).toBe(true)
+    expect(await crearPuente({ __TAURI__: { core: { invoke: vi.fn().mockRejectedValue(new Error('x')) } } } as unknown as Window).ventanaEnNotch()).toBe(false)
+    expect(await crearPuente({} as unknown as Window).ventanaEnNotch()).toBe(false)
+  })
+})
+
+describe('pasosFinMorph', () => {
+  it('al encoger, la forma nueva va antes de achicar la ventana (si no, se ve un cuadro de más un instante)', () => {
+    expect(pasosFinMorph({ ancho: 300, alto: 48 })).toEqual(['forma', 'tamano'])
+  })
+
+  it('sin cambio de tamaño al final, solo la forma', () => {
+    expect(pasosFinMorph(null)).toEqual(['forma'])
   })
 })

@@ -9,7 +9,7 @@ import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 
-log = logging.getLogger("orquestador.ir_a_pc")
+log = logging.getLogger(__name__)
 
 TITULO_MAX = 80
 ESPERA_ENTRE_LANZAMIENTOS = 3.0

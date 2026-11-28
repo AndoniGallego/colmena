@@ -40,7 +40,7 @@ const varios = computed(() => props.lote.targets.length > 1)
   display: grid;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--bg-2);
   border: 1px solid var(--line);
 }
@@ -51,8 +51,7 @@ const varios = computed(() => props.lote.targets.length > 1)
 .gl-k {
   margin: 0;
   font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--st-blocked);
 }
 .gl-t,

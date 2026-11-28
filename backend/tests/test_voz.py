@@ -14,7 +14,7 @@ from conftest import ORIGIN, PIN
 from orquestador import voz
 from orquestador.app import create_app
 from orquestador.state import StateStore
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 
 def make_wav(seconds=1.0, rate=16000) -> bytes:

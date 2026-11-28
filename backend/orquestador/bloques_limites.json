@@ -1,0 +1,47 @@
+{
+  "estado": {
+    "campos": [
+      "hizo",
+      "falta",
+      "pide"
+    ],
+    "chars": 120
+  },
+  "opciones": {
+    "max_opciones": 6,
+    "label": 80,
+    "detalle": 200,
+    "pregunta": 300
+  },
+  "pruebas": {
+    "titulo": 100,
+    "resumen": 300,
+    "casos": 60,
+    "nombre": 120,
+    "detalle": 400,
+    "evidencia": 500,
+    "resultados": [
+      "ok",
+      "falla",
+      "omitida"
+    ]
+  },
+  "diagrama": {
+    "bytes": 65536,
+    "nodos": 200,
+    "conexiones": 400,
+    "titulo": 120
+  },
+  "comando": {
+    "por_mensaje": 20,
+    "largo": 500
+  },
+  "guia": {
+    "texto_paso": 120
+  },
+  "copiloto": {
+    "texto": 1200,
+    "archivos": 8,
+    "archivo": 200
+  }
+}

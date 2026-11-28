@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { LibItem } from '../api/types'
-import { diagramaOf, formatSize, KIND_LABEL, pathLabel, pruebasOf, reunionOf, resumenOf, safeClaudeUrl, viewerKind } from '../lib/biblioteca'
+import { formatSize } from '../lib/formato'
+import { diagramaOf, KIND_LABEL, pathLabel, pruebasOf, reunionOf, resumenOf, safeClaudeUrl, viewerKind } from '../lib/biblioteca'
 import { copyText } from '../lib/clipboard'
 import { renderMarkdown } from '../lib/markdown'
 import { clock } from '../lib/time'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
-import { fresh, quitarItems, refreshItem } from '../state/biblioteca'
+import { fresh, quitarConDeshacer, refreshItem } from '../state/biblioteca'
 import { getLibraryText } from '../state/app'
 import { useConfirmacionBoton } from '../lib/confirmacionBoton'
 import BibFrame from './BibFrame.vue'
 import BibImage from './BibImage.vue'
-import BibQuitarSheet from './BibQuitarSheet.vue'
 import DiagramaCard from './DiagramaCard.vue'
 import Icon from './Icon.vue'
 import PruebasCard from './PruebasCard.vue'
@@ -127,15 +127,10 @@ function openPdf() {
   if (src.value) window.open(src.value, '_blank', 'noopener,noreferrer')
 }
 
-const asking = ref(false)
 function askQuitar() {
   info.value = false
-  asking.value = true
-}
-async function confirmQuitar() {
-  asking.value = false
   haptic(8)
-  await quitarItems([props.item.id])
+  quitarConDeshacer([props.item.id])
 }
 
 const copiaRuta = useConfirmacionBoton()
@@ -284,7 +279,6 @@ onBeforeUnmount(() => {
     </div>
 
     <footer class="seal mono">Contenido de una sesión · aislado</footer>
-    <BibQuitarSheet :open="asking" :count="1" :name="title" @confirm="confirmQuitar" @cancel="asking = false" />
   </section>
 </template>
 
@@ -522,7 +516,7 @@ onBeforeUnmount(() => {
 .skeleton.lines {
   position: relative;
   height: 160px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 :root[data-motion='soft'] .skeleton::after {
   animation: none;
@@ -551,20 +545,17 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
   height: 36px;
   padding: 0 16px;
   border-radius: var(--r-pill);
   font-size: var(--t-lg);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, box-shadow 0.2s, scale 0.3s var(--spring);
 }
 .btn:hover {
   background: var(--surface-hover);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .btn:active {
   scale: var(--press-scale);
@@ -597,8 +588,8 @@ kbd {
   font-family: var(--font-mono);
   font-size: var(--t-xs);
   padding: 0 5px;
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  border-radius: var(--r-4);
+  box-shadow: var(--sombra-aro-2);
 }
 .doc {
   position: absolute;
@@ -630,8 +621,7 @@ kbd {
   grid-row: 3;
   padding: 5px 14px;
   font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-4);
   border-top: 1px solid var(--line);
   text-align: right;

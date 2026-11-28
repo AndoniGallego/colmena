@@ -5,45 +5,99 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Atajos</title>
     <style>
+      /* Tokens de nudo-globo.html: fondo casi negro, miel de acento y lima solo para el foco.
+         Webview sin red: las fuentes son pilas locales (Instrument Sans si está instalada, Segoe UI si no). */
       :root {
-        color-scheme: light dark;
-        --fondo: #ffffff;
-        --texto: #1a1a1a;
-        --suave: #5c5c5c;
-        --linea: oklch(0 0 0 / 0.1);
-        --tecla: #f3f3f1;
-        --acento: #b8860b;
-        --acento-texto: #ffffff;
-        --foco: #1a5fd0;
-        --error: #b00020;
+        color-scheme: dark light;
+        --fondo: #151917;
+        --superficie: #1d221f;
+        --texto: #f0efe8;
+        --suave: #b4b7ae;
+        --tenue: #80857c;
+        --linea: rgba(233, 231, 223, 0.1);
+        --linea-2: rgba(233, 231, 223, 0.16);
+        --tecla: #232925;
+        --acento: #f2b33d;
+        --acento-texto: #151917;
+        --foco: #c6f25e;
+        --error: #ff9a8a;
+        --ui: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+        --titulo: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+        --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, ui-monospace, monospace;
       }
-      @media (prefers-color-scheme: dark) {
+      @media (prefers-color-scheme: light) {
         :root {
-          --fondo: #1c1c1e;
-          --texto: #f2f2f2;
-          --suave: #a8a8a8;
-          --linea: oklch(1 0 0 / 0.12);
-          --tecla: #2a2a2d;
-          --acento: #e0a82e;
-          --acento-texto: #1c1c1e;
-          --foco: #7aa7ff;
-          --error: #ff8a9a;
+          --fondo: #f6f5ef;
+          --superficie: #ffffff;
+          --texto: #1b1f1a;
+          --suave: #4b5047;
+          --tenue: #6d7268;
+          --linea: rgba(27, 31, 26, 0.12);
+          --linea-2: rgba(27, 31, 26, 0.2);
+          --tecla: #ebeae2;
+          --acento: #b07a10;
+          --acento-texto: #ffffff;
+          --foco: #4d7a00;
+          --error: #b3261e;
         }
       }
       * {
         box-sizing: border-box;
       }
       body {
-        font-family: system-ui, sans-serif;
+        font-family: var(--ui);
         font-size: 15px;
         margin: 0;
-        padding: 16px 20px;
+        padding: 18px 22px;
         color: var(--texto);
         background: var(--fondo);
         -webkit-font-smoothing: antialiased;
       }
+      button {
+        font: inherit;
+        min-height: 36px;
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 0;
+        color: var(--texto);
+        background: var(--tecla);
+        outline: 1px solid var(--linea);
+        outline-offset: -1px;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition: scale 150ms ease-out, background-color 150ms ease-out;
+      }
+      button:active {
+        scale: 0.96;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--foco);
+        outline-offset: 2px;
+      }
+      button.principal,
+      button[type='submit'] {
+        background: var(--acento);
+        color: var(--acento-texto);
+        outline: none;
+        font-weight: 600;
+      }
+      button.principal:focus-visible,
+      button[type='submit']:focus-visible {
+        outline: 2px solid var(--foco);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
+      }
       h1 {
-        font-size: 1.05rem;
+        font-family: var(--titulo);
+        font-size: 1.15rem;
+        font-weight: 620;
+        letter-spacing: -0.01em;
         margin: 0 0 4px;
         text-wrap: balance;
       }
@@ -79,7 +133,7 @@
       }
       kbd {
         display: inline-block;
-        font: inherit;
+        font: 600 0.85rem var(--mono);
         padding: 3px 9px;
         border-radius: 6px;
         background: var(--tecla);
@@ -88,38 +142,6 @@
       }
       .grabando {
         color: var(--suave);
-      }
-      button {
-        font: inherit;
-        min-height: 36px;
-        padding: 0 14px;
-        border-radius: 8px;
-        border: 0;
-        color: var(--texto);
-        background: var(--tecla);
-        outline: 1px solid var(--linea);
-        outline-offset: -1px;
-        cursor: pointer;
-        touch-action: manipulation;
-        transition: scale 150ms ease-out, background-color 150ms ease-out;
-      }
-      button:active {
-        scale: 0.96;
-      }
-      button:focus-visible,
-      a:focus-visible {
-        outline: 2px solid var(--foco);
-        outline-offset: 2px;
-      }
-      button.principal {
-        background: var(--acento);
-        color: var(--acento-texto);
-        outline: none;
-        font-weight: 600;
-      }
-      button.principal:focus-visible {
-        outline: 2px solid var(--foco);
-        outline-offset: 2px;
       }
       .fabrica {
         margin-top: 2px;
@@ -140,11 +162,6 @@
         font-size: 0.85rem;
         margin-top: 4px;
         min-height: 1.1em;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        button {
-          transition: none;
-        }
       }
     </style>
   </head>

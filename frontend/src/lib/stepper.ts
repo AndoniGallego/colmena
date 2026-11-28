@@ -1,6 +1,7 @@
 import { groupReply, replyText, type Opciones } from './opciones'
 import { parseSegments } from './segments'
 import { coincide } from './teclas'
+import { CLAVES, guardarJson, leerJson } from './storage'
 
 export type Respuesta = { kind: 'opcion'; i: number } | { kind: 'texto'; text: string }
 
@@ -178,26 +179,16 @@ export function stepperKey(e: KeyLike, typing: boolean, minimizar: string = 'm')
 
 // ---------- persistence ----------
 
-const KEY = 'orq.preguntas'
 const MAX_CHATS = 40
 
 function readAll(): Record<string, Progreso> {
-  try {
-    const raw = localStorage.getItem(KEY)
-    const v = raw ? JSON.parse(raw) : {}
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
-  } catch {
-    return {}
-  }
+  const v = leerJson(CLAVES.preguntas)
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, Progreso>) : {}
 }
 
 function writeAll(all: Record<string, Progreso>) {
-  try {
-    const entries = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_CHATS)
-    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(entries)))
-  } catch {
-    /* storage unavailable: progress lives in memory only */
-  }
+  const entries = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, MAX_CHATS)
+  guardarJson(CLAVES.preguntas, Object.fromEntries(entries))
 }
 
 const memory = new Map<string, Progreso>()

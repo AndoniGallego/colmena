@@ -49,7 +49,7 @@ STRUCTURAL_EVENTS = [
 READ_LIMIT = 16 * 1024 * 1024
 RUN_TIMEOUT = 10.0
 
-log = logging.getLogger("orquestador.enchufe.herdr")
+log = logging.getLogger(__name__)
 
 VARIABLES_PROPIAS = ("HERDR_ENV", "HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID")
 

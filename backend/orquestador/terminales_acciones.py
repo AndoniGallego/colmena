@@ -22,20 +22,24 @@ from .dialogo import visibles
 from .enchufe import NoDisponible, TerminalesError, Tiempo
 from .enchufe.modelo import Lanzamiento
 from .guardian.lanzador import MODOS_INTERNOS, MODOS_POR_LANZAMIENTO, carpeta_de_modo, es_carpeta_interna
-from .nueva_tarea import (Worktrees, borrar_copia, base_por_defecto, crear_worktree, es_raiz_repo, mensaje_ticket,
-                          nombre_pestana, nombre_ticket, quitar_recien_creado, rama_existe, rama_para, ruta_libre,
-                          slug_de, validar_rama, validar_ticket)
+from .mensaje import MAX_TEXT
+from .nueva_tarea import (MAX_COPIAS_POR_REPO, Worktrees, _existe, borrar_copia, base_por_defecto, cabeza_de, copias_vivas, estado_copia,
+                          crear_worktree, es_raiz_repo, mensaje_copia, mensaje_ticket, nombre_pestana,
+                          nombre_ticket, quitar_recien_creado, rama_copia, rama_existe, rama_para, ruta_libre,
+                          slug_de, sufijo_dependencias, validar_rama, validar_ticket)
 from .preparar_copia import (ConfianzaPreparar, ENV_RUTA, HEX64, coincide_en_copia, comando_setup, copiar_ignorados,
                              escribir_env, hay_compose, leer_setup, payload_confianza, sufijo_mensaje, sufijo_maximo,
                              validar_origenes, verificar_ignorados)
 from .nueva_terminal import (NUEVA_LIMIT, agente_unico, enumerar_carpetas, grupos_desde_tablero, normalizar_nombre,
                              slug_agente, validar_carpeta)
+from .bifurcar import CorteInexistente, CorteInvalido, escribir, preparar
 from .sesiones_viejas import SesionesViejas, validar_uuid
-from .terminales import (OCULTO, TECLAS, SlidingLimit, Terminales, clean, huella_de, merged_panes, pane_cwd, short_cwd,
+from .terminales import (TECLAS, SlidingLimit, Terminales, clean, huella_de, merged_panes, pane_cwd, short_cwd,
                          redactar, titulo_de)
-from .traspaso import CONTROL_RE, TraspasoError, _now, check_label
+from .bloques import LIMITES
+from .dominio import ahora_iso, check_label, CONTROL_RE, TraspasoError
 
-log = logging.getLogger("orquestador.terminales")
+log = logging.getLogger(__name__)
 
 ESPERA_LISTO = 90.0
 
@@ -45,7 +49,7 @@ GRUPO_RE = re.compile(GRUPO_PATTERN)
 AUDIT_FILE = "terminales-auditoria.jsonl"
 AUDIT_MAX_BYTES = 1024 * 1024
 AUDIT_MAX_LIMIT = 50
-MAX_COMMAND = 500
+MAX_COMMAND = LIMITES["comando"]["largo"]
 MAX_RAPIDOS = 12
 MAX_PENDIENTES = 50
 MAX_IDS = 500
@@ -169,12 +173,15 @@ class NuevaTareaBody(_Body):
     rama: Optional[str] = Field(None, max_length=80)
     grupo: Optional[str] = Field(None, pattern=GRUPO_PATTERN)
     ticket: Optional[str] = Field(None, max_length=20)
+    base: Optional[Literal["defecto", "mi_rama"]] = None
+    base_pane: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9_:.-]{1,64}$")
 
 
 class ConfiarPrepararBody(_Body):
     repo: str = Field(..., max_length=1024)
     setup_sha256: str = Field(..., pattern=HEX64.pattern)
     script_sha256: Optional[str] = Field(None, pattern=HEX64.pattern)
+    base: Optional[str] = Field(None, pattern=r"^[0-9a-f]{40}$")
 
 
 class BorrarCopiaBody(_Body):
@@ -187,6 +194,11 @@ class RetomarViejaBody(_Body):
     nombre: Optional[str] = Field(None, max_length=60)
     grupo: Optional[str] = Field(None, pattern=GRUPO_PATTERN)
     nombre_tarjeta: Optional[str] = Field(None, max_length=60)
+
+
+class BifurcarBody(_Body):
+    id: str = Field(..., pattern=ID_PATTERN)
+    uuid: str = Field(..., min_length=8, max_length=80)
 
 
 @dataclass
@@ -338,7 +350,9 @@ class TerminalActions:
                  worktrees: Optional[Worktrees] = None, cierres=None,
                  fijados: Callable[[], frozenset] = lambda: frozenset(),
                  confianza: Optional[ConfianzaPreparar] = None, preparar: Callable[[], dict] = lambda: {},
-                 puertos_colmena: Callable[[], frozenset] = lambda: frozenset()):
+                 puertos_colmena: Callable[[], frozenset] = lambda: frozenset(),
+                 cwd_de_pane: Callable[[str], Optional[tuple]] = lambda pane: None):
+        self.cwd_de_pane = cwd_de_pane
         self.t = terminales
         self.fijados = fijados
         self.cierres = cierres
@@ -609,7 +623,7 @@ class TerminalActions:
         return out
 
     async def nueva_tarea(self, ctx: Ctx, body: NuevaTareaBody, *, permiso: str | None = None,
-                          nota_ajena: bool = False) -> dict:
+                          nota_ajena: bool = False, copia_de: Optional[dict] = None) -> dict:
         """Copia del repo (git worktree) con rama propia y una sesión de Claude adentro con la tarea."""
         clave = f"nt-{body.id}"
         cached = self._nueva_cache.get(clave)
@@ -621,7 +635,7 @@ class TerminalActions:
             raise TraspasoError(503, "Nueva tarea no está disponible")
         self._inflight.add(clave)
         try:
-            out = await self._nueva_tarea(ctx, body, permiso, nota_ajena)
+            out = await self._nueva_tarea(ctx, body, permiso, nota_ajena, copia_de)
         finally:
             self._inflight.discard(clave)
         self._nueva_cache[clave] = out
@@ -642,7 +656,8 @@ class TerminalActions:
         return TraspasoError(409, detalle, {"codigo": "requiere_confianza",
                                             "confianza": payload_confianza(repo, base, setup)})
 
-    def _preparar_copia(self, repo: str, ruta: str, rama: str, base: str, setup, existentes: list) -> Optional[int]:
+    def _preparar_copia(self, repo: str, ruta: str, rama: str, base: str, setup, existentes: list,
+                        extra: Optional[dict] = None) -> Optional[int]:
         """Pasos sincrónicos sobre la copia ya creada. Devuelve el puerto reservado (None si no se pidió)."""
         if not coincide_en_copia(ruta, setup):
             actual = leer_setup(repo, base, self._override_preparar(repo)) or setup
@@ -652,13 +667,23 @@ class TerminalActions:
         compose = hay_compose(ruta)
         pedir = setup.puertos is not None and not (compose and setup.docker != "puertos-variables")
         puerto = self.worktrees.reservar({"ruta": ruta, "repo": repo, "rama": rama, "base": base,
-                                          "puertos": setup.puertos}, pedir,
+                                          "puertos": setup.puertos, **(extra or {})}, pedir,
                                          frozenset(self.puertos_colmena()))
         escribir_env(ruta, puerto, setup.puertos if puerto is not None else None, compose)
         return puerto
 
+    @staticmethod
+    def _mensaje_libre(origen: Optional[dict], rama: str, nota: str, sufijo: str, ajena: bool) -> str:
+        """Mensaje inicial de una tarea sin ticket: de copia aparte si parte de otra sesión, y si no, la nota sola."""
+        if origen:
+            return mensaje_copia(rama, origen["nombre"], origen["rama"], nota, sufijo, ajena=ajena)
+        armado = f"{nota} {sufijo}" if sufijo else nota
+        if len(armado) > MAX_TEXT:
+            raise TraspasoError(400, f"La tarea es muy larga: máximo {MAX_TEXT - len(sufijo) - 1} caracteres")
+        return armado
+
     async def _nueva_tarea(self, ctx: Ctx, body: NuevaTareaBody, permiso: str | None = None,
-                           nota_ajena: bool = False) -> dict:
+                           nota_ajena: bool = False, copia_de: Optional[dict] = None) -> dict:
         op = _Op(ctx, "nueva_tarea")
         tarea = body.tarea.strip()
         try:
@@ -670,6 +695,33 @@ class TerminalActions:
                 raise TraspasoError(400, "Esa carpeta no es la raíz de un repo de git")
             base = await asyncio.to_thread(base_por_defecto, repo)
             setup = existentes = omitidos = None
+            origen = None
+            if body.base == "mi_rama":
+                if clave:
+                    raise TraspasoError(400, "Con ticket la copia parte de la rama por defecto")
+                if not body.base_pane:
+                    raise TraspasoError(400, "Elegí de qué sesión partir")
+                sesion = self.cwd_de_pane(body.base_pane)
+                if not sesion:
+                    raise TraspasoError(400, "No encuentro esa sesión: ya no está abierta")
+                if self.worktrees is not None and copias_vivas(self.worktrees, repo) >= MAX_COPIAS_POR_REPO:
+                    raise TraspasoError(409, f"Ya hay {MAX_COPIAS_POR_REPO} copias aparte de este repo: borrá alguna "
+                                             f"desde Limpieza")
+                sid_ahora = sesion[2] if len(sesion) > 2 else ""
+                if copia_de and copia_de.get("session_id") and sid_ahora and sid_ahora != copia_de["session_id"]:
+                    raise TraspasoError(409, "La sesión que pidió la copia ya no está en ese lugar")
+                if copia_de:
+                    # Pedido de una sesión: se parte del commit y la rama que vio Ando en la tarjeta, aunque la sesión
+                    # de origen ya haya avanzado o cambiado de rama.
+                    cab = {"head": copia_de["head"], "rama": copia_de["rama"]}
+                    if not await asyncio.to_thread(_existe, repo, cab["head"]):
+                        raise TraspasoError(409, "El commit del que partía la copia ya no está en el repo")
+                else:
+                    cab = await asyncio.to_thread(cabeza_de, sesion[0], repo)
+                origen = {"head": cab["head"], "rama": cab["rama"], "pane": body.base_pane,
+                          "nombre": sesion[1] or body.base_pane,
+                          "session_id": (copia_de or {}).get("session_id") or sid_ahora}
+                base = cab["head"]
             if clave:
                 rama = f"feature/{clave}"
                 if body.rama and body.rama.strip() and body.rama.strip() != rama:
@@ -682,9 +734,22 @@ class TerminalActions:
                 tarea = mensaje_ticket(clave, rama, nota, sufijo_maximo(setup.script) if setup else "", ajena=nota_ajena)
                 nombre_base = nombre_ticket(clave, nota)
             else:
-                rama = validar_rama(body.rama.strip()) if body.rama and body.rama.strip() else \
-                    rama_para(os.path.basename(repo), tarea)
-                slug, nombre_base = slug_de(tarea), nombre_pestana(tarea)
+                nota = tarea
+                if origen:
+                    rama = validar_rama(body.rama.strip()) if body.rama and body.rama.strip() else rama_copia(tarea)
+                    if not rama.startswith("copia/"):
+                        raise TraspasoError(400, "Una copia aparte usa una rama copia/…")
+                else:
+                    rama = validar_rama(body.rama.strip()) if body.rama and body.rama.strip() else \
+                        rama_para(os.path.basename(repo), tarea)
+                if origen and self.confianza is not None:
+                    setup = await asyncio.to_thread(leer_setup, repo, base, self._override_preparar(repo))
+                if setup:
+                    sufijo = sufijo_maximo(setup.script)
+                else:
+                    sufijo = await asyncio.to_thread(sufijo_dependencias, repo, base) if origen else ""
+                tarea = self._mensaje_libre(origen, rama, nota, sufijo, nota_ajena)
+                slug, nombre_base = slug_de(nota), nombre_pestana(nota)
             nombre = normalizar_nombre(body.nombre.strip() if body.nombre else nombre_base, repo)
             if setup:
                 if not self.confianza.hay(repo, setup.toml_sha, setup.script_sha):
@@ -694,17 +759,22 @@ class TerminalActions:
             await asyncio.to_thread(crear_worktree, repo, rama, ruta, base)
             try:
                 preparar = None
+                extra = {"origen_rama": origen["rama"], "origen_pane": origen["pane"],
+                         "origen_nombre": origen["nombre"],
+                         "origen_session_id": origen["session_id"]} if origen else {}
                 if setup:
-                    puerto = await asyncio.to_thread(self._preparar_copia, repo, ruta, rama, base, setup, existentes)
+                    puerto = await asyncio.to_thread(self._preparar_copia, repo, ruta, rama, base, setup, existentes,
+                                                     extra)
                     compose = hay_compose(ruta)
                     fijos = compose and setup.docker != "puertos-variables"
-                    tarea = mensaje_ticket(clave, rama, nota, sufijo_mensaje(setup.script, puerto, setup.puertos, fijos),
-                                           ajena=nota_ajena)
+                    suf = sufijo_mensaje(setup.script, puerto, setup.puertos, fijos)
+                    tarea = (mensaje_ticket(clave, rama, nota, suf, ajena=nota_ajena) if clave
+                             else self._mensaje_libre(origen, rama, nota, suf, nota_ajena))
                     preparar = {"puerto": puerto, "puertos": setup.puertos if puerto is not None else None,
                                 "copiados": existentes, "omitidos": omitidos, "setup_pane_id": None,
                                 "puertos_fijos": fijos}
                 else:
-                    self.worktrees.agregar({"ruta": ruta, "repo": repo, "rama": rama, "base": base})
+                    self.worktrees.agregar({"ruta": ruta, "repo": repo, "rama": rama, "base": base, **extra})
                 if setup and setup.script:
                     comando = comando_setup(setup.script)
                     item = {"pestanas": [{"tipo": "claude", "nombre": nombre, "carpeta": ruta, "mensaje": tarea},
@@ -744,6 +814,11 @@ class TerminalActions:
             if not es_raiz_repo(repo):
                 raise TraspasoError(400, "Esa carpeta no es la raíz de un repo de git")
             base = await asyncio.to_thread(base_por_defecto, repo)
+            if body.base:
+                # La copia aparte parte de un commit de otra rama: el setup que Ando vio es el de ese commit.
+                if not await asyncio.to_thread(_existe, repo, body.base):
+                    raise TraspasoError(409, "El commit del que partía la copia ya no está en el repo")
+                base = body.base
             setup = await asyncio.to_thread(leer_setup, repo, base, self._override_preparar(repo))
             if setup is None:
                 raise TraspasoError(400, "Este repo no tiene nada que preparar")
@@ -755,6 +830,24 @@ class TerminalActions:
             raise
         self._record(op, True, accion="confiar_preparar")
         return {"ok": True}
+
+    async def copias_huerfanas(self, cwds_abiertos: set) -> list:
+        """Copias que creó Colmena y que ninguna sesión abierta usa, con si se pueden borrar sin perder nada."""
+        if self.worktrees is None:
+            return []
+        abiertos = {os.path.realpath(c) for c in cwds_abiertos if c}
+        out = []
+        for e in self.worktrees.todas():
+            real = os.path.realpath(e["ruta"])
+            if any(a == real or a.startswith(real + os.sep) for a in abiertos):
+                continue
+            try:
+                estado = await asyncio.to_thread(estado_copia, e)
+            except TraspasoError:
+                estado = {"borrable": False, "motivo": "No pude revisar la copia"}
+            out.append({"ruta": e["ruta"], "rama": e["rama"], "repo": e["repo"],
+                        "origen_rama": e.get("origen_rama", ""), "origen_nombre": e.get("origen_nombre", ""), **estado})
+        return out
 
     async def borrar_copia(self, ctx: Ctx, body: BorrarCopiaBody) -> dict:
         """Quita la copia que creó Colmena si no se pierde trabajo (sin cambios y rama integrada)."""
@@ -813,29 +906,10 @@ class TerminalActions:
             if any(s.claude_session_id == sid for s in tab.sesiones if s.claude_session_id):
                 raise TraspasoError(409, "Esa sesión ya está abierta en el tablero")
             nombre_tab = normalizar_nombre(body.nombre, cwd)
-            if body.grupo:
-                if not any(e.id == body.grupo for e in tab.espacios):
-                    raise TraspasoError(409, "Ese grupo ya no está: no abrí nada")
-                creado = await g.crear_linea(body.grupo, nombre_tab, cwd, Lanzamiento("claude", resume=sid))
-            else:
-                ws = normalizar_nombre(body.nombre_tarjeta or body.nombre, cwd)
-                creado = await g.crear_espacio(ws, cwd)
-                snap = await self.t.snapshot(fresh=True)
-                usados = set()
-                for agent in snap.get("agents", []):
-                    for key in ("name", "agent_name"):
-                        if agent.get(key):
-                            usados.add(agent[key])
-                agente = agente_unico(slug_agente(nombre_tab), usados)
-                try:
-                    await g.arrancar_claude(creado.sesion_id, agente, resume=sid)
-                except (NoDisponible, TerminalesError) as exc:
-                    raise TraspasoError(503, "No pude retomarla") from exc
-                if creado.linea_id and nombre_tab.strip().casefold() != ws.strip().casefold():
-                    try:
-                        await g.renombrar(creado.linea_id, nombre_tab)
-                    except (NoDisponible, TerminalesError):
-                        pass
+            if body.grupo and not any(e.id == body.grupo for e in tab.espacios):
+                raise TraspasoError(409, "Ese grupo ya no está: no abrí nada")
+            creado = await self._abrir_claude_resume(g, body.grupo, nombre_tab, body.nombre_tarjeta or body.nombre,
+                                                     cwd, sid, "No pude retomarla")
             op.pane_id = creado.sesion_id
             espacio_id = creado.espacio_id or body.grupo
             out = {"ok": True, "espacio_id": espacio_id, "sesion_id": creado.sesion_id, "pane_id": creado.sesion_id}
@@ -846,6 +920,105 @@ class TerminalActions:
         titulo = f"Claude retomado: {nombre_tab}"
         await self._push(op, titulo, ctx.device, "terminal-retomar")
         self._retomar_cache[body.id] = out
+        while len(self._retomar_cache) > MAX_IDS:
+            self._retomar_cache.popitem(last=False)
+        return out
+
+    async def _abrir_claude_resume(self, g, grupo: Optional[str], nombre_tab: str, nombre_tarjeta: Optional[str],
+                                   cwd: str, sid: str, error: str):
+        """Abre `claude --resume sid` en una pestaña del grupo o, sin grupo, en una tarjeta nueva."""
+        if grupo:
+            return await g.crear_linea(grupo, nombre_tab, cwd, Lanzamiento("claude", resume=sid))
+        ws = normalizar_nombre(nombre_tarjeta, cwd)
+        creado = await g.crear_espacio(ws, cwd)
+        try:
+            agente = await self._agente_claude(nombre_tab)
+            await g.arrancar_claude(creado.sesion_id, agente, resume=sid)
+        except BaseException as exc:
+            # La tarjeta recién creada quedaría vacía: se cierra antes de avisar el error.
+            if creado.espacio_id:
+                with contextlib.suppress(Exception):
+                    await g.cerrar(creado.espacio_id)
+            if isinstance(exc, (NoDisponible, TerminalesError)):
+                raise TraspasoError(503, error) from exc
+            raise
+        if creado.linea_id and nombre_tab.strip().casefold() != ws.strip().casefold():
+            try:
+                await g.renombrar(creado.linea_id, nombre_tab)
+            except (NoDisponible, TerminalesError):
+                pass
+        return creado
+
+    async def bifurcar_sesion(self, ctx: Ctx, session_id: str, body: "BifurcarBody") -> dict:
+        cached = self._retomar_cache.get(("bifurcar", body.id))
+        if cached is not None:
+            if cached["pedido"] != (session_id, body.uuid):
+                raise TraspasoError(409, "Ese pedido ya se usó para otro mensaje")
+            return cached["out"]
+        if body.id in self._inflight:
+            raise TraspasoError(409, "Ya la estoy abriendo")
+        self._inflight.add(body.id)
+        try:
+            return await self._bifurcar_sesion(ctx, session_id, body)
+        finally:
+            self._inflight.discard(body.id)
+
+    async def _bifurcar_sesion(self, ctx: Ctx, session_id: str, body: "BifurcarBody") -> dict:
+        if self.sesiones_viejas is None:
+            raise TraspasoError(503, "No pude abrir la copia")
+        op = _Op(ctx, "bifurcar_sesion")
+        copia: Optional[Path] = None
+        try:
+            sid = validar_uuid(session_id)
+            corte = validar_uuid(body.uuid)
+            found = self.sesiones_viejas.encontrar(sid)
+            if found is None:
+                raise TraspasoError(404, "No encontré esa sesión")
+            path, meta = found
+            cwd = validar_carpeta(meta.cwd, self.plan_cwds())
+            try:
+                plan = await asyncio.to_thread(preparar, path, corte)
+            except CorteInexistente as exc:
+                raise TraspasoError(404, "Ese mensaje no está en esta sesión") from exc
+            except CorteInvalido as exc:
+                raise TraspasoError(422, "Desde ese mensaje no se puede seguir") from exc
+            except OSError as exc:
+                raise TraspasoError(503, "No pude leer la sesión") from exc
+            wait = self.limit.hit("nueva", NUEVA_LIMIT)
+            if wait:
+                raise TraspasoError(429, "Llegaste al tope de pestañas por hora", {"retry_after": wait})
+            g = self._guardian_backend()
+            try:
+                tab = await g.tablero()
+            except (NoDisponible, TerminalesError) as exc:
+                raise TraspasoError(503, "No pude abrir la copia") from exc
+            try:
+                nuevo = await asyncio.to_thread(escribir, path, plan)
+            except OSError as exc:
+                raise TraspasoError(503, "No pude copiar la sesión") from exc
+            copia = path.parent / f"{nuevo}.jsonl"
+            original = next((s for s in tab.sesiones if s.claude_session_id == sid), None)
+            grupo = original.espacio_id if original and any(e.id == original.espacio_id for e in tab.espacios) else None
+            linea = next((ln for ln in tab.lineas if original and ln.id == original.linea_id), None)
+            base = CONTROL_RE.sub("", linea.nombre).strip() if linea else ""
+            nombre_tab = normalizar_nombre(f"Copia de {base}"[:60] if base else "Copia", cwd)
+            try:
+                creado = await self._abrir_claude_resume(g, grupo, nombre_tab, nombre_tab, cwd, nuevo,
+                                                         "No pude abrir la copia")
+            except (NoDisponible, TerminalesError) as exc:
+                raise TraspasoError(503, "No pude abrir la copia") from exc
+            op.pane_id = creado.sesion_id
+            out = {"ok": True, "sesion": nuevo, "espacio_id": creado.espacio_id or grupo,
+                   "sesion_id": creado.sesion_id, "pane_id": creado.sesion_id}
+        except BaseException as exc:
+            if copia is not None:
+                copia.unlink(missing_ok=True)
+            if isinstance(exc, TraspasoError):
+                self._record(op, False, exc.detail, "rechazo")
+            raise
+        self._record(op, True, accion="bifurcar_sesion")
+        await self._push(op, "Claude: copia abierta en una pestaña nueva", ctx.device, "terminal-retomar")
+        self._retomar_cache[("bifurcar", body.id)] = {"pedido": (session_id, body.uuid), "out": out}
         while len(self._retomar_cache) > MAX_IDS:
             self._retomar_cache.popitem(last=False)
         return out
@@ -1276,7 +1449,7 @@ class TerminalActions:
         self.cierres.state.add_cierre({
             "id": body.id, "tipo": "terminal", "target_id": op.pane_id,
             "label": clean(titulo_de(pane) or self.t.tab_label(snap, tab_id), 200), "origen": origen,
-            "ts": _now(), "ok": True, "sesiones": [],
+            "ts": ahora_iso(), "ok": True, "sesiones": [],
             "guardado": "saltado"})
         if self.cierres.refresh:
             try:
@@ -1300,20 +1473,13 @@ class TerminalActions:
         if not self.enabled():
             self._record(op, False, "escritura apagada", "rechazo")
             raise TraspasoError(403, "escritura apagada")
-        async with self.limiter.gate:
-            wait = self.limiter.retry_after(ctx.ip)
-            if not wait:
-                wait = self.limit.hit("ventana", VENTANA_OPENS)
-            if wait:
-                self._record(op, False, "demasiados intentos", "rechazo")
-                raise TraspasoError(429, "demasiados intentos", {"retry_after": wait})
-            failed = not await asyncio.to_thread(self.verify, body.pin, self.pin)
-            if failed:
-                self.limiter.fail(ctx.ip)
-                self._record(op, False, "PIN incorrecto", "ventana_pin_fallido")
-            else:
-                self.limiter.ok(ctx.ip)
-        if failed:
+        wait, ok = await self.limiter.comprobar(
+            ctx.ip, lambda: self.verify(body.pin, self.pin), antes=lambda: self.limit.hit("ventana", VENTANA_OPENS))
+        if wait:
+            self._record(op, False, "demasiados intentos", "rechazo")
+            raise TraspasoError(429, "demasiados intentos", {"retry_after": wait})
+        if not ok:
+            self._record(op, False, "PIN incorrecto", "ventana_pin_fallido")
             await self._push(op, "PIN incorrecto al abrir la escritura", ctx.device, "terminal-pin")
             raise TraspasoError(401, "PIN incorrecto")
         token = self.ventana.abrir(ctx.cookie, ctx.ip)

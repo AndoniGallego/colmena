@@ -19,16 +19,17 @@ from collections import deque
 from pathlib import Path
 from typing import Callable, Literal, Optional
 
-from .config import private_write
+from .claude_cli import modelo_valido
+from .almacen import leer_json, private_write
 from .envio_sesion import bloque_datos, linea_unica
 from .mensaje import MAX_TEXT
 from .nueva_tarea import (_git, base_por_defecto, crear_worktree, quitar_recien_creado, ruta_libre, slug_de,
                           validar_rama)
 from .nueva_terminal import es_repo_colmena, validar_carpeta
 from .redaccion import redactar_basico
-from .traspaso import CONTROL_RE, TraspasoError
+from .dominio import CONTROL_RE, TraspasoError
 
-log = logging.getLogger("orquestador.cursor")
+log = logging.getLogger(__name__)
 
 BINARIO = "cursor-agent"
 MAX_SIMULTANEOS = 2
@@ -48,7 +49,6 @@ MAX_PEDIDO = 4000
 MAX_NOMBRE = 60
 PEDIDO_CORTO = 200
 TID_RE = re.compile(r"^[a-f0-9]{32}$")
-MODELO_RE = re.compile(r"^[A-Za-z0-9._\-\[\]=,]{1,80}$")
 ESTADOS_FIN = ("ok", "error", "vencido", "cancelado", "interrumpido")
 PIE = ("Trabajás en una copia aislada del repo. Editá solo lo necesario para el pedido. No corras comandos: "
        "ni tests, ni builds, ni scripts; no hagas commits ni push; no instales dependencias. Al terminar, resumí en 5 líneas qué cambiaste.")
@@ -63,13 +63,8 @@ ESTADO_TXT = {"ok": "código 0", "vencido": "tiempo vencido (45 min)", "cancelad
               "interrumpido": "el backend reiniciado en el medio"}
 
 
-def _modelo_valido(modelo: str) -> bool:
-    return isinstance(modelo, str) and (not modelo or (bool(MODELO_RE.fullmatch(modelo))
-                                                       and not modelo.startswith("-")))
-
-
 def argv_cursor(binario: str, ruta: str, modelo: str = "") -> list[str]:
-    if not _modelo_valido(modelo):
+    if not modelo_valido(modelo, vacio_ok=True):
         raise ValueError("modelo inválido")
     argv = [binario, "-p", "--output-format", "stream-json", "--trust", "--sandbox", "enabled", "--workspace", ruta]
     if modelo:
@@ -199,11 +194,8 @@ class CursorRunner:
 
     # ---- registro ----
     def _cargar(self) -> dict:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        items = data.get("trabajadores") if isinstance(data, dict) else None
+        data = leer_json(self.path, dict, tragar_oserror=True)
+        items = data.get("trabajadores") if data else None
         return {t["id"]: t for t in items or [] if isinstance(t, dict) and TID_RE.fullmatch(str(t.get("id", "")))}
 
     def _guardar(self) -> None:
@@ -265,7 +257,7 @@ class CursorRunner:
         nombre_ok = linea_unica(nombre, 1000) if isinstance(nombre, str) else ""
         if not (1 <= len(nombre_ok) <= MAX_NOMBRE):
             raise TraspasoError(400, "Falta un nombre corto para el trabajador")
-        if not _modelo_valido(modelo):
+        if not modelo_valido(modelo, vacio_ok=True):
             raise TraspasoError(400, "Ese modelo no sirve")
         if base not in ("head", "defecto"):
             raise TraspasoError(400, "Base inválida")

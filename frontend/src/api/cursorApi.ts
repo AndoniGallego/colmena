@@ -1,4 +1,5 @@
 import { ApiError } from './types'
+import { pedir } from './cliente'
 
 export type EstadoTrabajador = 'corriendo' | 'ok' | 'error' | 'vencido' | 'cancelado' | 'interrumpido'
 
@@ -78,27 +79,7 @@ export function normalizarTrabajador(raw: any): TrabajadorCursor | null {
 }
 
 async function call(path: string, f: typeof fetch, post = false): Promise<any> {
-  let res: Response
-  try {
-    res = await f(path, {
-      method: post ? 'POST' : 'GET',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: post ? '{}' : undefined,
-    })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.status === 401 ? 'La sesión venció, volvé a entrar' : 'No pude hablar con Colmena'
-    try {
-      const d = await res.json()
-      if (typeof d?.detail === 'string') detail = d.detail
-    } catch {
-      /* sin json */
-    }
-    throw new ApiError(res.status, detail)
-  }
+  const res = await pedir(path, { method: post ? 'POST' : 'GET', body: post ? '{}' : undefined }, { f, fallo: 'No pude hablar con Colmena' })
   return res.json()
 }
 

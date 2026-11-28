@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import { clavesDeLineas, nuevoReusoClaves, type AnsiLine, type AnsiSpan } from '../lib/ansi'
+import { CLAVES, guardarTexto, leerTexto } from '../lib/storage'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ lines: AnsiLine[]; truncado: boolean }>()
@@ -18,24 +19,15 @@ const reuso = nuevoReusoClaves()
 const claves = computed(() => reuso(clavesDeLineas(props.lines)))
 
 const NEAR = 60
-const WRAP_KEY = 'orq.terminal.wrap'
 const wrap = ref(initialWrap())
 function initialWrap(): boolean {
-  try {
-    const saved = localStorage.getItem(WRAP_KEY)
-    if (saved === '1' || saved === '0') return saved === '1'
-  } catch {
-    /* sin almacenamiento */
-  }
+  const saved = leerTexto(CLAVES.terminalWrap)
+  if (saved === '1' || saved === '0') return saved === '1'
   return typeof matchMedia === 'undefined' ? false : matchMedia('(max-width: 1023px)').matches
 }
 function toggleWrap() {
   wrap.value = !wrap.value
-  try {
-    localStorage.setItem(WRAP_KEY, wrap.value ? '1' : '0')
-  } catch {
-    /* sin almacenamiento */
-  }
+  guardarTexto(CLAVES.terminalWrap, wrap.value ? '1' : '0')
   void nextTick(() => stick.value && toBottom())
 }
 const scroller = ref<HTMLElement | null>(null)
@@ -104,7 +96,7 @@ defineExpose({ toBottom })
   padding: 40px 14px 16px;
   background: var(--term-bg);
   color: var(--term-fg);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   -webkit-overflow-scrolling: touch;
 }
 .tout:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
@@ -132,10 +124,10 @@ defineExpose({ toBottom })
   font-size: 12px;
   color: var(--text-2);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   backdrop-filter: blur(8px);
 }
-.wrapbtn[aria-pressed='true'] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.wrapbtn[aria-pressed='true'] { color: var(--accent); box-shadow: var(--sombra-aro-accent); }
 .tpre :deep(.sp.b) { font-weight: 700; }
 .tpre :deep(.sp.d) { opacity: 0.6; }
 .tpre :deep(.sp.it) { font-style: italic; }
@@ -149,7 +141,7 @@ defineExpose({ toBottom })
   bottom: 14px;
   width: 38px;
   height: 38px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   display: grid;
   place-items: center;
   color: var(--accent-ink);

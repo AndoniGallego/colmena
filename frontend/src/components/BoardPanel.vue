@@ -6,7 +6,8 @@ export { destinoReordenQuieto } from '../lib/order'
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { boardState, highlight } from '../state/app'
-import { Flip, gsap, isSoft, useGsap, vSpotlight } from '../motion'
+import { gsap, isSoft, useGsap } from '../motion'
+import { deltasFlip, vivos } from '../lib/flipTablero'
 import {
   aplicarOrdenManual,
   idDeWorkspace,
@@ -33,6 +34,8 @@ import { compartir } from '../lib/compartir'
 import LimpiezaChip from './LimpiezaChip.vue'
 import MudanzaChip from './MudanzaChip.vue'
 import MudanzaSheet from './MudanzaSheet.vue'
+import DespertarSheet from './DespertarSheet.vue'
+import { cargarDespertadores } from '../state/despertadores'
 import NuevaTerminalSheet from './NuevaTerminalSheet.vue'
 import RetomarSesionSheet from './RetomarSesionSheet.vue'
 import Icon from './Icon.vue'
@@ -105,8 +108,10 @@ function limpiarVisualArrastre() {
     liftEl.classList.remove('drag-float')
   }
   const els = cards()
-  if (els.length) gsap.killTweensOf(els)
-  gsap.set(els, { clearProps: 'transform,y,scale,boxShadow' })
+  if (els.length) {
+    gsap.killTweensOf(els)
+    gsap.set(els, { clearProps: 'transform,y,scale,boxShadow' })
+  }
   liftEl = null
   liftStep = 0
   cardMids = []
@@ -370,6 +375,7 @@ let entered = false
 
 onMounted(() => {
   iniciarMudanza()
+  void cargarDespertadores()
   const els = cards()
   if (!els.length) return
   entered = true
@@ -391,49 +397,44 @@ onMounted(() => {
   )
 })
 
-let flipState: Flip.FlipState | null = null
-let activeFlip: gsap.core.Timeline | null = null
+// FLIP solo en vertical: las tarjetas se corren con transform y nunca fijan alto ni opacidad,
+// así una fila que se expande en medio del reorden empuja a las de abajo en vez de taparlas.
+let flipVivas: HTMLElement[] = []
+function cortarFlip() {
+  const els = vivos(flipVivas)
+  flipVivas = []
+  if (!els.length) return
+  // Solo el corrimiento: la entrada (opacidad) sigue y termina sola.
+  gsap.killTweensOf(els, 'y,zIndex')
+  gsap.set(els, { y: 0, clearProps: 'zIndex' })
+  for (const el of els) el.classList.remove('flying')
+}
+const topes = () => new Map(cards().map((c) => [c.dataset.ws ?? '', c.getBoundingClientRect().top]))
 watch(
   () => workspaces.value.map((w) => w.id).join(),
   (ids, old) => {
-    if (!old || ids === old || !entered) return
-    const prev = old.split(',')
-    const kept = new Set(ids.split(',').filter((id) => prev.includes(id)))
-    const moved = cards().filter((c) => kept.has(c.dataset.ws ?? ''))
-    // Un reorden encima de otro dejaba alto/ancho inline viejos: la tarjeta quedaba cortada.
-    activeFlip?.progress(1).kill()
-    activeFlip = null
-    flipState = moved.length ? Flip.getState(moved) : null
+    if (!old || ids === old || !entered || isSoft()) return
+    // Se mide donde se ve (con el corrimiento en curso) y recién después se corta el anterior.
+    const antes = topes()
+    cortarFlip()
     nextTick(() => {
-      const st = flipState
-      flipState = null
-      if (!st) return
-      if (isSoft()) return
-      const next = ids.split(',')
-      const rose = next.findIndex((id, i) => prev.indexOf(id) > i)
-      const riser = rose >= 0 ? cards().find((c) => c.dataset.ws === next[rose]) : null
-      const shifted = cards().filter((c) => {
-        const id = c.dataset.ws ?? ''
-        return c !== riser && prev.includes(id) && prev.indexOf(id) !== next.indexOf(id)
-      })
+      const deltas = deltasFlip(antes, topes())
+      if (!deltas.size) return
+      const prev = old.split(',')
+      const rose = ids.split(',').find((id, i) => prev.indexOf(id) > i)
+      const movidas = vivos(cards().filter((c) => deltas.has(c.dataset.ws ?? '')))
+      if (!movidas.length) return
+      flipVivas = movidas
       run(() => {
-        riser?.classList.add('flying')
-        const done = () => {
-          riser?.classList.remove('flying')
-          gsap.set(st.targets, { clearProps: 'width,height,transform,zIndex' })
-          activeFlip = null
-        }
-        activeFlip = Flip.from(st, {
-          duration: 0.75,
-          ease: 'power3.inOut',
-          stagger: 0.015,
-          zIndex: 1,
-          onComplete: done,
-          onInterrupt: done,
-        })
-        if (shifted.length) gsap.fromTo(shifted, { opacity: 0.3 }, { opacity: 1, duration: 0.8, ease: 'power2.in', clearProps: 'opacity' })
-        if (riser) {
-          gsap.fromTo(riser, { '--lift': 1 }, { '--lift': 0, duration: 1.6, ease: 'power2.out', delay: 0.2 })
+        for (const el of movidas) {
+          const riser = el.dataset.ws === rose
+          if (riser) el.classList.add('flying')
+          const fin = () => el.classList.remove('flying')
+          gsap.fromTo(
+            el,
+            { y: deltas.get(el.dataset.ws ?? '') ?? 0, zIndex: riser ? 2 : 1 },
+            { y: 0, duration: 0.5, ease: 'power3.inOut', overwrite: 'auto', clearProps: 'transform,zIndex', onComplete: fin, onInterrupt: fin },
+          )
         }
       })
     })
@@ -462,8 +463,9 @@ function onEnter(el: Element, done: () => void) {
 }
 function onLeave(el: Element, done: () => void) {
   const e = el as HTMLElement
+  if (!e.isConnected || !e.parentElement) return done()
   const r = e.getBoundingClientRect()
-  const pr = e.parentElement!.getBoundingClientRect()
+  const pr = e.parentElement.getBoundingClientRect()
   gsap.set(e, { position: 'absolute', top: r.top - pr.top, left: r.left - pr.left, width: r.width })
   run(() => gsap.to(e, { opacity: 0, scale: 0.95, x: isSoft() ? 0 : 24, duration: isSoft() ? 0.2 : 0.35, ease: 'power2.in', onComplete: done }))
 }
@@ -475,8 +477,8 @@ const conflictosTexto = computed(() => conflictosIds.value.join(', '))
 const guardianCaido = computed(() => !terminalesSinConexion.value && (board.value?.caidos ?? []).includes('guardian'))
 const tableroMeta = computed(() => {
   const n = workspaces.value.length
-  const w = `${n} ${n === 1 ? 'workspace' : 'workspaces'}`
-  const t = `${tabs.value} ${tabs.value === 1 ? 'tab' : 'tabs'}`
+  const w = `${n} ${n === 1 ? 'espacio' : 'espacios'}`
+  const t = `${tabs.value} ${tabs.value === 1 ? 'pestaña' : 'pestañas'}`
   return updated.value ? `${w} · ${t} · ${updated.value}` : `${w} · ${t}`
 })
 </script>
@@ -524,7 +526,7 @@ const tableroMeta = computed(() => {
     </Transition>
 
     <div ref="scroller" class="scroll view-scroll">
-      <TransitionGroup ref="list" v-spotlight="'.ws'" tag="div" class="list" :css="false" @enter="onEnter" @leave="onLeave">
+      <TransitionGroup ref="list" tag="div" class="list" :css="false" @enter="onEnter" @leave="onLeave">
         <WorkspaceCard
           v-for="(ws, i) in workspaces"
           :key="ws.id"
@@ -542,13 +544,14 @@ const tableroMeta = computed(() => {
           @sumar-pestana="sumarPestana(ws.id)"
         />
       </TransitionGroup>
-      <EmptyState v-if="board && !workspaces.length" title="No hay sesiones abiertas">Cuando abras un workspace aparece acá.</EmptyState>
+      <EmptyState v-if="board && !workspaces.length" title="No hay sesiones abiertas">Cuando abras un espacio aparece acá.</EmptyState>
       <p v-if="hayOrdenManual || ordenError" class="orden-reset">
         <span v-if="ordenError" class="orden-err" role="alert">{{ ordenError }}</span>
         <button type="button" class="orden-reset-btn" @click="volverOrdenAutomatico">Volver al orden automático</button>
       </p>
     </div>
     <MudanzaSheet />
+    <DespertarSheet />
     <NuevaTerminalSheet :open="nuevaAbierta" :grupo-inicial="nuevaGrupo" @close="nuevaAbierta = false" />
     <RetomarSesionSheet :open="retomarAbierta" @close="retomarAbierta = false" />
   </ViewFrame>
@@ -600,7 +603,7 @@ const tableroMeta = computed(() => {
   min-height: 32px;
   padding: 0;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
 }
 .nt-chip:not(.nt-clock) :deep(svg) {
   color: var(--accent);
@@ -673,7 +676,7 @@ const tableroMeta = computed(() => {
 .banner-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: currentColor;
   animation: blink 1s steps(2, jump-none) infinite;
   box-shadow: 0 0 8px currentColor;

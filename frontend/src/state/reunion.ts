@@ -1,4 +1,6 @@
 import { ref } from 'vue'
+import { pedirCrudo } from '../api/cliente'
+import { ApiError } from '../api/types'
 import type { EstadoLector, LectorConectado } from '../lib/reunionPuente'
 import { mostrar, MENSAJE_MOSTRAR } from '../lib/mostrarPuente'
 import { emitir } from '../lib/notchPuente'
@@ -18,10 +20,14 @@ export interface LineaReunion {
   nota?: string
   /** Ya se guardó en la memoria de trabajo. */
   memoria?: boolean
+  /** Cuándo llegó (epoch en segundos); un back viejo no lo manda. */
+  ts?: number
 }
 
 export interface EstadoReunionFront {
   reunion: string | null
+  /** Cuándo empezó (epoch en segundos); `null` con un back viejo. */
+  inicio: number | null
   estado: 'inactiva' | 'escuchando' | 'pausada' | 'sin_pc' | 'llena' | 'terminando' | 'guardada'
   lector: EstadoLector
   /** Llegó al tope de detecciones automáticas. */
@@ -51,6 +57,7 @@ const RESPUESTAS: readonly string[] = ['buscando', 'en_cola', 'lista', 'error']
 export function inicial(): EstadoReunionFront {
   return {
     reunion: null,
+    inicio: null,
     estado: 'inactiva',
     lector: 'apagado',
     tope: false,
@@ -70,6 +77,7 @@ export function inicial(): EstadoReunionFront {
 const obj = (raw: unknown): Record<string, unknown> | null =>
   raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
 const enLista = <T extends string>(lista: readonly T[], v: unknown): v is T => typeof v === 'string' && (lista as readonly string[]).includes(v)
+const epoch = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
 const cuenta = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 
 function respuestaDe(raw: unknown): LineaReunion['respuesta'] {
@@ -87,7 +95,16 @@ function lineaDe(raw: unknown): LineaReunion | null {
   if (!l || typeof l.id !== 'string' || !l.id || typeof l.texto !== 'string' || !enLista(TIPOS, l.tipo)) return null
   const respuesta = respuestaDe(l.respuesta)
   const nota = typeof l.nota === 'string' && l.nota ? l.nota : undefined
-  return { id: l.id, texto: l.texto, tipo: l.tipo, ...(respuesta ? { respuesta } : {}), ...(nota ? { nota } : {}), ...(l.memoria === true ? { memoria: true } : {}) }
+  const ts = epoch(l.ts)
+  return {
+    id: l.id,
+    texto: l.texto,
+    tipo: l.tipo,
+    ...(respuesta ? { respuesta } : {}),
+    ...(nota ? { nota } : {}),
+    ...(l.memoria === true ? { memoria: true } : {}),
+    ...(ts !== null ? { ts } : {}),
+  }
 }
 
 /** Campos del estado que vienen igual en el evento `reunion-estado` y en el snapshot. */
@@ -95,6 +112,7 @@ function camposEstado(d: Record<string, unknown>, base: EstadoReunionFront): Est
   if (!enLista(ESTADOS, d.estado)) return null
   return {
     ...base,
+    inicio: epoch(d.inicio) ?? base.inicio,
     estado: d.estado,
     tope: d.tope === true,
     soloAMano: d.solo_a_mano === true,
@@ -137,7 +155,7 @@ export function aplicarEvento(e: EstadoReunionFront, evento: string, data: unkno
   if (d.reunion !== e.reunion) return e
 
   if (evento === 'reunion-linea') {
-    const l = lineaDe({ id: d.id, texto: d.texto, tipo: d.tipo })
+    const l = lineaDe({ id: d.id, texto: d.texto, tipo: d.tipo, ts: d.ts })
     if (!l || e.lineas.some((x) => x.id === l.id)) return e
     return { ...e, lineas: [l, ...e.lineas].slice(0, LINEAS_VISIBLES) }
   }
@@ -205,27 +223,14 @@ export function fijarLector(l: LectorConectado | null) {
   lector = l
 }
 
-export const lectorConectado = () => lector !== null
-
 /** Id con el que el lector puede mandar texto: la reunión lo recibe (en pausa o llena el back lo descarta). */
 export function idParaTexto(): string | null {
   const r = reunion.value
   return r.reunion && (r.estado === 'escuchando' || r.estado === 'sin_pc') ? r.reunion : null
 }
 
-class ErrorHttp extends Error {
-  constructor(readonly status: number) {
-    super(String(status))
-  }
-}
-
 async function pedir(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unknown): Promise<unknown> {
-  const res = await fetch(ruta, {
-    method: metodo,
-    credentials: 'same-origin',
-    ...(cuerpo === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) }),
-  })
-  if (!res.ok) throw new ErrorHttp(res.status)
+  const res = await pedirCrudo(ruta, { method: metodo, ...(cuerpo === undefined ? {} : { body: JSON.stringify(cuerpo) }) })
   return res.json().catch(() => null)
 }
 
@@ -241,7 +246,7 @@ function invocar(cmd: string): Promise<unknown> {
 }
 
 function mensajeDe(e: unknown, porDefecto: string): string {
-  if (e instanceof ErrorHttp) {
+  if (e instanceof ApiError) {
     if (e.status === 409) return 'Ya hay una reunión en curso.'
     if (e.status === 422) return 'Esos repos ya no están disponibles. Elegí de nuevo.'
     if (e.status === 401 || e.status === 403) return 'Se venció la sesión. Entrá de nuevo.'
@@ -467,7 +472,7 @@ export async function descartar(linea: string): Promise<void> {
   } catch (e) {
     anotarNotch('error', `reunion: ${mensajeDeError(e)}`)
     errorReunion.value =
-      e instanceof ErrorHttp && e.status === 409
+      e instanceof ApiError && e.status === 409
         ? 'El Copiloto está buscando esa línea. Esperá que termine para descartarla.'
         : 'No pude descartar la línea.'
   }

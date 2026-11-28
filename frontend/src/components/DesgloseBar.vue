@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { desglose, fmtTokens } from '../lib/tokens'
+import { fmtTokens } from '../lib/formato'
+import { desglose } from '../lib/tokens'
 import { detalleTokens, fmtUsd, pctLabel, type DesgloseItem } from '../lib/usoClaude'
-import type { DiosTokens } from '../api/types'
+import type { DiosTokens } from '../lib/usoClaude'
 
 const props = defineProps<{ tokens?: DiosTokens; items?: DesgloseItem[]; label?: string }>()
 
@@ -77,8 +78,8 @@ onMounted(() => requestAnimationFrame(() => requestAnimationFrame(() => (ready.v
   min-width: 0;
 }
 :root[data-theme='light'] .db { --k-output: #7a5bd6; --k-cache_write: #b98414; }
-.bar { display: flex; gap: 3px; height: 14px; padding: 2px; border-radius: 99px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-.bar i { flex: 0 0 auto; width: 0; min-width: 0; border-radius: 99px; background: var(--c); transition: width 1s var(--ease-out) var(--d), opacity 0.25s, filter 0.25s; }
+.bar { display: flex; gap: 3px; height: 14px; padding: 2px; border-radius: var(--r-99); background: var(--bg-2); box-shadow: var(--sombra-aro); overflow: hidden; }
+.bar i { flex: 0 0 auto; width: 0; min-width: 0; border-radius: var(--r-99); background: var(--c); transition: width 1s var(--ease-out) var(--d), opacity 0.25s, filter 0.25s; }
 .db[data-ready='true'] .bar i { width: max(var(--w), 0px); }
 .bar i.z { display: none; }
 .db[data-hover] .bar i:not(.lit) { opacity: 0.35; }
@@ -87,10 +88,10 @@ onMounted(() => requestAnimationFrame(() => requestAnimationFrame(() => (ready.v
 .legend li { position: relative; font-size: 13px; color: var(--text-2); }
 .legend li:not(:last-child) { border-bottom: 1px solid var(--line); }
 .li-main { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 44px; align-items: center; gap: 9px; padding: 5px 0; text-align: left; font: inherit; color: inherit; }
-.db[data-rich='true'] .li-main { padding: 8px 4px; cursor: pointer; border-radius: 8px; transition: background 0.2s, scale 0.3s var(--spring); }
+.db[data-rich='true'] .li-main { padding: 8px 4px; cursor: pointer; border-radius: var(--r-sm); transition: background 0.2s, scale 0.3s var(--spring); }
 .db[data-rich='true'] .li-main:active { scale: 0.99; }
 .db[data-rich='true'] li.lit .li-main { background: color-mix(in srgb, var(--c) 9%, transparent); }
-.dot { width: 10px; height: 10px; border-radius: 3px; background: var(--c); transition: scale 0.3s var(--spring); }
+.dot { width: 10px; height: 10px; border-radius: var(--r-3); background: var(--c); transition: scale 0.3s var(--spring); }
 li.lit .dot { scale: 1.25; }
 .lbl { min-width: 0; display: grid; gap: 1px; }
 .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

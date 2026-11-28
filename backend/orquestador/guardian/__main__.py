@@ -12,6 +12,8 @@ from orquestador.guardian.lanzador import ConfigInvalida, ajustes_de, es_carpeta
 from orquestador.guardian.nucleo import Guardian
 from orquestador.guardian.registro import Registro
 from orquestador.guardian.servidor import ServidorGuardian
+from orquestador import logs
+from orquestador.rutas import socket_guardian, socket_mcp
 
 log = logging.getLogger(__name__)
 
@@ -36,10 +38,10 @@ def _cargar_config():
 
 
 def _socket_default() -> Path:
-    base = os.environ.get("XDG_RUNTIME_DIR")
-    if not base:
+    ruta = socket_guardian()
+    if ruta is None:
         raise RuntimeError("XDG_RUNTIME_DIR no está definido")
-    return Path(base) / "colmena-guardian" / "guardian.sock"
+    return ruta
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -58,10 +60,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=getattr(logging, args.log_level.upper(), logging.INFO),
-        format="%(levelname)s %(name)s: %(message)s",
-    )
+    logs.configurar(getattr(logging, args.log_level.upper(), logging.INFO), logs.FORMATO_GUARDIAN)
 
     try:
         socket_path = args.socket if args.socket is not None else _socket_default()
@@ -86,12 +85,11 @@ async def _preparar_mcp(directorio: Path, ajustes):
     """Config del MCP de Colmena y versión de Claude (una vez). Sin XDG_RUNTIME_DIR o sin versión: sin MCP."""
     from orquestador.guardian.lanzador import (VERSION_MINIMA_MCP, detectar_version_claude,
                                                escribir_mcp_config)
-    from orquestador.mcp_canal import ruta_socket
 
     entorno = dict(os.environ)
     entorno["PATH"] = ajustes.path or entorno.get("PATH", "")
     version = await asyncio.to_thread(detectar_version_claude, ajustes.claude_bin, entorno)
-    sock = ruta_socket(os.environ)
+    sock = socket_mcp()
     if sock is None:
         log.warning("sin XDG_RUNTIME_DIR: las sesiones arrancan sin el MCP de Colmena")
         return None, version

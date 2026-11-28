@@ -57,12 +57,3 @@ export function detalleEntrada(pedido: Pick<PedidoPermiso, 'herramienta' | 'entr
 
   return JSON.stringify(entrada, null, 2)
 }
-
-export function resumenRegistro(item: { herramienta?: string; entrada?: Record<string, unknown> }): string {
-  const herramienta = item.herramienta ?? ''
-  const entrada = item.entrada ?? {}
-  if (herramienta === 'Bash' && typeof entrada.command === 'string') return entrada.command
-  if (['Read', 'Edit', 'Write'].includes(herramienta) && typeof entrada.file_path === 'string') return entrada.file_path
-  const corto = detalleEntrada({ herramienta, entrada }).split('\n')[0]?.trim()
-  return corto || herramienta || '—'
-}

@@ -1,58 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { closeBody, missingFields, soloUnknown, paneLine, parseCerrar, protectedTabClosable, resumeCommand, targetLine, unsafeCwd } from './cerrar'
+import { closeBody, soloUnknown, paneLine, protectedTabClosable, resumeCommand, targetLine, unsafeCwd } from './cerrar'
 import type { Tab, Terminal, Workspace } from '../api/types'
-import { parseTraspaso } from './traspaso'
 
-const json = { id: '0b6f1c1e-4a55-4e1d-9d33-1f3c2a7d9e10', tipo: 'tab', target_id: 'w3:t2', destino: 'Logout federado (w3:t2)', por_que: 'terminó' }
-const block = (body: string) => '```cerrar\n' + body + '\n```'
-
-describe('parseCerrar', () => {
-  it('devuelve el texto tal cual sin bloque', () => {
-    expect(parseCerrar('hola')).toEqual({ before: 'hola', after: '', cerrar: null, pending: false })
-  })
-
-  it('extrae el bloque y separa el texto', () => {
-    const r = parseCerrar(`Dale:\n\n${block(JSON.stringify(json))}\n\n¿Lo cierro?`)
-    expect(r.cerrar).toEqual(json)
-    expect(r.before).toBe('Dale:')
-    expect(r.after).toBe('¿Lo cierro?')
-  })
-
-  it('con JSON roto queda como código', () => {
-    const text = block('{no es json')
-    const r = parseCerrar(text)
-    expect(r.cerrar).toBeNull()
-    expect(r.before).toBe(text)
-  })
-
-  it('marca pendiente mientras llega en streaming', () => {
-    expect(parseCerrar('Ok\n```cerrar\n{"id"', true)).toMatchObject({ pending: true, cerrar: null, before: 'Ok' })
-  })
-
-  it('normaliza el tipo y acepta porque sin guion bajo', () => {
-    const r = parseCerrar(block(JSON.stringify({ ...json, tipo: 'Workspace', por_que: undefined, porque: 'x' })))
-    expect(r.cerrar).toMatchObject({ tipo: 'workspace', por_que: 'x' })
-  })
-
-  it('bloques responder o aprobar no son cards', () => {
-    for (const lang of ['responder', 'aprobar']) {
-      const text = '```' + lang + '\n' + JSON.stringify(json) + '\n```'
-      expect(parseCerrar(text).cerrar).toBeNull()
-      expect(parseTraspaso(text).traspaso).toBeNull()
-    }
-  })
-})
-
-describe('missingFields', () => {
-  it('completa no falta nada', () => {
-    expect(missingFields(parseCerrar(block(JSON.stringify(json))).cerrar!)).toEqual([])
-  })
-
-  it('detecta id, tipo y target inválidos', () => {
-    const c = parseCerrar(block(JSON.stringify({ destino: 'algo', id: 'corto', target_id: '--evil' }))).cerrar!
-    expect(missingFields(c)).toEqual(['id', 'tipo', 'target_id'])
-  })
-})
 
 describe('closeBody', () => {
   it('arma el cuerpo del servidor', () => {

@@ -686,7 +686,7 @@ def test_dispatch_entorno_guarda_tag_valido(sender, clock, tmp_path):
 def test_vapid_ilegible_se_respalda_antes_de_regenerar(tmp_path):
     (tmp_path / "vapid.json").write_text("{roto", encoding="utf-8")
     keys = VapidKeys(tmp_path)
-    assert (tmp_path / "vapid.json.roto").read_text(encoding="utf-8") == "{roto"
+    assert [f.read_text(encoding="utf-8") for f in tmp_path.glob("vapid.json.roto-*")] == ["{roto"]
     assert keys.public
 
 

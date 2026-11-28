@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentLabel, checkFile, formatSize, kindFromId, kindOf, MAX_BYTES, splitAttachments } from './attachments'
+import { attachmentLabel, checkFile, kindFromId, kindOf, MAX_BYTES, splitAttachments } from './attachments'
 
 describe('kindOf', () => {
   it('classifies by extension', () => {
@@ -20,15 +20,6 @@ describe('checkFile', () => {
     expect(checkFile({ name: 'a.exe', size: 10 }, 0)).toMatch(/Solo imágenes/)
     expect(checkFile({ name: 'a.png', size: 0 }, 0)).toMatch(/vacío/)
     expect(checkFile({ name: 'a.png', size: MAX_BYTES + 1 }, 0)).toMatch(/20 MB/)
-  })
-})
-
-describe('formatSize', () => {
-  it('uses the closest unit', () => {
-    expect(formatSize(900)).toBe('900 B')
-    expect(formatSize(2048)).toBe('2 KB')
-    expect(formatSize(3 * 1024 * 1024)).toBe('3 MB')
-    expect(formatSize(1.5 * 1024 * 1024)).toBe('1.5 MB')
   })
 })
 

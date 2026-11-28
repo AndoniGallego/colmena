@@ -391,7 +391,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
 .dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   margin-top: 6px;
   background: var(--c);
   box-shadow: 0 0 8px var(--c);
@@ -470,7 +470,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
 .row.need .need-title-row .titulo:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--r-4);
 }
 .row.need .when,
 .row.need .where {
@@ -757,7 +757,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
   width: 28px;
   height: 28px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   margin-right: 4px;
 }
 .send:hover:not(:disabled) {

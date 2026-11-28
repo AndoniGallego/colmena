@@ -94,6 +94,42 @@ describe('state/pedidosPestana', () => {
     expect(pedidosPestana.porId.a?.pane_id).toBe('g2:p3')
   })
 
+  it('abrir un pipeline fallido con otra sesión le pasa el session_id', async () => {
+    const abrir = vi.fn(async () => ({ ok: true as const, pane_id: '' }))
+    await mockApi({ abrirPedidoPestana: abrir })
+    pedidosPestana.items = [{ ...pedido('a'), accion: 'mr_error' }]
+    const { openTerminal } = await import('./terminales')
+    vi.mocked(openTerminal).mockClear()
+    await abrirPedidoPestana('a', { session_id: 's2' })
+    expect(abrir).toHaveBeenCalledWith('a', { session_id: 's2' })
+    expect(pedidosPestana.items).toHaveLength(0)
+    expect(pedidosPestana.listoTxt).toBe('Mandado')
+    expect(openTerminal).not.toHaveBeenCalled()
+  })
+
+  it('pedido en el repo de Colmena: solo se aprueba con la confirmación de la tarjeta', async () => {
+    const abrir = vi.fn(async () => ({ ok: true as const, pane_id: 'g2:p3' }))
+    await mockApi({ abrirPedidoPestana: abrir })
+    pedidosPestana.items = [pedido('a', { colmena: true })]
+    await abrirPedidoPestana('a')
+    expect(abrir).not.toHaveBeenCalled()
+    expect(pedidosPestana.items).toHaveLength(1)
+    expect(pedidosPestana.porId.a?.error).toBe('Toca el repo de Colmena: confirmalo en la tarjeta del pedido')
+    await abrirPedidoPestana('a', { confirmo_colmena: true })
+    expect(abrir).toHaveBeenCalledWith('a', { confirmo_colmena: true })
+    expect(pedidosPestana.items).toHaveLength(0)
+  })
+
+  it('el 400 de confirmar Colmena deja el pedido con el detalle del servidor', async () => {
+    const detalle = 'Este pedido toca el repo de Colmena: confirmalo desde la tarjeta del pedido.'
+    const err = new ApiError(400, detalle, null, [], false, 'confirmar_colmena')
+    await mockApi({ abrirPedidoPestana: vi.fn().mockRejectedValueOnce(err) })
+    pedidosPestana.items = [pedido('a')]
+    await abrirPedidoPestana('a')
+    expect(pedidosPestana.items).toHaveLength(1)
+    expect(pedidosPestana.porId.a?.error).toBe(err.detail)
+  })
+
   it('rechazar llama a la API', async () => {
     const rechazar = vi.fn(async () => ({ ok: true as const }))
     await mockApi({ rechazarPedidoPestana: rechazar })

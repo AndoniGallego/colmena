@@ -2,12 +2,9 @@
 from __future__ import annotations
 
 import asyncio
-import errno
 import json
 import logging
-import os
 import socket
-import stat
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -16,14 +13,13 @@ from typing import Any
 
 from .enchufe.base import NoTomado
 from .enchufe.ids import es_guardian
-from .ganchos.canal import mismo_uid, preparar_directorio
+from .ganchos.canal import JSON_KW, abrir_servidor_unix, mismo_uid
 
 log = logging.getLogger(__name__)
 
 TEXTO_RECARGA = "/reload-plugins --force"
 ESPERA_MAX_S = 4 * 3600
 TIMEOUT_CLIENTE = 5.0
-_JSON_KW = {"ensure_ascii": False, "separators": (",", ":")}
 
 
 @dataclass(frozen=True)
@@ -32,13 +28,6 @@ class SesionInfo:
     kind: str
     estado: str
     asks_user: bool = False
-
-
-def ruta_socket(environ: dict | None = None) -> Path | None:
-    base = (environ if environ is not None else os.environ).get("XDG_RUNTIME_DIR")
-    if not base:
-        return None
-    return Path(base) / "colmena" / "recarga.sock"
 
 
 def estado_efectivo(s: SesionInfo) -> str:
@@ -227,7 +216,7 @@ class ServidorRecarga:
 
     async def _responder(self, writer: asyncio.StreamWriter, respuesta: dict) -> None:
         try:
-            linea = json.dumps(respuesta, **_JSON_KW) + "\n"
+            linea = json.dumps(respuesta, **JSON_KW) + "\n"
             writer.write(linea.encode())
             await writer.drain()
         except (ConnectionError, OSError, ValueError, TypeError):
@@ -265,36 +254,7 @@ class ServidorRecarga:
             await self._cerrar_writer(writer)
 
     async def abrir(self, ruta: Path) -> None:
-        preparar_directorio(ruta.parent)
-        try:
-            st = os.lstat(ruta)
-        except FileNotFoundError:
-            pass
-        else:
-            if stat.S_ISSOCK(st.st_mode):
-                ruta.unlink()
-            else:
-                raise OSError(errno.EEXIST, "La ruta del socket no es un socket unix", str(ruta))
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        umask_prev = os.umask(0o177)
-        try:
-            sock.bind(str(ruta))
-        except Exception:
-            sock.close()
-            raise
-        finally:
-            os.umask(umask_prev)
-        try:
-            os.chmod(ruta, 0o600)
-            sock.listen()
-            self._server = await asyncio.start_unix_server(self.atender, sock=sock, limit=4096)
-        except Exception:
-            sock.close()
-            try:
-                ruta.unlink()
-            except OSError:
-                pass
-            raise
+        self._server = await abrir_servidor_unix(ruta, self.atender, 4096)
 
     async def cerrar(self) -> None:
         server = self._server

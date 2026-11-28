@@ -6,18 +6,18 @@ import math
 import re
 import time
 from pathlib import Path
-from typing import Callable, Literal, Optional
+from typing import Callable, Literal
 
 from pydantic import BaseModel, Field
 
 from .cierre import CierreBody, PreviewBody
-from .config import private_write
+from .almacen import leer_json, private_write
 from .enchufe import TerminalesError
 from .enchufe.ids import PANE_RE, es_guardian, valido
 from .enchufe.modelo import Lanzamiento, Tablero
 from .locks import PaneLocks
 from .terminales import AGENT_PROCS, _CLAUDE_ARG
-from .traspaso import TraspasoError, _now
+from .dominio import ahora_iso, TraspasoError
 from .uso_claude import project_key
 
 log = logging.getLogger(__name__)
@@ -89,15 +89,9 @@ class MudanzaStore:
         self.path = path
         self.clock = clock
         self._items: list[dict] = []
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data, list):
-                self._items = [
-                    i for i in data
-                    if isinstance(i, dict) and MUDANZA_ID_RE.match(str(i.get("id", "")))
-                ]
-        except (OSError, ValueError):
-            pass
+        data = leer_json(path, list, tragar_oserror=True)
+        if data is not None:
+            self._items = [i for i in data if isinstance(i, dict) and MUDANZA_ID_RE.match(str(i.get("id", "")))]
 
     def _save(self) -> None:
         del self._items[:-MAX_MUDANZAS]
@@ -435,7 +429,7 @@ class MudanzaService:
             raise TraspasoError(409, "Comparte el tab con otras terminales: cerralas primero")
         entry: dict = {
             "id": body.id,
-            "ts": _now(),
+            "ts": ahora_iso(),
             "pane_viejo": pane,
             "pane_nuevo": None,
             "session_id": sid,

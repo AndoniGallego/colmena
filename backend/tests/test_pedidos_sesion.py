@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from orquestador.colmena_pestana import PREFIJO_PEDIDO, pedido_desde_comando_bash, pedido_desde_dict
+from orquestador.dominio import PREFIJO_PEDIDO
+from orquestador.colmena_pestana import pedido_desde_comando_bash, pedido_desde_dict
 from orquestador.pedidos_pestana import PedidosPestanaStore
 from orquestador.pedidos_sesion import PedidosSesion
 
@@ -137,7 +138,14 @@ def test_programada_valida_la_hora_y_crea_pedido(tmp_path):
                                  PANE, SID, NOMBRE, via="mcp")
     _correr_tareas(tareas)
     assert motivo is None and item["accion"] == "programada"
-    assert item["programada"] == {"cuando": "09:30", "pane_id": PANE, "nombre": NOMBRE}
+    assert item["programada"] == {"cuando": "09:30", "pane_id": PANE, "nombre": NOMBRE,
+                                  "disparo": {"tipo": "hora", "hora": "09:30"}, "cuando_texto": "a las 09:30"}
+    item2, _ = ps.programada("seguí", None, {"pane_id": PANE, "nombre": NOMBRE}, "w9:p9", "s-otra", "Otra",
+                             disparo={"tipo": "en", "minutos": 30})
+    assert item2["programada"]["disparo"] == {"tipo": "en", "minutos": 30}
+    assert item2["programada"]["cuando_texto"] == "en 30 min" and "cuando" not in item2["programada"]
+    assert ps.programada("x", None, {"pane_id": PANE, "nombre": NOMBRE}, PANE, SID, NOMBRE,
+                         disparo={"tipo": "en", "minutos": 0})[1] == "cuando_invalido"
     assert item["mensaje"] == "acordate del deploy"
 
 
@@ -157,6 +165,26 @@ def test_tarea_en_el_repo_de_colmena_se_descarta():
 
     ps, store, _, _ = _armar(Path(config.REPO_ROOT))
     assert ps.tarea("SITE-1", str(config.REPO_ROOT), "", PANE, SID, NOMBRE)[1] == "carpeta_colmena"
+
+
+def test_cursor_en_el_repo_de_colmena_se_sigue_descartando():
+    from orquestador import config
+
+    ps, store, _, _ = _armar(Path(config.REPO_ROOT))
+    assert ps.cursor({"accion": "cursor", "carpeta": str(config.REPO_ROOT), "nombre": "X", "pedido": "y"},
+                     PANE, SID, NOMBRE)[1] == "carpeta_colmena"
+    assert store.listar_pendientes() == []
+
+
+def test_abrir_en_el_repo_de_colmena_se_crea_marcado_y_avisa():
+    from orquestador import config
+
+    ps, store, push, tareas = _armar(Path(config.REPO_ROOT))
+    item, motivo = ps.abrir({"carpeta": str(config.REPO_ROOT), "mensaje": "hola"}, PANE, SID, NOMBRE)
+    _correr_tareas(tareas)
+    assert motivo is None and item["colmena"] is True
+    assert store.listar_pendientes()[0]["colmena"] is True
+    assert push.enviados[0][0] == "⚠ Toca Colmena: Pedido de pestaña"
 
 
 def test_carpeta_no_permitida_en_pestana_tambien_se_descarta(tmp_path):

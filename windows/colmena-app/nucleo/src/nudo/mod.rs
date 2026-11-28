@@ -1,6 +1,7 @@
 pub mod controles;
 pub mod imagen;
 pub mod coords;
+pub mod exclusion;
 pub mod guia;
 pub mod orden;
 pub mod pc;

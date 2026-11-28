@@ -11,10 +11,11 @@ from typing import Callable, Optional
 from .dialogo import visibles
 from .enchufe import TerminalesError, como_snapshot
 from .enchufe.modelo import InfoProceso
-from .redaccion import OCULTO, redactar_basico as redactar
+from .redaccion import redactar_basico as redactar
 from .enchufe.ids import valido
 from .internas import pane_interno
-from .traspaso import CONTROL_RE, ID_RE, TraspasoError
+from .dominio import CONTROL_RE, TraspasoError
+from .enchufe.ids import ID_RE
 
 TECLAS = {
     "ctrl_c": "ctrl-c",

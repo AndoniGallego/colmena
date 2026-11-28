@@ -19,11 +19,11 @@ Estructura con grupos:
 {"tipo": "estructura", "titulo": "Cómo te llegan los avisos", "resumen": "Quién habla con quién desde que Claude termina hasta que suena tu celu",
  "grupos": [{"id": "compu", "nombre": "Tu compu", "color": "azul"}, {"id": "afuera", "nombre": "Afuera", "color": "violeta"}],
  "nodos": [
-  {"id": "claude", "nombre": "Claude", "icono": "🤖", "tipo": "app", "grupo": "compu", "detalle": "Trabaja en tus proyectos y avisa cuando termina"},
-  {"id": "orq", "nombre": "Orquestador", "icono": "🧭", "tipo": "servicio", "grupo": "compu", "detalle": "Decide cuándo vale la pena avisarte, así no te llenás de ruido"},
-  {"id": "bib", "nombre": "Biblioteca", "icono": "📚", "tipo": "datos", "grupo": "compu", "detalle": "Guarda lo que van armando las sesiones para que lo encuentres después"},
-  {"id": "celu", "nombre": "Tu celu", "icono": "📱", "tipo": "app", "grupo": "afuera", "detalle": "Te muestra el aviso aunque tengas la app cerrada"},
-  {"id": "vos", "nombre": "Vos", "icono": "🙂", "tipo": "persona"}],
+  {"id": "claude", "nombre": "Claude", "tipo": "app", "grupo": "compu", "detalle": "Trabaja en tus proyectos y avisa cuando termina"},
+  {"id": "orq", "nombre": "Orquestador", "tipo": "servicio", "grupo": "compu", "detalle": "Decide cuándo vale la pena avisarte, así no te llenás de ruido"},
+  {"id": "bib", "nombre": "Biblioteca", "tipo": "datos", "grupo": "compu", "detalle": "Guarda lo que van armando las sesiones para que lo encuentres después"},
+  {"id": "celu", "nombre": "Tu celu", "tipo": "app", "grupo": "afuera", "detalle": "Te muestra el aviso aunque tengas la app cerrada"},
+  {"id": "vos", "nombre": "Vos", "tipo": "persona"}],
  "conexiones": [
   {"de": "claude", "a": "orq", "texto": "cuenta que terminó"},
   {"de": "claude", "a": "bib", "texto": "guarda lo que armó", "tipo": "datos"},
@@ -38,9 +38,9 @@ Uno chico, sin grupos:
 ```diagrama
 {"titulo": "Dónde vive cada cosa",
  "nodos": [
-  {"id": "app", "nombre": "La app", "icono": "📱", "tipo": "app", "detalle": "Lo que ves en el celu y en la compu"},
-  {"id": "srv", "nombre": "El servidor", "icono": "⚙️", "tipo": "servicio", "detalle": "Corre en tu compu y arma todo lo que la app muestra"},
-  {"id": "db", "nombre": "Tus datos", "icono": "🗄️", "tipo": "datos", "detalle": "Lo que se guarda para que no se pierda al reiniciar"}],
+  {"id": "app", "nombre": "La app", "tipo": "app", "detalle": "Lo que ves en el celu y en la compu"},
+  {"id": "srv", "nombre": "El servidor", "tipo": "servicio", "detalle": "Corre en tu compu y arma todo lo que la app muestra"},
+  {"id": "db", "nombre": "Tus datos", "tipo": "datos", "detalle": "Lo que se guarda para que no se pierda al reiniciar"}],
  "conexiones": [
   {"de": "app", "a": "srv", "texto": "pide"},
   {"de": "srv", "a": "db", "texto": "guarda y lee", "tipo": "datos"},
@@ -51,7 +51,7 @@ Secuencia (actores que se mandan mensajes):
 
 ```diagrama
 {"tipo": "secuencia", "titulo": "Cómo te llega un aviso", "resumen": "De que Claude termina a que suena tu celu",
- "actores": [{"id": "claude", "nombre": "Claude", "icono": "🤖"}, {"id": "orq", "nombre": "Orquestador", "icono": "🧭"}, {"id": "celu", "nombre": "Tu celu", "icono": "📱"}],
+ "actores": [{"id": "claude", "nombre": "Claude"}, {"id": "orq", "nombre": "Orquestador"}, {"id": "celu", "nombre": "Tu celu"}],
  "pasos": [
   {"de": "claude", "texto": "Claude termina de trabajar en la compu", "detalle": "Queda esperando tu próxima indicación", "tipo": "evento"},
   {"de": "claude", "a": "orq", "texto": "Claude le avisa al Orquestador que terminó", "detalle": "Así el Orquestador sabe que te toca a vos", "tipo": "llamada"},
@@ -65,9 +65,9 @@ Proceso (pasos con decisiones):
 ```diagrama
 {"tipo": "proceso", "titulo": "Cocinar un bife",
  "pasos": [
-  {"id": "p1", "texto": "Sellar la carne", "duracion": "3 min", "icono": "🔥"},
+  {"id": "p1", "texto": "Sellar la carne", "duracion": "3 min"},
   {"id": "p2", "texto": "Revisar el punto", "decision": {"pregunta": "¿Está dorada?", "si": "p3", "no": "p1"}},
-  {"id": "p3", "texto": "Dejar descansar", "duracion": "5 min", "icono": "😌"}]}
+  {"id": "p3", "texto": "Dejar descansar", "duracion": "5 min"}]}
 ```
 
 ## Cómo escribirlo para que lo entienda cualquiera
@@ -82,8 +82,8 @@ El diagrama tiene que entenderlo alguien que no sabe nada técnico.
 
 ## Formato
 
-- `estructura`: `nodos` (hasta 40) con `id` corto y `nombre` (hasta 60 caracteres); opcionales `icono` (un emoji), `detalle` (hasta 400), `grupo` (id de un grupo) y `tipo`: `persona`, `app`, `servicio`, `datos`, `externo`, `nota` o `decision`. `conexiones` (hasta 80) `de` → `a`, con `texto` opcional (hasta 80) y `tipo`: `llamada`, `respuesta` (punteada), `error` (roja) o `datos`. `grupos` opcionales `{id, nombre, color}` con color `azul`, `verde`, `violeta`, `ambar`, `rosa`, `lima`, `gris` o `rojo`. `direccion` opcional (`horizontal` o `vertical`; si no, se elige sola según el espacio). `titulo` hasta 100, `resumen` hasta 300, hasta 6 `notas`.
+- `estructura`: `nodos` (hasta 40) con `id` corto y `nombre` (hasta 60 caracteres); opcionales `detalle` (hasta 400), `grupo` (id de un grupo) y `tipo`: `persona`, `app`, `servicio`, `datos`, `externo`, `nota` o `decision`. El dibujo de cada nodo sale de su `tipo` (una caja sin tipo va sin dibujo); no pongas emojis. `icono` se ignora: se acepta solo para que los diagramas viejos no se rompan. `conexiones` (hasta 80) `de` → `a`, con `texto` opcional (hasta 80) y `tipo`: `llamada`, `respuesta` (punteada), `error` (roja) o `datos`. `grupos` opcionales `{id, nombre, color}` con color `azul`, `verde`, `violeta`, `ambar`, `rosa`, `lima`, `gris` o `rojo`. `direccion` opcional (`horizontal` o `vertical`; si no, se elige sola según el espacio). `titulo` hasta 100, `resumen` hasta 300, hasta 6 `notas`.
 - `secuencia`: `actores` (hasta 12, `id` corto) y pasos `de` → `a`; sin `a` es un evento del mismo actor. `tipo` del paso: `llamada`, `respuesta` (punteada), `evento` o `error` (rojo).
-- `proceso`: pasos con `id`; `duracion`, `icono` y `decision` (`si`/`no` apuntan a ids de pasos) son opcionales.
+- `proceso`: pasos con `id`; `duracion` y `decision` (`si`/`no` apuntan a ids de pasos) son opcionales.
 - Límites de `secuencia` y `proceso`: hasta 60 pasos; `texto` 120 caracteres, `detalle` 400, `datos` 160, `titulo` 100, `resumen` 300, hasta 6 `notas`.
 - Todo es texto plano. El JSON tiene que ser válido (si no, la app lo muestra como código). Un bloque por diagrama; si hay varios en el mensaje, se muestran todos en orden.

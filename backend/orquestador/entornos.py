@@ -1,4 +1,5 @@
 from __future__ import annotations
+import logging
 
 import asyncio
 import json
@@ -14,13 +15,16 @@ from starlette.requests import Request
 
 from orquestador import kit_trabajo
 from orquestador.config import Config
+from orquestador.dominio import NOMBRE_RE
+from orquestador.entornos_probador import MAX_PEDIDO_BYTES, MSG_PEDIDO_INVALIDO, Probador
+
+log = logging.getLogger(__name__)
 
 DOCKER_TIMEOUT = 5.0
 Runner = Callable[[list], Awaitable[tuple]]
 
 APOYO = ("db", "cache", "mailhog", "mock", "payfake", "floci")
 PUERTOS_BLOQUEADOS = frozenset({8770, 8771, 2375, 2376, 2377, 7437})
-NOMBRE_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
 
 
 def _spec_a_enteros(spec: str) -> list[int] | None:
@@ -411,6 +415,7 @@ async def listar(cfg: Config, runner: Runner, home: str) -> dict:
     try:
         rc, out, _err = await runner([bin_path, "ps", "-a", "--format", "{{json .}}"])
     except Exception:
+        log.debug("listar: falló (se sigue)", exc_info=True)
         return {"entornos": [], "error": "Docker no responde"}
     if rc != 0:
         return {"entornos": [], "error": "Docker no responde"}
@@ -431,8 +436,6 @@ def build_router(
         return JSONResponse(content=cuerpo, headers={"Cache-Control": "no-store"})
 
     if probador is None:
-        from .entornos_probador import Probador
-
         probador = Probador(lambda: listar(cfg, ejecutar, str(Path.home())))
 
     def _err(codigo: int, msg: str) -> JSONResponse:
@@ -444,8 +447,6 @@ def build_router(
 
     @router.post("/entornos/probar")
     async def entornos_probar(request: Request) -> JSONResponse:
-        from .entornos_probador import MAX_PEDIDO_BYTES, MSG_PEDIDO_INVALIDO
-
         cl = request.headers.get("content-length")
         if cl is not None:
             try:
@@ -464,6 +465,7 @@ def build_router(
         try:
             datos = json.loads(b"".join(trozos) if trozos else b"null")
         except Exception:
+            log.debug("entornos_probar: falló (se sigue)", exc_info=True)
             return _err(400, MSG_PEDIDO_INVALIDO)
         if not isinstance(datos, dict):
             return _err(400, MSG_PEDIDO_INVALIDO)

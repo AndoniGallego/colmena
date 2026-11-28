@@ -9,18 +9,17 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import instalador, logs
 from .config import data_dir, load_config, load_secret, save_config
 
 
 def set_pin() -> int:
-    from .instalador import aplicar_pin
-
     os.umask(0o077)
     directory = data_dir()
     cfg = load_config(directory)
     pin = getpass.getpass("PIN nuevo: ")
     repetir = getpass.getpass("Repetí el PIN: ") if sys.stdin.isatty() else pin
-    err = aplicar_pin(cfg, pin, repetir)
+    err = instalador.aplicar_pin(cfg, pin, repetir)
     if err:
         print(err, file=sys.stderr)
         return 1
@@ -93,75 +92,11 @@ async def _run(app, cfg) -> None:
         await task
 
 
-def descargar_modelo() -> int:
-    from .voz import download_model
-
-    directory = data_dir()
-    cfg = load_config(directory)
-    print(f"Descargando el modelo {cfg.voz_modelo} (única salida a internet de la voz)...")
-    print(download_model(cfg.voz_modelo, directory / "models"))
-    return 0
-
-
-def _imprimir_resultado_ganchos(r) -> None:
-    partes = [r.mensaje, str(r.settings)]
-    if r.respaldo is not None:
-        partes.append(f"respaldo: {r.respaldo}")
-    print(", ".join(partes))
-
-
-def ganchos(accion: str | None, settings: Path | None, si: bool) -> int:
-    from .ganchos import ajustes
-    from .ganchos.definiciones import SCRIPT
-    from .ganchos.instalador import SettingsInvalido, desinstalar, instalar
-
-    if sys.version_info >= (3, 11):
-        import tomllib
-    else:
-        import tomli as tomllib
-
-    if accion not in ("instalar", "desinstalar"):
-        print("Acción requerida: instalar o desinstalar", file=sys.stderr)
-        return 1
-
-    destino = settings if settings is not None else Path.home() / ".claude" / "settings.json"
-
-    if not si:
-        print(f"{accion} hooks de Colmena en {destino}")
-        print("Agregá --si para confirmar")
-        return 1
-
-    respaldos = data_dir() / "ganchos-respaldos"
-
-    try:
-        if accion == "instalar":
-            destino.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                espera = ajustes.permisos_espera(load_config(data_dir()))
-            except tomllib.TOMLDecodeError as exc:
-                print(f"config.toml inválido: {exc}", file=sys.stderr)
-                return 2
-            r = instalar(
-                destino,
-                respaldos,
-                script=SCRIPT,
-                espera=espera,
-                ahora=lambda: datetime.now(timezone.utc),
-            )
-        else:
-            r = desinstalar(destino, respaldos)
-    except SettingsInvalido as exc:
-        print(exc)
-        return 2
-
-    _imprimir_resultado_ganchos(r)
-    return 0
-
-
 def recargar_sesiones() -> int:
-    from .recarga import cliente_recargar, ruta_socket
+    from .recarga import cliente_recargar
+    from .rutas import socket_recarga
 
-    ruta = ruta_socket()
+    ruta = socket_recarga()
     if ruta is None:
         print("Colmena no está andando; no hay sesiones para recargar")
         return 0
@@ -187,7 +122,7 @@ def serve() -> int:
     from .state import StateStore
 
     os.umask(0o077)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(message)s")
+    logs.configurar()
     log = logging.getLogger("orquestador")
     directory = data_dir()
     cfg = load_config(directory)
@@ -211,27 +146,18 @@ def serve() -> int:
     cfg.app_origin, cfg.viewer_origin = origenes_principales(cfg)
     for aviso in avisos(cfg):
         log.warning(aviso)
-    from .ganchos import colmena_gancho
+    from . import rutas
 
-    ruta_ganchos = colmena_gancho.ruta_socket(os.environ)
-    ganchos_socket = None
-    if ruta_ganchos is None:
+    ganchos_socket = rutas.socket_ganchos()
+    if ganchos_socket is None:
         log.warning("XDG_RUNTIME_DIR no definido; canal de ganchos desactivado")
-    else:
-        ganchos_socket = Path(ruta_ganchos)
-    from .recarga import ruta_socket as ruta_recarga
-
-    recarga_socket = ruta_recarga()
+    recarga_socket = rutas.socket_recarga()
     if recarga_socket is None:
         log.warning("XDG_RUNTIME_DIR no definido; socket de recarga desactivado")
-    from .nudo import ruta_socket as ruta_nudo
-
-    nudo_socket = ruta_nudo()
+    nudo_socket = rutas.socket_nudo()
     if nudo_socket is None:
         log.warning("XDG_RUNTIME_DIR no definido; socket del nudo desactivado")
-    from .mcp_canal import ruta_socket as ruta_mcp
-
-    mcp_socket = ruta_mcp(os.environ)
+    mcp_socket = rutas.socket_mcp()
     if mcp_socket is None:
         log.warning("XDG_RUNTIME_DIR no definido; canal del MCP desactivado")
     from .telemetria import Telemetria, TelemetriaHandler
@@ -358,11 +284,9 @@ def main() -> None:
     grupo_kit.add_argument("--sin-kit", dest="kit", action="store_const", const=False)
     args = parser.parse_args()
     if args.command == "ganchos":
-        sys.exit(ganchos(args.accion, args.settings, args.si))
+        sys.exit(instalador.ganchos(args.accion, args.settings, args.si))
     if args.command == "instalar":
-        from .instalador import instalar
-
-        sys.exit(instalar(ensayo=args.ensayo, sin_servicios=args.sin_servicios, kit=args.kit))
+        sys.exit(instalador.instalar(ensayo=args.ensayo, sin_servicios=args.sin_servicios, kit=args.kit))
     if args.command == "exportar":
         destino = args.destino or args.accion
         if not destino:
@@ -384,7 +308,7 @@ def main() -> None:
         from .ver_terminal import ver_terminal
 
         sys.exit(ver_terminal(args.accion))
-    commands = {"set-pin": set_pin, "descargar-modelo": descargar_modelo}
+    commands = {"set-pin": set_pin, "descargar-modelo": instalador.descargar_modelo}
     sys.exit(commands.get(args.command, serve)())
 
 

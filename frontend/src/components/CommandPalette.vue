@@ -274,7 +274,7 @@ function onLeave(el: Element, done: () => void) {
   max-height: min(560px, 72dvh);
   margin-top: 13vh;
   padding-top: 0;
-  border-radius: 18px;
+  border-radius: var(--r-18);
 }
 .pal-in {
   display: flex;
@@ -302,7 +302,7 @@ function onLeave(el: Element, done: () => void) {
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   color: var(--text-3);
   background: var(--surface-hover);
   transition: color 0.2s, scale 0.3s var(--spring);
@@ -321,7 +321,7 @@ kbd {
   min-width: 22px;
   height: 22px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   font: 600 11px/1 var(--font-mono);
   color: var(--text-3);
   background: var(--keycap);
@@ -344,7 +344,7 @@ kbd {
   top: 0;
   height: 0;
   opacity: 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--surface-hover);
   box-shadow: inset 0 0 0 1px var(--accent-line), 0 6px 22px -12px var(--accent);
   pointer-events: none;
@@ -354,8 +354,7 @@ kbd {
   padding: 12px 10px 5px;
   font-size: var(--t-xs);
   font-weight: 650;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-4);
 }
 .row {
@@ -366,7 +365,7 @@ kbd {
   width: 100%;
   min-height: 52px;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   text-align: left;
   color: var(--text-2);
 }
@@ -379,7 +378,7 @@ kbd {
   border-radius: var(--r-md);
   color: var(--text-3);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: color 0.25s, background 0.25s, transform 0.4s var(--spring);
 }
 .ico[data-tono='working'] { color: var(--st-working); background: var(--st-working-soft); }

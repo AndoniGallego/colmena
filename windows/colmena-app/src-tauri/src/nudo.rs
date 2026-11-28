@@ -6,12 +6,16 @@ use std::time::{Duration, Instant};
 use colmena_nucleo::config::ConfigNudo;
 use colmena_nucleo::nudo::controles::{limpiar_nombre, ControlListado};
 use colmena_nucleo::nudo::coords::{a_overlay, origen_nudo, Lado, RectLogico};
-use colmena_nucleo::nudo::guia::{acotar_paso, atajo_guia, globo_guia, AccionGuia, AtajoGuia, GloboGuia, PasoGuia};
+use colmena_nucleo::nudo::exclusion::{AlSoltar, PlanCaptura};
+use colmena_nucleo::nudo::guia::{
+    acotar_paso, atajo_guia, globo_guia, globo_mirando, guia_vigente, AccionGuia, AtajoGuia, GloboGuia, PasoGuia,
+    TEXTO_MIRANDO,
+};
 use colmena_nucleo::nudo::imagen::{codificar, ImagenCodificada, TOPE_IMAGEN};
 use colmena_nucleo::nudo::orden::{
     validar_espera, validar_marcas, validar_texto, Marca, SESION_MAX, TEXTO_MAX,
 };
-use colmena_nucleo::nudo::salida::{ocultar_tras_salida, SALIDA_MS};
+use colmena_nucleo::nudo::salida::{dibujo_a_la_vista, ocultar_tras_salida, SALIDA_MS};
 use colmena_nucleo::nudo::visible::Cambio;
 use colmena_nucleo::nudo::pc::{
     codigo_de_error, indice_en_foto, monitor_para, popup_nuevo_pegado, texto_marcas, texto_monitor, Guardada,
@@ -64,6 +68,17 @@ pub struct Globo {
     pub lado: Option<Lado>,
 }
 
+/// Viaje de la abejita entre la ventana "Reunión" y el notch, en coordenadas lógicas de la capa.
+#[derive(Serialize, Clone)]
+pub struct Viaje {
+    pub id: u64,
+    /// "ida" (al notch) | "vuelta" (a la ventana)
+    pub sentido: &'static str,
+    pub desde: (f64, f64),
+    pub hasta: (f64, f64),
+    pub dur_ms: u64,
+}
+
 #[derive(Default)]
 pub struct EstadoNudo {
     pub espera: Mutex<Option<Sender<String>>>,
@@ -82,6 +97,9 @@ pub struct EstadoNudo {
     paso_guia: Mutex<Option<PasoGuia>>,
     /// Lado del globo que mira al objetivo, según la última ubicación.
     pub lado_globo: Mutex<Option<Lado>>,
+    /// Viaje en curso de la ventana "Reunión"; se guarda y se lee bajo el lock de `ultimo`.
+    viaje: Mutex<Option<Viaje>>,
+    viaje_id: AtomicU64,
 }
 
 impl EstadoNudo {
@@ -102,9 +120,9 @@ pub fn preparar_espera(app: &AppHandle) -> Receiver<String> {
 fn con_paso_guia(estado: &Estado, globo: Option<Globo>) -> Option<Globo> {
     globo.map(|mut g| {
         g.lado = *estado.nudo.lado_globo.lock().unwrap();
-        if g.guia.is_some() {
+        if let Some(actual) = g.guia.as_ref() {
             let paso = *estado.nudo.paso_guia.lock().unwrap();
-            g.guia = Some(globo_guia(paso));
+            g.guia = Some(guia_vigente(actual, paso));
         }
         g
     })
@@ -178,16 +196,106 @@ fn programar_ocultar(app: &AppHandle) {
         let estado = app.state::<Estado>();
         // Con el lock tomado: un dibujo nuevo no puede guardarse (ni pedir `show`) entre la decisión y el `hide`.
         let ultimo = estado.nudo.ultimo.lock().unwrap();
-        let hay_dibujo = ultimo.is_some();
+        let hay_dibujo = ultimo.as_ref().is_some_and(|(d, _)| dibujo_a_la_vista(d.modo));
         let globo_visible = ultimo.as_ref().and_then(|(_, g)| g.as_ref()).is_some_and(|g| g.visible);
         let ocultar = ocultar_tras_salida(hay_dibujo, globo_visible);
-        for (label, si) in [("nudo", ocultar.nudo), ("nudo-globo", ocultar.globo)] {
+        // Un viaje de la ventana Reunión en curso sigue usando la capa: la oculta él al terminar.
+        let hay_viaje = estado.nudo.viaje.lock().unwrap().is_some();
+        for (label, si) in [("nudo", ocultar.nudo && !hay_viaje), ("nudo-globo", ocultar.globo)] {
             if let (true, Some(w)) = (si, app.get_webview_window(label)) {
                 let _ = w.hide();
             }
         }
         drop(ultimo);
     });
+}
+
+/// La capa está libre para un viaje de la ventana "Reunión": existe y la guía no está dibujando.
+pub fn capa_libre(app: &AppHandle) -> bool {
+    app.get_webview_window("nudo").is_some() && app.state::<Estado>().nudo.ultimo.lock().unwrap().is_none()
+}
+
+/// Lanza la abejita de la ventana "Reunión" en la capa que cubre `monitor`. No pisa un dibujo de la guía:
+/// devuelve false si la capa está ocupada. La capa se oculta sola al terminar si para entonces no hay dibujo.
+/// `gen`: la animación de la ventana Reunión que pide el viaje. Si un cierre la cortó (sube el gen) antes
+/// o durante el arranque, el viaje no queda: la abejita no sale con la reunión ya cerrada.
+pub fn viaje_abeja(
+    app: &AppHandle,
+    monitor: &Monitor,
+    sentido: &'static str,
+    desde: (f64, f64),
+    hasta: (f64, f64),
+    dur_ms: u64,
+    gen: u64,
+) -> bool {
+    let Some(w) = app.get_webview_window("nudo") else { return false };
+    let estado = app.state::<Estado>();
+    let id = {
+        let ultimo = estado.nudo.ultimo.lock().unwrap();
+        if ultimo.is_some() || !reunion_vigente(&estado, gen) {
+            return false;
+        }
+        let id = estado.nudo.viaje_id.fetch_add(1, Ordering::SeqCst) + 1;
+        *estado.nudo.viaje.lock().unwrap() = Some(Viaje { id, sentido, desde, hasta, dur_ms });
+        id
+    };
+    let _ = ventanas::cubrir_monitor(&w, monitor);
+    let _ = app.emit_to("nudo", EVENTO_DIBUJO, ());
+    mostrar(&w);
+    // Un cierre entre guardar el viaje y mostrar la capa ya pasó por `cancelar_viaje`: se vuelve a mirar
+    // y, si la reunión se cortó, se termina este viaje y se esconde la capa que se acaba de mostrar.
+    if !reunion_vigente(&estado, gen) {
+        terminar_viaje(app, Some(id));
+        ocultar_capa_si_libre(app);
+        return false;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(dur_ms + SALIDA_MS));
+        terminar_viaje(&app, Some(id));
+    });
+    true
+}
+
+fn reunion_vigente(estado: &Estado, gen: u64) -> bool {
+    estado.reunion_vuelo_gen.load(Ordering::SeqCst) == gen
+}
+
+/// Esconde la capa si no hay dibujo de la guía ni viaje en curso.
+fn ocultar_capa_si_libre(app: &AppHandle) {
+    let estado = app.state::<Estado>();
+    let ultimo = estado.nudo.ultimo.lock().unwrap();
+    if ultimo.is_none() && estado.nudo.viaje.lock().unwrap().is_none() {
+        if let Some(w) = app.get_webview_window("nudo") {
+            let _ = w.hide();
+        }
+    }
+}
+
+/// Corta el viaje en curso (la reunión se cerró): la abejita desaparece.
+pub fn cancelar_viaje(app: &AppHandle) {
+    terminar_viaje(app, None);
+}
+
+/// Con `Some(id)`, termina solo ese viaje. Oculta la capa si no quedó un dibujo de la guía.
+fn terminar_viaje(app: &AppHandle, id: Option<u64>) {
+    let estado = app.state::<Estado>();
+    let ultimo = estado.nudo.ultimo.lock().unwrap();
+    {
+        let mut viaje = estado.nudo.viaje.lock().unwrap();
+        match (viaje.as_ref(), id) {
+            (None, _) => return,
+            (Some(v), Some(id)) if v.id != id => return,
+            _ => *viaje = None,
+        }
+    }
+    if ultimo.is_none() {
+        if let Some(w) = app.get_webview_window("nudo") {
+            let _ = w.hide();
+        }
+    }
+    drop(ultimo);
+    let _ = app.emit_to("nudo", EVENTO_DIBUJO, ());
 }
 
 /// La ventana marcada por la guía (None si no hay dibujo).
@@ -345,11 +453,103 @@ pub fn nudo_guia(
 }
 
 /// Limpia el dibujo y avisa al notch la acción del globo. No muestra ni activa ninguna ventana.
+/// Con "Hecho, siguiente" el globo se queda en "Mirando la pantalla…" hasta que llega el paso nuevo.
 fn accion_guia(app: &AppHandle, accion: AccionGuia) {
     tomar_turno(app);
-    *app.state::<Estado>().nudo.paso_guia.lock().unwrap() = None;
-    limpiar_dibujo(app);
+    match accion {
+        AccionGuia::Siguiente => poner_mirando(app),
+        AccionGuia::Listo => {
+            *app.state::<Estado>().nudo.paso_guia.lock().unwrap() = None;
+            limpiar_dibujo(app);
+        }
+    }
     let _ = app.emit_to("notch", accion.evento(), ());
+}
+
+/// El globo de guía a la vista, si hay uno y la marca no está escondida.
+fn globo_guia_visible(estado: &Estado, ultimo: &Option<(Dibujo, Option<Globo>)>) -> Option<Globo> {
+    if estado.nudo.escondida.load(Ordering::SeqCst) {
+        return None;
+    }
+    ultimo.as_ref().and_then(|(_, g)| g.clone()).filter(|g| g.visible && g.guia.is_some())
+}
+
+/// Saca la abejita y la marca y deja solo el globo en "Mirando la pantalla…". Sin un globo de guía a la vista, limpia.
+/// Llamar después de `tomar_turno`.
+fn poner_mirando(app: &AppHandle) {
+    let estado = app.state::<Estado>();
+    {
+        let mut ultimo = estado.nudo.ultimo.lock().unwrap();
+        let Some(mut globo) = globo_guia_visible(&estado, &ultimo) else {
+            drop(ultimo);
+            *estado.nudo.paso_guia.lock().unwrap() = None;
+            limpiar_dibujo(app);
+            return;
+        };
+        let paso = estado.nudo.paso_guia.lock().unwrap().take();
+        if !globo.guia.as_ref().is_some_and(|g| g.mirando) {
+            globo.guia = Some(globo_mirando(paso));
+            globo.texto = TEXTO_MIRANDO.into();
+            globo.esperando = false;
+        }
+        let origen = ultimo.as_ref().map(|(d, _)| d.origen).unwrap_or((0.0, 0.0));
+        let generacion = estado.nudo.generacion.load(Ordering::SeqCst);
+        *ultimo = Some((dibujo_mirando(origen, generacion), Some(globo)));
+        // Sin marca, el globo no se esconde si Ando pasa a otra ventana (el clic del paso suele abrir una).
+        *estado.nudo.marcada.lock().unwrap() = None;
+    }
+    // La página del nudo anima la salida de la abejita y la capa se oculta; el globo queda.
+    emitir(app);
+    programar_ocultar(app);
+}
+
+fn dibujo_mirando(origen: (f64, f64), generacion: u64) -> Dibujo {
+    Dibujo { modo: "vacio", origen, objetivos: Vec::new(), generacion }
+}
+
+/// El globo "Mirando" a la vista (para que el destello de "Mostrame" no lo saque).
+fn globo_mirando_visible(app: &AppHandle) -> Option<Globo> {
+    let estado = app.state::<Estado>();
+    let ultimo = estado.nudo.ultimo.lock().unwrap();
+    globo_guia_visible(&estado, &ultimo).filter(|g| g.guia.as_ref().is_some_and(|x| x.mirando))
+}
+
+/// Tras el destello: si el turno sigue siendo `generacion`, vuelve al globo "Mirando" (o limpia si no había).
+fn fin_destello(app: &AppHandle, generacion: u64, globo: Option<Globo>) {
+    let Some(globo) = globo else {
+        limpiar_si(app, Some(generacion));
+        return;
+    };
+    let estado = app.state::<Estado>();
+    {
+        let mut ultimo = estado.nudo.ultimo.lock().unwrap();
+        if estado.nudo.generacion.load(Ordering::SeqCst) != generacion {
+            return;
+        }
+        let origen = ultimo.as_ref().map(|(d, _)| d.origen).unwrap_or((0.0, 0.0));
+        *ultimo = Some((dibujo_mirando(origen, generacion), Some(globo)));
+        *estado.nudo.marcada.lock().unwrap() = None;
+        estado.nudo.escondida.store(false, Ordering::SeqCst);
+    }
+    emitir(app);
+    // Si el destello se escondió (cambió la ventana al frente), el globo vuelve.
+    if let Some(w) = app.get_webview_window("nudo-globo") {
+        mostrar(&w);
+    }
+    programar_ocultar(app);
+}
+
+/// Saca el globo "Mirando" (no encontrado, error o un siguiente que falló) sin tocar un dibujo del ayudante.
+fn soltar_mirando(app: &AppHandle) {
+    let estado = app.state::<Estado>();
+    let mirando = {
+        let ultimo = estado.nudo.ultimo.lock().unwrap();
+        ultimo.as_ref().and_then(|(_, g)| g.as_ref()).and_then(|g| g.guia.as_ref()).is_some_and(|g| g.mirando)
+    };
+    if mirando {
+        let generacion = tomar_turno(app);
+        limpiar_si(app, Some(generacion));
+    }
 }
 
 /// Atajo de la guía: con un globo de guía a la vista hace lo mismo que su botón y devuelve `true`;
@@ -374,21 +574,25 @@ pub fn atajo_guia_en_curso(app: &AppHandle) -> bool {
 pub struct EstadoPagina {
     pub dibujo: Option<Dibujo>,
     pub globo: Option<Globo>,
+    pub viaje: Option<Viaje>,
 }
 
 /// Estado actual para la página que lo pide (al cargar y tras cada aviso).
 #[tauri::command]
 pub fn nudo_pagina_estado(window: WebviewWindow, estado: State<'_, Estado>) -> Result<EstadoPagina, String> {
     exige_local(&window, &["nudo", "nudo-globo"])?;
-    let ultimo = estado.nudo.ultimo.lock().unwrap().clone();
+    let (ultimo, viaje) = {
+        let ultimo = estado.nudo.ultimo.lock().unwrap();
+        (ultimo.clone(), estado.nudo.viaje.lock().unwrap().clone())
+    };
     let (dibujo, globo) = match ultimo {
         Some((d, g)) => (Some(d), g),
         None => (None, None),
     };
     Ok(if window.label() == "nudo" {
-        EstadoPagina { dibujo, globo: None }
+        EstadoPagina { dibujo, globo: None, viaje }
     } else {
-        EstadoPagina { dibujo: None, globo }
+        EstadoPagina { dibujo: None, globo, viaje: None }
     })
 }
 
@@ -566,7 +770,7 @@ fn en_overlay(app: &AppHandle, fisico: Rect) -> Option<(Monitor, RectLogico)> {
     Some((m, l))
 }
 
-fn destello(app: &AppHandle, generacion: u64, ventana: Option<Rect>) {
+fn destello(app: &AppHandle, generacion: u64, ventana: Option<Rect>, globo: Option<Globo>) {
     let monitor = ventana
         .and_then(|r| monitor_de_rect(app, r))
         .or_else(|| ventanas::monitor_notch(app).ok());
@@ -578,13 +782,13 @@ fn destello(app: &AppHandle, generacion: u64, ventana: Option<Rect>) {
         objetivos: Vec::new(),
         generacion,
     };
-    dibujar_si(app, generacion, dibujo, None);
+    dibujar_si(app, generacion, dibujo, globo);
 }
 
 fn controles(app: &AppHandle) -> Result<ListaControles, String> {
     let hilo = hilo(app)?;
     let generacion = tomar_turno(app);
-    destello(app, generacion, hilo.rect_ventana());
+    destello(app, generacion, hilo.rect_ventana(), None);
     let lectura = hilo.leer();
     let para_limpiar = app.clone();
     std::thread::spawn(move || {
@@ -610,17 +814,30 @@ fn mostrame(app: &AppHandle) -> Result<Mostrar, String> {
     let monitor = monitor_de_rect(app, visible).ok_or_else(|| ERR_SIN_VENTANA.to_string())?;
     let recorte = recorte_captura(visible, rect_monitor(&monitor)).ok_or_else(|| ERR_SIN_VENTANA.to_string())?;
     let (ancho, alto) = tam_imagen(recorte, LADO_MAX_IMAGEN);
-    let bgra = capturar_bgra(recorte, ancho, alto)?;
+    // Antes de excluir: en el plan B se limpia el nudo y el globo "Mirando" vuelve tras el destello.
+    let mirando = globo_mirando_visible(app);
+    let bgra = {
+        // Con el candado, nadie cambia la visibilidad mientras dura la captura; la restauración lee la config
+        // y la reunión de ese momento. El guardián restaura aunque la captura entre en pánico.
+        let estado = app.state::<Estado>();
+        let _candado = ventanas::candado_visibilidad(&estado);
+        let _restaurar = AlSoltar::new(|| ventanas::restaurar_visibilidad(app));
+        // La cajita y el globo quedan a la vista: se excluyen de la captura mientras dura.
+        if ventanas::excluir_para_captura(app) == PlanCaptura::EsconderNudo {
+            esconder_nudo_para_captura(app);
+        }
+        capturar_bgra(recorte, ancho, alto)
+    }?;
     let imagen = codificar(&bgra, ancho, alto, TOPE_IMAGEN)?;
     drop(bgra);
 
     let generacion = tomar_turno(app);
-    destello(app, generacion, Some(visible));
+    destello(app, generacion, Some(visible), mirando.clone());
     let lectura = hilo.leer_para_mostrar();
     let para_limpiar = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(FIN_DESTELLO);
-        limpiar_si(&para_limpiar, Some(generacion));
+        fin_destello(&para_limpiar, generacion, mirando);
     });
     let l = lectura?;
     // Si la ventana al frente cambió mientras se leía, la imagen y los controles serían de ventanas distintas.
@@ -645,6 +862,18 @@ fn mostrame(app: &AppHandle) -> Result<Mostrar, String> {
         controles: l.controles,
         imagen,
     })
+}
+
+/// Plan B sin exclusión: como antes, el globo y la abejita no se ven al capturar.
+fn esconder_nudo_para_captura(app: &AppHandle) {
+    let generacion = tomar_turno(app);
+    limpiar_si(app, Some(generacion));
+    for label in ["nudo", "nudo-globo"] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.hide();
+        }
+    }
+    std::thread::sleep(Duration::from_millis(colmena_nucleo::nudo::exclusion::ESPERA_EXCLUSION_MS));
 }
 
 /// Captura vigente para `foto`: misma foto, menos de 5 minutos y la ventana sin moverse ni cambiar.
@@ -976,16 +1205,27 @@ pub async fn nudo_marcar_zonas(
     anotado("nudo_marcar_zonas", origen_de(guia), r)
 }
 
+/// `mirar`: el globo queda en "Mirando la pantalla…" (paso siguiente). `solo_mirando`: saca solo ese globo.
 #[tauri::command]
 pub async fn nudo_limpiar(
     window: WebviewWindow,
     estado: State<'_, Estado>,
     app: AppHandle,
+    mirar: Option<bool>,
+    solo_mirando: Option<bool>,
 ) -> Result<String, String> {
     exige_ventana(&window, &estado, "notch")?;
     en_hilo(move || {
+        if solo_mirando == Some(true) {
+            soltar_mirando(&app);
+            return Ok("ok".to_string());
+        }
         tomar_turno(&app);
-        limpiar_dibujo(&app);
+        if mirar == Some(true) {
+            poner_mirando(&app);
+        } else {
+            limpiar_dibujo(&app);
+        }
         Ok("ok".to_string())
     })
     .await
@@ -1001,34 +1241,36 @@ pub async fn nudo_estado(window: WebviewWindow, estado: State<'_, Estado>) -> Re
 
 /// Interruptor "se ve al compartir" del globo; solo lo puede llamar la ventana `nudo-globo`.
 #[tauri::command(rename_all = "snake_case")]
-pub fn nudo_visibilidad(
-    window: WebviewWindow,
-    app: AppHandle,
-    estado: State<'_, Estado>,
-    se_ve: bool,
-) -> Result<(), String> {
+pub async fn nudo_visibilidad(window: WebviewWindow, app: AppHandle, se_ve: bool) -> Result<(), String> {
     exige_local(&window, &["nudo-globo"])?;
-    let mut nudo = crate::leer_config_archivo(&estado.ruta_config).nudo;
-    let antes = nudo.se_ve_al_compartir;
-    let resultado = cambiar_visibilidad(&app, &estado, &mut nudo, se_ve);
-    if resultado.is_err() {
-        let _ = ventanas::aplicar_visibilidad(&app, antes, crate::reunion::escuchando(&app));
-    }
-    actualizar_se_ve(&app, if resultado.is_ok() { se_ve } else { antes });
-    crate::bandeja::sincronizar_nudo(&app);
+    // Fuera del hilo principal: toma el candado de la visibilidad, que "Mostrame" retiene mientras espera a ese hilo.
+    let resultado = tauri::async_runtime::spawn_blocking(move || {
+        let estado = app.state::<Estado>();
+        let resultado = cambiar_visibilidad(&app, &estado, se_ve);
+        actualizar_se_ve(&app, crate::leer_config_archivo(&estado.ruta_config).nudo.se_ve_al_compartir);
+        crate::bandeja::sincronizar_nudo(&app);
+        resultado
+    })
+    .await
+    .map_err(|_| ERR_FALLO_PC.to_string())?;
     anotado("nudo_visibilidad", "nudo", resultado)
 }
 
 /// Aplica la afinidad primero y guarda solo si salió bien: la config nunca dice "no se ve" sin que sea cierto.
-pub fn cambiar_visibilidad(
-    app: &AppHandle,
-    estado: &Estado,
-    nudo: &mut ConfigNudo,
-    se_ve: bool,
-) -> Result<(), String> {
-    ventanas::aplicar_visibilidad(app, se_ve, estado.reunion.escuchando.load(std::sync::atomic::Ordering::SeqCst))?;
-    nudo.se_ve_al_compartir = se_ve;
-    crate::bandeja::guardar_nudo(estado, *nudo)
+/// Si algo falla, vuelve a la afinidad de antes. Con el candado de la visibilidad: nunca desde el hilo principal.
+pub fn cambiar_visibilidad(app: &AppHandle, estado: &Estado, se_ve: bool) -> Result<(), String> {
+    let _candado = ventanas::candado_visibilidad(estado);
+    let mut nudo = crate::leer_config_archivo(&estado.ruta_config).nudo;
+    let antes = nudo.se_ve_al_compartir;
+    let escuchando = estado.reunion.escuchando.load(Ordering::SeqCst);
+    let resultado = ventanas::aplicar_visibilidad(app, se_ve, escuchando).and_then(|_| {
+        nudo.se_ve_al_compartir = se_ve;
+        crate::bandeja::guardar_nudo(estado, nudo)
+    });
+    if resultado.is_err() {
+        let _ = ventanas::aplicar_visibilidad(app, antes, escuchando);
+    }
+    resultado
 }
 
 /// El notch avisa el "Paso N de M" que mostró el ayudante; si el globo a la vista es de guía, lo actualiza.
@@ -1044,13 +1286,23 @@ pub async fn nudo_guia_paso(
     exige_ventana(&window, &estado, "notch")?;
     let p = acotar_paso(paso, total, fin);
     *estado.nudo.paso_guia.lock().unwrap() = Some(p);
-    {
+    let sin_dibujo = {
         let mut ultimo = estado.nudo.ultimo.lock().unwrap();
-        if let Some((_, Some(globo))) = ultimo.as_mut() {
-            if globo.guia.is_some() {
-                globo.guia = Some(globo_guia(Some(p)));
+        match ultimo.as_mut() {
+            // Sigue en "Mirando": el ayudante no marcó nada en este paso; la cajita muestra el texto.
+            Some((_, Some(globo))) if globo.guia.as_ref().is_some_and(|g| g.mirando) => true,
+            Some((_, Some(globo))) => {
+                if globo.guia.is_some() {
+                    globo.guia = Some(globo_guia(Some(p)));
+                }
+                false
             }
+            _ => false,
         }
+    };
+    if sin_dibujo {
+        soltar_mirando(&app);
+        return Ok("ok".into());
     }
     emitir(&app);
     Ok("ok".into())

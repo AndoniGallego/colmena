@@ -23,7 +23,7 @@ export function grafoDeProceso(f: DiagramaPasos): { grafo: Grafo; nodosDePaso: n
       forma: 'caja',
       tono: 'neutro',
       nombre: p.texto,
-      icono: p.icono,
+      icono: '',
       sub: p.duracion ? `⏱ ${p.duracion}` : '',
       num: String(numeroPaso(f, i)),
       detalle: p.detalle,
@@ -69,7 +69,7 @@ export function escenaSecuencia(f: DiagramaPasos, medir: Medir = medirAprox, com
   const cab = A.map((a) => {
     const lineas = envolver(a.nombre, compacto ? 78 : 118, 13, 600, medir, 2)
     const tw = anchoLineas(lineas, 13, 600, medir)
-    return { lineas, w: Math.ceil(Math.max(compacto ? 64 : 92, tw + (a.icono && !compacto ? 34 : 0) + 26)), h: Math.max(48, lineas.length * 17 + 24) }
+    return { lineas, w: Math.ceil(Math.max(compacto ? 64 : 92, tw + 0 + 26)), h: Math.max(48, lineas.length * 17 + 24) }
   })
   const cabH = Math.max(...cab.map((c) => c.h))
   const ETQ = 11.5
@@ -105,7 +105,7 @@ export function escenaSecuencia(f: DiagramaPasos, medir: Medir = medirAprox, com
     tono: 'acento',
     lineas: cab[i].lineas,
     // on narrow screens the icon would cost a column its width: the name is what matters
-    icono: compacto ? '' : a.icono,
+    icono: '',
     sub: '',
     num: '',
     nombre: a.nombre,

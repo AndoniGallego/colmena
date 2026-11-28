@@ -7,6 +7,9 @@ export class ErrorUsuario extends Error {
   }
 }
 
+/** Texto de la conexión cortada: lo usan los clientes HTTP al fallar y las pantallas como respaldo. */
+export const SE_CORTO = 'Se cortó la conexión con el servidor'
+
 const SESION = 'Tu sesión venció. Volvé a entrar.'
 const SIN_RED = 'No llego a Colmena. Revisá la conexión y probá de nuevo.'
 const SERVIDOR = 'Colmena tuvo un problema. Probá de nuevo.'
@@ -55,6 +58,12 @@ export function mensajeError(e: unknown, fallback?: string): string {
 
   return fin()
 }
+
+/**
+ * Lo que dijo el servidor, tal cual (a diferencia de mensajeError, que reemplaza 401/403/5xx por un texto
+ * general): para las pantallas donde el detalle del servidor explica qué pasó. Sin respuesta, SE_CORTO.
+ */
+export const detalleApi = (e: unknown, respaldo: string = SE_CORTO): string => (e instanceof ApiError ? e.detail : respaldo)
 
 export function detalleTecnico(e: unknown): string | null {
   const mostrado = mensajeError(e)

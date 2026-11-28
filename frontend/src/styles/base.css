@@ -21,6 +21,32 @@
   --r-btn: 10px;
   --r-card: 16px;
   --r-pill: 999px;
+  --r-2: 2px;
+  --r-3: 3px;
+  --r-4: 4px;
+  --r-5: 5px;
+  --r-7: 7px;
+  --r-12: 12px;
+  --r-18: 18px;
+  --r-99: 99px;
+  --r-circulo: 50%;
+  --r-hoja: 20px 20px 0 0;
+
+  --sombra-aro: inset 0 0 0 1px var(--line);
+  --sombra-aro-2: inset 0 0 0 1px var(--line-2);
+  --sombra-aro-accent: inset 0 0 0 1px var(--accent-line);
+  --sombra-aro-accent-45: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  --sombra-aro-bloqueado: inset 0 0 0 1px color-mix(in srgb, var(--st-blocked) 40%, transparent);
+  --sombra-marca-15: inset 0 0 0 1.5px var(--accent);
+  --sombra-marca-2: inset 0 0 0 2px var(--accent);
+  --sombra-borde-2: 0 0 0 1px var(--line-2);
+  --sombra-borde-accent-18: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+  --sombra-foco: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  --sombra-foco-suave: 0 0 0 3px var(--accent-soft);
+  --sombra-foco-miel: 0 0 0 3px var(--miel-soft);
+  --sombra-brillo-8: 0 0 8px var(--accent);
+  --sombra-brillo-10: 0 0 10px var(--accent);
+  --sombra-resalte: 0 0 0 4px var(--accent-soft), 0 8px 26px -10px var(--accent);
 
   --img-outline: oklch(1 0 0 / 0.1);
 
@@ -78,14 +104,14 @@
 
   --st-idle: #7c827c;
   --st-working: #6ad6f2;
-  --st-fondo: #a89cf5;
+  --st-fondo: #9aa39b;
   --st-blocked: #f2b33d;
   --miel: #f2b33d;
   --miel-soft: rgba(242, 179, 61, 0.16);
   --st-done: #79d6a0;
   --st-unknown: #5c625d;
   --st-working-soft: rgba(106, 214, 242, 0.13);
-  --st-fondo-soft: rgba(168, 156, 245, 0.14);
+  --st-fondo-soft: rgba(154, 163, 155, 0.14);
   --st-blocked-soft: rgba(242, 179, 61, 0.13);
   --st-done-soft: rgba(121, 214, 160, 0.12);
   --st-idle-soft: rgba(124, 130, 124, 0.13);
@@ -107,15 +133,15 @@
 :root[data-theme='light'] {
   color-scheme: light;
   --img-outline: oklch(0 0 0 / 0.1);
-  --bg: #f1efe7;
-  --bg-2: #ebe8de;
-  --surface: #f9f8f3;
+  --bg: #f3f5f1;
+  --bg-2: #ecefe8;
+  --surface: #f9faf7;
   --surface-2: #ffffff;
-  --keycap: #fbfaf5;
+  --keycap: #fbfcf9;
   --keycap-top: #ffffff;
-  --keycap-skirt: #cfccc0;
+  --keycap-skirt: #cbd0c6;
   --keycap-rim: rgba(22, 26, 23, 0.13);
-  --surface-hover: #f4f2ea;
+  --surface-hover: #f1f4ee;
   --line: rgba(22, 26, 23, 0.09);
   --line-2: rgba(22, 26, 23, 0.16);
   --text: #161a17;
@@ -130,14 +156,14 @@
 
   --st-idle: #858b85;
   --st-working: #0a7fa3;
-  --st-fondo: #5b4fc7;
+  --st-fondo: #5d665e;
   --st-blocked: #8a5600;
   --miel: #a86a00;
   --miel-soft: rgba(168, 106, 0, 0.12);
   --st-done: #22804b;
   --st-unknown: #a5aaa4;
   --st-working-soft: rgba(10, 127, 163, 0.1);
-  --st-fondo-soft: rgba(91, 79, 199, 0.11);
+  --st-fondo-soft: rgba(93, 102, 94, 0.11);
   --st-blocked-soft: rgba(176, 111, 0, 0.11);
   --st-done-soft: rgba(34, 128, 75, 0.1);
   --st-idle-soft: rgba(133, 139, 133, 0.12);
@@ -244,6 +270,12 @@ input:focus-visible,
   font-feature-settings: 'zero', 'ss02';
 }
 
+/* Datos y números (hora, contadores, "hace 7 min"): Instrument Sans con cifras tabulares. La mono queda para código, rutas y comandos. */
+.num {
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -324,7 +356,7 @@ input:focus-visible,
   font-family: var(--font-mono);
   font-size: 0.86em;
   padding: 0.1em 0.38em;
-  border-radius: 5px;
+  border-radius: var(--r-5);
   background: var(--surface-2);
   border: 1px solid var(--line);
 }
@@ -368,7 +400,7 @@ input:focus-visible,
   height: 28px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-7);
   background: var(--surface);
   cursor: pointer;
   color: var(--text-2);
@@ -460,8 +492,7 @@ input:focus-visible,
 .md th {
   font-weight: 600;
   font-size: 0.8em;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
   background: var(--bg-2);
 }
@@ -631,7 +662,7 @@ input:focus-visible,
   top: 0;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   will-change: transform, opacity;
 }
 .fx-p.fx-r {
@@ -643,7 +674,7 @@ input:focus-visible,
   position: absolute;
   left: 0;
   top: 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 2px solid;
   will-change: transform, opacity;
 }

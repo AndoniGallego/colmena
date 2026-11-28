@@ -24,7 +24,6 @@ from .modelo import (
     InfoProceso,
     Lanzamiento,
     Linea,
-    ProcesoPrimerPlano,
     Sesion,
     Tablero,
     TomaPrompt,

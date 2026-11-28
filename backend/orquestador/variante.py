@@ -4,7 +4,9 @@ import unicodedata
 import uuid
 from pathlib import Path
 
-from .traspaso import CONTROL_RE, NAME_RE, TraspasoBody, TraspasoError, _now, resolve_brief
+from .traspaso import TraspasoBody, resolve_brief
+
+from .dominio import ahora_iso, CONTROL_RE, NAME_RE, TraspasoError
 
 ORIGIN_PANE = re.compile(r"\(([^()]+)\)\s*$")
 NAME_SPLIT = re.compile(r"^(.*?)\s*\([^()]+\)\s*$")
@@ -65,4 +67,4 @@ def proponer(body: TraspasoBody, board: dict, handoffs: Path) -> dict:
     plan.update({"label": label, "agent_name": agent, "destino": f"{where} · {label}"[:200]})
     block = json.dumps(plan, ensure_ascii=False, indent=1)
     text = f"Listo, lo preparé como {where.lower()}. Revisalo y tocá Mandar.\n\n```traspaso\n{block}\n```"
-    return {"id": uuid.uuid4().hex, "role": "assistant", "text": text, "ts": _now()}
+    return {"id": uuid.uuid4().hex, "role": "assistant", "text": text, "ts": ahora_iso()}

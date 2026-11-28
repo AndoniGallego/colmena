@@ -1,0 +1,55 @@
+{
+  "repo": true,
+  "rama": "feature/x",
+  "head": "4e333c5",
+  "base": "main",
+  "base_auto": false,
+  "base_automatica": "develop",
+  "base_candidatas": [
+    {
+      "nombre": "develop",
+      "ref": "refs/heads/develop",
+      "propios": 1
+    },
+    {
+      "nombre": "main",
+      "ref": "refs/heads/main",
+      "propios": 2
+    }
+  ],
+  "alcance": "todo",
+  "commits": [
+    {
+      "sha": "4e333c5",
+      "titulo": "feat: dos"
+    },
+    {
+      "sha": "b238a12",
+      "titulo": "d1"
+    }
+  ],
+  "commits_total": 2,
+  "sin_guardar": 1,
+  "archivos": [
+    {
+      "path": "a.txt",
+      "estado": "M",
+      "adds": 1,
+      "dels": 0,
+      "binario": false,
+      "generado": false
+    },
+    {
+      "path": "nuevo.txt",
+      "estado": "A",
+      "adds": 1,
+      "dels": 0,
+      "binario": false,
+      "generado": false
+    }
+  ],
+  "archivos_total": 2,
+  "sin_seguimiento_total": 1,
+  "firma": "109779fbef002ca07b62",
+  "aviso": ""
+}

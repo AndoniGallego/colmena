@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from biblioteca_support import ARTIFACT_URL, PROCESO, PNG, SECRET, SID, Env, artifact, result, text_msg, use
-from conftest import ORIGIN, PIN
+from conftest import PIN
 from orquestador import biblioteca as bib
 from orquestador.app import create_app
 from orquestador.biblioteca_viewer import create_viewer_app, pdf_csp
@@ -181,7 +181,7 @@ def test_api_list_detail_text_sessions(env, app_client):
     assert str(env.scratch) not in str(data)
     detail = app_client.get(f"/api/biblioteca/{html['id']}?tipo=html").json()
     assert detail["id"] == html["id"] and "vecinos" in detail
-    text = next(i for i in data["items"] if i["kind"] == "text")
+    text = next(i for i in data["items"] if i["kind"] == "markdown")
     assert app_client.get(f"/api/biblioteca/{text['id']}/texto").json() == {"text": "# Hola\n"}
     assert app_client.get(f"/api/biblioteca/{html['id']}/texto").status_code == 404
     assert app_client.get("/api/biblioteca/" + "0" * 32).status_code == 404
@@ -260,10 +260,8 @@ def test_viewer_rejects_non_served_kinds(env):
     env.lib.index_all()
     kinds = {i["kind"]: i for i in env.lib.items.values()}
     with viewer(env) as c:
-        assert c.get(url_for(env, kinds["text"])).status_code == 404
         assert c.get(url_for(env, kinds["diagrama"])).status_code == 404
-    assert env.lib.open_main(kinds["text"]) is None
-    assert env.lib.text_of(kinds["text"]["id"]) == "# hola"
+    assert env.lib.text_of(kinds["markdown"]["id"]) == "# hola"
 
 
 def test_rescan_only_on_open_without_cursor(env, app_client, monkeypatch):

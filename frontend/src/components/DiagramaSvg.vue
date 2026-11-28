@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import type { EArista, ENodo, Escena, Etiqueta } from '../lib/escena'
 import { gsap, useGsap } from '../motion'
+import { pathsIcono } from '../lib/diagramaIconos'
 
 const props = defineProps<{
   escena: Escena
@@ -77,7 +78,7 @@ function pintar(n: ENodo): Pinta {
       d = `M${w / 2},0L${w},${h / 2}L${w / 2},${h}L0,${h / 2}Z`
       break
   }
-  const conIcono = !!n.icono && n.forma !== 'decision' && n.forma !== 'terminal'
+  const conIcono = pathsIcono(n.icono).length > 0 && n.forma !== 'decision' && n.forma !== 'terminal'
   const pad = n.forma === 'persona' ? 18 : 14
   const tx = conIcono ? (pad + 30 + w - pad) / 2 : w / 2
   const th = n.lineas.length * LH + (n.sub ? 15 : 0)
@@ -289,7 +290,9 @@ defineExpose({ entrar, ocultar, mostrar, pulsar, svg })
         <path v-if="p.extra" class="nd-extra" :d="p.extra" />
         <g v-if="p.icon">
           <rect :x="p.icon.x" :y="p.icon.y" width="26" height="26" rx="8" class="nd-chip" />
-          <text :x="p.icon.x + 13" :y="p.icon.y + 18" class="nd-emo">{{ p.n.icono }}</text>
+          <g class="nd-ico" :data-icono="p.n.icono" :transform="`translate(${p.icon.x + 4} ${p.icon.y + 4}) scale(0.75)`">
+            <path v-for="(dd, k) in pathsIcono(p.n.icono)" :key="k" :d="dd" />
+          </g>
         </g>
         <text class="nd-tx" :style="{ fontSize: `${p.px}px`, fontWeight: p.peso }">
           <tspan v-for="(l, i) in p.n.lineas" :key="i" :x="p.tx" :y="p.ty[i]">{{ l }}</tspan>
@@ -342,9 +345,7 @@ defineExpose({ entrar, ocultar, mostrar, pulsar, svg })
 }
 .gr-tx {
   font-size: var(--t-xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
   fill: color-mix(in srgb, var(--gc) 72%, var(--text));
 }
 .gr.dim {
@@ -533,9 +534,12 @@ defineExpose({ entrar, ocultar, mostrar, pulsar, svg })
 .nd-chip {
   fill: color-mix(in srgb, var(--c) 18%, transparent);
 }
-.nd-emo {
-  font-size: 15px;
-  text-anchor: middle;
+.nd-ico {
+  fill: none;
+  stroke: color-mix(in srgb, var(--c) 78%, var(--text));
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .nd-tx {
   text-anchor: middle;

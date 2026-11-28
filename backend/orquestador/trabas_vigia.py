@@ -9,7 +9,7 @@ from typing import Any, Awaitable, Callable, Optional
 from .jsonl_incremental import JsonlReadState, read_new_lines
 from .trabas import Traba, Umbrales, detectar
 
-log = logging.getLogger("orquestador.trabas_vigia")
+log = logging.getLogger(__name__)
 INTERVALO = 30.0
 MAX_LINEAS = 600
 # La primera lectura arranca en el último tramo del transcript: leerlo entero frena el loop y la memoria.

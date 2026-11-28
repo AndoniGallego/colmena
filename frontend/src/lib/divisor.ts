@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { borrarClave, guardarTexto, leerTexto } from './storage'
 
 export interface Limites {
   min: number
@@ -43,23 +44,15 @@ export function anchoPorTecla(tecla: string, actual: number, lim: Limites, paso 
 }
 
 export function cargarAncho(clave: string): number | null {
-  try {
-    const raw = localStorage.getItem(clave)
-    if (raw === null) return null
-    const n = Number(raw)
-    return Number.isFinite(n) && n > 0 ? Math.round(n) : null
-  } catch {
-    return null
-  }
+  const raw = leerTexto(clave)
+  if (raw === null) return null
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null
 }
 
 export function guardarAncho(clave: string, v: number | null) {
-  try {
-    if (v === null) localStorage.removeItem(clave)
-    else localStorage.setItem(clave, String(Math.round(v)))
-  } catch {
-    /* sin storage: el ancho vive solo en memoria */
-  }
+  if (v === null) borrarClave(clave)
+  else guardarTexto(clave, String(Math.round(v)))
 }
 
 /**

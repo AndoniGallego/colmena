@@ -27,10 +27,9 @@ describe('zonas táctiles .hit', () => {
     expect(css).toMatch(/@media\s*\(\s*pointer:\s*coarse\s*\)[\s\S]*\.hit::after/)
   })
 
-  it('AgentRow: respond, pide y mr-chip llevan hit', () => {
+  it('AgentRow: respond y mr-chip llevan hit', () => {
     const tpl = templateOf(readVue('AgentRow.vue'))
     expect(hasClassHit(tpl, 'respond')).toBe(true)
-    expect(hasClassHit(tpl, 'pide')).toBe(true)
     expect(hasClassHit(tpl, 'mr-chip')).toBe(true)
   })
 
@@ -156,6 +155,25 @@ describe('S4: controles >= 44px en pointer: coarse', () => {
 
   it('MrCard: .sacar lleva hit', () => {
     expect(classHasHit(templateOf(readVue('MrCard.vue')), 'sacar')).toBe(true)
+  })
+
+  it('AgentRow: el relojito lleva hit y no recorta su zona táctil (sin overflow: hidden)', () => {
+    const vue = readVue('AgentRow.vue')
+    expect(hasClassHit(templateOf(vue), 'despertar-ind')).toBe(true)
+    const regla = styleOf(vue).match(/\.despertar-ind\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(regla).not.toBe('')
+    expect(regla).not.toMatch(/overflow:\s*hidden/)
+  })
+
+  it('PedidoPestanaCard: «Elegir otra sesión» y «Abrir el MR» miden 44px en coarse sin mover el diseño', () => {
+    const vue = readVue('PedidoPestanaCard.vue')
+    const tpl = templateOf(vue)
+    expect(hasClassHit(tpl, 'otra')).toBe(true)
+    expect(classHasHit(tpl, 'mr-link')).toBe(true)
+    for (const s of ['.otra', '.mr-link']) {
+      expect(coarseRule(vue, s, /min-height:\s*44px/)).toBe(true)
+      expect(coarseRule(vue, s, /margin:\s*-6px\s+0/)).toBe(true)
+    }
   })
 
   it('App: .fallback-btn con min-height 44px en coarse', () => {

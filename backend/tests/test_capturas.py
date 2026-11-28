@@ -4,7 +4,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from biblioteca_support import PNG, SECRET, SID, Env, result, use
+from biblioteca_support import PNG, SECRET, SID, Env, use
 from conftest import PIN
 from orquestador import biblioteca as bib
 from orquestador.biblioteca_viewer import create_viewer_app

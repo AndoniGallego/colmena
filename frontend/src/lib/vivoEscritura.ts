@@ -22,11 +22,6 @@ export function mensajeTecla(token: string, tecla: TeclaBarra): { tipo: 'tecla';
   return { tipo: 'tecla', token, tecla }
 }
 
-export function formatoVentana(segundos: number): string {
-  const s = Math.max(0, Math.floor(segundos))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-
 /** Modo escritura encendido: si la ventana ya está abierta, no hace falta PIN otra vez. */
 export function debeAbrirPin(ventanaAbierta: boolean, activarEscritura: boolean): boolean {
   return activarEscritura && !ventanaAbierta

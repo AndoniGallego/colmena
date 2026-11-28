@@ -111,7 +111,7 @@ useSheetSwipe(panel, cerrar, { direccion: 'arriba', activo: () => !ancha.value }
         <span class="barras" aria-hidden="true">
           <i v-for="f in filas" :key="f.key" class="bar" :data-nivel="f.nivel"><b :style="{ width: `${f.vencido ? 0 : f.pct}%` }" /></i>
         </span>
-        <span class="txt mono">{{ texto }}</span>
+        <span class="txt num">{{ texto }}</span>
       </template>
     </button>
 
@@ -125,7 +125,7 @@ useSheetSwipe(panel, cerrar, { direccion: 'arriba', activo: () => !ancha.value }
               <li v-for="f in filas" :key="f.key" class="v" :data-nivel="f.nivel">
                 <div class="v-head">
                   <span class="v-t">{{ f.titulo }}</span>
-                  <b class="mono v-pct">{{ f.vencido ? 'renovado' : `${f.pct}% usado` }}</b>
+                  <b class="num v-pct">{{ f.vencido ? 'renovado' : `${f.pct}% usado` }}</b>
                 </div>
                 <i class="bar grande"><b :style="{ width: `${f.vencido ? 0 : f.pct}%` }" /></i>
                 <p class="v-sub">
@@ -166,11 +166,11 @@ useSheetSwipe(panel, cerrar, { direccion: 'arriba', activo: () => !ancha.value }
 .gris .pill { opacity: 0.55; }
 .txt { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .barras { display: grid; gap: 3px; width: 34px; }
-.bar { --c: var(--st-done); display: block; height: 3px; border-radius: 3px; background: var(--line-2); overflow: hidden; }
+.bar { --c: var(--st-done); display: block; height: 3px; border-radius: var(--r-3); background: var(--line-2); overflow: hidden; }
 .bar[data-nivel='atento'], .v[data-nivel='atento'] .bar { --c: var(--st-blocked); }
 .bar[data-nivel='alto'], .v[data-nivel='alto'] .bar { --c: var(--danger); }
 .bar b { display: block; height: 100%; border-radius: inherit; background: var(--c); transition: width 0.6s var(--ease-out); }
-.bar.grande { height: 6px; border-radius: 6px; }
+.bar.grande { height: 6px; border-radius: var(--r-xs); }
 .compact .pill { width: 30px; height: 30px; padding: 0; justify-content: center; }
 @media (max-width: 440px) {
   .uso-plan { min-width: 0; }
@@ -189,7 +189,7 @@ useSheetSwipe(panel, cerrar, { direccion: 'arriba', activo: () => !ancha.value }
 .up .sheet-title { touch-action: none; }
 .up .sheet-grip { margin: 0 auto; }
 .up.arriba { width: 100%; max-height: 86dvh; border-radius: 0 0 20px 20px; border-top: 0; padding: max(10px, env(safe-area-inset-top)) 18px 10px; }
-.up.ancla { position: fixed; width: 340px; max-height: min(72vh, 640px); border-radius: 16px; padding: 18px 20px; transform-origin: top right; }
+.up.ancla { position: fixed; width: 340px; max-height: min(72vh, 640px); border-radius: var(--r-card); padding: 18px 20px; transform-origin: top right; }
 @media (min-width: 640px) {
   .up-scrim { background: transparent; }
 }

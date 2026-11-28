@@ -4,7 +4,7 @@ import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { useKeyboard } from '../lib/keyboard'
 import { ApiError, type ConfianzaPreparar } from '../api/types'
-import { getTerminalesCarpetas, postTerminalesNueva, postTerminalesNuevaTarea, postTerminalesNuevaTareaConfiar } from '../state/app'
+import { boardState, getTerminalesCarpetas, postTerminalesNueva, postTerminalesNuevaTarea, postTerminalesNuevaTareaConfiar } from '../state/app'
 import { useListoPanel } from '../lib/listoPanel'
 import { capturandoAtajo, comboDe, etiquetaDe } from '../state/atajosEstado'
 import ListoOverlay from './ListoOverlay.vue'
@@ -23,6 +23,7 @@ import {
   MAX_NOTA_TICKET,
   placeholderNombre,
   repoInicial,
+  sesionesDelRepo,
   soloRepos,
   validarNombreNueva,
   ramaDeTicket,
@@ -60,6 +61,8 @@ const tarea = ref('')
 const ticket = ref('')
 const rama = ref('')
 const masOpciones = ref(false)
+const partir = ref<'defecto' | 'mi_rama'>('defecto')
+const basePane = ref('')
 const nombre = ref('')
 const opId = ref('')
 const abriendo = ref(false)
@@ -81,7 +84,9 @@ const errTicket = computed(() => validarTicket(ticket.value))
 const ramaTicket = computed(() => ramaDeTicket(ticket.value))
 const errTarea = computed(() => (tarea.value ? validarTarea(tarea.value, ticket.value) : ''))
 const errRama = computed(() => validarRamaNueva(rama.value))
-const listoTarea = computed(() => !!carpetaSel.value && !errTicket.value && !validarTarea(tarea.value, ticket.value) && !errNombre.value && !errRama.value && !abriendo.value)
+const sesionesRepo = computed(() => (carpetaSel.value ? sesionesDelRepo(boardState.value.board?.workspaces, carpetaSel.value.real ?? carpetaSel.value.ruta) : []))
+const usaSesion = computed(() => partir.value === 'mi_rama' && !ramaTicket.value)
+const listoTarea = computed(() => (!usaSesion.value || !!basePane.value) && !!carpetaSel.value && !errTicket.value && !validarTarea(tarea.value, ticket.value) && !errNombre.value && !errRama.value && !abriendo.value)
 const listo = computed(() => (modo.value === 'tarea' ? listoTarea.value : listoTerminal.value))
 const phNombre = computed(() => placeholderNombre(carpetaSel.value))
 
@@ -95,6 +100,8 @@ watch(
     pideConfianza.value = null
     avisoPuertos.value = false
     masOpciones.value = false
+    partir.value = 'defecto'
+    basePane.value = ''
     const conBrief = props.tareaInicial !== undefined
     modo.value = conBrief ? 'tarea' : props.grupoInicial ? 'terminal' : leerModo()
     if (conBrief) tarea.value = props.tareaInicial!.slice(0, MAX_TAREA)
@@ -130,6 +137,10 @@ function cambiarModo(m: ModoNueva) {
   if (m === 'tarea') elegirRepoInicial()
 }
 
+watch(carpetaRuta, () => {
+  if (!sesionesRepo.value.some((x) => x.pane_id === basePane.value)) basePane.value = ''
+})
+
 watch(grupoId, (id) => {
   if (!id) return
   const sug = carpetaSugerida(id, grupos.value, carpetas.value)
@@ -153,7 +164,7 @@ async function enviarTarea() {
   abriendo.value = true
   error.value = ''
   try {
-    const r = await postTerminalesNuevaTarea(armarCuerpoTarea(carpetaSel.value, tarea.value, nombre.value, rama.value, opId.value, ticket.value, grupoId.value))
+    const r = await postTerminalesNuevaTarea(armarCuerpoTarea(carpetaSel.value, tarea.value, nombre.value, rama.value, opId.value, ticket.value, grupoId.value, usaSesion.value ? basePane.value : ''))
     guardarUltimoRepo(carpetaSel.value.ruta)
     if (r.preparar?.puertos_fijos) avisoPuertos.value = true
     mostrarListo(textoListoTarea(r))
@@ -176,7 +187,10 @@ async function confiarYAbrir() {
   if (!c || abriendo.value) return
   abriendo.value = true
   try {
-    await postTerminalesNuevaTareaConfiar({ repo: c.repo, setup_sha256: c.setup_sha256, script_sha256: c.script_sha256 })
+    await postTerminalesNuevaTareaConfiar({
+      repo: c.repo, setup_sha256: c.setup_sha256, script_sha256: c.script_sha256,
+      ...(/^[0-9a-f]{40}$/.test(c.base) ? { base: c.base } : {}),
+    })
   } catch (e) {
     error.value = msg(e, 'No pude guardar la confianza')
     pideConfianza.value = null
@@ -281,12 +295,39 @@ function onLeave(el: Element, done: () => void) {
                 </div>
               </div>
 
+              <div v-if="!ramaTicket" class="field">
+                <span>Partir de</span>
+                <span class="seg" role="group" aria-label="Desde dónde parte la copia">
+                  <button type="button" :aria-pressed="partir === 'defecto'" @click="partir = 'defecto'">Rama por defecto</button>
+                  <button type="button" :aria-pressed="partir === 'mi_rama'" @click="partir = 'mi_rama'">Rama de una sesión</button>
+                </span>
+                <template v-if="partir === 'mi_rama'">
+                  <p v-if="!sesionesRepo.length" class="st">No hay sesiones de Claude abiertas en este repo.</p>
+                  <div v-else class="pick" role="listbox" aria-label="Sesión de la que parte">
+                    <button
+                      v-for="x in sesionesRepo"
+                      :key="x.pane_id"
+                      type="button"
+                      class="carp"
+                      :class="{ on: basePane === x.pane_id }"
+                      :aria-pressed="basePane === x.pane_id"
+                      @click="basePane = x.pane_id"
+                    >
+                      <span class="nom">{{ x.nombre }}</span>
+                      <span class="ruta mono">{{ x.pane_id }}</span>
+                    </button>
+                  </div>
+                  <span class="hint">La copia parte de lo commiteado en esa sesión: lo que tenga sin commitear no viaja. La rama se llama copia/…</span>
+                </template>
+              </div>
+
               <label class="field">
                 <span>Ticket <i>(opcional)</i></span>
                 <input
                   :value="ticket"
                   class="ticket"
                   maxlength="20"
+                  :disabled="usaSesion"
                   inputmode="text"
                   autocapitalize="characters"
                   autocomplete="off"
@@ -322,7 +363,7 @@ function onLeave(el: Element, done: () => void) {
                 <label class="field">
                   <span>Rama <i>(opcional)</i></span>
                   <input v-if="ramaTicket" class="rama" :value="ramaTicket" disabled autocomplete="off" spellcheck="false" />
-                  <input v-else v-model="rama" class="rama" maxlength="80" placeholder="Se arma sola, p. ej. feature/mi-tarea" autocomplete="off" spellcheck="false" />
+                  <input v-else v-model="rama" class="rama" maxlength="80" :disabled="usaSesion" :placeholder="usaSesion ? 'Se arma sola: copia/…' : 'Se arma sola, p. ej. feature/mi-tarea'" autocomplete="off" spellcheck="false" />
                   <span v-if="errRama" class="warn">{{ errRama }}</span>
                 </label>
                 <p class="hint">Se crea una copia del repo al lado, con su propia rama, y Claude trabaja ahí.</p>
@@ -415,22 +456,22 @@ function onLeave(el: Element, done: () => void) {
 .field > span { font-size: 12px; font-weight: 600; color: var(--text-3); }
 .field i { font-style: normal; font-weight: 500; color: var(--text-4); }
 input,
-.sel { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; font: inherit; font-size: 14px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; }
+.sel { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--r-12); font: inherit; font-size: 14px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; }
 input.ticket { font-size: 16px; text-transform: uppercase; }
 input:disabled { color: var(--text-3); opacity: 0.8; }
 input:focus,
-.sel:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.sel:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .pick { display: grid; gap: 6px; max-height: min(40dvh, 280px); overflow-y: auto; }
-.carp { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; font: inherit; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
-.carp.on { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.carp { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: var(--r-12); font: inherit; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); cursor: pointer; transition: background 0.2s, box-shadow 0.2s; }
+.carp.on { color: var(--text); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .nom { font-size: 14px; font-weight: 600; }
 .ruta { font-size: 12px; color: var(--text-4); }
 .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line-2); }
-.seg button { padding: 6px 14px; border: 0; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-3); background: transparent; cursor: pointer; }
+.seg button { padding: 6px 14px; border: 0; border-radius: var(--r-7); font: inherit; font-size: 13px; font-weight: 600; color: var(--text-3); background: transparent; cursor: pointer; }
 .seg button[aria-pressed='true'] { color: var(--text); background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 .modo { justify-self: start; }
-.tarea { width: 100%; min-width: 0; padding: 10px 12px; border-radius: 12px; font: inherit; font-size: 14px; line-height: 1.4; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; resize: vertical; min-height: 110px; }
-.tarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.tarea { width: 100%; min-width: 0; padding: 10px 12px; border-radius: var(--r-12); font: inherit; font-size: 14px; line-height: 1.4; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; resize: vertical; min-height: 110px; }
+.tarea:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .mas { display: grid; gap: 12px; }
 .mas summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-3); }
 .mas[open] summary { margin-bottom: 4px; }
@@ -438,10 +479,10 @@ input:focus,
 .st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-3); }
 .warn { font-size: 12px; color: var(--st-blocked); }
 .problem { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px; border-radius: var(--r-md); font-size: 13px; color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
-.conf { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent-line); min-width: 0; }
+.conf { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); box-shadow: var(--sombra-aro-accent); min-width: 0; }
 .conf-t { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
 .conf-n { font-size: 12px; font-weight: 600; color: var(--text-3); overflow-wrap: anywhere; }
-.conf-pre { margin: 0; padding: 10px 12px; max-height: 30dvh; overflow: auto; overscroll-behavior: contain; border-radius: 12px; font-size: 12px; line-height: 1.45; color: var(--text-2); background: var(--bg-2); border: 1px solid var(--line-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.conf-pre { margin: 0; padding: 10px 12px; max-height: 30dvh; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-12); font-size: 12px; line-height: 1.45; color: var(--text-2); background: var(--bg-2); border: 1px solid var(--line-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .actions { display: flex; flex-direction: column-reverse; gap: 8px; }
 @media (min-width: 640px) { .actions .btn { flex: 1; } }
 </style>

@@ -69,6 +69,20 @@ describe('SessionChatView salto desde una nota', () => {
   })
 })
 
+describe('SessionChatView seguir desde acá', () => {
+  it('monta una sola hoja de seguir para toda la lista y los mensajes se la piden', () => {
+    expect(src.match(/<SeguirDesde\b/g)).toHaveLength(1)
+    expect(src).toMatch(/<SessionMessage[\s\S]*?@seguir="[^"]+"/)
+    expect(src).toMatch(/:abriendo-copia="[^"]+"/)
+  })
+
+  it('los mensajes ya no traen su propia hoja', () => {
+    const msg = readFileSync(new URL('./SessionMessage.vue', import.meta.url).pathname, 'utf8')
+    expect(msg).not.toContain('SeguirDesdeSheet')
+    expect(msg).not.toContain('postBifurcar')
+  })
+})
+
 describe('SessionChatView pedidos de pestaña', () => {
   it('el chat abierto muestra los pedidos de su sesión justo después de DialogCard', () => {
     expect(src).toMatch(/<DialogCard[^>]*\/>\s*<PedidosPestanaChat v-if="openSessionId" :session-id="openSessionId" \/>/)

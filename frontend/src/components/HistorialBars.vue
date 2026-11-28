@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { barras, diaLabel, fmtTokens } from '../lib/tokens'
-import type { DiosDia } from '../api/types'
+import { fmtTokens } from '../lib/formato'
+import { barras, diaLabel } from '../lib/tokens'
+import type { DiosDia } from '../lib/usoClaude'
 import SegControl from './SegControl.vue'
 
 const props = defineProps<{ dias: DiosDia[]; tope: number }>()
@@ -30,14 +31,14 @@ const showLabel = (i: number, n: number) => (n <= 7 ? true : i % 5 === n % 5 || 
     <div class="top">
       <p class="cur" aria-live="polite">
         <template v-if="current">
-          <b class="mono">{{ fmtTokens(current.total) }}</b>
+          <b class="num">{{ fmtTokens(current.total) }}</b>
           <span>{{ current.fecha === dias[dias.length - 1]?.fecha ? 'hoy' : diaLabel(current.fecha) }}</span>
         </template>
       </p>
       <SegControl v-model="rango" :options="RANGOS" label="Rango del gráfico" class="rg" />
     </div>
     <div class="plot" :data-n="data.barras.length">
-      <div v-if="data.topeH !== null" class="tope" :style="{ bottom: `calc(22px + ${data.topeH} * var(--area))` }"><span class="mono">tope {{ fmtTokens(tope) }}</span></div>
+      <div v-if="data.topeH !== null" class="tope" :style="{ bottom: `calc(22px + ${data.topeH} * var(--area))` }"><span class="num">tope {{ fmtTokens(tope) }}</span></div>
       <button
         v-for="(b, i) in data.barras"
         :key="b.fecha"
@@ -52,7 +53,7 @@ const showLabel = (i: number, n: number) => (n <= 7 ? true : i % 5 === n % 5 || 
         <span v-if="showLabel(i, data.barras.length)" class="x">{{ rango === 7 ? b.label : b.label.split(' ')[1] }}</span>
       </button>
     </div>
-    <p class="foot">Promedio <b class="mono">{{ fmtTokens(promedio) }}</b> por día · máximo <b class="mono">{{ fmtTokens(max) }}</b></p>
+    <p class="foot">Promedio <b class="num">{{ fmtTokens(promedio) }}</b> por día · máximo <b class="num">{{ fmtTokens(max) }}</b></p>
   </div>
 </template>
 
@@ -64,7 +65,7 @@ const showLabel = (i: number, n: number) => (n <= 7 ? true : i % 5 === n % 5 || 
 .rg { width: 150px; flex: none; }
 .plot { --area: 148px; position: relative; display: flex; align-items: stretch; gap: 6px; height: calc(var(--area) + 22px); padding-bottom: 22px; margin-top: 18px; }
 .plot[data-n='30'] { gap: 2px; }
-.col { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; border-radius: 6px; }
+.col { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; border-radius: var(--r-xs); }
 .col:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .fill { display: block; width: 100%; height: 0; min-height: 0; border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--accent) 38%, var(--bg-2)); transition: height 0.9s var(--ease-out) var(--d), background 0.3s; }
 .hb[data-ready='true'] .fill { height: var(--h); }
@@ -72,7 +73,7 @@ const showLabel = (i: number, n: number) => (n <= 7 ? true : i % 5 === n % 5 || 
 .col.hot .fill { background: color-mix(in srgb, var(--danger) 55%, var(--bg-2)); }
 .col.hot.on .fill { background: var(--danger); box-shadow: 0 0 18px -4px var(--danger); }
 .col.empty .fill { background: transparent; }
-.col.empty::before { content: ''; position: absolute; left: 20%; right: 20%; bottom: 0; height: 2px; border-radius: 2px; background: var(--line-2); }
+.col.empty::before { content: ''; position: absolute; left: 20%; right: 20%; bottom: 0; height: 2px; border-radius: var(--r-2); background: var(--line-2); }
 .x { position: absolute; left: 50%; bottom: -22px; translate: -50% 0; font-size: 11px; color: var(--text-4); white-space: nowrap; }
 .col.on .x { color: var(--text); }
 .tope { position: absolute; left: 0; right: 0; border-top: 1px dashed color-mix(in srgb, var(--danger) 60%, transparent); pointer-events: none; z-index: 2; }

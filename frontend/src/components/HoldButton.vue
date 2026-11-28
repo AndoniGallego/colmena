@@ -83,7 +83,7 @@ const keyUp = (e: KeyboardEvent) => {
 .hold:disabled {
   background: var(--surface-2);
   color: var(--text-4);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   cursor: not-allowed;
 }
 .hold:not(:disabled).holding {

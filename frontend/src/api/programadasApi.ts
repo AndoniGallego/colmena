@@ -1,4 +1,4 @@
-import { ApiError } from './types'
+import { pedir } from './cliente'
 import type { Agente, Cuando, CuerpoPrograma } from '../lib/tareas'
 
 export interface Programa {
@@ -81,59 +81,42 @@ export function normalizarCorridas(raw: unknown): Corrida[] {
   }))
 }
 
-async function pedir(path: string, init: RequestInit, f: typeof fetch, fallo: string): Promise<unknown> {
-  let res: Response
-  try {
-    res = await f(path, { credentials: 'same-origin', ...init, headers: init.body ? { 'Content-Type': 'application/json' } : undefined })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.status === 401 ? 'La sesión venció, volvé a entrar' : fallo
-    try {
-      const d = (await res.json()) as { detail?: unknown; error?: unknown }
-      if (typeof d?.detail === 'string') detail = d.detail
-      else if (typeof d?.error === 'string') detail = d.error
-    } catch {
-      /* no es json */
-    }
-    const ra = Number(res.headers?.get?.('Retry-After'))
-    throw new ApiError(res.status, detail, Number.isFinite(ra) && ra > 0 ? ra : null)
-  }
+async function pedirJson(path: string, init: RequestInit, f: typeof fetch, fallo: string): Promise<unknown> {
+  const res = await pedir(path, init, { f, fallo })
   return res.json()
 }
 
 const json = (b: unknown): RequestInit => ({ body: JSON.stringify(b) })
 
 export async function getProgramadas(f: typeof fetch = fetch): Promise<Programadas> {
-  return normalizarProgramadas(await pedir('/api/programadas', {}, f, 'No pude leer las tareas programadas'))
+  return normalizarProgramadas(await pedirJson('/api/programadas', {}, f, 'No pude leer las tareas programadas'))
 }
 export async function getHistorial(programa = '', limite = 50, f: typeof fetch = fetch): Promise<Corrida[]> {
   const q = new URLSearchParams({ limite: String(limite) })
   if (programa) q.set('programa', programa)
-  return normalizarCorridas(await pedir(`/api/programadas/historial?${q}`, {}, f, 'No pude leer el historial'))
+  return normalizarCorridas(await pedirJson(`/api/programadas/historial?${q}`, {}, f, 'No pude leer el historial'))
 }
 export async function crearPrograma(b: CuerpoPrograma, f: typeof fetch = fetch): Promise<Programa | null> {
-  return normalizarPrograma(await pedir('/api/programadas', { method: 'POST', ...json(b) }, f, 'No pude guardar la tarea'))
+  return normalizarPrograma(await pedirJson('/api/programadas', { method: 'POST', ...json(b) }, f, 'No pude guardar la tarea'))
 }
 export async function editarPrograma(id: string, b: CuerpoPrograma, f: typeof fetch = fetch): Promise<Programa | null> {
-  return normalizarPrograma(await pedir(`/api/programadas/${id}`, { method: 'PUT', ...json(b) }, f, 'No pude guardar la tarea'))
+  return normalizarPrograma(await pedirJson(`/api/programadas/${id}`, { method: 'PUT', ...json(b) }, f, 'No pude guardar la tarea'))
 }
 export async function borrarPrograma(id: string, f: typeof fetch = fetch): Promise<void> {
-  await pedir(`/api/programadas/${id}`, { method: 'DELETE' }, f, 'No pude borrar la tarea')
+  await pedirJson(`/api/programadas/${id}`, { method: 'DELETE' }, f, 'No pude borrar la tarea')
 }
 export async function pausarPrograma(id: string, pausada: boolean, f: typeof fetch = fetch): Promise<Programa | null> {
-  return normalizarPrograma(await pedir(`/api/programadas/${id}/pausa`, { method: 'POST', ...json({ pausada }) }, f, 'No pude cambiar la tarea'))
+  return normalizarPrograma(await pedirJson(`/api/programadas/${id}/pausa`, { method: 'POST', ...json({ pausada }) }, f, 'No pude cambiar la tarea'))
 }
 export async function correrAhora(id: string, opId: string, f: typeof fetch = fetch): Promise<void> {
-  await pedir(`/api/programadas/${id}/correr`, { method: 'POST', ...json({ id: opId }) }, f, 'No pude correr la tarea')
+  await pedirJson(`/api/programadas/${id}/correr`, { method: 'POST', ...json({ id: opId }) }, f, 'No pude correr la tarea')
 }
 export async function habilitarProgramadas(habilitado: boolean, pin?: string, f: typeof fetch = fetch): Promise<boolean> {
-  const o = obj(await pedir('/api/programadas/habilitar', { method: 'POST', ...json(pin ? { habilitado, pin } : { habilitado }) }, f, 'No pude cambiar el interruptor'))
+  const o = obj(await pedirJson('/api/programadas/habilitar', { method: 'POST', ...json(pin ? { habilitado, pin } : { habilitado }) }, f, 'No pude cambiar el interruptor'))
   return o.habilitado === true
 }
 export async function getCarpetasRepo(f: typeof fetch = fetch): Promise<CarpetaRepo[]> {
-  const d = obj(await pedir('/api/terminales/carpetas', {}, f, 'No pude leer las carpetas'))
+  const d = obj(await pedirJson('/api/terminales/carpetas', {}, f, 'No pude leer las carpetas'))
   return lista(d.carpetas)
     .filter((c) => c.repo === true && typeof c.ruta === 'string' && typeof c.nombre === 'string')
     .map((c) => ({ ruta: str(c.ruta, 1024), nombre: str(c.nombre, 120) }))

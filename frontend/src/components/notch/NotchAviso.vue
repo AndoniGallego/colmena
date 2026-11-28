@@ -56,8 +56,8 @@ const esPestana = computed(() => esPedidoPestanaNotch(aviso))
 const pedidoPestana = computed(() => (aviso.pedido ? pedidoPestanaPorId(aviso.pedido) : undefined))
 const nombre = computed(() => nombreAviso(aviso.titulo, aviso.kind))
 
-async function onAbrirPestana(id: string) {
-  await abrirPedidoPestana(id)
+async function onAbrirPestana(id: string, opciones?: { session_id: string } | { confirmo_colmena: true }) {
+  await abrirPedidoPestana(id, opciones)
   cerrarAviso()
 }
 
@@ -291,7 +291,7 @@ function onAbrir(sid: string) {
   height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   color: var(--k);
   background: radial-gradient(
     circle at 50% 30%,

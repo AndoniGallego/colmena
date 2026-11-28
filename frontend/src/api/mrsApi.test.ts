@@ -34,6 +34,23 @@ describe('normalizeMr', () => {
   })
 })
 
+describe('vigilancia de pipelines', () => {
+  it('listado trae vigilar, vigilados y «Mandar solo» con refs válidas', () => {
+    const l = normalizeListado({ items: [], sesiones: {}, vigilar: false, vigilados: ['7:1', 'x'], auto_mandar: ['7:2', 1] })
+    expect(l.vigilar).toBe(false)
+    expect(l.vigilados).toEqual(['7:1'])
+    expect(l.autoMandar).toEqual(['7:2'])
+    expect(normalizeListado({ items: [], sesiones: {} }).vigilar).toBe(true)
+  })
+
+  it('cada job trae a quién se mandó y cuándo', () => {
+    const d = normalizeDetalle({ ref: '7:1', project_id: 7, iid: 1, jobs: [
+      { id: 5, estado: 'fallo', mandado: { a: 'Backend', ts: 1700000000 } }, { id: 6, mandado: { a: '', ts: 'x' } }] })!
+    expect(d.jobs[0].mandado).toEqual({ a: 'Backend', ts: 1700000000 })
+    expect(d.jobs[1].mandado).toBeNull()
+  })
+})
+
 describe('normalizeListado y detalle', () => {
   it('filtra sesiones con refs inválidos', () => {
     const l = normalizeListado({ items: [base, { ref: 'nope' }], sesiones: { s1: '101:412', s2: '1:2;rm' } })

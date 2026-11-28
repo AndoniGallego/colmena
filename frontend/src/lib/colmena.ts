@@ -5,12 +5,6 @@ export type LogoVariant = 'panal' | 'abeja' | 'monograma'
 export const LOGO_VARIANTS: readonly LogoVariant[] = ['panal', 'abeja', 'monograma']
 export const DEFAULT_LOGO: LogoVariant = 'panal'
 
-export const LOGO_INFO: Record<LogoVariant, { nombre: string; desc: string }> = {
-  panal: { nombre: 'Panal', desc: 'Siete celdas; se encienden las de las sesiones que trabajan.' },
-  abeja: { nombre: 'Abeja', desc: 'Una celda grande que una abeja recorre mientras hay trabajo.' },
-  monograma: { nombre: 'Monograma', desc: 'Una C de celdas con la abeja en la abertura.' },
-}
-
 export const isLogoVariant = (v: unknown): v is LogoVariant => typeof v === 'string' && (LOGO_VARIANTS as readonly string[]).includes(v)
 
 export interface Pt {

@@ -2,31 +2,22 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
 from .digest import SESSION_ID, _user_text, is_system_text, queued_prompt
-from .enchufe import NoDisponible, TerminalesError
-from .enchufe.modelo import Lanzamiento
 from .memoria_indice import DIR_EXCLUIDO
 from .nueva_terminal import (
-    NUEVA_LIMIT,
-    agente_unico,
-    enumerar_carpetas,
-    grupos_desde_tablero,
-    normalizar_nombre,
-    slug_agente,
     validar_carpeta,
 )
 from .nueva_terminal import _display_path
-from .traspaso import CONTROL_RE, TraspasoError
+from .dominio import CONTROL_RE, TraspasoError
 
 DIAS = 30
 MAX_RESULTADOS = 200

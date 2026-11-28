@@ -5,7 +5,7 @@ from test_pedidos_pestana import _json_cmd, _msg_bash, apagada_app, enchufe, sen
 
 import pytest
 
-from orquestador.comando_sesion import CARPETA_DISTINTA, NO_PREPARADO, TRABAJANDO, YA_CORRIDO
+from orquestador.dominio import CARPETA_DISTINTA, NO_PREPARADO, TRABAJANDO, YA_CORRIDO
 from orquestador.telemetria_eventos import campos_pedido, codigo_traspaso
 
 

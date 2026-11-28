@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-import json
 
 from orquestador.telemetria_resumen import PropuestasStore, candidatas, metrica_de, semana_iso
 

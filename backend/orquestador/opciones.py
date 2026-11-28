@@ -1,14 +1,13 @@
 """Port de `toOpciones` y `signature` de frontend/src/lib: los casos de opciones.casos.json valen para los dos."""
-import json
-import re
 from typing import Optional
 
-from .digest import _BLOQUE
+from .bloques import LIMITES, de_tipos, lenient_json
 
-MAX_OPCIONES = 6
-MAX_LABEL = 80
-MAX_DETALLE = 200
-MAX_PREGUNTA = 300
+_L = LIMITES["opciones"]
+MAX_OPCIONES = _L["max_opciones"]
+MAX_LABEL = _L["label"]
+MAX_DETALLE = _L["detalle"]
+MAX_PREGUNTA = _L["pregunta"]
 
 # El mismo conjunto que String.prototype.trim de JS (Python strip() también come \x1c-\x1f).
 _JS_WS = " \t\n\v\f\r             " \
@@ -49,39 +48,19 @@ def to_opciones(value) -> Optional[dict]:
     return {"pregunta": _clip(value.get("pregunta"), MAX_PREGUNTA), "opciones": opciones} if opciones else None
 
 
-def lenient_json(src: str):
-    body = src.strip()
-    try:
-        return json.loads(body)
-    except ValueError:
-        pass
-    repaired = re.sub(r",\s*([}\]])", r"\1", body.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'"))
-    try:
-        return json.loads(repaired)
-    except ValueError:
-        return None
-
-
 def analizar(text: str) -> tuple:
     """(tarjetas ```opciones válidas en orden, si el mensaje termina con una de ellas); las inválidas no cuentan."""
     text = text or ""
     out = []
     termina = False
     pos = 0
-    while True:
-        m = _BLOQUE.search(text, pos)
-        if not m:
-            return out, termina and not text[pos:].strip()
-        fence, kind = m.group(2), m.group(3).lower()
-        close = re.compile(r"\n[ \t]*" + ("`" if fence[0] == "`" else "~") + "{%d,}[ \t]*(?=\n|$)" % len(fence))
-        c = close.search(text, m.end() - 1)
-        value = None
-        if kind == "opciones":
-            value = to_opciones(lenient_json(text[m.end():c.start() if c else len(text)]))
-            if value:
-                out.append(value)
+    for b in de_tipos(text, ("diagrama", "opciones"), legado=True):
+        value = to_opciones(lenient_json(b.cuerpo)) if b.tipo == "opciones" else None
+        if value:
+            out.append(value)
         termina = value is not None
-        pos = c.end() if c else len(text)
+        pos = b.fin
+    return out, termina and not text[pos:].strip()
 
 
 def preguntas_de(text: str) -> list:

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import silencio
+from .bloques import LIMITES, de_tipos, lenient_json, primer_nivel
 from .jsonl_incremental import JsonlReadState, read_new_lines
 from .legado import LEGACY_FENCE
 
@@ -41,33 +42,19 @@ MAX_TURN_CHARS = 12000
 OLD_TURN_CHARS = 1200
 PENDING_CHARS = 180
 
-_BLOQUE = re.compile(r"(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*(diagrama|opciones|%s)\b[^\n]*\n" % LEGACY_FENCE, re.I)
 _TITULO = re.compile(r'"(?:titulo|pregunta)"\s*:\s*"((?:[^"\\]|\\.){1,160})"')
 _NOMBRE = {"diagrama": "Diagrama", "opciones": "Opciones", LEGACY_FENCE: "Diagrama"}
 
 
-ESTADO_CHARS = 120
-_FENCE_ABRE = re.compile(r"(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*([^\n]*)\n")
+ESTADO_CHARS = LIMITES["estado"]["chars"]
 _ESTADO_INFO = re.compile(r"estado\b", re.I)
-_ESTADO_CAMPOS = ("hizo", "falta", "pide")
+_ESTADO_CAMPOS = tuple(LIMITES["estado"]["campos"])
 
 
 def _bloques_estado(text: str) -> list:
     """[(inicio, fin, cuerpo)] de cada bloque ```estado``` de primer nivel (uno dentro de otro fence no cuenta);
     uno sin cerrar llega hasta el final."""
-    out = []
-    pos = 0
-    while True:
-        m = _FENCE_ABRE.search(text, pos)
-        if not m:
-            return out
-        fence = m.group(2)
-        close = re.compile(r"\n[ \t]*" + ("`" if fence[0] == "`" else "~") + "{%d,}[ \t]*(?=\n|$)" % len(fence))
-        c = close.search(text, m.end() - 1)
-        fin = c.end() if c else len(text)
-        if _ESTADO_INFO.match(m.group(3)):
-            out.append((m.start() + len(m.group(1)), fin, text[m.end():c.start() if c else len(text)]))
-        pos = fin
+    return [(b.inicio, b.fin, b.cuerpo) for b in primer_nivel(text) if _ESTADO_INFO.match(b.info)]
 
 
 def quitar_estado(text: str) -> str:
@@ -89,7 +76,6 @@ def parse_estado(text: str) -> Optional[dict]:
     spans = _bloques_estado(text or "")
     if not spans:
         return None
-    from .opciones import lenient_json
     obj = lenient_json(spans[-1][2])
     if not isinstance(obj, dict):
         return None
@@ -106,7 +92,6 @@ def estados_todos_validos(text: str) -> bool:
     spans = _bloques_estado(text or "")
     if not spans:
         return False
-    from .opciones import lenient_json
     for _, _, cuerpo in spans:
         obj = lenient_json(cuerpo)
         if not isinstance(obj, dict):
@@ -121,25 +106,19 @@ def sin_bloques(text: str) -> str:
     text = quitar_estado(text)
     out = []
     pos = 0
-    while True:
-        m = _BLOQUE.search(text, pos)
-        if not m:
-            out.append(text[pos:])
-            return re.sub(r"[ \t]*\n{3,}", "\n\n", "".join(out)).strip()
-        fence, kind = m.group(2), m.group(3).lower()
-        close = re.compile(r"\n[ \t]*" + ("`" if fence[0] == "`" else "~") + "{%d,}[ \t]*(?=\n|$)" % len(fence))
-        c = close.search(text, m.end() - 1)
-        body = text[m.end():c.start()] if c else text[m.end():]
-        t = _TITULO.search(body)
+    for b in de_tipos(text, ("diagrama", "opciones"), legado=True):
+        t = _TITULO.search(b.cuerpo)
         titulo = ""
         if t:
             try:
                 titulo = json.loads('"' + t.group(1) + '"').strip()
             except ValueError:
                 titulo = t.group(1).strip()
-        frase = titulo if kind == "opciones" and titulo else (f"{_NOMBRE[kind]}: {titulo}" if titulo else _NOMBRE[kind])
-        out.append(text[pos:m.start()] + m.group(1) + frase + ("" if frase.endswith(("?", ".", "!")) else ".") + "\n")
-        pos = c.end() if c else len(text)
+        frase = titulo if b.tipo == "opciones" and titulo else (f"{_NOMBRE[b.tipo]}: {titulo}" if titulo else _NOMBRE[b.tipo])
+        out.append(text[pos:b.inicio] + frase + ("" if frase.endswith(("?", ".", "!")) else ".") + "\n")
+        pos = b.fin
+    out.append(text[pos:])
+    return re.sub(r"[ \t]*\n{3,}", "\n\n", "".join(out)).strip()
 
 
 @dataclass

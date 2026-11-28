@@ -100,8 +100,10 @@ pub fn url_notch(origen: &str) -> String {
 }
 
 /// Ventana "Reunión": la misma página del notch con la vista de reunión a tamaño completo.
+/// `marco=0` le avisa a la página que la ventana es la nueva sin marco (transparente, se guarda en el notch);
+/// `achica=1`, que la app tiene el comando para achicarla.
 pub fn url_reunion(origen: &str) -> String {
-    format!("{}?vista=reunion", url_notch(origen))
+    format!("{}?vista=reunion&marco=0&achica=1", url_notch(origen))
 }
 
 pub fn es_url_local(url: &str) -> bool {
@@ -256,7 +258,7 @@ mod tests {
         );
         assert_eq!(url_colmena(o, Some("../x")), "https://pc.ts.net:8444/?app=windows");
         assert_eq!(url_notch(o), "https://pc.ts.net:8444/notch");
-        assert_eq!(url_reunion(o), "https://pc.ts.net:8444/notch?vista=reunion");
+        assert_eq!(url_reunion(o), "https://pc.ts.net:8444/notch?vista=reunion&marco=0&achica=1");
     }
 
     #[test]

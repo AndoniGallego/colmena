@@ -4,11 +4,13 @@ import type { Nota } from '../../api/types'
 import { contarPendientes, corto, notasNotch, TOPE_NOTAS_NOTCH } from '../../lib/notas'
 import { useCompletarNotas } from '../../lib/useCompletarNotas'
 import { soft } from '../../motion'
-import { notas, marcarHecha } from '../../state/notas'
+import { notas as todasLasNotas, marcarHecha } from '../../state/notas'
+import { estaOculto } from '../../state/ocultos'
 import { abrirColmena, abrirNotas } from '../../state/notch'
 
 withDefaults(defineProps<{ cabecera?: boolean; anotar?: boolean }>(), { cabecera: true, anotar: true })
 
+const notas = computed(() => todasLasNotas.value.filter((n) => !estaOculto('nota', n.id)))
 const todas = computed(() => notasNotch(notas.value))
 const paraHacer = computed(() => contarPendientes(notas.value))
 const { visibles, error, esHecha, completar, deshacer } = useCompletarNotas({
@@ -139,8 +141,7 @@ function fijarAlto(el: Element) {
 .notas-cab h3 {
   margin: 0;
   font: 600 var(--t-xs) var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
 }
 .notas-cab h3 b {

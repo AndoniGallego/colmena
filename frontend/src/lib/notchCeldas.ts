@@ -28,7 +28,7 @@ export interface SesionesInput {
   enviadas?: ReadonlySet<string>
 }
 
-const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : `tab ${label || i + 1}`)
+const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : `Tab ${label || i + 1}`)
 
 function activityMs(iso: string | null | undefined): number {
   if (!iso) return 0

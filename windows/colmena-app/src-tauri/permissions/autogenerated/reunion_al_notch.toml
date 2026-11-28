@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reunion-al-notch"
+description = "Enables the reunion_al_notch command without any pre-configured scope."
+commands.allow = ["reunion_al_notch"]
+
+[[permission]]
+identifier = "deny-reunion-al-notch"
+description = "Denies the reunion_al_notch command without any pre-configured scope."
+commands.deny = ["reunion_al_notch"]

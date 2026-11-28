@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { replyForCard, chosenIndex, replyText, groupReply } from './opciones'
-import { parseSegments, cardCount } from './segments'
+import { replyText, groupReply } from './opciones'
+import { parseSegments } from './segments'
 
 const ops = (q: string, ...labels: string[]) => '```opciones\n' + JSON.stringify({ pregunta: q, opciones: labels.map((label) => ({ label })) }) + '\n```'
 const pre = (body: object) => '```pregunta\n' + JSON.stringify(body) + '\n```'
@@ -18,7 +18,6 @@ describe('parseSegments', () => {
     expect(segs[0]).toEqual({ type: 'md', text: 'Antes' })
     expect(segs[2]).toEqual({ type: 'md', text: 'Entre' })
     expect(segs[5]).toEqual({ type: 'md', text: 'Después' })
-    expect(cardCount(segs)).toBe(2)
   })
 
   it('leaves a broken block as markdown and still parses the next one', () => {
@@ -69,25 +68,9 @@ describe('parseSegments', () => {
 })
 
 describe('grouped replies', () => {
-  const a = [{ label: 'Recortarlo', detalle: '', recomendada: false }, { label: 'Sacarlo', detalle: '', recomendada: false }]
-  const b = [{ label: 'Sí', detalle: '', recomendada: false }, { label: 'No', detalle: '', recomendada: false }]
   const reply = groupReply([replyText(2, 'Sacarlo'), replyText(1, 'Sí')])
 
   it('joins one line per card', () => {
     expect(reply).toBe('2. Sacarlo\n1. Sí')
-  })
-
-  it('recognizes the choice per card', () => {
-    expect(chosenIndex(a, replyForCard(reply, 0, 2))).toBe(1)
-    expect(chosenIndex(b, replyForCard(reply, 1, 2))).toBe(0)
-  })
-
-  it('does not split a reply that does not match the card count', () => {
-    expect(replyForCard('una sola línea', 1, 2)).toBe('una sola línea')
-    expect(chosenIndex(a, replyForCard('una sola línea', 0, 2))).toBe(-1)
-  })
-
-  it('leaves a single-card reply untouched', () => {
-    expect(replyForCard('1. Recortarlo', 0, 1)).toBe('1. Recortarlo')
   })
 })

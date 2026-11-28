@@ -2,6 +2,7 @@
 import os
 import json
 import re
+import secrets
 import subprocess
 import threading
 import unicodedata
@@ -10,10 +11,10 @@ from typing import Optional
 
 from . import kit_trabajo
 from .entornos import PUERTOS_BLOQUEADOS
-from .config import private_write
+from .almacen import leer_json, private_write
 from .envio_sesion import linea_unica
 from .mensaje import MAX_TEXT
-from .traspaso import TraspasoError
+from .dominio import PREFIJO_PEDIDO, TraspasoError
 
 PUERTO_INICIO = 41000
 PUERTO_BLOQUE = 10
@@ -48,6 +49,15 @@ def rama_para(repo_nombre: str, tarea: str) -> str:
     return prefijo + slug_de(tarea)
 
 
+MAX_COPIAS_POR_REPO = 3
+PREFIJO_COPIA = "copia/"
+
+
+def rama_copia(texto: str) -> str:
+    """Rama auxiliar para trabajar aparte sobre el commit de otra sesión: copia/<slug>-<hex4>."""
+    return f"{PREFIJO_COPIA}{slug_de(texto)}-{secrets.token_hex(2)}"
+
+
 TICKET_ESTRICTO = re.compile(r"^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,5}$")
 NOMBRE_TICKET_MAX = 60
 
@@ -66,8 +76,6 @@ def mensaje_ticket(clave: str, rama: str, nota: str, sufijo: str = "", *, ajena:
              f"solo para esta tarea, en la rama {rama}.")
     nota = linea_unica(nota, MAX_TEXT)
     if nota and ajena:
-        from .colmena_pestana import PREFIJO_PEDIDO
-
         nota = PREFIJO_PEDIDO + nota
     armado = (f"{texto} {nota}" if ajena else f"{texto} Nota de Ando: {nota}") if nota else texto
     if sufijo:
@@ -75,6 +83,24 @@ def mensaje_ticket(clave: str, rama: str, nota: str, sufijo: str = "", *, ajena:
     if len(armado) > MAX_TEXT:
         maximo = MAX_TEXT - (len(armado) - len(nota))
         raise TraspasoError(400, f"La nota es muy larga para un ticket: máximo {maximo} caracteres")
+    return armado
+
+
+def mensaje_copia(rama: str, origen_nombre: str, origen_rama: str, nota: str, sufijo: str = "", *,
+                  ajena: bool = False) -> str:
+    """Mensaje de la sesión nacida en una copia aparte, sin ticket. `ajena`: la nota la escribió otra sesión."""
+    texto = (f"Estás en una copia aparte del repo, en la rama {rama}, que nació del último commit de la sesión "
+             f"«{linea_unica(origen_nombre, 80)}» (rama {linea_unica(origen_rama, 80)}): lo que esa sesión no commiteó "
+             f"no viajó. Dejá tus cambios commiteados acá: la otra sesión los integra a su rama.")
+    nota = linea_unica(nota, MAX_TEXT)
+    if nota and ajena:
+        nota = PREFIJO_PEDIDO + nota
+    armado = f"{texto} {'Tarea: ' if not ajena else ''}{nota}" if nota else texto
+    if sufijo:
+        armado = f"{armado} {sufijo}"
+    if len(armado) > MAX_TEXT:
+        maximo = MAX_TEXT - (len(armado) - len(nota))
+        raise TraspasoError(400, f"La tarea es muy larga para una copia: máximo {maximo} caracteres")
     return armado
 
 
@@ -160,6 +186,7 @@ def quitar_recien_creado(repo: str, rama: str, ruta: str, base: str) -> None:
 
 
 _CLAVES_INT = ("puerto", "puertos")
+_CLAVES_STR = ("origen_rama", "origen_pane", "origen_nombre", "origen_session_id")
 
 
 def _es_int(valor) -> bool:
@@ -169,6 +196,7 @@ def _es_int(valor) -> bool:
 def _normalizada(entrada: dict) -> dict:
     out = {k: entrada[k] for k in ("ruta", "repo", "rama", "base")}
     out.update({k: entrada[k] for k in _CLAVES_INT if _es_int(entrada.get(k))})
+    out.update({k: entrada[k] for k in _CLAVES_STR if isinstance(entrada.get(k), str) and entrada[k]})
     return out
 
 
@@ -182,14 +210,13 @@ class Worktrees:
         self._lock = threading.Lock()
 
     def todas(self) -> list:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
-        items = data.get("copias") if isinstance(data, dict) else None
+        data = leer_json(self.path, dict, tragar_oserror=True)
+        items = data.get("copias") if data else None
         claves = ("ruta", "repo", "rama", "base")
         validas = [e for e in items or [] if isinstance(e, dict) and all(isinstance(e.get(k), str) for k in claves)]
-        return [{k: v for k, v in e.items() if k not in _CLAVES_INT or _es_int(v)} for e in validas]
+        return [{k: v for k, v in e.items()
+                 if (k in ("ruta", "repo", "rama", "base")) or (k in _CLAVES_INT and _es_int(v))
+                 or (k in _CLAVES_STR and isinstance(v, str))} for e in validas]
 
     def _guardar(self, items: list) -> None:
         private_write(self.path, json.dumps({"v": 1, "copias": items}, ensure_ascii=False))
@@ -231,14 +258,15 @@ class Worktrees:
 def _bases(entrada: dict) -> list:
     base = entrada["base"]
     local = base.split("/", 1)[1] if base.startswith("origin/") else None
-    return [base, *([local] if local else [])]
+    origen = entrada.get("origen_rama")
+    return [base, *([local] if local else []), *([f"refs/heads/{origen}"] if origen else [])]
 
 
 def estado_copia(entrada: dict) -> dict:
     """Si la copia se puede borrar sin perder trabajo: sin cambios sin guardar y rama integrada en la base."""
     ruta, repo, rama = entrada["ruta"], entrada["repo"], entrada["rama"]
     if not os.path.isdir(ruta):
-        return {"borrable": False, "motivo": "La copia ya no está"}
+        return {"borrable": False, "olvidable": True, "motivo": "La copia ya no está"}
     if _git(ruta, "status", "--porcelain").stdout.strip():
         return {"borrable": False, "motivo": "Tiene cambios sin guardar"}
     for base in _bases(entrada):
@@ -251,6 +279,62 @@ def estado_copia(entrada: dict) -> dict:
 def borrar_copia(entrada: dict) -> None:
     """Quita la carpeta de la copia (nunca con --force) y deja la rama. Falla si el estado no es borrable."""
     estado = estado_copia(entrada)
-    if not estado["borrable"]:
+    if not estado["borrable"] and not estado.get("olvidable"):
         raise TraspasoError(409, estado["motivo"])
-    _git(entrada["repo"], "worktree", "remove", entrada["ruta"])
+    repo, rama = entrada["repo"], entrada["rama"]
+    if estado.get("olvidable"):
+        # La carpeta ya no está: solo se limpia el rastro de git. La rama se conserva salvo que no tenga nada propio.
+        _git(repo, "worktree", "prune", ok=(0, 1))
+    else:
+        _git(repo, "worktree", "remove", entrada["ruta"])
+    # Una rama auxiliar copia/ sin commits propios (la punta sigue en la base) no guarda nada; las demás y las
+    # que tienen commits quedan siempre.
+    if rama.startswith(PREFIJO_COPIA) and _existe(repo, f"refs/heads/{rama}") and _existe(repo, entrada["base"]) and \
+            _git(repo, "rev-parse", f"refs/heads/{rama}").stdout == _git(repo, "rev-parse", entrada["base"]).stdout:
+        _git(repo, "branch", "-D", rama, ok=(0, 1))
+
+
+def copias_vivas(worktrees: "Worktrees", repo: str) -> int:
+    """Copias `copia/` del repo cuya carpeta sigue en pie: las borradas a mano no cuentan para el tope."""
+    return sum(1 for e in worktrees.todas()
+               if e["repo"] == repo and e["rama"].startswith(PREFIJO_COPIA) and os.path.isdir(e["ruta"]))
+
+
+def cabeza_de(cwd: str, repo: str) -> dict:
+    """HEAD y rama de la carpeta de una sesión, solo si es una copia (o la raíz) de `repo`. Nunca confía en una
+    ruta mandada por una sesión: el que llama saca `cwd` del tablero."""
+    if not isinstance(cwd, str) or not cwd.startswith("/") or not os.path.isdir(cwd):
+        raise TraspasoError(400, "No encuentro la carpeta de esa sesión")
+    comun = lambda d: os.path.realpath(_git(d, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout)
+    if comun(cwd) != comun(repo):
+        raise TraspasoError(400, "Esa sesión no está trabajando en este repo")
+    rama = _git(cwd, "symbolic-ref", "--short", "--quiet", "HEAD", ok=(0, 1)).stdout.strip()
+    if not rama:
+        raise TraspasoError(400, "Esa sesión no está parada en una rama: no hay de dónde partir")
+    return {"head": _git(cwd, "rev-parse", "HEAD").stdout.strip(), "rama": rama}
+
+
+SUFIJO_MAX = 400
+_LOCKS = {"uv.lock": "uv sync", "package-lock.json": "npm ci", "pnpm-lock.yaml": "pnpm install --frozen-lockfile"}
+
+
+def sufijo_dependencias(repo: str, base: str) -> str:
+    """Si la base trae lockfiles, avisa que la copia no tiene las dependencias instaladas. No corre nada."""
+    listado = _git(repo, "ls-tree", "-r", "--name-only", base).stdout.splitlines()
+    cmds: list = []
+    for ruta in listado:
+        partes = ruta.split("/")
+        if partes[-1] in _LOCKS and len(partes) <= 3 and "node_modules" not in partes:
+            cmd = _LOCKS[partes[-1]]
+            if len(partes) > 1:
+                cmd += f" en {'/'.join(partes[:-1])}"
+            if cmd not in cmds:
+                cmds.append(cmd)
+    if not cmds:
+        return ""
+    while True:
+        lista = " / ".join(f"`{c}`" for c in cmds)
+        texto = f"Las dependencias no están instaladas en la copia: instalalas ({lista}) antes de correr tests."
+        if len(texto) <= SUFIJO_MAX or len(cmds) <= 1:
+            return texto[:SUFIJO_MAX]
+        cmds.pop()

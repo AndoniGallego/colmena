@@ -23,10 +23,12 @@ EVENTOS = frozenset({
     "PermissionRequest",
     "Notification",
     "Stop",
+    "SubagentStop",
 })
 
 _HERRAMIENTAS = frozenset({"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"})
 _SIN_ESPERA = frozenset({"AskUserQuestion"})
+_AGENT_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 _TOPE_NOTIFICACION = 512
 _CAMPOS_RECORTABLES = (
     "cwd",
@@ -42,9 +44,9 @@ _JSON_KW = {"ensure_ascii": False, "separators": (",", ":")}
 
 def ruta_socket(environ: dict) -> str | None:
     base = environ.get("XDG_RUNTIME_DIR")
-    if not base:
+    if not base or not base.startswith("/"):
         return None
-    return f"{base}/colmena/ganchos.sock"
+    return f"{base.rstrip('/')}/colmena/ganchos.sock"
 
 
 def recortar_texto(texto: str, tope: int) -> tuple[str, bool]:
@@ -173,6 +175,13 @@ def armar_mensaje(entrada: dict, environ: dict) -> dict | None:
     for key in ("cwd", "transcript_path"):
         if key in entrada:
             datos[key] = entrada[key]
+    # Claude Code lo manda solo cuando el evento viene de un subagente: el hilo principal nunca lo trae.
+    # Uno inválido descarta el evento: sin el campo pasaría por uno del hilo principal.
+    agente = entrada.get("agent_id")
+    if agente is not None:
+        if not (isinstance(agente, str) and len(agente) <= 128 and _AGENT_ID.fullmatch(agente)):
+            return None
+        datos["agent_id"] = agente
 
     if evento in _HERRAMIENTAS:
         for key in ("tool_name", "tool_use_id"):

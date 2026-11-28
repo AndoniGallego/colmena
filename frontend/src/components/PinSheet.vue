@@ -149,7 +149,7 @@ function onLeave(el: Element, done: () => void) {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--r-hoja);
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-bottom: 0;
@@ -159,7 +159,7 @@ function onLeave(el: Element, done: () => void) {
   display: block;
   width: 38px;
   height: 4px;
-  border-radius: 4px;
+  border-radius: var(--r-4);
   margin: 0 auto 12px;
   background: var(--line-2);
 }
@@ -208,7 +208,7 @@ function onLeave(el: Element, done: () => void) {
   width: 100%;
   height: 50px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font: inherit;
   font-size: 18px;
   letter-spacing: 0.3em;
@@ -224,7 +224,7 @@ function onLeave(el: Element, done: () => void) {
 }
 .pin:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: var(--sombra-foco);
 }
 .problem {
   display: flex;
@@ -249,23 +249,16 @@ function onLeave(el: Element, done: () => void) {
   gap: 8px;
 }
 .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
   height: 46px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 15px;
   font-weight: 620;
   transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s;
 }
-.btn:active:not(:disabled) {
-  scale: var(--press-scale);
-}
 .btn:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 .danger {
   background: var(--danger);
@@ -274,12 +267,12 @@ function onLeave(el: Element, done: () => void) {
 .ghost {
   color: var(--text-2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .spin {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;
@@ -292,7 +285,7 @@ function onLeave(el: Element, done: () => void) {
     align-items: center;
   }
   .ps-panel {
-    border-radius: 20px;
+    border-radius: var(--r-xl);
     border-bottom: 1px solid var(--line-2);
     padding: 22px 24px;
     max-height: min(86dvh, 720px);

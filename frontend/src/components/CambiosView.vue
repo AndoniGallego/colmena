@@ -1,34 +1,45 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { mover, teclaMovimiento } from '../lib/cambios'
 import { parseDiff } from '../lib/diff'
 import {
-  etiquetaRango, largoEstimado, limites, MAX_COMENTARIOS, MAX_MENSAJE, rangoDe, seleccionable, tocar,
+  armarMensaje, etiquetaRango, largoEstimado, limites, MAX_COMENTARIOS, MAX_MENSAJE, rangoDe, seleccionable, tocar, yaNoEsta,
   type RangoDiff, type Seleccion,
 } from '../lib/diffComentarios'
-import { cambios, cargarCambios } from '../state/cambios'
-import { agregar, editar, faseDe, mandar, pendientes, quitar } from '../state/diffComentarios'
+import { cambios, cargarArchivo, cargarCambios, elegirAlcance, elegirBase, revisarFirma } from '../state/cambios'
+import { agregar, editar, faseDe, mandar, pendientes, quitar, sincronizar } from '../state/diffComentarios'
 import { irAMr, mrDeSesion } from '../state/mrs'
+import CambiosBaseSheet from './CambiosBaseSheet.vue'
+import CambiosCabecera from './CambiosCabecera.vue'
+import CambiosLista from './CambiosLista.vue'
 import DiffComentarioForm from './DiffComentarioForm.vue'
 import DiffComentarioSheet from './DiffComentarioSheet.vue'
 import DiffComentariosLista from './DiffComentariosLista.vue'
 import Icon from './Icon.vue'
 import InlineAlert from './InlineAlert.vue'
 
-const props = defineProps<{ sid: string; desktop: boolean }>()
+const props = defineProps<{ sid: string; desktop: boolean; status?: string }>()
+
+const BLOQUEADA = 'La sesión espera que apruebes algo en la terminal; mandalos después'
 
 const root = ref<HTMLElement | null>(null)
-const verCommits = ref(false)
 const sel = ref('')
 const enDiff = ref(false)
+const ajustar = ref(!props.desktop)
+const baseAbierta = ref(false)
+const mandadoTrabajando = ref(false)
+const copiado = ref(false)
 
 const data = computed(() => cambios.data)
 const archivos = computed(() => data.value?.archivos ?? [])
-const idx = computed(() => archivos.value.findIndex((a) => a.path === sel.value))
-const actual = computed(() => (idx.value >= 0 ? archivos.value[idx.value] : null))
-const lineas = computed(() => parseDiff(actual.value?.diff ?? ''))
+/** Mismo orden que la lista: los generados al final. */
+const orden = computed(() => [...archivos.value.filter((a) => !a.generado), ...archivos.value.filter((a) => a.generado)])
+const idx = computed(() => orden.value.findIndex((a) => a.path === sel.value))
+const actual = computed(() => (idx.value >= 0 ? orden.value[idx.value] : null))
+const diffActual = computed(() => (actual.value ? cambios.diffs[actual.value.path] : undefined))
+const lineas = computed(() => parseDiff(diffActual.value?.diff ?? ''))
 const mr = computed(() => mrDeSesion(props.sid))
-const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+const trabajando = computed(() => props.status === 'working')
 
 const selec = ref<Seleccion | null>(null)
 const form = ref<{ rango: RangoDiff; ultimo: number; editId: string } | null>(null)
@@ -38,14 +49,40 @@ const avisoLocal = ref('')
 
 const pend = computed(() => pendientes(props.sid))
 const fase = computed(() => faseDe(props.sid))
+const ctx = computed(() => ({ alcance: data.value?.alcance ?? 'todo', base: data.value?.base ?? '', head: data.value?.head ?? '' }))
 const rangoSel = computed(() => {
   if (!selec.value) return null
   const [a, b] = limites(selec.value)
   return rangoDe(lineas.value, a, b)
 })
-const demasiado = computed(() => largoEstimado(pend.value) > MAX_MENSAJE)
+/** Lo que viaja en el próximo envío: de a MAX_COMENTARIOS; el resto queda para después. */
+const tanda = computed(() => pend.value.slice(0, MAX_COMENTARIOS))
+const demasiado = computed(() => largoEstimado(tanda.value, ctx.value) > MAX_MENSAJE)
+/** Comentarios que ya no encajan con lo que se ve: se marcan, no se borran. */
+const fuera = computed(() => {
+  const paths = new Set(archivos.value.map((a) => a.path))
+  const out = new Set<string>()
+  for (const c of pend.value) {
+    const d = cambios.diffs[c.path]
+    if (yaNoEsta(c, paths, d && !d.loading && !d.error ? d.diff : undefined)) out.add(c.id)
+  }
+  return data.value ? out : new Set<string>()
+})
+/** Los que no encajan dentro de la tanda: esos frenan Mandar; los de después se marcan en la lista. */
+const fueraTanda = computed(() => tanda.value.filter((c) => fuera.value.has(c.id)).length)
+const cuenta = computed(() => (pend.value.length > tanda.value.length ? `${tanda.value.length} de ${pend.value.length}` : `${pend.value.length}`))
+const cerrada = computed(() => fase.value.fase === 'error' && fase.value.error.includes('ya no está abierta'))
+const errorEnvio = computed(() => (props.status === 'blocked' && fase.value.fase === 'error' ? BLOQUEADA : fase.value.error))
+const textoMandar = computed(() => (trabajando.value ? `Mandar (${cuenta.value}) · la lee al terminar` : `Mandar a la sesión (${cuenta.value})`))
+const noSePuedeMandar = computed(() => demasiado.value || fueraTanda.value > 0 || fase.value.fase === 'enviando')
 const ultimoForm = computed(() => (form.value ? Math.min(form.value.ultimo, lineas.value.length - 1) : -1))
 const etiquetaForm = computed(() => (form.value ? `${actual.value?.path ?? ''}:${etiquetaRango(form.value.rango)}` : ''))
+const vacio = computed(() => {
+  const a = data.value?.alcance ?? 'todo'
+  if (a.startsWith('commit:')) return 'Ese commit no cambia archivos'
+  if (a === 'sin_commitear') return 'No hay nada sin commitear'
+  return `Sin cambios respecto de ${data.value?.base || 'la base'}`
+})
 
 /** Por índice de línea: los comentarios pendientes de este archivo que la cubren (el último trae el chip). */
 const marcas = computed(() => {
@@ -65,19 +102,19 @@ const marcas = computed(() => {
 
 const enSel = (i: number) => !!selec.value && i >= limites(selec.value)[0] && i <= limites(selec.value)[1]
 
-function marcarLinea(i: number) {
+function marcarLinea(i: number, extender = false) {
   if (form.value || !seleccionable(lineas.value[i])) return
-  const sig = tocar(selec.value, i)
+  const sig = extender && selec.value ? { ancla: selec.value.ancla, fin: i } : tocar(selec.value, i)
   const [a, b] = limites(sig)
   if (!rangoDe(lineas.value, a, b)) return
   selec.value = sig
 }
 
-function clicLinea(i: number) {
+function clicLinea(i: number, e: MouseEvent) {
   if (!props.desktop) return
-  const sel = typeof window !== 'undefined' ? window.getSelection() : null
-  if (sel && !sel.isCollapsed) return
-  marcarLinea(i)
+  const s = typeof window !== 'undefined' ? window.getSelection() : null
+  if (s && !s.isCollapsed && !e.shiftKey) return
+  marcarLinea(i, e.shiftKey)
 }
 
 function abrirForm() {
@@ -114,11 +151,24 @@ function guardarForm() {
   cerrarForm()
 }
 
-const enviar = () => mandar(props.sid)
+async function enviar() {
+  const enCola = trabajando.value
+  copiado.value = false
+  if (await mandar(props.sid, ctx.value)) mandadoTrabajando.value = enCola
+}
+
+async function copiar() {
+  try {
+    await navigator.clipboard.writeText(armarMensaje(pend.value, ctx.value))
+    copiado.value = true
+  } catch {
+    avisoLocal.value = 'No pude copiar: tu navegador no deja usar el portapapeles'
+  }
+}
 
 // Si Actualizar cambia el diff, lo marcado ya no apunta a lo mismo; el comentario que se está escribiendo se conserva.
 watch(
-  () => actual.value?.diff,
+  () => diffActual.value?.diff,
   () => {
     selec.value = null
   },
@@ -130,7 +180,7 @@ watch(sel, () => {
 })
 
 watch(
-  archivos,
+  orden,
   (lista) => {
     if (lista.some((a) => a.path === sel.value)) return
     sel.value = props.desktop && lista.length ? lista[0].path : ''
@@ -139,29 +189,74 @@ watch(
   { immediate: true },
 )
 
+watch(
+  // La entrada del archivo cuenta: si una carga vieja se descarta, se vuelve a pedir.
+  () => [actual.value?.path, cambios.diffs, actual.value ? cambios.diffs[actual.value.path] : undefined] as const,
+  () => {
+    const a = actual.value
+    if (a && !a.binario && !a.submodulo && !cambios.diffs[a.path]) cargarArchivo(a.path)
+  },
+  { immediate: true },
+)
+
+// Terminó un turno: si la sesión tocó algo, se ofrece Actualizar (sin recargar solo).
+watch(
+  () => props.status,
+  (ahora, antes) => {
+    if (antes === 'working' && ahora !== 'working') revisarFirma()
+  },
+)
+
+function onVisible() {
+  if (document.visibilityState === 'visible') revisarFirma()
+}
+
 function elegir(path: string) {
   sel.value = path
   if (!props.desktop) enDiff.value = true
 }
 
+function irA(delta: number) {
+  const i = mover(idx.value, delta, orden.value.length)
+  if (i < 0) return
+  sel.value = orden.value[i].path
+  nextTick(() => root.value?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' }))
+}
+
 function onKey(e: KeyboardEvent) {
-  const d = teclaMovimiento(e.key)
-  if (!d || e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
   const t = e.target as HTMLElement | null
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
-  const i = mover(idx.value, d, archivos.value.length)
-  if (i < 0) return
+  if (e.key === 'Escape' && selec.value && !form.value) {
+    e.preventDefault()
+    selec.value = null
+    return
+  }
+  if (e.key === 'c' && props.desktop && rangoSel.value && !form.value) {
+    e.preventDefault()
+    abrirForm()
+    return
+  }
+  const d = teclaMovimiento(e.key)
+  if (!d) return
   e.preventDefault()
-  sel.value = archivos.value[i].path
-  nextTick(() => root.value?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' }))
+  irA(d)
+}
+
+async function base(b: string | null) {
+  baseAbierta.value = false
+  await elegirBase(b)
 }
 
 const refrescar = () => cargarCambios(props.sid, true)
 
 onMounted(() => {
   cargarCambios(props.sid)
+  sincronizar(props.sid)
+  document.addEventListener('visibilitychange', onVisible)
   if (props.desktop) root.value?.focus({ preventScroll: true })
 })
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <template>
@@ -169,91 +264,80 @@ onMounted(() => {
     <p v-if="cambios.error" class="aviso err" role="alert">{{ cambios.error }}</p>
 
     <template v-if="data">
-      <header v-if="data.repo && !(enDiff && !desktop)" class="top">
-        <div class="linea">
-          <Icon name="branch" :size="14" />
-          <span class="rama mono" :title="data.rama">{{ data.rama || 'HEAD suelto' }}</span>
-          <template v-if="data.base">
-            <span class="sobre">sobre</span>
-            <span class="base mono">{{ data.base }}</span>
-          </template>
-          <span class="grow" />
-          <a v-if="mr" href="#" data-test="ver-mr" class="chip" @click.prevent="irAMr(mr.ref)">Ver MR</a>
-          <button type="button" class="chip" data-test="actualizar" :disabled="cambios.loading" :aria-busy="cambios.loading" @click="refrescar">
-            <Icon name="refresh" :size="13" /><span>Actualizar</span>
-          </button>
-        </div>
-        <div v-if="pend.length" class="linea acc">
-          <button type="button" class="chip prim hit" data-test="mandar" :disabled="demasiado || fase.fase === 'enviando'" :aria-busy="fase.fase === 'enviando'" @click="enviar">
-            Mandar a la sesión ({{ pend.length }})
-          </button>
-          <button type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">Ver comentarios</button>
-        </div>
-        <div class="linea sub">
-          <button v-if="data.commits_total" type="button" class="link" data-test="commits" :aria-expanded="verCommits" @click="verCommits = !verCommits">
-            {{ plural(data.commits_total, 'commit', 'commits') }}
-            <Icon name="chevron" :size="12" class="chev" :class="{ rot: verCommits }" />
-          </button>
-          <span v-else class="mudo">sin commits propios</span>
-          <span v-if="data.sin_guardar" class="mudo">sin guardar: {{ plural(data.sin_guardar, 'archivo', 'archivos') }}</span>
-        </div>
-        <ul v-if="verCommits" class="commits">
-          <li v-for="c in data.commits" :key="c.sha"><span class="sha mono">{{ c.sha }}</span> {{ c.titulo }}</li>
-          <li v-if="data.commits_total > data.commits.length" class="mudo">y {{ data.commits_total - data.commits.length }} más</li>
-        </ul>
-      </header>
+      <CambiosCabecera
+        v-if="data.repo && !(enDiff && !desktop)"
+        :data="data"
+        :alcance="cambios.alcance"
+        :loading="cambios.loading"
+        :nuevos="cambios.nuevos"
+        :con-mr="!!mr"
+        @actualizar="refrescar"
+        @alcance="elegirAlcance"
+        @base="baseAbierta = true"
+        @mr="mr && irAMr(mr.ref)"
+      />
+      <div v-if="pend.length && !(enDiff && !desktop)" class="linea acc">
+        <button type="button" class="chip prim hit" data-test="mandar" :disabled="noSePuedeMandar" :aria-busy="fase.fase === 'enviando'" @click="enviar">
+          {{ textoMandar }}
+        </button>
+        <button type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">Ver comentarios</button>
+      </div>
 
-      <div v-if="fase.fase === 'ok' || fase.fase === 'error' || demasiado || avisoLocal" class="avisos">
-        <p v-if="fase.fase === 'ok'" class="ok" role="status">Comentarios mandados</p>
-        <InlineAlert v-if="fase.fase === 'error'">{{ fase.error }}</InlineAlert>
+      <div v-if="fase.fase === 'ok' || fase.fase === 'error' || demasiado || avisoLocal || fueraTanda" class="avisos">
+        <p v-if="fase.fase === 'ok'" class="ok" role="status">{{ mandadoTrabajando ? 'Mandado: lo lee cuando termine' : 'Comentarios mandados' }}</p>
+        <InlineAlert v-if="fase.fase === 'error'">{{ errorEnvio }}</InlineAlert>
+        <div v-if="cerrada && pend.length" class="copiar">
+          <button type="button" class="chip hit" data-test="copiar-comentarios" @click="copiar">Copiar comentarios</button>
+          <span v-if="copiado" class="ok" role="status">Copiados</span>
+        </div>
+        <InlineAlert v-if="fueraTanda" tone="warn">
+          {{ fueraTanda === 1 ? 'Un comentario ya no está en el diff' : `${fueraTanda} comentarios ya no están en el diff` }}: editalos o quitalos en "Ver comentarios"
+        </InlineAlert>
         <InlineAlert v-if="demasiado" tone="warn">Es mucho para un solo mensaje: mandá menos comentarios por vez</InlineAlert>
         <InlineAlert v-if="avisoLocal" tone="warn">{{ avisoLocal }}</InlineAlert>
       </div>
 
-      <p v-if="!data.repo" class="vacio">No es un repo git</p>
-      <p v-else-if="!archivos.length" class="vacio">Sin cambios respecto de {{ data.base || 'la base' }}</p>
+      <p v-if="!data.repo" class="vacio">{{ data.aviso || 'No es un repo git' }}</p>
+      <p v-else-if="!archivos.length" class="vacio">{{ vacio }}</p>
 
       <div v-else class="cuerpo" :class="{ ancho: desktop }">
-        <ul v-if="desktop || !enDiff" class="lista" aria-label="Archivos cambiados">
-          <li v-for="a in archivos" :key="a.path">
-            <button
-              type="button"
-              class="arch"
-              data-test="archivo"
-              :class="{ on: a.path === sel }"
-              :aria-current="a.path === sel ? 'true' : undefined"
-              @click="elegir(a.path)"
-            >
-              <i class="kind" :class="a.estado">{{ a.estado }}</i>
-              <span class="ruta mono" :title="a.path">{{ a.path }}</span>
-              <span v-if="a.adds" class="n add mono">+{{ a.adds }}</span>
-              <span v-if="a.dels" class="n del mono">−{{ a.dels }}</span>
-            </button>
-          </li>
-        </ul>
+        <CambiosLista v-if="desktop || !enDiff" :archivos="archivos" :sel="sel" :total="data.archivos_total" @elegir="elegir" />
 
         <div v-if="actual && (desktop || enDiff)" class="visor" data-test="diff">
           <div class="vh">
-            <button v-if="!desktop" type="button" class="chip" data-test="volver-lista" @click="enDiff = false">
+            <button v-if="!desktop" type="button" class="chip hit" data-test="volver-lista" @click="enDiff = false">
               <Icon name="back" :size="13" /><span>Archivos</span>
             </button>
-            <span class="ruta mono" :title="actual.path">{{ actual.path }}</span>
-            <button v-if="!desktop && pend.length" type="button" class="chip prim hit" data-test="mandar" :disabled="demasiado || fase.fase === 'enviando'" :aria-busy="fase.fase === 'enviando'" @click="enviar">
-              Mandar a la sesión ({{ pend.length }})
+            <span class="ruta mono" :title="actual.path"><bdi>{{ actual.path }}</bdi></span>
+            <button type="button" class="chip nav hit" data-test="anterior" aria-label="Archivo anterior" :disabled="idx <= 0" @click="irA(-1)"><Icon name="prev" :size="13" /></button>
+            <button type="button" class="chip nav hit" data-test="siguiente" aria-label="Archivo siguiente" :disabled="idx >= orden.length - 1" @click="irA(1)"><Icon name="next" :size="13" /></button>
+            <button v-if="!desktop" type="button" class="chip hit" data-test="ajustar" :aria-pressed="!ajustar" @click="ajustar = !ajustar">{{ ajustar ? 'Sin ajustar' : 'Ajustar' }}</button>
+          </div>
+          <div v-if="!desktop && pend.length" class="vh acc">
+            <button type="button" class="chip prim hit" data-test="mandar" :disabled="noSePuedeMandar" :aria-busy="fase.fase === 'enviando'" @click="enviar">
+              {{ textoMandar }}
             </button>
-            <button v-if="!desktop && pend.length" type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">Ver</button>
+            <button type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">Ver</button>
           </div>
           <div class="codigo">
             <p v-if="actual.binario" class="nota">Binario: no se muestra el diff.</p>
+            <p v-else-if="actual.submodulo" class="nota">Submódulo: {{ actual.submodulo }}.</p>
+            <div v-else-if="diffActual?.error" class="nota">
+              <InlineAlert>{{ diffActual.error }}</InlineAlert>
+              <button type="button" class="chip hit reintentar" data-test="reintentar" @click="cargarArchivo(actual.path, true)">Reintentar</button>
+            </div>
+            <div v-else-if="!diffActual || (diffActual.loading && !lineas.length)" class="esqueleto" data-test="esqueleto" role="status" aria-label="Leyendo el diff">
+              <i v-for="n in 6" :key="n" class="hueso" :style="{ width: `${[72, 48, 86, 60, 78, 40][n - 1]}%` }" />
+            </div>
             <p v-else-if="!lineas.length" class="nota">Sin diff para mostrar.</p>
-            <div v-else class="lineas mono">
+            <div v-else class="lineas mono" :class="{ ajustar }">
               <template v-for="(l, i) in lineas" :key="i">
                 <div
                   data-test="linea"
                   class="ln"
                   :class="[l.k, { sel: enSel(i), comentada: marcas.has(i), elegible: l.k !== 'hunk' }]"
                   :aria-selected="enSel(i) ? 'true' : undefined"
-                  @click="clicLinea(i)"
+                  @click="clicLinea(i, $event)"
                 >
                   <button
                     v-if="l.k !== 'hunk'"
@@ -261,7 +345,7 @@ onMounted(() => {
                     class="gut"
                     data-test="marcar"
                     :aria-label="`Línea ${l.b ?? l.a}, marcar`"
-                    @click.stop="marcarLinea(i)"
+                    @click.stop="marcarLinea(i, $event.shiftKey)"
                   >
                     <span class="num" data-test="num-a">{{ l.a ?? '' }}</span>
                     <span class="num" data-test="num-b">{{ l.b ?? '' }}</span>
@@ -296,7 +380,7 @@ onMounted(() => {
                 />
               </template>
             </div>
-            <p v-if="actual.truncado" class="nota">Diff recortado por tamaño: el resto está en el repo.</p>
+            <p v-if="diffActual?.truncado" class="nota">Diff recortado por tamaño: el resto está en el repo.</p>
           </div>
           <div v-if="rangoSel && !form" class="barra" data-test="barra-comentar">
             <button type="button" class="btn btn-primary hit" data-test="comentar" @click="abrirForm">Comentar {{ etiquetaRango(rangoSel) }}</button>
@@ -304,7 +388,6 @@ onMounted(() => {
           </div>
         </div>
       </div>
-      <p v-if="data.truncado && archivos.length" class="pie">Hay archivos con el diff recortado por tamaño.</p>
     </template>
 
     <p v-else-if="cambios.loading" class="vacio" role="status">Leyendo los cambios…</p>
@@ -321,45 +404,28 @@ onMounted(() => {
         @cancelar="cerrarForm"
       />
     </DiffComentarioSheet>
-    <DiffComentariosLista :open="listaAbierta" :comentarios="pend" @close="listaAbierta = false" @editar="(id, t) => editar(sid, id, t)" @quitar="(id) => quitar(sid, id)" />
+    <DiffComentariosLista :open="listaAbierta" :comentarios="pend" :fuera="fuera" @close="listaAbierta = false" @editar="(id, t) => editar(sid, id, t)" @quitar="(id) => quitar(sid, id)" />
+    <CambiosBaseSheet
+      v-if="data"
+      :open="baseAbierta"
+      :candidatas="data.base_candidatas"
+      :base="data.base"
+      :automatica="data.base_automatica"
+      :manual="!data.base_auto"
+      @close="baseAbierta = false"
+      @elegir="base"
+    />
   </section>
 </template>
 
 <style scoped>
 .cambios { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: none; overflow: hidden; }
-.top { flex: none; padding: 10px var(--gutter) 8px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
-.linea { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--text-2); }
-.linea.sub { font-size: var(--t-md); gap: 14px; }
-.grow { flex: 1; }
-.rama { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.sobre, .mudo { color: var(--text-4); }
-.base { color: var(--text-3, var(--text-2)); }
-.chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); text-decoration: none; }
-.chip:hover:not(:disabled) { color: var(--text); background: var(--accent-soft); }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600; color: var(--text-2); box-shadow: var(--sombra-aro-2); text-decoration: none; }
 .chip:disabled { opacity: 0.55; cursor: not-allowed; }
-.link { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-weight: 600; }
-.link:hover { color: var(--text); }
-.chev { transition: rotate 0.2s; }
-.chev.rot { rotate: 90deg; }
-.commits { list-style: none; margin: 0; padding: 0; max-height: 30vh; overflow: auto; font-size: var(--t-md); color: var(--text-2); display: flex; flex-direction: column; gap: 3px; }
-.sha { color: var(--text-4); margin-right: 6px; }
 .aviso.err { margin: 10px var(--gutter); color: var(--danger); font-size: 13px; }
 .vacio { margin: 0; padding: 36px var(--gutter); text-align: center; color: var(--text-3, var(--text-2)); font-size: 14px; }
-.pie { flex: none; margin: 0; padding: 6px var(--gutter); font-size: 12px; color: var(--text-4); border-top: 1px solid var(--line); }
 .cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cuerpo.ancho { display: grid; grid-template-columns: minmax(220px, 340px) minmax(0, 1fr); }
-.lista { list-style: none; margin: 0; padding: 6px 0; overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1; }
-.cuerpo.ancho .lista { flex: none; border-right: 1px solid var(--line); }
-.arch { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px var(--gutter); min-height: 40px; text-align: left; font-size: 13px; color: var(--text-2); }
-.arch:hover { background: var(--surface-2); }
-.arch.on { background: var(--accent-soft); color: var(--text); }
-.ruta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.n { flex: none; font-size: 12px; }
-.n.add { color: var(--st-done); }
-.n.del { color: var(--danger); }
-.kind { flex: none; width: 18px; font-style: normal; font-size: 11px; font-weight: 700; text-align: center; color: var(--text-4); }
-.kind.A { color: var(--st-done); }
-.kind.D { color: var(--danger); }
 .visor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .vh { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px var(--gutter); border-bottom: 1px solid var(--line); font-size: var(--t-md); color: var(--text-2); }
 .codigo { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -375,10 +441,10 @@ onMounted(() => {
 .ln.del .sig, .ln.del .txt { color: var(--danger); }
 .ln.hunk { --tint: var(--surface-2); color: var(--text-4); }
 .ln.hunk .txt { padding-left: 2ch; }
-.ln.sel { --tint: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.ln.sel { --tint: var(--accent-soft); box-shadow: var(--sombra-aro-accent-45); }
 .ln.comentada { box-shadow: inset 3px 0 0 var(--accent); }
 .ln.comentada .gut { box-shadow: inset 3px 0 0 var(--accent); }
-.ln.sel .gut { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.ln.sel .gut { box-shadow: var(--sombra-aro-accent-45); }
 .ln.sel.comentada .gut { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .ln.sel.comentada { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .chipc { flex: none; align-self: center; min-width: 20px; height: 18px; margin: 0 6px 0 auto; padding: 0 6px; border-radius: var(--r-pill); font-size: 11px; font-weight: 700; line-height: 18px; color: var(--accent-ink, #fff); background: var(--accent); position: sticky; right: 8px; }
@@ -395,4 +461,22 @@ onMounted(() => {
   .gut .num { width: 5ch; }
 }
 .nota { margin: 0; padding: 12px var(--gutter); font-size: var(--t-md); color: var(--text-4); }
+.linea { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px var(--gutter) 0; font-size: 13px; }
+.vh .ruta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.vh.acc { gap: 8px; }
+.chip.nav { padding: 0 8px; }
+.copiar { display: flex; align-items: center; gap: 10px; }
+.reintentar { margin-top: 8px; }
+.esqueleto { display: grid; gap: 8px; padding: 12px var(--gutter); }
+.hueso { display: block; height: 12px; border-radius: var(--r-4); background: var(--surface-2); animation: hueso 1.2s ease-in-out infinite alternate; }
+@keyframes hueso { from { opacity: 0.55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hueso { animation: none; } }
+:root[data-motion='soft'] .hueso { animation: none; }
+.lineas.ajustar { min-width: 0; }
+.lineas.ajustar .ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+.lineas.ajustar .gut { position: static; }
+.lineas.ajustar .txt { min-width: 0; flex: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover:not(:disabled) { color: var(--text); background: var(--accent-soft); }
+}
 </style>

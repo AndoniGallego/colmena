@@ -5,7 +5,7 @@ import pytest
 from datetime import datetime, timedelta, timezone
 
 from orquestador.uso import UsoStore
-from orquestador.uso_claude import ClaudeUso, nombres_herdr, project_key, read_limits
+from orquestador.uso_claude import ClaudeUso, nombres_herdr, read_limits
 
 NOW = datetime(2026, 5, 10, 15, 0, tzinfo=timezone.utc)
 S1 = "aaaaaaaa-0000-0000-0000-000000000001"
@@ -322,3 +322,26 @@ def test_worktree_se_agrupa_bajo_repo(tmp_path):
     write(main_file(tmp_path, sid=sid3, proj="-fuera"), [asst("m3", inp=2, sid=sid3, cwd=str(otro))])
     proy = {f["id"]: f["total"] for f in svc(tmp_path).summary()["desglose"]["hoy"]["proyectos"]}
     assert proy == {"colmena": 17}
+
+
+def test_uso_json_ilegible_al_arrancar_no_se_pisa(tmp_path, monkeypatch):
+    from pathlib import Path
+    path = tmp_path / "uso.json"
+    hoy = datetime.now().astimezone().date().isoformat()
+    original = json.dumps({"days": {hoy: {"mrs": {"input": 7, "mensajes": 1}}}})
+    path.write_text(original)
+    leer = Path.read_text
+
+    def falla(self, *a, **k):
+        if self == path:
+            raise OSError(5, "Input/output error")
+        return leer(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", falla)
+    store = UsoStore(tmp_path)
+    store.add("mrs", {"input": 3})
+    monkeypatch.setattr(Path, "read_text", leer)
+    assert path.read_text() == original
+    store.add("mrs", {"input": 2})
+    guardado = json.loads(path.read_text())["days"][hoy]["mrs"]
+    assert guardado["input"] == 12 and guardado["mensajes"] == 3

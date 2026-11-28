@@ -7,7 +7,7 @@ from test_pedidos_pestana import (APPLE, KEYS, _json_cmd, _msg_bash, apagada_app
                                   sender, wall)
 
 from orquestador.colmena_pestana import pedido_desde_comando_bash
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 
 def test_parsea_accion_cursor_valida():

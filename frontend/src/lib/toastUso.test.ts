@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 const erroresEnLugar = [
-  { file: '../state/biblioteca.ts?raw', pattern: /lib\.quitarErr = 'No pude quitarlo, probá de nuevo'/ },
   { file: '../state/mrs.ts?raw', pattern: /mrs\.pausaErr = mensaje/ },
   { file: '../state/mudanza.ts?raw', pattern: /mz\.error = mensajeError/ },
   { file: '../state/ordenTablero.ts?raw', pattern: /ordenError\.value = 'No pude guardar el orden'/ },

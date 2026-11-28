@@ -3,7 +3,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-log = logging.getLogger("orquestador.precios")
+log = logging.getLogger(__name__)
 
 CAMPOS_PRECIO = ("input", "output", "cache_write_5m", "cache_write_1h", "cache_read")
 POR = 1_000_000

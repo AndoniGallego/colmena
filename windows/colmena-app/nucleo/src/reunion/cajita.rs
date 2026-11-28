@@ -59,6 +59,20 @@ impl Escondedor {
     }
 }
 
+/// Bits de `WS_EX_*` que dejan la ventana restaurada pero invisible y sin tomar clics.
+pub const EX_TOOLWINDOW: isize = 0x0000_0080;
+pub const EX_TRANSPARENT: isize = 0x0000_0020;
+pub const EX_LAYERED: isize = 0x0008_0000;
+pub const EX_ESCONDIDA: isize = EX_TOOLWINDOW | EX_TRANSPARENT | EX_LAYERED;
+
+pub fn estilo_escondido(actual: isize) -> isize {
+    actual | EX_ESCONDIDA
+}
+
+pub fn estilo_visible(actual: isize) -> isize {
+    actual & !EX_ESCONDIDA
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,5 +141,21 @@ mod tests {
         e.ante(1, false);
         e.olvidar();
         assert_eq!(e.ante(1, false), Accion::Esconder);
+    }
+
+    #[test]
+    fn estilo_escondido_suma_los_tres_bits_y_conserva_el_resto() {
+        let base = 0x0000_0100isize;
+        let e = estilo_escondido(base);
+        assert_eq!(e & EX_ESCONDIDA, EX_ESCONDIDA);
+        assert_eq!(e & base, base);
+        assert_eq!(estilo_escondido(e), e);
+    }
+
+    #[test]
+    fn estilo_visible_revierte_y_conserva_el_resto() {
+        let base = 0x0000_0100isize | 0x0000_0008;
+        assert_eq!(estilo_visible(estilo_escondido(base)), base);
+        assert_eq!(estilo_visible(base), base);
     }
 }

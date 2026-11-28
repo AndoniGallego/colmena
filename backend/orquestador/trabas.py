@@ -2,9 +2,8 @@
 import json
 import re
 from dataclasses import dataclass, fields
-from datetime import datetime
 
-from .subagentes import EDIT_TOOLS
+from .subagentes import EDIT_TOOLS, iso_a_epoch
 
 EXCLUIDAS_REPETICION = frozenset({"BashOutput", "TaskOutput", "TaskList", "Monitor", "ScheduleWakeup"})
 ESPERA_USUARIO = frozenset({"AskUserQuestion", "ExitPlanMode"})
@@ -42,13 +41,6 @@ class Traba:
     firma: str
     desde: float
     detalle: str
-
-
-def _epoch(stamp):
-    try:
-        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
-    except (AttributeError, ValueError):
-        return None
 
 
 def _bloques(obj: dict) -> list:
@@ -92,7 +84,7 @@ def _llamadas_del_turno(lineas) -> list:
         for b in _bloques(obj):
             if b.get("type") == "tool_use" and isinstance(b.get("id"), str) and isinstance(b.get("name"), str):
                 inp = b.get("input") if isinstance(b.get("input"), dict) else {}
-                item = {"id": b["id"], "name": b["name"], "inp": inp, "ts": _epoch(obj.get("timestamp")),
+                item = {"id": b["id"], "name": b["name"], "inp": inp, "ts": iso_a_epoch(obj.get("timestamp")),
                         "resultado": None}
                 llamadas.append(item)
                 por_id[b["id"]] = item

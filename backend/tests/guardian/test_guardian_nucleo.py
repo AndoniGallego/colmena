@@ -1,7 +1,6 @@
 import asyncio
 import json
 import os
-import signal
 import uuid
 from pathlib import Path
 
@@ -546,3 +545,43 @@ def test_modo_guia_en_su_carpeta_arranca_sin_dirs_extra(tmp_path, monkeypatch):
         await g.apagar_ordenado(espera=2)
 
     asyncio.run(run())
+
+
+class _ProcFalso:
+    def __init__(self):
+        self.escrito = []
+        self.vivo = True
+
+    def escribir(self, datos: bytes) -> None:
+        self.escrito.append(datos)
+
+
+def _guardian_con_proc(tmp_path, monkeypatch):
+    g = _guardian(tmp_path)
+    proc = _ProcFalso()
+    monkeypatch.setattr(g, "_runtime", lambda sid: object())
+    monkeypatch.setattr(g, "_exigir_vivo", lambda rt: proc)
+
+    async def sin_espera(_):
+        return None
+
+    monkeypatch.setattr("orquestador.guardian.nucleo.asyncio.sleep", sin_espera)
+    return g, proc
+
+
+def test_mandar_prompt_multilinea_va_como_pegado(tmp_path, monkeypatch):
+    g, proc = _guardian_con_proc(tmp_path, monkeypatch)
+    asyncio.run(g.mandar_prompt("s", "uno\ndos"))
+    assert proc.escrito == [b"\x1b[200~uno\ndos\x1b[201~", b"\r"]
+
+
+def test_mandar_prompt_una_linea_sin_pegado(tmp_path, monkeypatch):
+    g, proc = _guardian_con_proc(tmp_path, monkeypatch)
+    asyncio.run(g.mandar_prompt("s", "hola"))
+    assert proc.escrito == [b"hola", b"\r"]
+
+
+def test_mandar_prompt_multilinea_no_deja_cerrar_el_pegado(tmp_path, monkeypatch):
+    g, proc = _guardian_con_proc(tmp_path, monkeypatch)
+    asyncio.run(g.mandar_prompt("s", "a\nb\x1b[201~c"))
+    assert proc.escrito[0] == b"\x1b[200~a\nb[201~c\x1b[201~"

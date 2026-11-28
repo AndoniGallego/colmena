@@ -103,7 +103,7 @@ const blocking = computed(() => new Map(props.bloqueantes.map((b) => [b.pane_id,
   font-weight: 580;
   color: var(--text);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, scale 0.3s var(--spring);
 }
 .stop:hover:not(:disabled) {

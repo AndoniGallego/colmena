@@ -38,6 +38,64 @@ pub fn recordada(guardada: Option<VentanaGuardada>, monitores: &[Rect]) -> Optio
     a_la_vista.then_some(v)
 }
 
+/// Alto lógico mínimo que acepta la ventana achicada (la barra sola).
+pub const ALTO_ACHICADO_MIN: f64 = 40.0;
+const ESCALA_MAX: f64 = 8.0;
+
+/// Alto achicado que pide la página (px lógicos) en píxeles físicos según la escala del monitor.
+/// Solo entre `ALTO_ACHICADO_MIN` y `ALTO_MIN`: achicada nunca es más alta que la ventana abierta más chica.
+pub fn alto_achicado(logico: f64, escala: f64) -> Result<u32, String> {
+    if !logico.is_finite() || !(ALTO_ACHICADO_MIN..=f64::from(ALTO_MIN)).contains(&logico) {
+        return Err("alto inválido".into());
+    }
+    if !escala.is_finite() || escala <= 0.0 || escala > ESCALA_MAX {
+        return Err("escala inválida".into());
+    }
+    Ok((logico * escala).ceil() as u32)
+}
+
+/// Lo que se recuerda: achicada (`alto_abierto` con valor) vale el alto que tenía abierta.
+pub fn a_guardar(actual: VentanaGuardada, alto_abierto: Option<u32>) -> VentanaGuardada {
+    match alto_abierto {
+        Some(alto) => VentanaGuardada { alto, ..actual },
+        None => actual,
+    }
+}
+
+/// Alto físico al volver a abrirla; `None` si no estaba achicada (no hay nada que hacer).
+pub fn alto_al_abrir(abierto: Option<u32>, min_fisico: u32) -> Option<u32> {
+    abierto.map(|a| a.max(min_fisico))
+}
+
+/// Alto abierto a recordar al achicar: el que ya había (achicada dos veces) o el actual.
+pub fn abierto_al_achicar(previo: Option<u32>, alto_actual: u32) -> Option<u32> {
+    previo.or(Some(alto_actual))
+}
+
+/// Lo que queda recordado después de intentar achicar: si la ventana falló, el valor de antes.
+pub fn abierto_tras_achicar(previo: Option<u32>, nuevo: Option<u32>, ok: bool) -> Option<u32> {
+    if ok {
+        nuevo
+    } else {
+        previo
+    }
+}
+
+/// Lo que queda recordado después de intentar agrandar: solo se olvida si la ventana volvió bien.
+pub fn abierto_tras_agrandar(guardado: Option<u32>, ok: bool) -> Option<u32> {
+    if ok {
+        None
+    } else {
+        guardado
+    }
+}
+
+/// Achicar solo con la ventana en su lugar (no volando ni en el notch); volver a abrirla siempre se puede
+/// (la página lo pide al montarse).
+pub fn puede_achicar(lugar: super::vuelo::Lugar, achicada: bool) -> bool {
+    !achicada || lugar == super::vuelo::Lugar::Normal
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +136,66 @@ mod tests {
     fn un_tamano_absurdo_se_descarta() {
         assert_eq!(recordada(Some(VentanaGuardada { ancho: 10, ..V }), &[M]), None);
         assert_eq!(recordada(Some(VentanaGuardada { alto: 20_000, ..V }), &[M]), None);
+    }
+
+    #[test]
+    fn el_alto_achicado_pasa_a_fisicos_segun_la_escala() {
+        assert_eq!(alto_achicado(80.0, 1.0), Ok(80));
+        assert_eq!(alto_achicado(80.0, 1.5), Ok(120));
+        assert_eq!(alto_achicado(80.0, 1.25), Ok(100));
+        assert_eq!(alto_achicado(80.5, 1.25), Ok(101));
+    }
+
+    #[test]
+    fn un_alto_achicado_fuera_de_rango_se_rechaza() {
+        assert!(alto_achicado(10.0, 1.0).is_err());
+        assert!(alto_achicado(f64::from(ALTO_MIN) + 1.0, 1.0).is_err());
+        assert!(alto_achicado(f64::NAN, 1.0).is_err());
+        assert!(alto_achicado(80.0, 0.0).is_err());
+        assert!(alto_achicado(80.0, f64::INFINITY).is_err());
+    }
+
+    #[test]
+    fn achicada_se_guarda_con_el_alto_abierto() {
+        let achicada = VentanaGuardada { alto: 120, ancho: 520, ..V };
+        assert_eq!(a_guardar(achicada, Some(700)), VentanaGuardada { alto: 700, ..achicada });
+        assert_eq!(a_guardar(V, None), V);
+    }
+
+    #[test]
+    fn al_abrir_vuelve_al_alto_guardado_sin_bajar_del_minimo() {
+        assert_eq!(alto_al_abrir(Some(700), 360), Some(700));
+        assert_eq!(alto_al_abrir(Some(100), 360), Some(360));
+        assert_eq!(alto_al_abrir(None, 360), None);
+    }
+
+    #[test]
+    fn achicar_recuerda_el_alto_actual_o_el_que_ya_habia() {
+        assert_eq!(abierto_al_achicar(None, 700), Some(700));
+        assert_eq!(abierto_al_achicar(Some(650), 80), Some(650));
+    }
+
+    #[test]
+    fn si_achicar_falla_vuelve_el_alto_recordado_de_antes() {
+        assert_eq!(abierto_tras_achicar(None, Some(700), true), Some(700));
+        assert_eq!(abierto_tras_achicar(None, Some(700), false), None);
+        assert_eq!(abierto_tras_achicar(Some(650), Some(650), false), Some(650));
+    }
+
+    #[test]
+    fn si_agrandar_falla_no_se_pierde_el_alto_abierto() {
+        assert_eq!(abierto_tras_agrandar(Some(700), true), None);
+        assert_eq!(abierto_tras_agrandar(Some(700), false), Some(700));
+        assert_eq!(abierto_tras_agrandar(None, false), None);
+    }
+
+    #[test]
+    fn no_se_achica_volando_ni_en_el_notch_pero_volver_a_abrir_siempre_vale() {
+        use super::super::vuelo::Lugar;
+        assert!(puede_achicar(Lugar::Normal, true));
+        assert!(!puede_achicar(Lugar::Volando, true));
+        assert!(!puede_achicar(Lugar::EnNotch, true));
+        assert!(puede_achicar(Lugar::Volando, false));
+        assert!(puede_achicar(Lugar::Normal, false));
     }
 }

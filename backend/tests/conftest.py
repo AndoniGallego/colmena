@@ -14,7 +14,7 @@ pytest_plugins = ["permisos_support"]
 from orquestador.app import create_app
 from orquestador.board import BoardHub
 from orquestador.config import Config, hash_pin
-from orquestador.enchufe import FakeTerminales, crear_terminales, herdr as herdr_module
+from orquestador.enchufe import FakeTerminales, herdr as herdr_module
 from orquestador.enchufe.herdr import HerdrError
 from orquestador.digest import DigestService
 from orquestador.state import StateStore

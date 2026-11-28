@@ -1,7 +1,6 @@
 import pytest
 
 from conftest import PIN
-from orquestador.traspaso import TraspasoError
 
 PID_MALO = "zz" * 16
 
@@ -175,7 +174,7 @@ def test_i1_dos_corridas_del_mismo_programa_dan_ramas_distintas(authed, mundo, m
     import os
     from orquestador import terminales_acciones as tacc
     from orquestador.nueva_tarea import rama_para
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
     svc, repo = mundo
     usadas: list[str] = []
 

@@ -1,49 +1,6 @@
 import type { CloseBlocker, ClosePane, ClosePreview, CloseRequest, CloseSession, CloseTipo, Tab, Workspace } from '../api/types'
-import { parseFenced } from './fence'
 
-export interface Cerrar {
-  id: string
-  tipo: CloseTipo
-  target_id: string
-  destino: string
-  por_que: string
-}
-
-export interface ParsedCerrar {
-  before: string
-  after: string
-  cerrar: Cerrar | null
-  /** an opening ```cerrar fence was seen but not closed yet (only while streaming) */
-  pending: boolean
-}
-
-const ID = /^[A-Za-z0-9_-]{8,64}$/
-const TARGET = /^[A-Za-z0-9][A-Za-z0-9_:.-]*$/
 const SESSION = /^[A-Za-z0-9_-]{8,64}$/
-const s = (v: unknown) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v))
-
-export function toCerrar(value: unknown): Cerrar | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const o = value as Record<string, unknown>
-  const tipo = s(o.tipo).toLowerCase()
-  const c: Cerrar = {
-    id: s(o.id),
-    tipo: tipo === 'workspace' ? 'workspace' : tipo === 'tab' ? 'tab' : ('' as CloseTipo),
-    target_id: s(o.target_id),
-    destino: s(o.destino),
-    por_que: s(o.por_que ?? o.porque),
-  }
-  return c.destino || c.target_id || c.tipo ? c : null
-}
-
-export function missingFields(c: Cerrar): string[] {
-  return [!ID.test(c.id) && 'id', !c.tipo && 'tipo', !TARGET.test(c.target_id) && 'target_id'].filter(Boolean) as string[]
-}
-
-export function parseCerrar(text: string, streaming = false): ParsedCerrar {
-  const { before, after, value, pending } = parseFenced(text, 'cerrar', toCerrar, streaming)
-  return { before, after, cerrar: value, pending }
-}
 
 export const closeBody = (r: { id: string; tipo: CloseTipo; targetId: string; huella: string; origen: 'manual' | 'jefe'; destino: string; porQue: string; sinGuardar?: boolean; forzar?: boolean }): CloseRequest => ({
   id: r.id,
@@ -57,9 +14,6 @@ export const closeBody = (r: { id: string; tipo: CloseTipo; targetId: string; hu
   ...(r.forzar ? { forzar: true } : {}),
 })
 
-const NOUN: Record<CloseTipo, string> = { tab: 'tab', workspace: 'workspace' }
-export const noun = (t: CloseTipo) => NOUN[t]
-
 /** Row text for the confirmation list: "Claude · Arreglando el login", "Terminal · node". */
 export function paneLine(p: ClosePane): { who: string; what: string } {
   if (p.kind) return { who: p.kind === 'claude' ? 'Claude' : p.kind, what: p.titulo || 'Sin título' }
@@ -68,7 +22,6 @@ export function paneLine(p: ClosePane): { who: string; what: string } {
 
 const quote = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`
 
-// eslint-disable-next-line no-control-regex
 const ODD_CHARS = /[\x00-\x1f\x7f-\x9f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/
 
 /** The folder cannot be pasted into a shell safely, so the UI asks to resume by hand. */

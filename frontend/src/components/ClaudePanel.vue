@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { claudeUso, claudeUsoError, refreshClaudeUso } from '../state/app'
-import { fmtTokens } from '../lib/tokens'
+import { fmtTokens } from '../lib/formato'
 import { AGRUPAR, AGRUPAR_LABEL, RANGOS, RANGO_LABEL, fmtUsd, itemsDesglose, reinicioLabel, type UsoAgrupar, type UsoRango } from '../lib/usoClaude'
 import { gsap, isSoft, useGsap } from '../motion'
 import SegControl from './SegControl.vue'
@@ -71,7 +71,7 @@ onMounted(() => {
             @click="rango = r"
           >
             <span class="t-lbl">{{ RANGO_LABEL[r] }}</span>
-            <b class="t-num mono">{{ fmtTokens(nums[r]) }}</b>
+            <b class="t-num num">{{ fmtTokens(nums[r]) }}</b>
             <span class="t-sub">{{ data.totales[r].mensajes }} {{ data.totales[r].mensajes === 1 ? 'mensaje' : 'mensajes' }}</span>
             <span class="t-sub t-usd" :title="data.totales[r].usdParcial ? 'Falta el precio de algún modelo' : undefined">≈ {{ fmtUsd(data.totales[r].usd) }}{{ data.totales[r].usdParcial ? '+' : '' }}</span>
           </button>
@@ -101,7 +101,7 @@ onMounted(() => {
 
 <style scoped>
 .cp { display: grid; gap: 14px; min-width: 0; }
-.card { min-width: 0; padding: 18px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.card { min-width: 0; padding: 18px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--sombra-aro); }
 .c-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .c-head h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-2); }
 .hint { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-4); }
@@ -119,12 +119,12 @@ onMounted(() => {
   border-radius: var(--r-lg);
   text-align: left;
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: background 0.25s, box-shadow 0.25s, scale 0.3s var(--spring);
 }
 .tile:hover { background: var(--surface-hover); }
 .tile:active { scale: var(--press-scale); }
-.tile.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tile.on { background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .t-lbl { font-size: var(--t-sm); font-weight: 560; color: var(--text-3); }
 .tile.on .t-lbl { color: var(--accent); }
 .t-num { font-family: var(--font-display); font-size: clamp(19px, 5.6vw, 26px); font-weight: 650; letter-spacing: -0.025em; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }

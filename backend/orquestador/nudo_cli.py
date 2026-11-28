@@ -4,7 +4,7 @@ import socket
 import sys
 from typing import Any, Optional
 
-from .nudo import ruta_socket
+from .rutas import socket_nudo
 
 MENSAJES = {
     "offline": "Colmena no está andando.",
@@ -167,7 +167,7 @@ def main_nudo(argv: list[str], environ: Optional[dict] = None) -> int:
         except ValueError as e:
             return _fallar("invalido", str(e))
     resp, falla = _hablar(
-        ruta_socket(env), {"op": op, "sesion": sesion, "args": args}, timeout_para(op, args)
+        socket_nudo(env), {"op": op, "sesion": sesion, "args": args}, timeout_para(op, args)
     )
     if falla:
         return _fallar(falla)

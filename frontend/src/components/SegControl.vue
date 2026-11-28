@@ -37,7 +37,7 @@ const index = computed(() => Math.max(0, props.options.findIndex((o) => o.value 
   padding: 3px;
   border-radius: var(--r-md);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .seg-knob {
   position: absolute;
@@ -45,9 +45,9 @@ const index = computed(() => Math.max(0, props.options.findIndex((o) => o.value 
   bottom: 3px;
   left: 3px;
   width: calc((100% - 6px) / var(--n));
-  border-radius: 8px;
-  background: var(--accent);
-  box-shadow: 0 4px 14px -6px var(--accent);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--sombra-borde-2), 0 1px 2px rgb(0 0 0 / 0.25);
   translate: calc(var(--i) * 100%) 0;
   transition: translate 0.5s var(--spring);
 }
@@ -61,9 +61,14 @@ const index = computed(() => Math.max(0, props.options.findIndex((o) => o.value 
   color: var(--text-3);
   transition: color 0.25s, scale 0.3s var(--spring);
 }
-.seg-btn:hover:not(:disabled) { color: var(--text); }
+@media (hover: hover) and (pointer: fine) {
+  .seg-btn:hover:not(:disabled) { color: var(--text); }
+}
 .seg-btn:active:not(:disabled) { scale: var(--press-scale); }
-.seg-btn[aria-checked='true'] { color: var(--accent-ink); }
+.seg-btn[aria-checked='true'] { color: var(--text); }
 .seg-btn:disabled { opacity: 0.55; cursor: default; }
 :root[data-motion='soft'] .seg-knob { transition: translate 0.15s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .seg-knob { transition: none; }
+}
 </style>

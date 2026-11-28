@@ -1,0 +1,3 @@
+# Fallas conocidas del front (linea base 2026-11-28). Formato: archivo :: nombre completo del test.
+src/sinCentinela.test.ts :: Centinela solo aparece en tolerancias de datos viejos
+src/lib/gitlabMarkdown.test.ts :: encabezados, listas, citas, tablas y código

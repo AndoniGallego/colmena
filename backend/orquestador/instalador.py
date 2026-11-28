@@ -8,8 +8,8 @@ import shutil
 import subprocess
 import sys
 from abc import ABC, abstractmethod
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
 
 from .config import (
     MIN_PIN_LENGTH,
@@ -408,7 +408,6 @@ def _configurar_mrs(ctx: InstaladorCtx, cfg: Config) -> None:
 
 def _instalar_kit(ctx: InstaladorCtx, ensayo: bool, sin_servicios: bool, quiere: bool | None = None) -> bool:
     from dataclasses import replace
-    from datetime import datetime
 
     from .kit_instalador import KitInvalido, destinos, instalar_kit
 
@@ -580,9 +579,7 @@ def ejecutar_instalador(
         if ensayo:
             ctx.imprimir("haría: ganchos instalar")
         else:
-            from . import cli
-
-            cli.ganchos("instalar", None, True)
+            ganchos("instalar", None, True)
 
     if not _instalar_kit(ctx, ensayo, sin_servicios, kit):
         return 1
@@ -595,9 +592,7 @@ def ejecutar_instalador(
         if ensayo:
             ctx.imprimir("haría: descargar_modelo")
         else:
-            from . import cli
-
-            cli.descargar_modelo()
+            descargar_modelo()
 
     ctx.imprimir("")
     ctx.imprimir(f"Abrí Colmena en {url_final}")
@@ -608,3 +603,68 @@ def ejecutar_instalador(
 
 def instalar(*, ensayo: bool = False, sin_servicios: bool = False, kit: bool | None = None) -> int:
     return ejecutar_instalador(None, ensayo=ensayo, sin_servicios=sin_servicios, kit=kit)
+
+
+def descargar_modelo() -> int:
+    from .voz import download_model
+
+    directory = data_dir()
+    cfg = load_config(directory)
+    print(f"Descargando el modelo {cfg.voz_modelo} (única salida a internet de la voz)...")
+    print(download_model(cfg.voz_modelo, directory / "models"))
+    return 0
+
+
+def _imprimir_resultado_ganchos(r) -> None:
+    partes = [r.mensaje, str(r.settings)]
+    if r.respaldo is not None:
+        partes.append(f"respaldo: {r.respaldo}")
+    print(", ".join(partes))
+
+
+def ganchos(accion: str | None, settings: Path | None, si: bool) -> int:
+    from .ganchos import ajustes
+    from .ganchos.definiciones import SCRIPT
+    from .ganchos.instalador import SettingsInvalido, desinstalar, instalar
+
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:
+        import tomli as tomllib
+
+    if accion not in ("instalar", "desinstalar"):
+        print("Acción requerida: instalar o desinstalar", file=sys.stderr)
+        return 1
+
+    destino = settings if settings is not None else Path.home() / ".claude" / "settings.json"
+
+    if not si:
+        print(f"{accion} hooks de Colmena en {destino}")
+        print("Agregá --si para confirmar")
+        return 1
+
+    respaldos = data_dir() / "ganchos-respaldos"
+
+    try:
+        if accion == "instalar":
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                espera = ajustes.permisos_espera(load_config(data_dir()))
+            except tomllib.TOMLDecodeError as exc:
+                print(f"config.toml inválido: {exc}", file=sys.stderr)
+                return 2
+            r = instalar(
+                destino,
+                respaldos,
+                script=SCRIPT,
+                espera=espera,
+                ahora=lambda: datetime.now(timezone.utc),
+            )
+        else:
+            r = desinstalar(destino, respaldos)
+    except SettingsInvalido as exc:
+        print(exc)
+        return 2
+
+    _imprimir_resultado_ganchos(r)
+    return 0

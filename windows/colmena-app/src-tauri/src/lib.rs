@@ -44,6 +44,19 @@ pub struct Estado {
     pub nudo_checks: Mutex<Option<(CheckMenuItem<Wry>, CheckMenuItem<Wry>)>>,
     pub reunion: reunion::EstadoReunion,
     pub reunion_bandeja: Mutex<Option<(Menu<Wry>, MenuItem<Wry>)>>,
+    /// Dónde está la ventana "Reunión": en su lugar, volando o guardada en el notch.
+    pub reunion_lugar: Mutex<colmena_nucleo::reunion::vuelo::Lugar>,
+    /// Posición y tamaño antes de guardarla en el notch (a donde vuelve).
+    pub reunion_partida: Mutex<Option<colmena_nucleo::reunion::ventana::VentanaGuardada>>,
+    /// Alto físico que tenía la ventana "Reunión" antes de achicarla (`None`: no está achicada).
+    pub reunion_alto_abierto: Mutex<Option<u32>>,
+    /// Sube al empezar un vuelo o cerrar la ventana: el vuelo anterior se corta.
+    pub reunion_vuelo_gen: Arc<AtomicU64>,
+    /// Última forma de la pastilla del notch (px físicos de su ventana): adónde entra la abejita.
+    pub notch_pastilla: Mutex<Option<colmena_nucleo::forma::RegionFisica>>,
+    /// Serializa quién cambia la afinidad de captura: "Mostrame", el interruptor "se ve al compartir" y
+    /// la reunión. Nunca se toma en el hilo principal (quien lo tiene puede estar esperando a ese hilo).
+    pub visibilidad: Mutex<()>,
 }
 
 pub(crate) fn programar_guardado_ancla(estado: &Estado, ancla: Option<Ancla>) {
@@ -144,6 +157,7 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-reunion-terminar")
             .permission("allow-reunion-estado")
             .permission("allow-reunion-mostrar-ventana")
+            .permission("allow-reunion-ventana-en-notch")
             .permission("allow-registro-pendiente")
             .permission("allow-registro-enviado")
             .permission("allow-registro-anotar")
@@ -163,6 +177,9 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-reunion-seguir")
             .permission("allow-reunion-terminar")
             .permission("allow-reunion-estado")
+            .permission("allow-reunion-arrastrar")
+            .permission("allow-reunion-al-notch")
+            .permission("allow-reunion-achicar")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-emit"),
     )
@@ -241,6 +258,7 @@ fn notch_forma(
         inner.width,
         inner.height,
     )?;
+    *estado.notch_pastilla.lock().unwrap() = Some(region.clone());
     ventanas::notch_forma_ventana(&window, region)
 }
 
@@ -381,6 +399,10 @@ pub fn run() {
             reunion::reunion_terminar,
             reunion::reunion_estado,
             reunion::reunion_mostrar_ventana,
+            reunion::reunion_arrastrar,
+            reunion::reunion_al_notch,
+            reunion::reunion_achicar,
+            reunion::reunion_ventana_en_notch,
             registro::registro_pendiente,
             registro::registro_enviado,
             registro::registro_anotar,
@@ -419,6 +441,12 @@ pub fn run() {
                 nudo_checks: Mutex::new(None),
                 reunion: Default::default(),
                 reunion_bandeja: Mutex::new(None),
+                reunion_lugar: Mutex::new(Default::default()),
+                reunion_partida: Mutex::new(None),
+                reunion_alto_abierto: Mutex::new(None),
+                reunion_vuelo_gen: Arc::new(AtomicU64::new(0)),
+                notch_pastilla: Mutex::new(None),
+                visibilidad: Mutex::new(()),
             });
             let _ = app
                 .state::<Estado>()

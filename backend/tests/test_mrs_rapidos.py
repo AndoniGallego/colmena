@@ -1,6 +1,5 @@
 """Rendimiento de la sección de MRs: GitLab falso con latencia simulada; se cuentan pedidos y tiempo."""
 import asyncio
-import json
 import time
 
 import pytest

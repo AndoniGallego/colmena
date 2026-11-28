@@ -28,7 +28,7 @@ from orquestador.mudanza import (
     remapear_en,
 )
 from orquestador.state import StateStore
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 SID = "6f1c1e0b-4a55-4e1d-9d33-1f3c2a7d9e10"
 SID2 = "7a2d2f1c-5b66-4f2e-8e44-2a4d3b8e0f21"

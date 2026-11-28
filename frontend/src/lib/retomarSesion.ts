@@ -1,4 +1,3 @@
-import type { GrupoItem } from './nuevaTerminal'
 import { validarNombreNueva } from './nuevaTerminal'
 
 export type SesionVieja = {
@@ -61,8 +60,4 @@ export function armarCuerpoRetomar(
 export function idOperacionRetomar(): string {
   const base = crypto.randomUUID().replace(/-/g, '')
   return `rs${base}`.slice(0, 32)
-}
-
-export function gruposParaRetomar(grupos: GrupoItem[]): GrupoItem[] {
-  return grupos
 }

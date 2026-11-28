@@ -18,30 +18,34 @@ from pathlib import Path
 from typing import Optional
 
 from . import uploads as uploads_mod
+from .bloques import LIMITES, de_tipos, lenient_json
 from .captura_rutas import EVIDENCIA_ID_RE, id_desde_tool_result, ruta_desde_tool_result
 from .legado import LEGACY_FENCE, diagrama_legado, migrar_items
-from .config import private_write
+from .almacen import private_write
+from .office_pdf import MSG_NO_OFFICE, OFFICE_EXT
 from .digest import SESSION_ID
 
-log = logging.getLogger("orquestador.biblioteca")
+log = logging.getLogger(__name__)
 
-KINDS = ("html", "image", "svg", "gif", "pdf", "video", "text", "diagrama", "pruebas", "remoto", "reunion", "resumen", "otro")
+KINDS = ("html", "image", "svg", "gif", "pdf", "video", "text", "markdown", "office", "diagrama", "pruebas", "remoto", "reunion", "resumen", "otro")
 MB = 1024 * 1024
 MAX_BY_KIND = {"html": 5 * MB, "image": 25 * MB, "gif": 25 * MB, "svg": 2 * MB, "pdf": 50 * MB,
-               "video": 200 * MB, "text": 1 * MB}
+               "video": 200 * MB, "text": 1 * MB, "markdown": 1 * MB, "office": 20 * MB}
 MAX_ASSET = 20 * MB
-MAX_DIAGRAMA_BYTES = 64 * 1024
+_D = LIMITES["diagrama"]
+_P = LIMITES["pruebas"]
+MAX_DIAGRAMA_BYTES = _D["bytes"]
 MAX_REUNION_RAW_BYTES = 64 * 1024
 REUNION_TITULO_CHARS = 200
 REUNION_TEMA_CHARS = 200  # igual que reunion.TEMA_MAX
 REUNION_ITEM_CHARS = 400
-MAX_PRUEBAS_CASOS = 60
-PRUEBAS_RESULTADOS = ("ok", "falla", "omitida")
+MAX_PRUEBAS_CASOS = _P["casos"]
+PRUEBAS_RESULTADOS = tuple(_P["resultados"])
 PRUEBAS_IMG_EXT = {"png": ("image", "png", "image/png"), "jpg": ("image", "jpeg", "image/jpeg"),
                    "jpeg": ("image", "jpeg", "image/jpeg"), "webp": ("image", "webp", "image/webp"),
                    "gif": ("gif", "gif", "image/gif")}
-MAX_DIAGRAMA_NODOS = 200
-MAX_DIAGRAMA_CONEXIONES = 400
+MAX_DIAGRAMA_NODOS = _D["nodos"]
+MAX_DIAGRAMA_CONEXIONES = _D["conexiones"]
 MAX_ASSETS_PER_TOKEN = 300
 MAX_COPY_ITEM = 100 * MB
 MAX_COPY_FILES = 300
@@ -60,15 +64,20 @@ PURGE_GC_INTERVAL = 600.0
 MAX_WALK = 5000
 MAX_PENDING = 50
 MAX_VERSIONS = 50
-TITLE_CHARS = 120
+TITLE_CHARS = 120  # título de un ítem de la biblioteca; no es el del diagrama aunque hoy valga lo mismo
 TEXT_CHARS = 400
 EXT_KIND = {"html": "html", "htm": "html", "png": "image", "jpg": "image", "jpeg": "image", "webp": "image",
             "avif": "image", "gif": "gif", "svg": "svg", "pdf": "pdf", "webm": "video", "mp4": "video",
-            "md": "text"}
-ASSET_EXT = set(EXT_KIND) | {"css", "js", "mjs", "json", "woff", "woff2", "ttf", "otf", "wav", "mp3", "ogg"}
+            "md": "markdown", **{e: "office" for e in OFFICE_EXT}}
+ASSET_EXT = (set(EXT_KIND) - OFFICE_EXT) | {"css", "js", "mjs", "json", "woff", "woff2", "ttf", "otf", "wav", "mp3", "ogg"}
 MIME = {"html": "text/html", "htm": "text/html", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
         "webp": "image/webp", "avif": "image/avif", "gif": "image/gif", "svg": "image/svg+xml",
         "pdf": "application/pdf", "webm": "video/webm", "mp4": "video/mp4", "md": "text/markdown",
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "doc": "application/msword",
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xls": "application/vnd.ms-excel",
+        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "ppt": "application/vnd.ms-powerpoint", "odt": "application/vnd.oasis.opendocument.text",
+        "ods": "application/vnd.oasis.opendocument.spreadsheet", "odp": "application/vnd.oasis.opendocument.presentation",
         "css": "text/css", "js": "text/javascript", "mjs": "text/javascript", "json": "application/json",
         "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "otf": "font/otf",
         "wav": "audio/wav", "mp3": "audio/mpeg", "ogg": "audio/ogg"}
@@ -85,7 +94,7 @@ SIG_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 NO_TREE_EXT = frozenset({"md", "json"})
 PENDING_ID = re.compile(rb'"tool_use_id"\s*:\s*"(toolu_[A-Za-z0-9_]+)"')
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
-SERVED_KINDS = ("html", "svg", "image", "gif", "pdf", "video")
+SERVED_KINDS = ("html", "svg", "image", "gif", "pdf", "video", "markdown", "office")
 
 
 def clip(value, limit: int) -> str:
@@ -105,13 +114,6 @@ def ext_of(name: str) -> str:
 
 def item_id(session_id: str, key: str, index: int) -> str:
     return hashlib.sha256(f"v1|{session_id}|{key}|{index}".encode()).hexdigest()[:32]
-
-
-def parse_ts(value: str) -> Optional[datetime]:
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except (ValueError, AttributeError):
-        return None
 
 
 # ---------- tokens del visor ----------
@@ -140,22 +142,6 @@ def token_valid(secret: bytes, ident: str, exp: str, sig: str, epoch: int, now: 
 
 
 # ---------- diagramas ----------
-
-_BLOQUE_OPEN = re.compile(r"(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*(diagrama|%s)\b[^\n]*\n" % LEGACY_FENCE, re.I)
-
-
-def _lenient(body: str):
-    body = body.strip()
-    try:
-        return json.loads(body)
-    except ValueError:
-        pass
-    fixed = re.sub(r",\s*([}\]])", r"\1", body.replace("“", '"').replace("”", '"').replace("‘", "'").replace("’", "'"))
-    try:
-        return json.loads(fixed)
-    except ValueError:
-        return None
-
 
 def _tiene_pasos(data) -> bool:
     return isinstance(data, dict) and isinstance(data.get("pasos"), list) and bool(data["pasos"])
@@ -188,30 +174,15 @@ def puede_tener_diagrama(text: str) -> bool:
     return "diagrama" in text or LEGACY_FENCE in text
 
 
-def _fences(text: str, open_re) -> list:
-    """(match de apertura, cuerpo) de cada bloque cercado por `open_re`, con el cierre de `lib/fence.ts`."""
-    out = []
-    pos = 0
-    while True:
-        m = open_re.search(text, pos)
-        if not m:
-            return out
-        fence = m.group(2)
-        body_start = m.end()
-        close = re.compile(r"\n[ \t]*" + ("`" if fence[0] == "`" else "~") + "{%d,}[ \t]*(?=\n|$)" % len(fence))
-        c = close.search(text, body_start - 1)
-        out.append((m, text[body_start:c.start()] if c else text[body_start:]))
-        pos = c.end() if c else len(text)
-
-
 def extract_bloques(text: str) -> list:
     """(cuerpo, título) de cada bloque ```diagrama``` válido, en orden (misma apertura/cierre que `lib/fence.ts`)."""
     out = []
-    for m, body in _fences(text, _BLOQUE_OPEN):
+    for b in de_tipos(text, ("diagrama",), legado=True):
+        body = b.cuerpo
         if len(body.encode()) > MAX_DIAGRAMA_BYTES:
             continue
-        data = _lenient(body)
-        if m.group(3).lower() == LEGACY_FENCE:
+        data = lenient_json(body)
+        if b.tipo == LEGACY_FENCE:
             nuevo = diagrama_legado(data)
             if nuevo is not None and nuevo is not data:
                 data, body = nuevo, json.dumps(nuevo, ensure_ascii=False)
@@ -222,9 +193,6 @@ def extract_bloques(text: str) -> list:
 
 # ---------- pruebas ----------
 
-_PRUEBAS_OPEN = re.compile(r"(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*(pruebas)\b[^\n]*\n", re.I)
-
-
 def puede_tener_pruebas(text: str) -> bool:
     return "pruebas" in text
 
@@ -232,7 +200,7 @@ def puede_tener_pruebas(text: str) -> bool:
 def _pruebas_normalizadas(data) -> Optional[dict]:
     if not isinstance(data, dict):
         return None
-    titulo = clip(data.get("titulo"), 100)
+    titulo = clip(data.get("titulo"), _P["titulo"])
     casos = data.get("casos")
     if not titulo.strip() or not isinstance(casos, list):
         return None
@@ -240,24 +208,24 @@ def _pruebas_normalizadas(data) -> Optional[dict]:
     for c in casos[:MAX_PRUEBAS_CASOS]:
         if not isinstance(c, dict):
             continue
-        nombre = clip(c.get("nombre"), 120)
+        nombre = clip(c.get("nombre"), _P["nombre"])
         res = c.get("resultado")
         res = res.strip().lower() if isinstance(res, str) else ""
         if not nombre.strip() or res not in PRUEBAS_RESULTADOS:
             continue
         caso = {"nombre": nombre, "resultado": res}
-        detalle = clip(c.get("detalle"), 400)
+        detalle = clip(c.get("detalle"), _P["detalle"])
         if detalle:
             caso["detalle"] = detalle
         ev = c.get("evidencia")
         ev = ev.strip() if isinstance(ev, str) else ev
-        if isinstance(ev, str) and ((ev.startswith("/") and len(ev) <= 500) or EVIDENCIA_ID_RE.fullmatch(ev)):
+        if isinstance(ev, str) and ((ev.startswith("/") and len(ev) <= _P["evidencia"]) or EVIDENCIA_ID_RE.fullmatch(ev)):
             caso["evidencia"] = ev
         out.append(caso)
     if not out:
         return None
     res = {"titulo": titulo, "casos": out}
-    resumen = clip(data.get("resumen"), 300)
+    resumen = clip(data.get("resumen"), _P["resumen"])
     if resumen:
         res["resumen"] = resumen
     return res
@@ -266,10 +234,11 @@ def _pruebas_normalizadas(data) -> Optional[dict]:
 def extract_pruebas(text: str) -> list:
     """(json normalizado, título, datos) de cada bloque ```pruebas``` válido, en orden."""
     out = []
-    for _m, body in _fences(text, _PRUEBAS_OPEN):
+    for b in de_tipos(text, ("pruebas",)):
+        body = b.cuerpo
         if len(body.encode()) > MAX_DIAGRAMA_BYTES:
             continue
-        data = _pruebas_normalizadas(_lenient(body))
+        data = _pruebas_normalizadas(lenient_json(body))
         if data is not None:
             out.append((json.dumps(data, ensure_ascii=False), data["titulo"], data))
     return out
@@ -423,12 +392,12 @@ def magic_ok(path: Path, kind: str, ext: str) -> bool:
     try:
         with path.open("rb") as fh:
             head = fh.read(16)
-            if kind in ("html", "svg", "text"):
+            if kind in ("html", "svg", "text", "markdown"):
                 fh.seek(0)
                 data = fh.read(MAX_BY_KIND[kind] + 1)
     except OSError:
         return False
-    if kind in ("html", "svg", "text"):
+    if kind in ("html", "svg", "text", "markdown"):
         if len(data) > MAX_BY_KIND[kind] or b"\x00" in data:
             return False
         try:
@@ -438,6 +407,8 @@ def magic_ok(path: Path, kind: str, ext: str) -> bool:
         return "<svg" in text[:4096].lower() if kind == "svg" else True
     if kind == "pdf":
         return head.startswith(b"%PDF-")
+    if kind == "office":
+        return head.startswith(b"PK\x03\x04") or head.startswith(b"\xd0\xcf\x11\xe0")
     if kind == "video":
         return head.startswith(b"\x1a\x45\xdf\xa3") if ext == "webm" else head[4:8] == b"ftyp"
     if ext == "avif":
@@ -498,6 +469,7 @@ class Library:
         self.cfg = cfg
         self.projects_dir = cfg.projects_dir()
         self.dir = data_directory
+        self.office_available = lambda: shutil.which("soffice") is not None
         self.path = data_directory / "biblioteca.json"
         self.copies = data_directory / "biblioteca"
         self.secret = secret
@@ -1666,6 +1638,8 @@ class Library:
             motivo = "Ya no está en disco"
         if kind in MAX_BY_KIND and size > MAX_BY_KIND[kind]:
             servible, motivo = False, "Demasiado grande para verlo acá"
+        elif kind == "office" and servible and not self.office_available():
+            servible, motivo = False, MSG_NO_OFFICE
         path = item["path"]
         nombre = os.path.basename(path)
         donde = ""
@@ -1767,9 +1741,9 @@ class Library:
 
     def text_of(self, ident: str) -> Optional[str]:
         item = self.items.get(ident) if ITEM_ID.match(ident or "") else None
-        if item is None or item["kind"] != "text" or not item["allowed"]:
+        if item is None or item["kind"] not in ("text", "markdown") or not item["allowed"]:
             return None
-        served = self._open_item(item, ("text",))
+        served = self._open_item(item, ("text", "markdown"))
         if served is None:
             return None
         with os.fdopen(served.fd, "rb") as fh:

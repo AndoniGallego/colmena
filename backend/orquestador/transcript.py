@@ -10,7 +10,7 @@ from .comando_sesion import bloques_comando, cwd_de, puede_tener_comando
 from .captura_rutas import local_paths_en_markdown, quitar_imagenes_locales
 from .contexto import _boundary
 from .digest import DigestService, _clip, is_system_text, queued_prompt
-from .jsonl_incremental import JsonlReadState, read_new_lines
+from .jsonl_incremental import read_new_lines
 from .statusline import build, ctx_dir, parse_timestamp, read_snapshot, read_ticket, used_tokens
 
 MAX_ITEM_CHARS = 20000
@@ -94,6 +94,13 @@ def _transcript_ctx(session_id: str, captura_ruta: Optional[Callable[[str], Opti
             "captura_ruta": captura_ruta}
 
 
+def _con_uuid(entry: dict, obj: dict) -> dict:
+    """El uuid de la línea jsonl permite seguir la sesión desde ese mensaje (bifurcar)."""
+    if isinstance(obj.get("uuid"), str) and obj["uuid"]:
+        entry["uuid"] = obj["uuid"]
+    return entry
+
+
 def _apply_transcript_line(ctx: dict, obj: dict) -> None:
     if not isinstance(obj, dict):
         return
@@ -104,7 +111,7 @@ def _apply_transcript_line(ctx: dict, obj: dict) -> None:
         text = queued_prompt(obj)
         if text.strip():
             ts = obj.get("timestamp") if isinstance(obj.get("timestamp"), str) else ""
-            items.append({"kind": "user", "text": _clip(text, MAX_ITEM_CHARS), "ts": ts})
+            items.append(_con_uuid({"kind": "user", "text": _clip(text, MAX_ITEM_CHARS), "ts": ts}, obj))
         return
     if obj.get("type") == "system":
         ctx["boundary"] = _boundary(obj) or boundary
@@ -128,7 +135,7 @@ def _apply_transcript_line(ctx: dict, obj: dict) -> None:
             return
         if text.strip() and not is_system_text(obj, text):
             _flush_fotos(items, foto_buf, ts)
-            items.append({"kind": "user", "text": _clip(text, MAX_ITEM_CHARS), "ts": ts})
+            items.append(_con_uuid({"kind": "user", "text": _clip(text, MAX_ITEM_CHARS), "ts": ts}, obj))
         if isinstance(content, list):
             for block in content:
                 if isinstance(block, dict) and block.get("type") == "tool_result" \
@@ -159,7 +166,7 @@ def _apply_transcript_line(ctx: dict, obj: dict) -> None:
                     ids = {f["id"] for f in rutas_fotos}
                     foto_buf[:] = [f for f in foto_buf if f.get("id") not in ids]
             _flush_fotos(items, foto_buf, ts)
-            entry = {"kind": "claude", "text": _clip(text_out, MAX_ITEM_CHARS), "ts": ts}
+            entry = _con_uuid({"kind": "claude", "text": _clip(text_out, MAX_ITEM_CHARS), "ts": ts}, obj)
             if captura_ruta is not None:
                 evidencias = _pruebas_evidencias(raw_text, captura_ruta)
                 if evidencias:

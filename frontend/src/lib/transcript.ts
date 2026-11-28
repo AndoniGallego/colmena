@@ -104,15 +104,6 @@ export function findSession(board: Board | null, sessionId: string): { agent: Ag
   return null
 }
 
-export function findSessionByPane(board: Board | null, paneId: string): string | null {
-  for (const ws of board?.workspaces ?? [])
-    for (const tab of ws.tabs) {
-      const agent = tab.agents.find((a) => a.pane_id === paneId)
-      if (agent?.session_id) return agent.session_id
-    }
-  return null
-}
-
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 /** The server flattens line breaks and may append attachment paths, so only the opening is compared. */

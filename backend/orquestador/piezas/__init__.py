@@ -13,7 +13,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter
 
-log = logging.getLogger("orquestador.piezas")
+log = logging.getLogger(__name__)
 
 
 @dataclass

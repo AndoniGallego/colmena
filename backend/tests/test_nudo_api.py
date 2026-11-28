@@ -1,6 +1,5 @@
 import asyncio
 import json
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +9,7 @@ from orquestador.app import create_app
 from orquestador.board import BoardHub
 from orquestador.digest import DigestService
 from orquestador.enchufe import FakeTerminales
-from orquestador.nudo import NudoStore, ServidorNudo, crear_manejador, ruta_socket
+from orquestador.nudo import NudoStore, ServidorNudo, crear_manejador
 from orquestador.push import PushService
 from orquestador.state import StateStore
 from test_avisos import Sender
@@ -317,6 +316,3 @@ def test_cli_que_corta_libera_el_pedido(tmp_path):
     assert resp["ok"] is True
 
 
-def test_ruta_socket():
-    assert ruta_socket({"XDG_RUNTIME_DIR": "/run/user/1000"}) == Path("/run/user/1000/colmena/nudo.sock")
-    assert ruta_socket({}) is None

@@ -84,7 +84,7 @@ watch(
       <NavMark name="board" :size="18" :active="modelValue === 'board'" />
       <span>Tablero</span>
       <Transition name="badge">
-        <b v-if="attention" ref="badge" class="badge warn mono"><RollingNumber :value="attention" /></b>
+        <b v-if="attention" ref="badge" class="badge warn num"><RollingNumber :value="attention" /></b>
       </Transition>
     </button>
     <button
@@ -125,7 +125,7 @@ watch(
       <Icon name="hex" :size="18" />
       <span>Notas</span>
       <Transition name="badge">
-        <b v-if="notasPending" class="badge miel mono">{{ notasPending }}</b>
+        <b v-if="notasPending" class="badge miel num">{{ notasPending }}</b>
       </Transition>
     </button>
     <button
@@ -165,9 +165,9 @@ watch(
   left: var(--tabs-pl);
   width: calc(25% - 8px);
   height: 48px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   will-change: transform;
 }
 .slider::after {
@@ -177,9 +177,9 @@ watch(
   right: 32%;
   bottom: -1px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-2);
   background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
+  box-shadow: var(--sombra-brillo-10);
 }
 .tab {
   position: relative;
@@ -236,7 +236,7 @@ watch(
   height: 8px;
   padding: 0;
   background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+  box-shadow: var(--sombra-brillo-8);
   animation: beacon 1.8s var(--ease-in-out) infinite;
 }
 @keyframes beacon {

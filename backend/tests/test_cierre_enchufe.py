@@ -8,7 +8,7 @@ from orquestador.enchufe import FakeTerminales, GrupoRequerido
 from orquestador.guardado import MENSAJE, GuardadoService
 from orquestador.locks import PaneLocks
 from orquestador.state import StateStore
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 from terminales_support import info_proceso
 
 ID = "6f1c1e0b-4a55-4e1d-9d33-1f3c2a7d9e10"

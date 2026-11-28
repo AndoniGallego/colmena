@@ -10,6 +10,7 @@ Ando trabaja con Colmena: las sesiones corren en las terminales propias de Colme
 - Pedírselo a Colmena con la marca `[colmena-pestana]`, no con tmux ni otras herramientas.
 - Un único comando Bash, solo `echo` con comillas simples y el JSON en una sola línea (sin comillas simples adentro).
 - No se abre nada sin el toque del usuario: Colmena le muestra un pedido con Abrir/No (vence en 10 minutos). Decirle que le llegó un pedido para aprobar. Si la carpeta no es una de las que Colmena permite, a Ando no le llega nada y a vos te llega un aviso con el motivo: contárselo y sugerir abrirla a mano desde el tablero.
+- En el repo de Colmena (o una copia suya) se pueden pedir pestañas, tarjetas y tareas sin ticket: Ando ve la tarjeta en rojo, avisando que la sesión nueva va a poder cambiar Colmena, y tiene que tocar «Abrir igual» («Crear igual» en una tarea). Contáselo así cuando lo pidas. Un trabajador Cursor o una tarea con ticket ahí se siguen descartando.
 
 Una pestaña de Claude (va al grupo de la sesión que pide):
 
@@ -27,6 +28,12 @@ echo '[colmena-pestana] {"carpeta":"/ruta/absoluta","tarjeta":"Nombre de la tarj
 - `tipo: "claude"` necesita `mensaje` (hasta 3900 caracteres): la sesión nueva lo recibe marcado como pedido de otra sesión y arranca preguntando antes de cada herramienta. `tipo: "terminal"` abre una consola común; `comando` es opcional y queda escrito sin ejecutar (el usuario aprieta Enter).
 - Sin `tarjeta`, las pestañas van al grupo de la sesión que pide.
 - Cada pestaña cuenta contra el tope de pestañas nuevas por hora; si no alcanza, Colmena rechaza el pedido entero.
+
+Una tarea sin ticket en una copia aparte del repo (rama nueva, sesión nueva; `base` es `defecto` o `mi_rama`, la rama donde estás: lo no commiteado no viaja). Ando la aprueba siempre:
+
+```bash
+echo '[colmena-pestana] {"accion":"tarea","carpeta":"/ruta/del/repo","mensaje":"qué tiene que hacer la copia, que se baste sola","nombre":"Etiqueta","base":"mi_rama"}'
+```
 
 Cerrar una sesión, una pestaña, una tarjeta o una terminal común, **siempre a pedido explícito del usuario**:
 

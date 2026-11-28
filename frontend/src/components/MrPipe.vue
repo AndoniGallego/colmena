@@ -21,9 +21,9 @@ const texto = computed(() => props.label ?? { ok: 'Verde', fallo: 'Falló', corr
 .fallo { --c: var(--danger); --bgc: var(--danger-soft); }
 .corriendo { --c: var(--st-working); --bgc: var(--st-working-soft); }
 .manual { --c: var(--st-blocked); --bgc: var(--st-blocked-soft); }
-.dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
-.corriendo .dot::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid var(--c); border-right-color: transparent; animation: spin 0.9s linear infinite; }
-.fallo .dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--c); pointer-events: none; animation: beat 1.8s ease-in-out infinite; }
+.dot { position: relative; width: 7px; height: 7px; border-radius: var(--r-circulo); background: var(--c); }
+.corriendo .dot::after { content: ''; position: absolute; inset: -3px; border-radius: var(--r-circulo); border: 1.5px solid var(--c); border-right-color: transparent; animation: spin 0.9s linear infinite; }
+.fallo .dot::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-circulo); background: var(--c); pointer-events: none; animation: beat 1.8s ease-in-out infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes beat { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(2.1429); opacity: 0; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -7,7 +7,6 @@ Colmena nunca aprueba permisos: Claude arranca en modo `default` y Cursor lo dec
 import asyncio
 import json
 import math
-import shutil
 import logging
 import os
 import secrets
@@ -21,13 +20,13 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ValidationError, ConfigDict, Field, field_validator, model_validator
 
-from .config import private_write
+from .almacen import apartar_roto, leer_json, private_write
 from .nueva_tarea import es_raiz_repo
-from .cursor_runner import _modelo_valido
+from .claude_cli import modelo_valido
 from .nueva_terminal import es_repo_colmena, validar_carpeta
-from .traspaso import CONTROL_RE, TraspasoError
+from .dominio import CONTROL_RE, TraspasoError
 
-log = logging.getLogger("orquestador.programadas")
+log = logging.getLogger(__name__)
 
 ESTADO_FILE = "programadas.json"
 HISTORIAL_FILE = "programadas-historial.jsonl"
@@ -78,7 +77,7 @@ class ProgramaBody(BaseModel):
     @field_validator("modelo")
     @classmethod
     def _modelo(cls, v: str) -> str:
-        if not _modelo_valido(v):
+        if not modelo_valido(v, vacio_ok=True):
             raise ValueError("modelo inválido")
         return v
 
@@ -162,24 +161,13 @@ class Programadas:
 
     # ---------- persistencia ----------
 
-    def _copiar_corrupto(self) -> None:
-        try:
-            shutil.copy2(self.dir / ESTADO_FILE, self.dir / f"{ESTADO_FILE}.corrupto-{int(time.time())}")
-        except OSError:
-            log.warning("no pude copiar programadas.json ilegible")
-
     def _cargar(self) -> dict:
         vacio = {"v": 1, "habilitado": False, "ultimo_chequeo": 0.0, "programas": []}
-        try:
-            data = json.loads((self.dir / ESTADO_FILE).read_text(encoding="utf-8"))
-        except FileNotFoundError:
+        data = leer_json(self.dir / ESTADO_FILE, dict, tragar_oserror=True)
+        if data is None:
             return vacio
-        except (OSError, ValueError):
-            log.warning("programadas.json ilegible: arranco vacío y apagado")
-            self._copiar_corrupto()
-            return vacio
-        if not isinstance(data, dict) or not isinstance(data.get("programas"), list):
-            self._copiar_corrupto()
+        if not isinstance(data.get("programas"), list):
+            apartar_roto(self.dir / ESTADO_FILE, "sin lista de programas")
             return vacio
         try:
             ultimo = float(data.get("ultimo_chequeo") or 0)

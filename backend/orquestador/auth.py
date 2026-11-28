@@ -145,6 +145,25 @@ class LoginLimiter:
         self.failures.pop(ip, None)
         self.locked_until.pop(ip, None)
 
+    async def comprobar(self, ip: str, verificar: Callable[[], bool],
+                        antes: Optional[Callable[[], int]] = None) -> tuple[int, bool]:
+        """Un intento de PIN bajo el gate: (espera, ok). Con espera > 0 no se verificó nada.
+
+        `antes` es un tope extra del llamante (segundos de espera o 0) que se mira con el IP libre y no cuenta
+        como fallo. Cada llamante traduce el resultado a su propio error y mensaje.
+        """
+        async with self.gate:
+            wait = self.retry_after(ip)
+            if not wait and antes is not None:
+                wait = antes()
+            if wait:
+                return wait, False
+            if await asyncio.to_thread(verificar):
+                self.ok(ip)
+                return 0, True
+            self.fail(ip)
+            return 0, False
+
 
 class TailscaleUserMiddleware:
     def __init__(self, app, user: str, estricto: bool = True):

@@ -8,6 +8,9 @@ describe('textoProblem', () => {
     expect(textoProblem('')).not.toBeNull()
     expect(textoProblem(' \n ')).not.toBeNull()
   })
+  it('el tope es de 20.000 caracteres', () => {
+    expect(MAX_TEXTO).toBe(20000)
+  })
   it('límite', () => {
     expect(textoProblem('x'.repeat(MAX_TEXTO))).toBeNull()
     expect(textoProblem('x'.repeat(MAX_TEXTO + 1))).toContain(String(MAX_TEXTO))

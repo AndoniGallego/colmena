@@ -5,7 +5,7 @@ description: Revisa, pule y anima interfaces web, y arma gestos táctiles (arras
 
 # Diseño de UI (Vue 3 + CSS propio)
 
-Esta skill es un enrutador: las reglas de fondo están en `fuentes/` (copias fijas de repos MIT, ver `ORIGEN.md`, sin tocar). Leé solo la fuente que la tarea necesita.
+Esta skill es un enrutador: las reglas de fondo están en `fuentes/` (copias fijas de repos MIT o Apache-2.0, ver `ORIGEN.md`, sin tocar). Leé solo la fuente que la tarea necesita.
 
 ## Qué querés hacer, qué leer
 
@@ -14,6 +14,10 @@ Esta skill es un enrutador: las reglas de fondo están en `fuentes/` (copias fij
 | Revisar / auditar UI (accesibilidad, foco, formularios, contenido, i18n). Trae su formato de salida `archivo:línea` | `fuentes/vercel-web-interface-guidelines/command.md` |
 | Pulir detalles: radios, sombras, tipografía, íconos, hit areas, escala al presionar, entradas y salidas | `fuentes/make-interfaces-feel-better/make-interfaces-feel-better.md` y, según el tema, `animations.md`, `icons.md`, `performance.md`, `surfaces.md`, `typography.md` de la misma carpeta |
 | Arrastrar, swipe, sheets, pull to refresh, hold to confirm | `fuentes/emilkowalski-gestures/gestures.md` |
+| Detectar "slop" (rasgos de pantalla hecha en piloto automático) o revisar con Impeccable | `fuentes/impeccable/antipatterns.json` (catálogo de patrones), `critique.md` y `critique-rubric.md` (revisión de diseño), `audit.md` (técnico), `polish.md`, `harden.md`, `craft-floor.md` y, para ajustar el tono, `bolder.md`, `quieter.md`, `distill.md` |
+| Sitio, landing o página de marca con gusto | `taste-resumen.md` y, según el tema, `fuentes/taste-skill/references/` (`system.md`, `layout-v4.md`, `gate.md`, `icons.md`, `diagrams.md`, `moments.md`, `perf.md`) |
+| Control antes de cerrar (SIEMPRE antes de dar por terminada una pantalla) | `control-anti-slop.md` |
+| Microinteracciones: copiar, presionar, error, éxito, progreso, contador | `momentos.md` |
 | Animación que se traba, qué propiedad animar, `will-change`, CSS vs JS | `fuentes/emilkowalski-animation-performance/animation-performance.md` |
 
 ## Precedencia
@@ -56,6 +60,9 @@ Las fuentes están escritas para React/Next/Tailwind/Motion. Equivalentes:
 | `useReducedMotion` | `window.matchMedia('(prefers-reduced-motion: reduce)').matches` antes de arrancar un `gsap.to`; en CSS, `@media (prefers-reduced-motion: reduce)` | vercel (regla de reduced motion) |
 | `Vaul` (sheet) | no existe para Vue: hacer el sheet con CSS (`transform` + `cubic-bezier(0.32, 0.72, 0, 1)` 500 ms); si el proyecto ya usa una librería de sheets, usar esa | gestures |
 | `onChange` obligatorio con `value` | `v-model` (o `:value` + `@input`) | vercel |
+| Comandos con `impeccable detect`, `{{scripts_path}}`, `PRODUCT.md` | no hay CLI acá: mirar el CSS y la pantalla a mano con el catálogo de `antipatterns.json` | impeccable |
+| Scripts, `assets/`, `library/` y plantillas `.html` que nombra Taste | no están copiados (tampoco su texto principal ni varias referencias; para eso `taste-resumen.md`): tomar solo las reglas de texto y aplicarlas en el CSS del proyecto; sus escenas y efectos de shader solo si el usuario los pide | taste-skill |
+| Tailwind, Next/React o fuentes webfont de las guías de Taste | tokens y CSS del proyecto; `<Transition>` en vez de Motion | taste-skill |
 
 Lo que sigue igual en cualquier framework: `aria-label`, `alt`, `aria-live`, `prefers-reduced-motion`, solo animar `transform`/`opacity`, `Intl.*`, `touch-action`, `overscroll-behavior`.
 
@@ -77,4 +84,4 @@ Las fuentes cubren poco esto. Revisar siempre:
 
 ## Cierre
 
-Antes de dar algo por terminado, mirar la pantalla renderizada, no solo el código: abrirla en el navegador a 390 px (celular) y a ancho de escritorio, recorrer los estados (hover, foco, activo, cargando, vacío) y, si hay animación, verla a velocidad reducida. Decir qué se miró y qué no se pudo verificar (por ejemplo, un iPhone real).
+Antes de dar algo por terminado, mirar la pantalla renderizada, no solo el código: abrirla en el navegador a 390 px (celular) y a ancho de escritorio, recorrer los estados (hover, foco, activo, cargando, vacío) y, si hay animación, verla a velocidad reducida. Decir qué se miró y qué no se pudo verificar (por ejemplo, un iPhone real). Pasar `control-anti-slop.md` (seis preguntas, conteos y los cuatro anchos, hasta 3 vueltas) antes de dar la pantalla por terminada. En Colmena el panal es solo acento.

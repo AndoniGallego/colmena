@@ -58,6 +58,7 @@ import { desktop } from '../lib/viewport'
 import type { Tab } from '../api/types'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
 import { ocultarNombreTab, tituloTarjeta } from '../lib/cardTitle'
+import { estadoDeGrupo } from '../lib/estadoVisual'
 
 export interface ReorderUi {
   index: number
@@ -94,30 +95,10 @@ const emit = defineEmits<{
 
 const transitions = computed(() => boardState.value.transitions)
 const flags = computed(() => wsFlags(props.ws))
-const pill = computed<{ status: 'blocked' | 'working' | 'fondo'; label?: string } | null>(() => {
-  const f = flags.value
-  if (f.blocked) return { status: 'blocked' }
-  if (f.asks) return { status: 'blocked', label: 'Te pregunta' }
-  if (f.working) return { status: 'working' }
-  if (f.fondo) return { status: 'fondo' }
-  return null
-})
-const rail = computed(() => (pill.value ? pill.value.status : 'calm'))
+const estado = computed(() => estadoDeGrupo(flags.value))
 const soloAgent = computed(() => props.ws.tabs.reduce((n, t) => n + t.agents.length, 0) === 1)
 const { run } = useGsap()
-const railEl = ref<HTMLElement | null>(null)
-watch(rail, (r, o) => {
-  if (r === o || r === 'calm' || !railEl.value) return
-  if (isSoft()) return
-  run(() =>
-    gsap.fromTo(
-      railEl.value,
-      { scaleY: 0.2, filter: 'brightness(2)' },
-      { scaleY: 1, filter: 'brightness(1)', duration: 0.35, ease: 'power3.out' },
-    ),
-  )
-})
-const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : `tab ${label || i + 1}`)
+const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : `Tab ${label || i + 1}`)
 const tituloAgente = (ag: Tab['agents'][number], tab: Tab, i: number) =>
   tituloTarjeta(ag.title, ag.doing, tab.label)
 const ocultarTab = (tab: Tab, i: number) => {
@@ -156,11 +137,15 @@ function onCuerpoEnter(el: Element, done: () => void) {
     return
   }
   cuerpoTween?.kill()
+  // Alto real medido: al terminar (o si se corta) se suelta para que la fila crezca sola.
+  const alto = e.scrollHeight
+  const soltar = () => gsap.set(e, { clearProps: 'height,opacity,overflow' })
   gsap.set(e, { height: 0, opacity: 0, overflow: 'hidden' })
   run(() => {
     cuerpoTween = gsap.to(e, {
-      height: 'auto',
+      height: alto,
       opacity: 1,
+      onInterrupt: soltar,
       duration: 0.28,
       ease: 'power2.out',
       onComplete: () => {
@@ -578,7 +563,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   <article
     ref="cardEl"
     class="ws"
-    :data-rail="rail"
+    :data-estado="estado ?? 'calm'"
     :class="{
       'menu-open': menu,
       'is-plegada': plegada,
@@ -592,9 +577,6 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
     @pointercancel="cancelHold"
     @contextmenu="held && $event.preventDefault()"
   >
-    <i class="spot" aria-hidden="true" />
-    <i class="lift" aria-hidden="true" />
-    <i ref="railEl" class="rail loop" aria-hidden="true" />
     <div class="body">
       <header class="ws-head">
         <button
@@ -637,7 +619,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
         <button v-else type="button" class="ws-title-btn label" :aria-expanded="!plegada" @click="togglePlegadaFromHead">
           {{ wsView.label || `Workspace ${wsView.number}` }}
         </button>
-        <StatusPill v-if="pill" :status="pill.status" :label="pill.label" />
+        <StatusPill v-if="estado" class="ws-pill" :status="estado" />
         <Transition name="tab-count-fade">
           <span v-if="plegada" key="count" class="tab-count">
             <span class="tab-count-full">{{ pestCountLabel }}</span>
@@ -799,7 +781,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   padding: 0;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   color: var(--text-3);
   cursor: grab;
   touch-action: none;
@@ -821,7 +803,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   margin: 0;
   padding: 0;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
@@ -948,7 +930,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   color: var(--text-3);
   opacity: 0;
   transition: opacity 0.2s, background 0.2s, color 0.2s;
@@ -974,7 +956,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   width: 28px;
   height: 28px;
   margin-left: auto;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   color: var(--text-3);
   opacity: 0;
   transition: opacity 0.2s, background 0.2s, color 0.2s;
@@ -997,7 +979,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   z-index: 8;
   min-width: 190px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--surface);
   border: 1px solid var(--line-2);
   box-shadow: var(--shadow-pop);
@@ -1010,7 +992,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   width: 100%;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 13px;
   text-align: left;
   color: var(--text);
@@ -1049,19 +1031,20 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
 .pop-leave-to { opacity: 0; }
 
 .ws {
-  --c: transparent;
   position: relative;
   min-width: 0;
   max-width: 100%;
   padding: 16px 12px 16px 16px;
   border-radius: var(--r-lg);
-  transition: background 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
+  transition: background-color 0.2s var(--ease-out), box-shadow 0.35s var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ws:hover:not(.flying):not(.drag-float) {
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
+  }
 }
 .ws.is-plegada {
   box-shadow: inset 0 -1px 0 var(--line);
-}
-.ws.is-plegada .rail {
-  bottom: 14px;
 }
 .ws.is-plegada .ws-head {
   padding-bottom: 0;
@@ -1070,65 +1053,6 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   z-index: 3;
   background: var(--surface);
   box-shadow: 0 18px 40px -16px rgb(0 0 0 / 0.55), 0 0 0 1px var(--line);
-}
-.ws[data-rail='working'] { --c: var(--st-working); }
-.ws[data-rail='fondo'] { --c: var(--st-fondo); }
-.ws[data-rail='blocked'] { --c: var(--st-blocked); }
-
-.rail {
-  position: absolute;
-  left: 4px;
-  top: 18px;
-  bottom: 6px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--c);
-  opacity: 0;
-  transform-origin: 50% 50%;
-  transition: opacity 0.4s, background 0.4s;
-}
-.ws:not([data-rail='calm']) .rail { opacity: 0.9; }
-.ws[data-rail='blocked'] .rail {
-  box-shadow: 0 0 6px var(--c);
-  animation: rail-call 2.8s var(--ease-in-out) infinite;
-}
-.ws[data-rail='blocked'] .rail::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 16px 1px var(--c);
-  opacity: 0;
-  pointer-events: none;
-  animation: rail-call-glow 2.8s var(--ease-in-out) infinite;
-}
-.ws[data-rail='working'] .rail {
-  opacity: 0.7;
-}
-@keyframes rail-call {
-  0%, 100% { opacity: 0.75; }
-  50% { opacity: 1; }
-}
-@keyframes rail-call-glow {
-  50% { opacity: 1; }
-}
-.spot,
-.lift {
-  position: absolute;
-  inset: 2px;
-  border-radius: var(--r-lg);
-  pointer-events: none;
-}
-.spot {
-  opacity: 0;
-  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%);
-  transition: opacity 0.35s var(--ease-out);
-}
-.ws[data-spot] .spot { opacity: 1; }
-.lift {
-  opacity: var(--lift, 0);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, transparent), transparent 70%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent);
 }
 .body {
   position: relative;
@@ -1187,7 +1111,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   padding: 0;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   color: var(--text-3);
   cursor: grab;
   touch-action: none;
@@ -1232,9 +1156,9 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   width: 8px;
   height: 8px;
   margin: 0 -2px 0 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
+  box-shadow: var(--sombra-brillo-10);
 }
 .label {
   min-width: 0;
@@ -1261,7 +1185,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   top: 10px;
   bottom: 10px;
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-2);
   background: var(--line-2);
   transition: background 0.4s, top 0.4s var(--ease-out), bottom 0.4s var(--ease-out), box-shadow 0.4s;
 }
@@ -1289,7 +1213,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   color: var(--text);
   background: var(--surface-hover);
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   outline: none;
 }
 .rename-input:focus-visible {
@@ -1300,8 +1224,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   user-select: none;
   -webkit-user-select: none;
   font-size: var(--t-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
   white-space: nowrap;
   overflow: hidden;
@@ -1325,6 +1248,22 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
     min-width: 1.25rem;
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+  /* En el celu el estado del grupo queda como un punto: el título necesita el ancho. */
+  .ws-pill {
+    flex: none;
+    width: 22px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .ws-pill :deep(.text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 }
 </style>

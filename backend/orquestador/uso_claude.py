@@ -7,12 +7,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
-from .config import private_write
+from .almacen import leer_json, private_write
 from .precios import Precios
 from .statusline import SESSION_ID, model_name
 from .uso import CAMPOS, RETENCION_DIAS, total_of
 
-log = logging.getLogger("orquestador.uso_claude")
+log = logging.getLogger(__name__)
 
 CACHE_VERSION = 2
 TAIL_IDS = 64
@@ -179,13 +179,9 @@ class ClaudeUso:
         self.files: dict = {}
         self._repos: dict = {}
         self._ultimo_hoy: dict = {}
-        if self.path.exists():
-            try:
-                loaded = json.loads(self.path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict) and loaded.get("v") == CACHE_VERSION and isinstance(loaded.get("files"), dict):
-                    self.files = loaded["files"]
-            except ValueError:
-                pass
+        loaded = leer_json(self.path, dict, tragar_oserror=True)
+        if loaded is not None and loaded.get("v") == CACHE_VERSION and isinstance(loaded.get("files"), dict):
+            self.files = loaded["files"]
 
     # --- lectura incremental ---
     def _limit(self) -> str:

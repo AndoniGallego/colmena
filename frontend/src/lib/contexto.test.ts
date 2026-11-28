@@ -1,20 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeCtx, normalizeTranscript } from '../api/normalize'
 import type { AgentCtx } from '../api/types'
-import { compactText, ctxLabel, ctxLine, ctxShort, fmtTokens, ringFraction } from './contexto'
+import { compactText, ctxLine, ctxShort } from './contexto'
 
 const base: AgentCtx = { pct: 18, tokens: 179_402, window: 1_000_000, fuente: 'statusline', compactaciones: 0, ultima_compactacion: null }
 const NOW = Date.parse('2026-11-01T16:00:00Z')
 
-describe('fmtTokens', () => {
-  it('abbreviates', () => {
-    expect([fmtTokens(999), fmtTokens(179_402), fmtTokens(1_000_000), fmtTokens(1_500_000), fmtTokens(22_618)]).toEqual(['999', '179k', '1M', '1,5M', '23k'])
-  })
-})
-
 describe('texto del anillo', () => {
-  it('label y short sin avisos', () => {
-    expect(ctxLabel(base)).toBe('18%')
+  it('short sin avisos', () => {
     expect(ctxShort(base)).toBe('18% · 179k')
   })
   it('linea completa sin compactaciones', () => {
@@ -26,11 +19,6 @@ describe('texto del anillo', () => {
     expect(ctxLine({ ...c, compactaciones: 1 }, NOW)).toContain('compactada 1 vez,')
   })
   it('compactText', () => expect(compactText({ pre: 229_000, post: 22_600 })).toBe('229k → 23k'))
-  it('ringFraction acota', () => {
-    expect(ringFraction({ ...base, pct: 150 })).toBe(1)
-    expect(ringFraction(null)).toBe(0)
-    expect(ringFraction(base)).toBeCloseTo(0.18)
-  })
 })
 
 describe('normalizeCtx', () => {

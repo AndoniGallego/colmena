@@ -1,4 +1,5 @@
 import type { Agent, AgentDisplayStatus, FondoTarea } from '../api/types'
+import { plural } from './formato'
 
 const ROTULO: Record<FondoTarea['tipo'], string> = {
   cursor: 'Cursor',
@@ -13,6 +14,25 @@ export function enSegundoPlano(agent: Pick<Agent, 'status' | 'fondo'>): boolean 
 
 export function estadoEfectivo(agent: Pick<Agent, 'status' | 'fondo'>): AgentDisplayStatus {
   return enSegundoPlano(agent) ? 'fondo' : agent.status
+}
+
+
+/** Píldora del chat: con el turno terminado y trabajo de fondo, la sesión te espera (no está "trabajando"). */
+export function pillSesion(
+  status: AgentDisplayStatus,
+  fondo: FondoTarea[] | undefined,
+  subagentesTrabajando: number,
+): { status: AgentDisplayStatus; label?: string } {
+  if (status !== 'idle' && status !== 'done' && status !== 'fondo') return { status }
+  const tareas = fondo ?? []
+  const agentes = Math.max(tareas.filter((t) => t.tipo === 'agente').length, subagentesTrabajando)
+  const otras = tareas.filter((t) => t.tipo !== 'agente').length
+  if (!agentes && !otras) return { status }
+  const partes = [
+    agentes ? plural(agentes, 'agente', 'agentes') : '',
+    otras ? plural(otras, 'tarea', 'tareas') : '',
+  ].filter(Boolean)
+  return { status: 'fondo', label: `Esperándote · ${partes.join(' y ')} de fondo` }
 }
 
 export function rotuloTarea(t: FondoTarea): string {

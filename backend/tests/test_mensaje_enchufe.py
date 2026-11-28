@@ -6,7 +6,7 @@ from conftest import make_snapshot
 from orquestador.enchufe import FakeTerminales, NoTomado, Tiempo
 from orquestador.mensaje import MensajeBody, MensajeService, StopBody
 from orquestador.state import StateStore
-from orquestador.traspaso import FALLO_TERMINAL, TraspasoError
+from orquestador.dominio import FALLO_TERMINAL, TraspasoError
 
 
 def svc(tmp_path, t):

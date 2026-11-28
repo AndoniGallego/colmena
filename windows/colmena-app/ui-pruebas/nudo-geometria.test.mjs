@@ -129,3 +129,68 @@ test('al salir, el avance se acota entre 0 y 1', () => {
   assert.deepEqual(G.salidaAbejita([10, 10], ORIGEN, -3), G.salidaAbejita([10, 10], ORIGEN, 0));
   assert.deepEqual(G.salidaAbejita([10, 10], ORIGEN, 7), G.salidaAbejita([10, 10], ORIGEN, 1));
 });
+
+// ---- Viaje de la abejita de la ventana Reunión al notch y de vuelta ----
+
+const VENTANA = [1000, 700];
+const PUERTA = [1100, 22];
+const ida = { sentido: 'ida', desde: VENTANA, hasta: PUERTA, dur_ms: 600 };
+const vuelta = { sentido: 'vuelta', desde: PUERTA, hasta: VENTANA, dur_ms: 600 };
+
+function distanciaASegmento(p, a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const t = Math.min(Math.max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy), 0), 1);
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+test('ida: la abejita nace en el punto de miel, chiquita y con destello', () => {
+  const e = G.estadoViaje(ida, 0, MONITOR);
+  assert.deepEqual(e.p, VENTANA);
+  assert.equal(e.escala, 0);
+  assert.equal(e.destello, true);
+  assert.equal(e.fin, false);
+});
+
+test('ida: a mitad de camino vuela en curva, no en línea recta', () => {
+  const e = G.estadoViaje(ida, 300, MONITOR);
+  assert.equal(e.escala, 1);
+  assert.equal(e.alfa, 1);
+  assert.equal(e.destello, false);
+  assert.ok(distanciaASegmento(e.p, VENTANA, PUERTA) > 20, `se aparta ${distanciaASegmento(e.p, VENTANA, PUERTA)}`);
+});
+
+test('ida: termina dentro del botón, achicada y sin verse', () => {
+  const e = G.estadoViaje(ida, 600, MONITOR);
+  assert.deepEqual(e.p, PUERTA);
+  assert.ok(e.escala > 0 && e.escala < 0.3);
+  assert.equal(e.alfa, 0);
+  assert.equal(e.fin, true);
+});
+
+test('vuelta: sale del botón sin verse y termina en el centro de la ventana con destello', () => {
+  const ini = G.estadoViaje(vuelta, 0, MONITOR);
+  assert.deepEqual(ini.p, PUERTA);
+  assert.equal(ini.alfa, 0);
+  assert.equal(ini.escala, 0);
+  assert.equal(ini.destello, false);
+  const fin = G.estadoViaje(vuelta, 600, MONITOR);
+  assert.deepEqual(fin.p, VENTANA);
+  assert.equal(fin.destello, true);
+  assert.equal(fin.fin, true);
+});
+
+test('todo el viaje queda en el monitor, aunque el punto esté en un borde', () => {
+  for (const v of [ida, vuelta, { sentido: 'ida', desde: [5, 1075], hasta: [1915, 3], dur_ms: 600 }]) {
+    for (let ms = 0; ms <= 600; ms += 20) {
+      const { p } = G.estadoViaje(v, ms, MONITOR);
+      assert.ok(dentro(p, MONITOR), `${v.sentido} ${ms}ms fuera: ${p}`);
+    }
+  }
+});
+
+test('un viaje sin duración ya terminó en el destino', () => {
+  const e = G.estadoViaje({ ...ida, dur_ms: 0 }, 0, MONITOR);
+  assert.equal(e.fin, true);
+  assert.deepEqual(e.p, PUERTA);
+});

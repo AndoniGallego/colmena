@@ -1,10 +1,13 @@
 import json
+import logging
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Optional
 
-from .config import private_write
+from .almacen import leer_json, private_write
+
+log = logging.getLogger(__name__)
 
 MODELOS = ("sonnet", "opus")
 RETENCION_DIAS = 30
@@ -60,13 +63,24 @@ class UsoStore:
         self._now = now
         self._lock = threading.Lock()
         self.days: dict = {}
-        if self.path.exists():
-            try:
-                loaded = json.loads(self.path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict) and isinstance(loaded.get("days"), dict):
-                    self.days = loaded["days"]
-            except ValueError:
-                pass
+        self._cargado = self._cargar()
+
+    def _cargar(self) -> bool:
+        """Lee uso.json y suma lo que se contó en memoria mientras no se podía leer; False si sigue ilegible."""
+        try:
+            loaded = leer_json(self.path, dict)
+        except OSError as exc:
+            log.warning("uso.json: no pude leerlo (%s); no lo guardo hasta poder leerlo", type(exc).__name__)
+            return False
+        days = loaded["days"] if loaded is not None and isinstance(loaded.get("days"), dict) else {}
+        for key, sources in self.days.items():
+            day = days.setdefault(key, {})
+            for source, bucket in sources.items():
+                prev = day.setdefault(source, _empty())
+                for name in (*CAMPOS, "mensajes"):
+                    prev[name] = _count(prev.get(name)) + _count(bucket.get(name))
+        self.days = days
+        return True
 
     def today(self) -> str:
         return self._now().date().isoformat()
@@ -81,6 +95,10 @@ class UsoStore:
                 bucket[name] = _count(bucket.get(name)) + _count(usage.get(name))
             bucket["mensajes"] = _count(bucket.get("mensajes")) + 1
             self._prune()
+            if not self._cargado:
+                self._cargado = self._cargar()
+                if not self._cargado:
+                    return
             private_write(self.path, json.dumps({"days": self.days}, ensure_ascii=False))
 
     def _prune(self) -> None:

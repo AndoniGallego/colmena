@@ -8,7 +8,7 @@ from typing import Optional, TYPE_CHECKING
 if TYPE_CHECKING:
     from .enchufe.modelo import Tablero
 from .nueva_tarea import es_raiz_repo
-from .traspaso import CONTROL_RE, NAME_RE, TraspasoError, check_label
+from .dominio import check_label, CONTROL_RE, NAME_RE, TraspasoError
 
 MAX_CARPETAS = 200
 NUEVA_LIMIT = (6, 3600.0)
@@ -79,7 +79,7 @@ def enumerar_carpetas(plan_cwds: list) -> list[dict]:
             if not os.path.isdir(real) or real in (home, os.sep) or real in seen:
                 continue
             seen.add(real)
-            out.append({"ruta": _display_path(real), "nombre": os.path.basename(real.rstrip(os.sep)) or real,
+            out.append({"ruta": _display_path(real), "real": real, "nombre": os.path.basename(real.rstrip(os.sep)) or real,
                         "repo": es_raiz_repo(real)})
             if len(out) >= MAX_CARPETAS:
                 return out
@@ -185,7 +185,7 @@ def _git_comun(raiz: str) -> Optional[str]:
     return None
 
 
-def _dentro(ruta: str, base: str) -> bool:
+def dentro(ruta: str, base: str) -> bool:
     return ruta == base or ruta.startswith(base.rstrip(os.sep) + os.sep)
 
 
@@ -195,12 +195,12 @@ def es_repo_colmena(ruta: str) -> bool:
 
     real = os.path.realpath(ruta)
     raiz = os.path.realpath(config.REPO_ROOT)
-    if _dentro(real, raiz):
+    if dentro(real, raiz):
         return True
     comun = _git_comun(raiz)
     if comun is None:
         return False
-    if _dentro(real, os.path.dirname(comun)):
+    if dentro(real, os.path.dirname(comun)):
         return True
     actual = real
     while True:
@@ -209,7 +209,7 @@ def es_repo_colmena(ruta: str) -> bool:
             return False
         if os.path.isfile(punto_git):
             destino = _gitdir_de_archivo(punto_git)
-            return bool(destino) and _dentro(destino, os.path.join(comun, "worktrees"))
+            return bool(destino) and dentro(destino, os.path.join(comun, "worktrees"))
         padre = os.path.dirname(actual)
         if padre == actual:
             return False

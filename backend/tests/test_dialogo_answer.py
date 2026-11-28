@@ -6,10 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import ORIGIN, PIN, SID, make_snapshot
-from dialogos_support import meta, multi_transcript_line, screen, tool_use, transcript_line
+from dialogos_support import multi_transcript_line, screen, tool_use, transcript_line
 from orquestador.app import create_app
 from orquestador.board import BoardHub
-from orquestador.config import Config, hash_pin
 from orquestador.digest import DigestService
 from orquestador.dialogo import ALLOWED_KEYS
 from orquestador.enchufe import FakeTerminales

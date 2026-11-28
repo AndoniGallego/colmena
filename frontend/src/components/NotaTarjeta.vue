@@ -120,7 +120,6 @@ function alClick(e: MouseEvent) {
       <span class="nota-brillo" aria-hidden="true" />
       <button type="button" class="nota-abrir" :aria-label="`${etiqueta}: ${corto(nota.texto)}`" :aria-pressed="!!seleccionada" @click="emit('seleccionar')" />
       <div class="nota-cuerpo">
-        <span class="nota-tipo">{{ etiqueta }}</span>
         <span class="nota-texto">{{ nota.texto }}</span>
       </div>
       <button
@@ -173,14 +172,14 @@ function alClick(e: MouseEvent) {
   padding: 12px 12px 10px 14px;
   border-radius: var(--r-lg);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   overflow: hidden;
 }
 .nota.sel .nota-in {
   box-shadow: inset 0 0 0 1.5px var(--accent), 0 10px 30px -18px var(--accent);
 }
 .nota:has(.nota-abrir:focus-visible) .nota-in {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: var(--sombra-marca-2);
 }
 
 /* Toda la tarjeta abre el detalle; el texto va encima sin tomar toques y el tilde y el origen quedan arriba de todo. */
@@ -201,12 +200,6 @@ function alClick(e: MouseEvent) {
   gap: 5px;
   padding-right: 30px;
   pointer-events: none;
-}
-.nota-tipo {
-  font: 600 var(--t-2xs) / 1 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-3);
 }
 .nota-texto {
   font: 600 var(--t-lg) / 1.3 var(--font-display);
@@ -280,7 +273,8 @@ function alClick(e: MouseEvent) {
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
-  font: 500 var(--t-2xs) / 1 var(--font-mono);
+  font: 500 var(--t-xs) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
   color: var(--text-3);
   pointer-events: none;
 }
@@ -296,7 +290,7 @@ function alClick(e: MouseEvent) {
   border-radius: var(--r-pill);
   font: inherit;
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
   pointer-events: auto;
   touch-action: manipulation;
 }
@@ -307,7 +301,7 @@ function alClick(e: MouseEvent) {
 }
 .nota-origen:disabled {
   color: var(--text-4);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   cursor: not-allowed;
 }
 .nota-origen:focus-visible {
@@ -332,21 +326,15 @@ function alClick(e: MouseEvent) {
   color: var(--text-4);
 }
 
-/* Hecha: la celda quedó llena de miel. */
+/* Hecha: atenuada, sin degradado; el tilde miel ya la distingue. */
 .nota.k-hecha .nota-in {
-  background: linear-gradient(to top, color-mix(in srgb, var(--miel) 28%, var(--surface-2)), color-mix(in srgb, var(--miel) 7%, var(--surface-2)));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--miel) 35%, transparent);
+  opacity: 0.72;
 }
 .nota.k-hecha.sel .nota-in {
   box-shadow: inset 0 0 0 1.5px var(--miel), 0 10px 30px -18px var(--miel);
 }
 .nota.k-hecha .nota-texto {
   color: var(--text-2);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--miel) 60%, transparent);
-}
-.nota.k-hecha .nota-tipo {
-  color: var(--miel);
 }
 .nota.k-hecha .nota-tilde .hexo {
   fill: var(--miel);
@@ -411,7 +399,7 @@ function alClick(e: MouseEvent) {
   top: 4%;
   width: 46%;
   height: 34%;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--text) 55%, transparent), color-mix(in srgb, var(--text) 8%, transparent) 70%);
   border: 1px solid color-mix(in srgb, var(--text) 35%, transparent);
   opacity: 0;
@@ -429,7 +417,6 @@ function alClick(e: MouseEvent) {
   rotate: 28deg;
 }
 .nota.melada .nota-texto,
-.nota.melada .nota-tipo,
 .nota.melada .nota-pie {
   color: var(--bg);
 }
@@ -440,7 +427,7 @@ function alClick(e: MouseEvent) {
 
 @media (hover: hover) and (pointer: fine) {
   .nota:not(.sel):hover .nota-in {
-    box-shadow: inset 0 0 0 1px var(--accent-line);
+    box-shadow: var(--sombra-aro-accent);
   }
   .nota-tilde:hover {
     color: var(--miel);

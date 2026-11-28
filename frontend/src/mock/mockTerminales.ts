@@ -31,8 +31,6 @@ export function attachTerminales(board: Board) {
   for (const w of board.workspaces) for (const t of w.tabs) t.terminales = structuredClone(PLAN[t.id] ?? [])
 }
 
-export const PIN_ESCRITURA_MOCK = true
-
 function vite(): string {
   const n = Math.floor((Date.now() - T0) / 2000)
   const out = [

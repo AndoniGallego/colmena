@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from orquestador import config
+from orquestador import almacen
 from orquestador.state import MAX_MENSAJES, MAX_TRASPASOS, StateStore
 
 _DEFAULT_MESSAGES: list = []
@@ -14,8 +14,8 @@ _DEFAULT_MESSAGES: list = []
 def test_corrupt_json_sin_respaldar_si_replace_falla(tmp_path, caplog):
     path = tmp_path / "state.json"
     path.write_text("{ nope", encoding="utf-8")
-    caplog.set_level(logging.ERROR, logger="orquestador.state")
-    with patch("orquestador.state.os.replace", side_effect=OSError(13, "permiso")):
+    caplog.set_level(logging.WARNING, logger="orquestador.almacen")
+    with patch("orquestador.almacen.os.replace", side_effect=OSError(13, "permiso")):
         store = StateStore(tmp_path)
     assert path.exists()
     assert path.read_text(encoding="utf-8") == "{ nope"
@@ -35,7 +35,7 @@ def test_flush_restaura_dirty_si_private_write_falla(tmp_path, caplog):
         intentos["n"] += 1
         if intentos["n"] == 1:
             raise OSError("disco")
-        config.private_write(p, text)
+        almacen.private_write(p, text)
 
     caplog.set_level(logging.ERROR, logger="orquestador.state")
     with patch("orquestador.state.private_write", side_effect=flaky_write):
@@ -50,7 +50,7 @@ def test_flush_restaura_dirty_si_private_write_falla(tmp_path, caplog):
 def test_corrupt_json_quarantines_and_default_state(tmp_path, caplog):
     path = tmp_path / "state.json"
     path.write_text("{ nope", encoding="utf-8")
-    caplog.set_level(logging.ERROR, logger="orquestador.state")
+    caplog.set_level(logging.WARNING, logger="orquestador.almacen")
     store = StateStore(tmp_path)
     backups = sorted(tmp_path.glob("state.json.roto-*"))
     assert len(backups) == 1
@@ -86,7 +86,7 @@ def test_flush_waits_for_in_progress_write(tmp_path):
     def slow_write(path, text):
         enter_write.set()
         assert allow_finish.wait(timeout=1.0)
-        config.private_write(path, text)
+        almacen.private_write(path, text)
 
     store = StateStore(tmp_path, save_delay=0.05)
     with patch("orquestador.state.private_write", side_effect=slow_write):

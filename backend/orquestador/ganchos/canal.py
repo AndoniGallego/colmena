@@ -15,7 +15,7 @@ from .mensaje import MensajeGancho, parsear
 logger = logging.getLogger(__name__)
 
 MAX_LINEA = MAX_MENSAJE
-_JSON_KW = {"ensure_ascii": False, "separators": (",", ":")}
+JSON_KW = {"ensure_ascii": False, "separators": (",", ":")}
 
 
 def preparar_directorio(directorio: Path) -> None:
@@ -127,7 +127,7 @@ class Conexion:
             return False
         self._respondido = True
         try:
-            linea = json.dumps(respuesta, **_JSON_KW) + "\n"
+            linea = json.dumps(respuesta, **JSON_KW) + "\n"
             self._writer.write(linea.encode())
             await self._writer.drain()
             self.cerrar()

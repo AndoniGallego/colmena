@@ -32,11 +32,6 @@ export function wsNeedsUser(ws: Workspace): boolean {
   return f.blocked || f.asks || f.unread
 }
 
-export function wsIsActive(ws: Workspace): boolean {
-  const f = wsFlags(ws)
-  return f.blocked || f.asks || f.unread || f.working
-}
-
 /** Orden manual / arrastre: blocked, pregunta y working; sin leer queda en orden manual. */
 export function wsEsActivoParaOrden(ws: Workspace): boolean {
   const f = wsFlags(ws)
@@ -111,10 +106,6 @@ export function claveGrupoPestanas(wsId: string, tabId: string): string {
 
 export function agentNeedsUser(a: Agent): boolean {
   return a.status === 'blocked' || a.asks_user || !!a.unread
-}
-
-export function agentIsActive(a: Agent): boolean {
-  return agentNeedsUser(a) || a.status === 'working'
 }
 
 export function sortAgents(list: Agent[], since: AttentionSince = attentionSince): Agent[] {

@@ -29,7 +29,7 @@ onMounted(async () => {
       <li v-for="(f, i) in filas" :key="i" class="fila">
         <span class="top">
           <strong class="dec">{{ f.decision }}</strong>
-          <span class="quien">{{ f.quien }}</span>
+          <span v-if="f.quien !== '—'" class="quien">{{ f.quien }}</span>
           <span v-if="f.hora" class="hora mono">{{ f.hora }}</span>
         </span>
         <span class="her mono">{{ f.herramienta || '—' }}<template v-if="f.detalle"> · {{ f.detalle }}</template></span>

@@ -1,4 +1,4 @@
-import { ApiError } from './types'
+import { pedir } from './cliente'
 
 export interface EstadoKit {
   al_dia: boolean
@@ -54,37 +54,16 @@ export function normalizarKit(raw: unknown): Kit {
   }
 }
 
-async function pedir(path: string, init: RequestInit, f: typeof fetch, fallo: string): Promise<unknown> {
-  let res: Response
-  try {
-    res = await f(path, { credentials: 'same-origin', ...init })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.status === 401 ? 'La sesión venció, volvé a entrar' : fallo
-    try {
-      const d = (await res.json()) as { detail?: unknown; error?: unknown }
-      if (typeof d?.detail === 'string') detail = d.detail
-      else if (typeof d?.error === 'string') detail = d.error
-    } catch {
-      /* not json */
-    }
-    throw new ApiError(res.status, detail)
-  }
-  return res.json()
-}
-
 export async function getKit(f: typeof fetch = fetch): Promise<Kit> {
-  return normalizarKit(await pedir('/api/kit', {}, f, 'No pude leer el estado del kit'))
+  return normalizarKit(await (await pedir('/api/kit', {}, { f, fallo: 'No pude leer el estado del kit', motivoError: true })).json())
 }
 
 export async function getRegla(id: string, f: typeof fetch = fetch): Promise<string> {
-  const o = obj(await pedir(`/api/kit/regla/${encodeURIComponent(id)}`, {}, f, 'No pude leer la regla'))
+  const o = obj(await (await pedir(`/api/kit/regla/${encodeURIComponent(id)}`, {}, { f, fallo: 'No pude leer la regla', motivoError: true })).json())
   return typeof o.texto === 'string' ? o.texto : ''
 }
 
 export async function arreglarKit(f: typeof fetch = fetch): Promise<ResultadoArreglo> {
-  const o = obj(await pedir('/api/kit/arreglar', { method: 'POST' }, f, 'No pude arreglar el kit'))
+  const o = obj(await (await pedir('/api/kit/arreglar', { method: 'POST' }, { f, fallo: 'No pude arreglar el kit', motivoError: true })).json())
   return { ok: o.ok === true, error: str(o.error), estado: normalizarEstado(o.estado) }
 }

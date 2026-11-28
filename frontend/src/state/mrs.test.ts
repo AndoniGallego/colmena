@@ -10,13 +10,12 @@ vi.mock('./app', () => ({
   mrsEvent: { value: 0 },
 }))
 
-vi.mock('./avisos', () => ({ marcarDestino: vi.fn() }))
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/historyEntry', () => ({ historyEntry: () => ({ push: vi.fn(), back: vi.fn(() => false) }) }))
 
 import type { Mr } from '../api/mrsApi'
 const { httpMrsApi, normalizeMr } = await import('../api/mrsApi')
-const { cargarDetalle, cargarMrs, cerrarDestino, elegirDestino, enPausa, envio, mandarASesion, mrsDestino, mrs, mrsVisible, pausar, pedirActualizacion, pendientesMrs, sesionDeMr, setMrsApi, visibles } = await import('./mrs')
+const { cargarDetalle, cargarMrs, cerrarDestino, elegirDestino, enPausa, envio, mandarASesion, mrsDestino, mrs, mrsVisible, pausar, pedirActualizacion, pendientesMrs, ponerAutoMandar, ponerVigilar, sesionDeMr, setMrsApi, visibles } = await import('./mrs')
 const { normalizeDetalle } = await import('../api/mrsApi')
 
 function mk(partial: Partial<Mr> & { ref: string; rol?: 'autor' | 'revisor'; pausado?: boolean }): Mr {
@@ -100,6 +99,40 @@ describe('mrs pausa', () => {
 
 const detalleDe = (ref: string, descripcion: string) =>
   normalizeDetalle({ ref, project_id: 7, iid: 1, rama: 'f/x', target: 'main', rol: 'autor', descripcion, jobs: [], hilos: [], actividad: [], archivos: [] })!
+
+describe('ajustes de la vigilancia', () => {
+  it('«Vigilar pipelines» es optimista y vuelve atrás si el backend falla', async () => {
+    mrs.vigilar = true
+    mrs.vigilados = ['7:1']
+    setMrsApi({ vigilar: vi.fn().mockRejectedValue(new Error('red')) } as any)
+    expect(await ponerVigilar(false)).toBe(false)
+    expect(mrs.vigilar).toBe(true)
+    expect(mrs.ajusteErr).not.toBe('')
+
+    const vigilar = vi.fn().mockResolvedValue(undefined)
+    setMrsApi({ vigilar } as any)
+    expect(await ponerVigilar(false)).toBe(true)
+    expect(vigilar).toHaveBeenCalledWith(false)
+    expect(mrs.vigilar).toBe(false)
+    expect(mrs.vigilados).toEqual([])
+    expect(mrs.ajusteErr).toBe('')
+  })
+
+  it('«Mandar solo» agrega y saca el MR, con vuelta atrás si falla', async () => {
+    mrs.autoMandar = []
+    const autoMandar = vi.fn().mockResolvedValue(undefined)
+    setMrsApi({ autoMandar } as any)
+    expect(await ponerAutoMandar('7:1', true)).toBe(true)
+    expect(autoMandar).toHaveBeenCalledWith('7:1', true)
+    expect(mrs.autoMandar).toEqual(['7:1'])
+
+    setMrsApi({ autoMandar: vi.fn().mockRejectedValue(new Error('red')) } as any)
+    expect(await ponerAutoMandar('7:1', false)).toBe(false)
+    expect(mrs.autoMandar).toEqual(['7:1'])
+    mrs.autoMandar = []
+    mrs.ajusteErr = ''
+  })
+})
 
 describe('detalle con cache', () => {
   beforeEach(() => {

@@ -9,7 +9,7 @@ import time
 import uuid
 from typing import Awaitable, Callable, Optional
 
-from .board import _agents
+from .estado_sesiones import agentes_del_tablero
 from .mensaje import MensajeBody
 
 log = logging.getLogger(__name__)
@@ -27,6 +27,10 @@ TEXTOS = {
     "terminal_no_encontrada": "Colmena: tu pedido para cerrar una terminal no le llegó a Ando porque no hay una "
                               "sola terminal común con ese id o nombre. Usá el id del panel (por ejemplo w2:p1); "
                               "para una sesión de Claude usá \"sesion\".",
+    "sesion_sin_rama": "Colmena: tu pedido de tarea no le llegó a Ando porque tu sesión no está parada en una rama "
+                       "del repo. Pedila sin base \"mi_rama\" o ponete en una rama primero.",
+    "tarea_larga": "Colmena: tu pedido de tarea no le llegó a Ando porque, con lo que Colmena le agrega al texto, "
+                   "no entra en el mensaje de la sesión nueva. Acortá la tarea y pedila de nuevo.",
     "cierre_no_encontrado": "Colmena: tu pedido para cerrar no le llegó a Ando porque no encontré nada con ese id o nombre.",
     "cierre_ambiguo": "Colmena: tu pedido para cerrar no le llegó a Ando porque hay más de una coincidencia con ese "
                       "nombre. Usá el id (por ejemplo w2:p1, w2:t1 o w2).",
@@ -38,8 +42,9 @@ TEXTOS = {
     "cierre_cambio": "Colmena: no cerré lo que pediste porque cambió desde que lo pediste.",
     "cierre_no_hecho": "Colmena: no se cerró lo que pediste (falló o no terminó de guardar a tiempo). Si hace falta, "
                        "Ando lo cierra desde el tablero.",
-    "carpeta_colmena": "Colmena: es el repo de Colmena y no abre pedidos ahí. Pedile a Ando que la abra desde el "
-                       "tablero, o hacé el trabajo con ayudantes (subagentes).",
+    "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta un trabajador Cursor, una tarea programada "
+                       "ni una tarea con ticket (pestañas y tareas sin ticket sí, con aviso a Ando). Pedile a Ando "
+                       "que lo abra desde el tablero, o hacé el trabajo con ayudantes (subagentes).",
     "carpeta_no_permitida": "Colmena: esa carpeta no está entre las que permite. No pruebes otra por tu cuenta: "
                             "decile a Ando cuál querías o que la abra a mano desde el tablero.",
 }
@@ -68,7 +73,7 @@ class AvisosOrigen:
 
     @staticmethod
     def _agente(board: Optional[dict], origen: dict) -> Optional[dict]:
-        agentes = list(_agents(board or {}))
+        agentes = list(agentes_del_tablero(board or {}))
         sid = origen.get("session_id")
         if sid:
             hallado = next((a for a in agentes if a.get("session_id") == sid), None)

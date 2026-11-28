@@ -91,7 +91,17 @@ async function accion(id: string, fn: () => Promise<unknown>, fallo: string): Pr
 }
 
 export const alternarPausa = (p: Programa) => accion(p.id, () => api.pausar(p.id, !p.pausada), 'No pude cambiar la tarea.')
-export const borrar = (p: Programa) => accion(p.id, () => api.borrar(p.id), 'No pude borrar la tarea.')
+/** Borrado diferido (aviso con Deshacer): el error se propaga al que avisa, sin mensaje propio. */
+export async function borrar(p: Programa): Promise<void> {
+  if (tareas.ocupados[p.id]) return
+  tareas.ocupados[p.id] = true
+  try {
+    await api.borrar(p.id)
+  } finally {
+    delete tareas.ocupados[p.id]
+    await cargarTareas()
+  }
+}
 
 function idCorrida(): string {
   return `c${crypto.randomUUID().replace(/-/g, '')}`.slice(0, 32)

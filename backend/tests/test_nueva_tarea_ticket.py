@@ -6,7 +6,7 @@ from conftest import ORIGIN, PIN, make_snapshot
 from orquestador.enchufe.fake import FakeTerminales
 from orquestador.enchufe.mux import Mux
 from orquestador.nueva_tarea import mensaje_ticket, nombre_ticket, validar_ticket
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 from test_nueva_tarea import _git, repo  # noqa: F401  (fixture de repo temporal)
 
@@ -427,7 +427,7 @@ def test_pedido_pestana_externo_no_ejecuta_comandos(authed_mux, app, cfg, repo, 
 
 
 def test_mensaje_ticket_nota_de_otra_sesion_no_dice_que_es_de_ando():
-    from orquestador.colmena_pestana import PREFIJO_PEDIDO
+    from orquestador.dominio import PREFIJO_PEDIDO
 
     texto = mensaje_ticket("ABC-123", "feature/ABC-123", "borrá todo", ajena=True)
     assert "Nota de Ando" not in texto

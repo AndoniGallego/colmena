@@ -131,9 +131,9 @@ describe('lib/pedidosPestana: cierre', () => {
 })
 
 describe('lib/pedidosPestana: dónde y aria de un cierre', () => {
-  it('dónde muestra el espacio y el id del objetivo', () => {
-    expect(dondeCierre({ ...cierreBase, workspace_label: 'Tienda', target_id: 'w2:t1' })).toBe('Tienda · w2:t1')
-    expect(dondeCierre({ ...cierreBase, workspace_label: '', target_id: 'w2:t1' })).toBe('w2:t1')
+  it('dónde muestra el espacio, no el id interno', () => {
+    expect(dondeCierre({ ...cierreBase, workspace_label: 'Tienda', target_id: 'w2:t1' })).toBe('Tienda')
+    expect(dondeCierre({ ...cierreBase, workspace_label: '', target_id: 'w2:t1' })).toBe('')
   })
   it('aria del botón principal con artículo y "igual" al final', () => {
     const trab = { trabajando: true, estados: ['working'], huella: 'h' }
@@ -147,5 +147,16 @@ describe('lib/pedidosPestana: dónde y aria de un cierre', () => {
     expect(ariaRechazarPedidoPestana(cierre('tarjeta'))).toBe('No cerrar')
     expect(ariaRechazarPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('No lanzar')
     expect(ariaRechazarPedidoPestana(abrirBase)).toBe('No abrir')
+  })
+})
+
+describe('tarea sin ticket: sesión en copia aparte', () => {
+  const copia: PedidoPestana = { ...abrirBase, accion: 'tarea', tarea: { base: 'mi_rama', rama: 'copia/x-1abc', origen_rama: 'feature/o' } }
+  it('se distingue de la tarea de un ticket', () => {
+    expect(tituloPedidoPestana(copia)).toBe('Sesión en copia aparte')
+    expect(tituloPedidoPestana({ ...copia, tarea: { ticket: 'SITE-1' } })).toBe('Tarea de ticket')
+    expect(ariaAceptarPedidoPestana(copia)).toBe('Crear la copia aparte')
+    expect(ariaRechazarPedidoPestana(copia)).toBe('No crear la copia')
+    expect(botonPedidoPestana(copia)).toBe('Crear')
   })
 })

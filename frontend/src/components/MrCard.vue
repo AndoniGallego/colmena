@@ -5,7 +5,7 @@ import { mrs, pausar } from '../state/mrs'
 import Icon from './Icon.vue'
 import MrPipe from './MrPipe.vue'
 
-defineProps<{ m: Mr; now: number; pausado?: boolean }>()
+defineProps<{ m: Mr; now: number; pausado?: boolean; vigilado?: boolean }>()
 const emit = defineEmits<{ open: [ref: string] }>()
 
 function tituloCreado(iso: string) {
@@ -27,6 +27,9 @@ function tituloCreado(iso: string) {
         <span class="repo">{{ m.repo_corto }} <b class="mono">!{{ m.iid }}</b></span>
         <span class="meta">
           <span v-if="m.actualizado" class="age">{{ ago(m.actualizado, now) }}</span>
+          <span v-if="vigilado" class="ojo" title="Colmena está mirando este pipeline">
+            <Icon name="eye" :size="13" /><span class="sr">Colmena está mirando este pipeline</span>
+          </span>
           <MrPipe :estado="m.pipeline.estado" />
         </span>
       </span>
@@ -52,12 +55,14 @@ function tituloCreado(iso: string) {
 
 <style scoped>
 .card { position: relative; display: grid; }
+.ojo { display: inline-grid; place-items: center; color: var(--accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .card.atenuado .item { padding-bottom: 46px; opacity: 0.72; transition: opacity 0.25s, background 0.2s, border-color 0.25s, scale 0.3s var(--spring); }
 .card.atenuado:hover .item, .card.atenuado .item.sel { opacity: 1; }
 .item { position: relative; width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 14px; text-align: left; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); transition: background 0.2s, border-color 0.25s, scale 0.3s var(--spring), box-shadow 0.3s; }
 .item:hover { background: var(--surface-hover); }
 .item:active { scale: 0.985; }
-.item.sel { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.item.sel { border-color: var(--accent-line); box-shadow: var(--sombra-foco-suave); }
 .item.draft .tit { color: var(--text-2); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .meta { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -71,14 +76,14 @@ function tituloCreado(iso: string) {
 .r { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .r.t { flex: none; max-width: 40%; }
 .badges { display: flex; flex-wrap: wrap; gap: 5px; }
-.b { display: inline-flex; align-items: center; gap: 4px; height: 21px; padding: 0 8px; border-radius: var(--r-pill); font-style: normal; font-size: var(--t-sm); font-weight: 560; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.b { display: inline-flex; align-items: center; gap: 4px; height: 21px; padding: 0 8px; border-radius: var(--r-pill); font-style: normal; font-size: var(--t-sm); font-weight: 560; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); }
 .b.who { color: var(--text-3); background: transparent; }
 .b.pausa { color: var(--text-3); background: var(--surface-2); }
 .b.bad { color: var(--danger); background: var(--danger-soft); box-shadow: none; }
 .b.good { color: var(--st-done); background: var(--st-done-soft); box-shadow: none; }
 .b.me { box-shadow: inset 0 0 0 1px var(--st-done); }
 .b.new { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
-.sacar { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; background: var(--surface); border-radius: var(--r-pill); font-size: var(--t-sm); font-weight: 600; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: background 0.2s, color 0.2s, scale 0.3s var(--spring); }
+.sacar { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; background: var(--surface); border-radius: var(--r-pill); font-size: var(--t-sm); font-weight: 600; color: var(--text-2); box-shadow: var(--sombra-aro-2); transition: background 0.2s, color 0.2s, scale 0.3s var(--spring); }
 .sacar:active:not(:disabled) { scale: var(--press-scale); }
 .sacar:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
 .sacar:disabled { opacity: 0.5; }

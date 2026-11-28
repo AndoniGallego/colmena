@@ -341,8 +341,8 @@ onBeforeUnmount(() => {
   font-size: var(--t-xs);
   color: var(--text-4);
   padding: 2px 5px;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  border-radius: var(--r-5);
+  box-shadow: var(--sombra-aro-2);
 }
 .en-body {
   flex: 1;
@@ -391,9 +391,9 @@ onBeforeUnmount(() => {
 .en-bar-main code {
   font-size: 13px;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .en-solo {
   margin: 0;
@@ -410,7 +410,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--text-4);
 }
 .en-luz[data-fase='abierto'] {
@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--st-working);
   pointer-events: none;
   animation: en-pulse-halo 1.1s var(--ease-out) infinite;
@@ -494,7 +494,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   border-radius: var(--r-card);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition:
     border-color 200ms var(--ease-out),
     background 200ms var(--ease-out),
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   width: 9px;
   height: 9px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   align-self: center;
 }
 .en-salud[data-salud='verde'] {
@@ -610,7 +610,7 @@ onBeforeUnmount(() => {
   border-radius: var(--r-pill);
   background: var(--surface-2);
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   white-space: nowrap;
 }
 .en-card[data-fase='abierto'] .en-tag {
@@ -665,7 +665,7 @@ onBeforeUnmount(() => {
   padding: 6px 10px;
   border-radius: var(--r-pill);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   color: var(--text-2);
 }
 .en-chip[data-principal] {
@@ -743,7 +743,7 @@ onBeforeUnmount(() => {
       0 0 24px color-mix(in srgb, var(--st-done) 30%, transparent);
   }
   100% {
-    box-shadow: inset 0 0 0 1px var(--line);
+    box-shadow: var(--sombra-aro);
   }
 }
 @keyframes en-pop {

@@ -3,7 +3,7 @@ import logging
 import os
 from pathlib import Path
 
-log = logging.getLogger("orquestador.jsonl")
+log = logging.getLogger(__name__)
 
 
 def append_privado(path: Path, entrada: dict) -> bool:

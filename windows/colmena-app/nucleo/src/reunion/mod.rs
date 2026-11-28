@@ -6,6 +6,7 @@ pub mod subtitulos;
 pub mod tanda;
 pub mod ventana;
 pub mod visibilidad;
+pub mod vuelo;
 
 pub const ESTADO_ESCUCHANDO: &str = "escuchando";
 pub const ESTADO_SIN_SUBTITULOS: &str = "sin_subtitulos";

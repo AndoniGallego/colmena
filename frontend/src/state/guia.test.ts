@@ -20,7 +20,7 @@ vi.mock('./reunion', () => ({
   reunion: h.reunion,
   enCurso: (e: { reunion: string | null; estado: string }) => !!e.reunion && e.estado === 'escuchando',
 }))
-vi.mock('./notch', () => ({ modo: h.modo }))
+vi.mock('./notchEstado', () => ({ modo: h.modo }))
 vi.mock('../lib/registroPuente', () => ({ anotarNotch: h.anotarNotch }))
 
 const g = await import('./guia')
@@ -80,7 +80,7 @@ describe('textoCajita', () => {
   it('usa los textos exactos de cada estado', () => {
     expect(g.textoCajita(con({ estado: 'vacia' }))).toBe('')
     expect(g.textoCajita(con({ estado: 'preparando' }))).toBe('Preparando…')
-    expect(g.textoCajita(con({ estado: 'mirando' }))).toBe('Mirando la ventana…')
+    expect(g.textoCajita(con({ estado: 'mirando' }))).toBe('Mirando la pantalla…')
     expect(g.textoCajita(con({ estado: 'paso', paso: 2, total: 3, texto: 'Tocá Archivo' }))).toBe('Paso 2 de 3: Tocá Archivo')
     expect(g.textoCajita(con({ estado: 'fin', paso: 3, total: 3, texto: 'Listo el archivo' }))).toBe('Paso 3 de 3: Listo el archivo')
     expect(g.textoCajita(con({ estado: 'no_encontrado', texto: 'No lo veo en pantalla' }))).toBe('No lo veo en pantalla')
@@ -282,6 +282,31 @@ describe('siguiente del globo mientras mira', () => {
     expect(h.siguienteGuia).toHaveBeenCalledTimes(1)
   })
 
+  it('con un siguiente pendiente no avisa el paso al globo: queda en Mirando', async () => {
+    g.guia.value = con({ estado: 'mirando', guia: 1 })
+    h.siguienteGuia.mockResolvedValue({ ok: true, guia: 1, estado: 'mirando' })
+    await g.siguienteDelGlobo()
+    await g.aplicarServidorGuia(paso(1))
+    expect(invoke).not.toHaveBeenCalledWith('nudo_guia_paso', expect.anything())
+    expect(h.siguienteGuia).toHaveBeenCalledTimes(1)
+  })
+
+  it('si siguiente no corresponde, saca el globo de Mirando', async () => {
+    for (const estado of ['vacia', 'fin', 'terminado'] as const) {
+      invoke.mockClear()
+      g.guia.value = con({ estado, guia: 1 })
+      await g.siguienteDelGlobo()
+      expect(h.siguienteGuia).not.toHaveBeenCalled()
+      expect(invoke).toHaveBeenCalledWith('nudo_limpiar', { soloMirando: true })
+    }
+  })
+
+  it('con un pedido en curso no saca el globo de Mirando', async () => {
+    g.guia.value = con({ estado: 'mirando', guia: 1 })
+    await g.siguiente()
+    expect(invoke).not.toHaveBeenCalledWith('nudo_limpiar', { soloMirando: true })
+  })
+
   it('con un paso a la vista hace siguiente directo', async () => {
     g.guia.value = con({ estado: 'paso', guia: 1, paso: 1, total: 3 })
     h.siguienteGuia.mockResolvedValue({ ok: true, guia: 1, estado: 'mirando' })
@@ -332,6 +357,7 @@ describe('errores que terminan la guía', () => {
     g.guia.value = con({ estado: 'mirando', guia: 4 })
     await g.aplicarServidorGuia({ guia: 4, estado: 'error', paso: 0, total: 0, texto: 'No me respondió', sigue: true })
     expect(invoke).not.toHaveBeenCalledWith('nudo_limpiar')
+    expect(invoke).toHaveBeenCalledWith('nudo_limpiar', { soloMirando: true })
     expect(g.puedeSiguiente(g.guia.value)).toBe(true)
     expect(g.seguirViva(g.guia.value)).toBe(true)
   })
@@ -378,5 +404,45 @@ describe('errores de la guía en el registro', () => {
     delete (window as { __TAURI__?: Tauri }).__TAURI__
     await g.pedir('contraseña1234')
     expect(h.anotarNotch).toHaveBeenCalledWith('aviso', 'guia: fallo')
+  })
+})
+
+describe('mirando', () => {
+  it('es true desde que se toca Hecho hasta que llega el paso nuevo', async () => {
+    g.guia.value = con({ estado: 'paso', guia: 2, paso: 1, total: 3 })
+    expect(g.mirando.value).toBe(false)
+    let soltar: (v: unknown) => void = () => {}
+    h.siguienteGuia.mockReturnValue(new Promise((r) => (soltar = r)))
+    const p = g.siguiente()
+    expect(g.mirando.value).toBe(true)
+    soltar({ ok: true, guia: 2, estado: 'mirando' })
+    await p
+    expect(g.mirando.value).toBe(true)
+    await g.aplicarServidorGuia({ guia: 2, estado: 'paso', paso: 2, total: 3, texto: 'Tocá Guardar' })
+    expect(g.mirando.value).toBe(false)
+  })
+
+  it('preparando también cuenta y un error lo corta', async () => {
+    g.guia.value = con({ estado: 'preparando', guia: 5 })
+    expect(g.mirando.value).toBe(true)
+    await g.aplicarServidorGuia({ guia: 5, estado: 'error', paso: 0, total: 0, texto: 'x', sigue: true })
+    expect(g.mirando.value).toBe(false)
+  })
+})
+
+describe('el globo "mirando" no queda colgado', () => {
+  it('no encontrado saca el globo de mirando sin borrar un dibujo', async () => {
+    g.guia.value = con({ estado: 'mirando', guia: 2 })
+    await g.aplicarServidorGuia({ guia: 2, estado: 'no_encontrado', paso: 0, total: 0, texto: 'No lo veo' })
+    expect(invoke).toHaveBeenCalledWith('nudo_limpiar', { soloMirando: true })
+    expect(invoke).not.toHaveBeenCalledWith('nudo_limpiar')
+  })
+
+  it('un siguiente que falla saca el globo de mirando', async () => {
+    g.guia.value = con({ estado: 'paso', guia: 2, paso: 1, total: 3 })
+    h.siguienteGuia.mockResolvedValue({ ok: false, error: 'sin_conexion' })
+    await g.siguiente()
+    expect(g.guia.value.estado).toBe('error')
+    expect(invoke).toHaveBeenCalledWith('nudo_limpiar', { soloMirando: true })
   })
 })

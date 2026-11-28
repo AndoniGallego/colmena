@@ -5,37 +5,131 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Colmena</title>
     <style>
+      /* Tokens de nudo-globo.html: fondo casi negro, miel de acento y lima solo para el foco.
+         Webview sin red: las fuentes son pilas locales (Instrument Sans si está instalada, Segoe UI si no). */
+      :root {
+        color-scheme: dark light;
+        --fondo: #151917;
+        --superficie: #1d221f;
+        --texto: #f0efe8;
+        --suave: #b4b7ae;
+        --tenue: #80857c;
+        --linea: rgba(233, 231, 223, 0.1);
+        --linea-2: rgba(233, 231, 223, 0.16);
+        --tecla: #232925;
+        --acento: #f2b33d;
+        --acento-texto: #151917;
+        --foco: #c6f25e;
+        --error: #ff9a8a;
+        --ui: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+        --titulo: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+        --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --fondo: #f6f5ef;
+          --superficie: #ffffff;
+          --texto: #1b1f1a;
+          --suave: #4b5047;
+          --tenue: #6d7268;
+          --linea: rgba(27, 31, 26, 0.12);
+          --linea-2: rgba(27, 31, 26, 0.2);
+          --tecla: #ebeae2;
+          --acento: #b07a10;
+          --acento-texto: #ffffff;
+          --foco: #4d7a00;
+          --error: #b3261e;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
       body {
-        font-family: system-ui, sans-serif;
-        margin: 1.25rem;
-        color: #1a1a1a;
+        font-family: var(--ui);
+        font-size: 15px;
+        margin: 0;
+        padding: 18px 22px;
+        color: var(--texto);
+        background: var(--fondo);
+        -webkit-font-smoothing: antialiased;
+      }
+      button {
+        font: inherit;
+        min-height: 36px;
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 0;
+        color: var(--texto);
+        background: var(--tecla);
+        outline: 1px solid var(--linea);
+        outline-offset: -1px;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition: scale 150ms ease-out, background-color 150ms ease-out;
+      }
+      button:active {
+        scale: 0.96;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--foco);
+        outline-offset: 2px;
+      }
+      button.principal,
+      button[type='submit'] {
+        background: var(--acento);
+        color: var(--acento-texto);
+        outline: none;
+        font-weight: 600;
+      }
+      button.principal:focus-visible,
+      button[type='submit']:focus-visible {
+        outline: 2px solid var(--foco);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button {
+          transition: none;
+        }
       }
       label {
         display: block;
         font-weight: 600;
-        margin-bottom: 0.35rem;
+        margin-bottom: 6px;
+      }
+      label + input {
+        margin-bottom: 14px;
       }
       input {
         width: 100%;
-        box-sizing: border-box;
-        padding: 0.5rem;
-        font-size: 1rem;
+        min-height: 40px;
+        padding: 0 12px;
+        font: inherit;
+        color: var(--texto);
+        background: var(--superficie);
+        border: 0;
+        border-radius: 8px;
+        outline: 1px solid var(--linea-2);
+        outline-offset: -1px;
       }
-      button {
-        margin-top: 0.75rem;
-        padding: 0.45rem 1rem;
-        font-size: 1rem;
-        cursor: pointer;
+      input::placeholder {
+        color: var(--tenue);
       }
       #error {
-        color: #b00020;
-        margin-top: 0.75rem;
+        color: var(--error);
+        font-size: 0.85rem;
+        margin-top: 10px;
         min-height: 1.25rem;
       }
       p.hint {
-        font-size: 0.9rem;
-        color: #444;
-        margin-top: 0.5rem;
+        font-size: 0.85rem;
+        color: var(--suave);
+        margin: 0 0 14px;
+        text-wrap: pretty;
+      }
+      button[type='submit'] {
+        min-width: 96px;
       }
     </style>
   </head>

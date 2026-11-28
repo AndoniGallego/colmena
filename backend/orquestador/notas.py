@@ -6,8 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from .config import private_write
-from .state import _quarantine_state_file
+from .almacen import apartar_roto, leer_json, private_write
 
 log = logging.getLogger(__name__)
 
@@ -57,21 +56,19 @@ class NotasStore:
         self.version = 0
         self._notas: list = []
         self._disponible = True
-        if self.path.exists():
-            try:
-                loaded = json.loads(self.path.read_text(encoding="utf-8"))
-            except OSError:
-                self._disponible = False
-                log.exception("no pude leer notas.json; arranco sin notas")
-            except ValueError as exc:
-                _quarantine_state_file(self.path, f"notas.json no parseable: {exc}")
-            else:
-                if isinstance(loaded, dict) and isinstance(loaded.get("notas"), list):
+        try:
+            loaded = leer_json(self.path, dict)
+        except OSError:
+            self._disponible = False
+            log.exception("no pude leer notas.json; arranco sin notas")
+        else:
+            if loaded is not None:
+                if isinstance(loaded.get("notas"), list):
                     self._notas = [n for n in loaded["notas"] if isinstance(n, dict)]
                     for n in self._notas:
                         n.setdefault("editada_at", n.get("creada_at"))
                 else:
-                    _quarantine_state_file(self.path, "notas.json con forma inesperada")
+                    apartar_roto(self.path, "notas.json con forma inesperada")
 
     def _schedule(self) -> None:
         if self._timer is not None:

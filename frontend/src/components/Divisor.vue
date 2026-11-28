@@ -153,7 +153,7 @@ onBeforeUnmount(() => {
   bottom: 0;
   width: 2px;
   translate: -50% 0;
-  border-radius: 2px;
+  border-radius: var(--r-2);
   background: var(--accent);
   opacity: 0;
   scale: 1 0.6;
@@ -170,16 +170,16 @@ onBeforeUnmount(() => {
   align-content: center;
   justify-items: center;
   gap: 4px;
-  border-radius: 99px;
+  border-radius: var(--r-99);
   background: var(--bg);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   opacity: 0.55;
   transition: opacity 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out), height 0.4s var(--spring);
 }
 .grip b {
   width: 3px;
   height: 3px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--text-3);
   transition: background 0.25s var(--ease-out);
 }

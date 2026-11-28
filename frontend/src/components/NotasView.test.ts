@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick, ref, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Nota } from '../api/types'
+import { avisosAccion, reiniciarAvisosAccion } from '../state/avisoAccion'
+import { ocultos } from '../state/ocultos'
 
 const h = vi.hoisted(() => ({
   crearNota: vi.fn(async () => undefined),
@@ -208,15 +210,73 @@ describe('NotasView', () => {
       expect(document.querySelector('.detalle [role="alert"]')?.textContent).toContain('No pude guardar el cambio')
     })
 
-    it('si borrar falla, el error se ve dentro del detalle', async () => {
-      h.borrarNota.mockRejectedValueOnce(new Error('x'))
-      const w = montar()
-      await abrir(w)
-      boton('Borrar').click()
-      await flushPromises()
-      boton('Borrar').click()
-      await flushPromises()
-      expect(document.querySelector('.detalle [role="alert"]')?.textContent).toContain('No pude borrar la nota')
+    describe('borrar con deshacer', () => {
+      afterEach(() => {
+        vi.useRealTimers()
+        reiniciarAvisosAccion()
+        ocultos.value = new Set()
+      })
+      beforeEach(() => reiniciarAvisosAccion())
+
+      it('un solo toque oculta la nota y no llama al servidor antes de 5 s', async () => {
+        const w = montar()
+        await abrir(w)
+        vi.useFakeTimers()
+        boton('Borrar').click()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(h.borrarNota).not.toHaveBeenCalled()
+        expect(tarjetas(w)).toHaveLength(2)
+        expect(avisosAccion[0].texto).toBe('Nota borrada')
+        await vi.advanceTimersByTimeAsync(4999)
+        expect(h.borrarNota).not.toHaveBeenCalled()
+      })
+
+      it('al vencer llama una vez a borrarNota', async () => {
+        const w = montar()
+        await abrir(w)
+        vi.useFakeTimers()
+        boton('Borrar').click()
+        await vi.advanceTimersByTimeAsync(5000)
+        expect(h.borrarNota).toHaveBeenCalledTimes(1)
+        expect(h.borrarNota).toHaveBeenCalledWith('a')
+        await vi.advanceTimersByTimeAsync(20000)
+        expect(h.borrarNota).toHaveBeenCalledTimes(1)
+      })
+
+      it('Deshacer la vuelve a mostrar y nunca llama al servidor', async () => {
+        const w = montar()
+        await abrir(w)
+        vi.useFakeTimers()
+        boton('Borrar').click()
+        await nextTick()
+        await vi.advanceTimersByTimeAsync(0)
+        avisosAccion[0].tocar()
+        await vi.advanceTimersByTimeAsync(0)
+        expect(tarjetas(w)).toHaveLength(3)
+        await vi.advanceTimersByTimeAsync(60000)
+        expect(h.borrarNota).not.toHaveBeenCalled()
+      })
+
+      it('si el borrado salió bien pero la lista no se recargó, la nota sigue oculta', async () => {
+        const w = montar()
+        await abrir(w)
+        vi.useFakeTimers()
+        boton('Borrar').click()
+        await vi.advanceTimersByTimeAsync(5000)
+        expect(h.borrarNota).toHaveBeenCalledTimes(1)
+        expect(tarjetas(w)).toHaveLength(2)
+      })
+
+      it('si borrar falla al vencer, la nota vuelve y se avisa', async () => {
+        h.borrarNota.mockRejectedValueOnce(new Error('x'))
+        const w = montar()
+        await abrir(w)
+        vi.useFakeTimers()
+        boton('Borrar').click()
+        await vi.advanceTimersByTimeAsync(5000)
+        expect(tarjetas(w)).toHaveLength(3)
+        expect(avisosAccion.map((a) => a.texto)).toEqual(['No pude borrarlo'])
+      })
     })
 
     it('en el celu la hoja toma el foco y Esc lo devuelve a la tarjeta', async () => {

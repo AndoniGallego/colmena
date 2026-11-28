@@ -1,4 +1,3 @@
-import time
 
 from fastapi.testclient import TestClient
 
@@ -68,3 +67,33 @@ def test_limiter_unlocks_with_clock():
     assert limiter.retry_after("ip") == 0
     limiter.fail("ip")
     assert limiter.retry_after("ip") == 0
+
+
+def _comprobar(limiter, ip, correcto, **kw):
+    import asyncio
+    return asyncio.run(limiter.comprobar(ip, lambda: correcto, **kw))
+
+
+def test_comprobar_pin_correcto_limpia_los_fallos():
+    limiter = auth.LoginLimiter(clock=lambda: 0.0)
+    assert _comprobar(limiter, "1.1.1.1", False) == (0, False)
+    assert limiter.failures["1.1.1.1"] == 1
+    assert _comprobar(limiter, "1.1.1.1", True) == (0, True)
+    assert "1.1.1.1" not in limiter.failures
+
+
+def test_comprobar_bloquea_tras_el_tope_y_no_verifica_mientras_dura():
+    limiter = auth.LoginLimiter(clock=lambda: 0.0)
+    for _ in range(auth.MAX_FAILURES):
+        assert _comprobar(limiter, "2.2.2.2", False) == (0, False)
+    llamadas = []
+    import asyncio
+    espera, ok = asyncio.run(limiter.comprobar("2.2.2.2", lambda: llamadas.append(1) or True))
+    assert ok is False and espera == int(auth.LOCK_SECONDS) + 1 and llamadas == []
+
+
+def test_comprobar_antes_puede_frenar_sin_contar_un_fallo():
+    limiter = auth.LoginLimiter(clock=lambda: 0.0)
+    assert _comprobar(limiter, "3.3.3.3", True, antes=lambda: 7) == (7, False)
+    assert "3.3.3.3" not in limiter.failures
+    assert _comprobar(limiter, "3.3.3.3", True, antes=lambda: 0) == (0, True)

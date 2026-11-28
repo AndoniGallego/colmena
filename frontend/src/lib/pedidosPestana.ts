@@ -62,12 +62,20 @@ const ARIA_MCP = {
   programada: ['Programar el mensaje', 'No programar'],
   tarea: ['Crear la tarea', 'No crear'],
 } as const
+const ARIA_COPIA = ['Crear la copia aparte', 'No crear la copia'] as const
 
 function accionMcp(p: PedidoPestana): 'mensaje' | 'programada' | 'tarea' | null {
   return p.accion === 'mensaje' || p.accion === 'programada' || p.accion === 'tarea' ? p.accion : null
 }
 
+/** Una tarea sin ticket es una sesión en una copia aparte del repo. */
+export function esCopiaAparte(p: PedidoPestana): boolean {
+  return p.accion === 'tarea' && !p.tarea?.ticket
+}
+
 export function tituloPedidoPestana(p: PedidoPestana): string {
+  if (p.accion === 'mr_error') return 'Falló el pipeline'
+  if (esCopiaAparte(p)) return 'Sesión en copia aparte'
   const mcp = accionMcp(p)
   if (mcp) return TITULO_MCP[mcp]
   if (p.accion === 'cursor') return 'Trabajador Cursor'
@@ -80,6 +88,7 @@ export function tituloPedidoPestana(p: PedidoPestana): string {
 }
 
 export function botonPedidoPestana(p: PedidoPestana, vista?: VistaCierrePedido): string {
+  if (p.accion === 'mr_error') return 'Mandar'
   const mcp = accionMcp(p)
   if (mcp) return BOTON_MCP[mcp]
   if (p.accion === 'cerrar') return p.cierre && vista?.trabajando ? 'Cerrar igual' : 'Cerrar'
@@ -88,9 +97,9 @@ export function botonPedidoPestana(p: PedidoPestana, vista?: VistaCierrePedido):
 
 const OBJETIVO_TXT = { sesion: 'sesión', pestana: 'pestaña', tarjeta: 'tarjeta' } as const
 
-/** Espacio e id del objetivo: el título lo puede cambiar la terminal, el id no. */
+/** El espacio del objetivo. El id interno (w2:t1) no se muestra: va solo en el `title` del nombre. */
 export function dondeCierre(c: Pick<PedidoPestanaCierre, 'workspace_label' | 'target_id'>): string {
-  return [c.workspace_label?.trim(), c.target_id].filter(Boolean).join(' · ')
+  return c.workspace_label?.trim() ?? ''
 }
 
 export function ariaAceptarPedidoPestana(p: PedidoPestana, vista?: VistaCierrePedido): string {
@@ -99,6 +108,8 @@ export function ariaAceptarPedidoPestana(p: PedidoPestana, vista?: VistaCierrePe
     return vista?.trabajando ? `Cerrar la ${o} igual` : `Cerrar la ${o}`
   }
   if (p.accion === 'cerrar') return 'Cerrar la terminal'
+  if (p.accion === 'mr_error') return `Mandarle el error a ${p.mr_error?.nombre_sesion ?? 'la sesión'}`
+  if (esCopiaAparte(p)) return ARIA_COPIA[0]
   const mcp = accionMcp(p)
   if (mcp) return ARIA_MCP[mcp][0]
   if (p.accion === 'cursor') return 'Lanzar el trabajador Cursor'
@@ -106,6 +117,8 @@ export function ariaAceptarPedidoPestana(p: PedidoPestana, vista?: VistaCierrePe
 }
 
 export function ariaRechazarPedidoPestana(p: PedidoPestana): string {
+  if (p.accion === 'mr_error') return 'No mandar el error'
+  if (esCopiaAparte(p)) return ARIA_COPIA[1]
   const mcp = accionMcp(p)
   if (mcp) return ARIA_MCP[mcp][1]
   if (p.accion === 'cerrar') return 'No cerrar'
@@ -131,5 +144,6 @@ export function detallePedidoPestana(p: PedidoPestana): string {
   if (p.cierre) return p.cierre.objetivo === 'sesion' ? p.cierre.label : `${p.cierre.label} · ${conteoCierre(p.cierre)}`
   if (p.accion === 'cerrar') return p.terminal?.titulo || p.terminal?.proceso || 'Terminal'
   if (p.accion === 'cursor') return p.nombre ?? ''
+  if (p.mr_error) return `${p.mr_error.repo_corto} !${p.mr_error.iid} · ${p.mr_error.job.nombre}`
   return p.tarjeta?.trim() || recortarCarpeta(p.carpeta, 40)
 }

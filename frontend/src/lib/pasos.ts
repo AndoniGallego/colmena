@@ -1,3 +1,5 @@
+import { clip as recortar } from './formato'
+
 export type TipoPasos = 'secuencia' | 'proceso'
 export type PasoTipo = 'llamada' | 'respuesta' | 'evento' | 'error'
 
@@ -42,10 +44,8 @@ export const MAX_PASOS = 60
 export const MAX_NOTAS = 6
 const L = { titulo: 100, resumen: 300, nombre: 24, id: 32, icono: 4, texto: 120, detalle: 400, datos: 160, duracion: 24, pregunta: 120, nota: 200 }
 
-const clip = (v: unknown, max: number) => {
-  const t = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : ''
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
-}
+/** Como `clip` de formato, pero aceptando números. */
+const clip = (v: unknown, max: number) => recortar(typeof v === 'number' ? String(v) : v, max)
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 const TIPOS: PasoTipo[] = ['llamada', 'respuesta', 'evento', 'error']
 

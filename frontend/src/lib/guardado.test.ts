@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeGuardado } from '../api/normalize'
-import { guardadoLabel, leyenda, paneEstadoLabel, puedeEsperarMas } from './guardado'
+import { leyenda, paneEstadoLabel, puedeEsperarMas } from './guardado'
 
 const raw = (over: Record<string, unknown> = {}) => ({
   id: 'lote-aaaa-0001',
@@ -26,7 +26,6 @@ describe('guardado', () => {
     expect(leyenda(normalizeGuardado(raw({ vencido: true }))!)).toContain('No cierro solo')
     expect(leyenda(normalizeGuardado(raw({ terminado: true }))!)).toBe('Listo')
     expect(paneEstadoLabel('bloqueado')).toBe('esperando tu respuesta')
-    expect(guardadoLabel('vencido')).toBe('cerrado sin esperar')
   })
 
   it('only offers Esperar más after the 5 minutes', () => {

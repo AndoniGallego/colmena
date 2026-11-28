@@ -30,4 +30,12 @@ describe('filasHistorial', () => {
     expect(f[0]).toMatchObject({ quien: '—', herramienta: '', detalle: '', hora: '', sesion: '—' })
     expect(f[1].hora).toBe('')
   })
+
+  it('la hora sale en es-AR (día/mes y 24 h, sin coma) y sin decisión dice "Sin decisión"', () => {
+    const local = new Date(2026, 10, 28, 11, 33).toISOString()
+    const f = filasHistorial([{ herramienta: 'Edit', hora: local } as RegistroPermiso, { quien: 'usuario', decision: 'permitir', hora: new Date(2026, 10, 3, 15, 5).toISOString() } as RegistroPermiso])
+    expect(f[0].hora).toBe('28/11 11:33')
+    expect(f[1].hora).toBe('03/11 15:05')
+    expect(f[0].decision).toBe('Sin decisión')
+  })
 })

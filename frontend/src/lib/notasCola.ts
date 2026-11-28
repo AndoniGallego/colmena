@@ -1,10 +1,10 @@
 import { ApiError, type TipoNota } from '../api/types'
+import { CLAVES, borrarClave, guardarJson, leerJson } from './storage'
 
 /** Notas que el notch no pudo mandar por falta de red; se reintentan al reconectar. */
 export type NotaEnCola = { tipo: TipoNota; texto: string }
 type Entrada = NotaEnCola & { id: string }
 
-const CLAVE = 'colmena.notas.cola'
 /** Si localStorage no anda, la cola vive en memoria: no se pierde en silencio mientras el notch siga abierto. */
 let memoria: Entrada[] = []
 let vaciando: Promise<number> | null = null
@@ -20,24 +20,15 @@ function valida(x: unknown): x is Entrada {
 }
 
 function leer(): Entrada[] {
-  try {
-    const raw = localStorage.getItem(CLAVE)
-    if (raw === null) return memoria
-    const lista: unknown = JSON.parse(raw)
-    return Array.isArray(lista) ? lista.filter(valida) : []
-  } catch {
-    return memoria
-  }
+  const lista = leerJson(CLAVES.notasCola)
+  if (lista === undefined) return memoria
+  return Array.isArray(lista) ? lista.filter(valida) : []
 }
 
 function escribir(lista: Entrada[]): void {
   memoria = lista
-  try {
-    if (lista.length) localStorage.setItem(CLAVE, JSON.stringify(lista))
-    else localStorage.removeItem(CLAVE)
-  } catch {
-    /* sin localStorage: queda en memoria */
-  }
+  if (lista.length) guardarJson(CLAVES.notasCola, lista)
+  else borrarClave(CLAVES.notasCola)
 }
 
 function nuevoId(): string {

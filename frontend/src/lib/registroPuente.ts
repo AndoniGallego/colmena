@@ -1,7 +1,14 @@
-import { postJson, type Invoke } from './nudoPuente'
+import { ApiError } from '../api/types'
+import { pedirCrudo } from '../api/cliente'
+import type { Invoke } from './nudoPuente'
 
 export type NivelRegistro = 'info' | 'aviso' | 'error'
 type Post = (url: string, body: unknown) => Promise<unknown>
+
+/** Telemetría: un 401 no desloguea ni cuenta como trabajo en curso (sinPin). */
+async function postRegistro(url: string, body: unknown): Promise<void> {
+  await pedirCrudo(url, { method: 'POST', body: JSON.stringify(body) }, { sinPin: true })
+}
 
 export const INTERVALO_MS = 30_000
 export const TRAS_ERROR_MS = 2_000
@@ -77,7 +84,8 @@ function textoDeEvento(e: ErrorEvent): string {
 /** Solo códigos de error y el nombre del archivo; nunca contenido de usuario. */
 export function mensajeDeError(e: unknown): string {
   let texto: string
-  if (e instanceof Error) texto = textoDeError(e)
+  if (e instanceof ApiError) texto = `Error: ${e.status}`
+  else if (e instanceof Error) texto = textoDeError(e)
   else if (typeof ErrorEvent !== 'undefined' && e instanceof ErrorEvent) texto = textoDeEvento(e)
   else texto = `rechazo: ${typeof e}`
   return texto.slice(0, MAX_MENSAJE)
@@ -113,7 +121,7 @@ export function iniciarRegistroNotch(opts: { w?: Window; post?: Post } = {}): ()
   const w = opts.w ?? window
   const invoke = invokeDe(w)
   if (!invoke) return () => {}
-  const post = opts.post ?? postJson
+  const post = opts.post ?? postRegistro
 
   let enCurso = false
   let parado = false

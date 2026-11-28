@@ -50,7 +50,7 @@ from pathlib import Path
 
 from orquestador.nueva_tarea import (base_por_defecto, crear_worktree, es_raiz_repo, quitar_recien_creado,
                                      ruta_libre, validar_rama)
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 
 def _git(cwd, *args):
@@ -148,7 +148,6 @@ def test_quitar_recien_creado_borra_carpeta_y_rama(repo):
 
 
 # ---------- registro y limpieza ----------
-import json
 
 from orquestador.nueva_tarea import Worktrees, borrar_copia, estado_copia
 

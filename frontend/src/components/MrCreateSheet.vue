@@ -258,10 +258,10 @@ function onLeave(el: Element, done: () => void) {
 }
 .cs-stagger { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line-2); }
-.seg button { padding: 3px 9px; border: 0; border-radius: 7px; font: inherit; font-size: var(--t-sm); font-weight: 600; color: var(--text-3); background: transparent; cursor: pointer; }
+.seg button { padding: 3px 9px; border: 0; border-radius: var(--r-7); font: inherit; font-size: var(--t-sm); font-weight: 600; color: var(--text-3); background: transparent; cursor: pointer; }
 .seg button[aria-pressed='true'] { color: var(--text); background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
 .seg button:disabled { opacity: 0.45; cursor: default; }
-.preview { min-height: 140px; max-height: 46dvh; overflow: auto; overflow-x: hidden; padding: 10px 12px; border-radius: 12px; font-size: 14px; background: var(--bg-2); border: 1px solid var(--line-2); }
+.preview { min-height: 140px; max-height: 46dvh; overflow: auto; overflow-x: hidden; padding: 10px 12px; border-radius: var(--r-12); font-size: 14px; background: var(--bg-2); border: 1px solid var(--line-2); }
 .preview :deep(.md-code), .preview :deep(.md-table) { contain: inline-size; }
 .title { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
 .title :deep(svg) { color: var(--accent); }
@@ -270,11 +270,11 @@ function onLeave(el: Element, done: () => void) {
 .field > span { font-size: 12px; font-weight: 600; color: var(--text-3); }
 .field i { font-style: normal; font-weight: 500; color: var(--text-4); }
 .lh { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-select, input, textarea { width: 100%; min-width: 0; padding: 0 12px; border-radius: 12px; font: inherit; font-size: 14px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s, opacity 0.2s; }
+select, input, textarea { width: 100%; min-width: 0; padding: 0 12px; border-radius: var(--r-12); font: inherit; font-size: 14px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s, opacity 0.2s; }
 select, input { height: 44px; }
 input.mono { font-size: 13px; }
 textarea { padding: 10px 12px; line-height: 1.45; resize: vertical; }
-select:focus, input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+select:focus, input:focus, textarea:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 select:disabled, input:disabled { opacity: 0.55; }
 .estado { min-height: 20px; margin-top: -6px; }
 .st { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 560; color: var(--text-3); }
@@ -282,9 +282,9 @@ select:disabled, input:disabled { opacity: 0.55; }
 .st.ok { color: var(--st-done); }
 .link { font-size: var(--t-md); font-weight: 600; color: var(--accent); }
 .pick { display: flex; flex-wrap: wrap; gap: 6px; }
-.person { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: var(--r-pill); font-size: 13px; font-weight: 540; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s; }
+.person { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: var(--r-pill); font-size: 13px; font-weight: 540; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s; }
 .person:active { scale: var(--press-scale); }
-.person.on { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.person.on { color: var(--accent); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .ai { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: var(--r-pill); font-size: var(--t-md); font-weight: 600; color: var(--accent); background: var(--accent-soft); transition: filter 0.2s, scale 0.3s var(--spring), opacity 0.2s; }
 .ai:hover:not(:disabled) { filter: brightness(1.12); }
 .ai:active:not(:disabled) { scale: var(--press-scale); }

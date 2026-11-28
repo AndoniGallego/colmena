@@ -46,8 +46,7 @@ onMounted(() => {
   gap: 5px;
   margin-bottom: 3px;
   font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-4);
 }
 .asking .who {
@@ -80,7 +79,7 @@ onMounted(() => {
 }
 .skeleton span {
   height: 9px;
-  border-radius: 5px;
+  border-radius: var(--r-5);
   --sk-bg: linear-gradient(90deg, var(--surface-2), var(--surface-hover), var(--surface-2));
   --sk-left: -300%;
   --sk-w: 400%;

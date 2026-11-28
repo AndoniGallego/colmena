@@ -7,6 +7,7 @@ from conftest import make_snapshot
 from terminales_support import aplicar_snapshot
 
 from orquestador import app as app_mod
+from orquestador import board as board_mod
 
 
 def _parse(text: str) -> list:
@@ -107,14 +108,16 @@ def test_sse_gzip_apagado_sale_en_texto_plano(app, cookie, cfg):
 
 def test_el_stream_no_recalcula_el_fingerprint(app, cookie, enchufe, monkeypatch):
     llamadas = []
-    original = app_mod.fingerprint
+    original = board_mod.fingerprint
+
+    hub = app.state.hub
 
     def espia(board):
-        llamadas.append(1)
+        if board is hub.board:
+            llamadas.append(1)
         return original(board)
 
-    monkeypatch.setattr(app_mod, "fingerprint", espia)
-    hub = app.state.hub
+    monkeypatch.setattr(board_mod, "fingerprint", espia)
 
     async def antes(n):
         if n == 2:

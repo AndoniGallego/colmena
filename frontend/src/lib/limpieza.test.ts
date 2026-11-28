@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LimpiezaItem, LimpiezaPreviewItem } from '../api/types'
-import { agrupar, clampDias, chipLabel, itemKey, marcasIniciales, motivoRevision, parseLimpiar, razonLabel } from './limpieza'
+import { agrupar, clampDias, chipLabel, itemKey, marcasIniciales, motivoRevision, razonLabel } from './limpieza'
 
 const item = (id: string, over: Partial<LimpiezaItem> = {}): LimpiezaItem => ({
   tipo: 'tab',
@@ -46,14 +46,5 @@ describe('limpieza lib', () => {
     expect(motivoRevision(prev({ error: 'Cambió: algo' }))).toBe('Cambió')
     expect(motivoRevision(prev({ error: 'Ya no está abierto' }))).toBe('Ya no está')
     expect(motivoRevision(prev())).toBe('Cambió')
-  })
-  it('parses the limpieza block from Centinela, dedupes and caps ids', () => {
-    const ids = Array.from({ length: 20 }, (_, i) => `w${i}:t1`)
-    const text = 'Mirá:\n```limpieza\n' + JSON.stringify({ preseleccion: ['w1:t1', 'w1:t1', '../x', 5, ...ids] }) + '\n```\nlisto'
-    const p = parseLimpiar(text)
-    expect(p.limpiar?.preseleccion.length).toBe(12)
-    expect(p.limpiar?.preseleccion).not.toContain('../x')
-    expect(p.before).toContain('Mirá')
-    expect(parseLimpiar('```limpieza\n{"x":1}\n```').limpiar).toBeNull()
   })
 })

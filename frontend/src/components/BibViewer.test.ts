@@ -11,7 +11,7 @@ vi.mock('../motion', () => ({
 }))
 vi.mock('../state/biblioteca', () => ({
   fresh: vi.fn(async (i: LibItem) => i),
-  quitarItems: vi.fn(),
+  quitarConDeshacer: vi.fn(),
   refreshItem: vi.fn(),
   cachedLibItem: vi.fn(),
 }))
@@ -101,5 +101,15 @@ describe('BibViewer con una reunión', () => {
   it('con una reunión ilegible muestra un aviso en vez de romper', () => {
     const w = montar(item({ reunion_raw: '{roto' }))
     expect(w.text()).toContain('No pude leer esta reunión')
+  })
+})
+
+describe('BibViewer quitar', () => {
+  it('un toque en Quitar llama a quitarConDeshacer con el id, sin hoja de confirmación', async () => {
+    const { quitarConDeshacer } = await import('../state/biblioteca')
+    const w = montar(item())
+    await w.find('button.del').trigger('click')
+    expect(quitarConDeshacer).toHaveBeenCalledWith([item().id])
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull()
   })
 })

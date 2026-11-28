@@ -1,16 +1,13 @@
-import asyncio
 import json
 
 import pytest
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
 
-from orquestador import auth, terminal_vivo
+from orquestador import terminal_vivo
 from orquestador.app import create_app
 from orquestador.board import BoardHub
 from orquestador.config import Config, hash_pin
 from orquestador.digest import DigestService
-from orquestador.enchufe.guardian import FotoVivo
 from orquestador.state import StateStore
 from tests.conftest import PIN
 from tests.test_terminal_vivo import ORIGIN, ORIGIN_HDR, SID, CanalFalso, _ws

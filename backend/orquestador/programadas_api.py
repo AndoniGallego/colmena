@@ -1,5 +1,4 @@
 """API de tareas programadas. Se incluye en el router `api`: exige sesión y mismo origen."""
-import asyncio
 import logging
 import re
 from typing import Callable, Optional
@@ -9,9 +8,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .programadas import ProgramaBody, Programadas
-from .traspaso import TraspasoError
+from .dominio import TraspasoError
 
-log = logging.getLogger("orquestador.programadas.api")
+log = logging.getLogger(__name__)
 PID_RE = re.compile(r"^[a-f0-9]{32}$")
 SH = {"Cache-Control": "no-store"}
 
@@ -53,15 +52,12 @@ def build_router(programadas: Programadas, limiter, verify: Callable, pin_hash: 
 
     async def check_pin(pin: Optional[str], request: Request) -> None:
         ip = request.client.host if request.client else "?"
-        async with limiter.gate:
-            wait = limiter.retry_after(ip)
-            if wait:
-                raise HTTPException(status_code=429, detail="Demasiados intentos", headers={"Retry-After": str(wait)})
-            if not pin or not await asyncio.to_thread(verify, pin, pin_hash):
-                limiter.fail(ip)
-                log.warning("PIN incorrecto al prender las tareas programadas desde %s", ip)
-                raise HTTPException(status_code=403, detail="PIN incorrecto")
-            limiter.ok(ip)
+        wait, ok = await limiter.comprobar(ip, lambda: bool(pin) and verify(pin, pin_hash))
+        if wait:
+            raise HTTPException(status_code=429, detail="Demasiados intentos", headers={"Retry-After": str(wait)})
+        if not ok:
+            log.warning("PIN incorrecto al prender las tareas programadas desde %s", ip)
+            raise HTTPException(status_code=403, detail="PIN incorrecto")
 
     @router.get("/programadas")
     async def listar():

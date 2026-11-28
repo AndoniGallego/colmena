@@ -186,3 +186,36 @@ def test_stop_recortado_conserva_tiene_estado():
 def test_stop_sin_estado_ni_activo():
     m = g.armar_mensaje({"hook_event_name": "Stop", "last_assistant_message": "hola"}, {})
     assert m["datos"]["stop_hook_active"] is False and m["datos"]["tiene_estado"] is False
+
+
+@pytest.mark.parametrize("evento", ["PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"])
+def test_reenvia_agent_id_de_subagente(evento):
+    m = g.armar_mensaje(base(evento, tool_name="Bash", tool_use_id="t1", agent_id="a1b2c3", agent_type="general-purpose"), {})
+    assert m["datos"]["agent_id"] == "a1b2c3"
+
+
+def test_sin_agent_id_en_hilo_principal():
+    m = g.armar_mensaje(base("PreToolUse", tool_name="Bash", tool_use_id="t1"), {})
+    assert "agent_id" not in m["datos"]
+
+
+@pytest.mark.parametrize("agente", [{"x": 1}, "", "a b", "ag/1", "a" * 129])
+def test_agent_id_invalido_descarta_el_evento(agente):
+    # Sacarle solo el campo lo haría pasar por un evento del hilo principal.
+    assert g.armar_mensaje(base("PreToolUse", tool_name="Bash", tool_use_id="t1", agent_id=agente), {}) is None
+
+
+def test_agent_id_de_128_se_reenvia_entero():
+    m = g.armar_mensaje(base("SubagentStop", agent_id="a" * 128), {})
+    assert m["datos"]["agent_id"] == "a" * 128
+
+
+def test_subagent_stop_se_reenvia_con_agent_id():
+    m = g.armar_mensaje(base("SubagentStop", agent_id="ag1", agent_type="general-purpose"), {})
+    assert m["evento"] == "SubagentStop" and m["datos"]["agent_id"] == "ag1"
+
+
+def test_subagent_stop_se_instala_como_hook():
+    from orquestador.ganchos import definiciones as d
+
+    assert "SubagentStop" in d.definiciones_hooks(d.SCRIPT, espera=120)

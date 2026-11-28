@@ -166,7 +166,7 @@ def test_flujo_completo(rc, armado):
     assert r.status_code == 202
     assert [p.delay for p in armado.progs] == [20]
     rc.portal.call(_correr, armado.progs[0].fn)
-    lineas = ev.de("reunion-linea")
+    lineas = [{k: v for k, v in x.items() if k != "ts"} for x in ev.de("reunion-linea")]
     assert lineas == [{"reunion": rid, "id": "l1", "texto": "¿Hay reembolsos parciales?", "tipo": "pregunta"}]
     assert armado.runner.llamadas[0][1] == str(armado.datos / "reunion-claude")
 

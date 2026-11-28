@@ -10,38 +10,42 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Callable, Literal, Optional
+from typing import Callable, Optional
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.responses import JSONResponse
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError, model_validator
 
 from . import auth
 from .actualizacion import build_router as actualizacion_router
-from .biblioteca import ITEM_ID, Library
-from .sse_gzip import acepta_gzip, comprimir
-from .board import BoardHub, _agents as board_agents, find_session_agent, fingerprint, session_activity
+from .adjuntos_api import build_router as adjuntos_router
+from .avisos_api import build_router as avisos_router
+from .guia_api import build_router as guia_router
+from .reunion_api import build_router as reunion_router
+from .biblioteca import Library
+from .biblioteca_api import build_router as biblioteca_router
+from .memoria_api import build_router as memoria_router
+from .board import BoardHub
 from .fondo import FondoService
 from .cierre import CierreBody, CierreService, PreviewBody
-from .ir_a_pc import IrAPc, IrAPcError
+from .ir_a_pc import IrAPc
 from .limpieza import LimpiezaService
-from .memoria import Demasiado, MemoriaService
-from .config import HANDOFFS_DIR, REPO_ROOT, UPLOADS_DIR, Config, bump_epoch, load_epoch, verify_pin
-from .dialogos import PUSH_TEXTS, DialogService, RespuestaBody
+from .memoria import MemoriaService
+from .config import HANDOFFS_DIR, REPO_ROOT, UPLOADS_DIR, Config, load_epoch, verify_pin
+from .dialogos import PUSH_TEXTS, DialogService
 from .hook_andokit import DetectorHookAndokit
-from .estado_sesiones import EstadoSesiones
+from .estado_sesiones import EstadoSesiones, agentes_del_tablero
 from .ganchos import ajustes as ganchos_ajustes
 from .ganchos.enrutador import Enrutador
-from .permisos import AuditoriaPermisos, PermisoError, PermisosService
-from .digest import SESSION_ID, DigestService
+from .permisos import AuditoriaPermisos, PermisosService
+from .digest import DigestService
 from .hardening import HardeningMiddleware, build_csp
 from .heap import devolver_periodicamente
 from .locks import PaneLocks
 from . import envio_sesion
-from .mensaje import MAX_TEXT, ORIGENES_PUBLICOS, MensajeBody, MensajeService, StopBody
-from .pregunta_sesion import PreguntaBody, PreguntaSesionService
-from .comando_sesion import ComandoSesionBody, ComandoSesionService
+from .mensaje import MAX_TEXT, MensajeBody, MensajeService
+from .pregunta_sesion import PreguntaSesionService
+from .comando_sesion import ComandoSesionService
 from .mrs import GitlabError, MrsService
 from .cambios import CambiosService
 from .mrs_api import Redactor, build_router as mrs_router
@@ -52,30 +56,31 @@ from .trabas_vigia import VigiaTrabas
 from .kit_vista import build_router as kit_router
 from . import piezas as piezas_mod
 from .replies import ReplyTracker
+from .tablero_api import build_router as tablero_router
+from .auth_api import build_routers as auth_routers
+from .spa_api import build_router as spa_router
+from .vivo_api import build_router as vivo_router
+from .pedidos_api import build_router as pedidos_router
+from .terminales_api import build_router as terminales_router, tctx
+from .permisos_api import build_router as permisos_router
+from .eventos_api import build_router as eventos_router
+from .transcripts_api import build_router as transcripts_router
+from .uso_api import build_router as uso_router
+from .sesiones_api import build_router as sesiones_router
+from .cierre_api import build_router as cierre_router
+from .limpieza_api import build_router as limpieza_router
 from .agenda import parse_hora
 from .cierre_dia import CierreDiaAviso, contenido_cierre_dia, frase_resumen_cierre, ramas_sin_integrar
-from .avisos import (
-    KIND_RE as AVISO_KIND_RE,
-    MENSAJE_RE as AVISO_MENSAJE_RE,
-    MR_RE as AVISO_MR_RE,
-    PANE_RE as AVISO_PANE_RE,
-    PEDIDO_RE as AVISO_PEDIDO_RE,
-    SESSION_RE,
-)
 from .colmena_pestana import pedido_desde_comando_bash
 from .nueva_tarea import Worktrees
 from .preparar_copia import ConfianzaPreparar
-from .nueva_terminal import es_repo_colmena, validar_carpeta
+from .nueva_terminal import validar_carpeta
 from .pedidos_pestana import PedidosPestanaStore
 from .mcp_canal import ServidorMcp
 from .mcp_ops import OpsAcciones, OpsLectura, buscador_memoria_trabajo
 from .pedidos_sesion import PedidosSesion
 from .avisos_origen import AvisosOrigen
-from .pedido_cierre import motivo_fin_lote, vista_cierre
-from .presencia import DEVICE_RE
-from .push import NOTCH_PRUEBA_KINDS, EndpointBody, PushService, SubscribeBody, TestBody, _agents, endpoint_allowed
-from .atajos import AtajosBody
-from .orden_tablero import OrdenPestanasBody, OrdenTableroBody, PlegadasBody, SilencioBody
+from .push import PushService, agentes_por_pane
 from .state import StateStore
 from .telemetria import Telemetria
 from .telemetria_respuesta import SeguidorRespuestas
@@ -89,33 +94,28 @@ from .sesiones_viejas import SesionesViejas
 from .uso_claude import project_key
 from .subagentes import SubagentService
 from .tareas import vigilar
-from .transcript import DEFAULT_LIMIT, MAX_LIMIT, TranscriptService
-from .enchufe import NoDisponible, NoExiste, TerminalesError, crear_terminales, sesion_propia
+from .transcript import TranscriptService
+from .enchufe import NoDisponible, TerminalesError, crear_terminales, sesion_propia
 from . import terminal_vivo
 from .engram import ESCRITURA, EngramCliente, argv_docker_guardar
 from .guardian.lanzador import CARPETA_COPILOTO, CARPETA_GUIA, _CONTENEDOR_RE, ConfigInvalida, ajustes_de, rutas_protegidas
 from .copiloto import PuenteCopiloto, relacionada
 from . import mostrar as mostrar_mod
-from . import guia as guia_mod
-from .guia import GuiaError, GuiaStore
+from .guia import GuiaStore
 from .guia_puente import PuenteGuia
-from .reunion import TEMA_MAX as REUNION_TEMA_MAX
-from .reunion import TEXTO_POST_MAX, ReunionError, ReunionStore, ajustes_reunion
+from .reunion import ReunionStore, ajustes_reunion
 from .reunion_detector import Detector
-from .enchufe.ids import ID_RE, valido
-from .traspaso import TraspasoBody, TraspasoError, TraspasoService
-from .guardado import GuardadoService, Lote
-from .mudanza import MudanzaBody, MudanzaService, MudanzaStore, MudarTodasBody, RetomarBody, pid_vivo_proc, remapear_en
+from .traspaso import TraspasoService
+from .dominio import TraspasoError
+from .guardado import GuardadoService
+from .mudanza import MudanzaService, MudanzaStore, pid_vivo_proc, remapear_en
 from .uso import UsoStore
 from .uso_claude import RESCAN_THROTTLE, ClaudeUso, nombres_herdr, project_key
 from .statusline import ctx_dir
-from .variante import proponer
 from . import silencio
 from . import uploads as uploads_mod
 from . import voz as voz_mod
 
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-HANDOFF_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}\.md$")
 KEEPALIVE = 15.0
 BUILD_ID = re.compile(r"const VERSION = '([A-Za-z0-9]{1,32})'")
 
@@ -132,148 +132,8 @@ def build_id(dist: Path, cache: dict) -> str:
         return ""
     return cache.get("id", "")
 MAX_BODY = 64 * 1024
-MAX_LOTE = 12
 PERMISSIONS_POLICY = b"microphone=(self), camera=(), geolocation=(), usb=(), payment=(), display-capture=()"
-MAX_SUBSCRIBERS = 10
-log = logging.getLogger("orquestador.app")
-MISSING_BUILD = (
-    "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>Colmena</title><body style='font-family:system-ui;background:#111;color:#ddd;padding:2rem'>"
-    "<h1>Colmena</h1><p>Falta el build del frontend. Corré <code>npm run build</code> en "
-    "<code>frontend/</code> y recargá.</p>"
-)
-
-
-class LoginBody(BaseModel):
-    pin: str = Field(max_length=128)
-
-
-class QuitarBody(BaseModel):
-    ids: list = Field(max_length=500)
-
-
-class AvisoPruebaBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    kind: str = Field(..., max_length=20)
-    destino: Literal["notch", "celu"]
-
-
-class LeidosBody(BaseModel):
-    """Una marca general (`hasta`) o los avisos de un único destino."""
-    model_config = ConfigDict(extra="forbid")
-    hasta: Optional[StrictInt] = Field(default=None, ge=0)
-    session_id: Optional[str] = Field(default=None, pattern=SESSION_RE.pattern)
-    pane_id: Optional[str] = Field(default=None, pattern=AVISO_PANE_RE.pattern)
-    kind: Optional[str] = Field(default=None, pattern=AVISO_KIND_RE.pattern)
-    mr: Optional[str] = Field(default=None, pattern=AVISO_MR_RE.pattern)
-    mensaje: Optional[str] = Field(default=None, pattern=AVISO_MENSAJE_RE.pattern)
-    endpoint: Optional[str] = Field(default=None, max_length=1024)
-
-    @model_validator(mode="after")
-    def _uno_solo(self):
-        if sum(v is not None for v in (self.hasta, self.session_id, self.pane_id, self.kind, self.mr, self.mensaje)) != 1:
-            raise ValueError("indicá una sola condición")
-        return self
-
-
-class PresenciaBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    visible: StrictBool
-    device: str = Field(pattern=DEVICE_RE.pattern)
-    mirando: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
-    escritorio: Optional[StrictBool] = None
-
-
-NUDO_PID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-
-
-class NudoRespuestaBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-    token: str = Field(..., min_length=1, max_length=64)
-    resultado: dict
-
-
-class NudoSalirBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-
-
-class AbrirEnPcBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    pane_id: str = Field(..., pattern=AVISO_PANE_RE.pattern)
-    titulo: str = Field("", max_length=200)
-
-
-class _ReleasingStream(StreamingResponse):
-    """Libera el lote pase lo que pase: si el cliente se va antes del primer byte, el generador nunca arranca."""
-
-    def __init__(self, content, release, **kwargs):
-        super().__init__(content, **kwargs)
-        self._release = release
-
-    async def __call__(self, scope, receive, send):
-        try:
-            await super().__call__(scope, receive, send)
-        finally:
-            self._release()
-
-
-class LimpiezaItem(BaseModel):
-    tipo: Literal["tab", "workspace"]
-    target_id: str = Field(..., max_length=64)
-
-
-class LimpiezaPreviewBody(BaseModel):
-    items: list[LimpiezaItem] = Field(..., max_length=MAX_LOTE)
-
-
-class LimpiezaEjecutarItem(LimpiezaItem):
-    id: str = Field(..., pattern=r"^[A-Za-z0-9_-]{8,64}$")
-    huella: str = Field(..., max_length=128)
-
-
-class GuardadoAccionBody(BaseModel):
-    lote_id: str = Field(..., max_length=128)
-    accion: Literal["cerrar_igual", "esperar_mas"]
-
-
-class LimpiezaEjecutarBody(BaseModel):
-    lote_id: str = Field(..., pattern=r"^[A-Za-z0-9_-]{8,64}$")
-    dias: Optional[int] = Field(None, ge=1, le=90)
-    items: list[LimpiezaEjecutarItem] = Field(..., min_length=1, max_length=MAX_LOTE)
-    sin_guardar: bool = False
-
-
-class DecidirBody(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    accion: Literal["permitir", "rechazar", "siempre"]
-    motivo: str | None = Field(None, max_length=2000)
-    pin: str | None = None
-    huella_regla: str | None = None
-
-
-class AbrirPedidoBody(BaseModel):
-    huella: str = Field("", max_length=128)
-    forzar: bool = False
-
-
-class EmpezarReunionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., max_length=64)
-    repos: list[str] = Field(default_factory=list, max_length=60)
-    todos: StrictBool = False
-    tema: str = Field("", max_length=REUNION_TEMA_MAX)
-
-
-class TextoReunionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    reunion: str = Field(..., max_length=64)
-    device: str = Field(..., max_length=64)
-    texto: str = Field(..., min_length=1, max_length=TEXTO_POST_MAX)
-
-
+log = logging.getLogger(__name__)
 _MEMORIA_TRABAJO_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
@@ -295,55 +155,11 @@ def guardador_memoria_trabajo(cfg) -> Optional[Callable[[str, str], None]]:
     return guardar
 
 
-class TocarReunionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    reunion: str = Field(..., max_length=64)
-    linea: str = Field(..., pattern=r"^l\d{1,4}$")
-
-
-class MostrarReunionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    reunion: str = Field(..., max_length=64)
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-    pregunta: str = Field("", max_length=mostrar_mod.PREGUNTA_MOSTRAR_MAX)
-    foto: dict
-    imagen: dict
-
-
-class ReunionIdBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    reunion: str = Field(..., max_length=64)
-
-
-class PedirGuiaBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-    pregunta: str = Field(..., max_length=guia_mod.PREGUNTA_MAX)
-    foto: dict
-    imagen: dict
-
-
-class SiguienteGuiaBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-    foto: dict
-    imagen: dict
-
-
-class SalirGuiaBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-
-
 RUTAS_CAPTURA = frozenset({"/api/reunion/mostrar", "/api/guia/pedir", "/api/guia/siguiente"})
 
 
 REPOS_REUNION_MAX = 60
 DEV_ESCANEO_MAX = 200
-
-
-class FocusBody(BaseModel):
-    tab_id: str
 
 
 class SecurityMiddleware:
@@ -384,10 +200,6 @@ class SecurityMiddleware:
                                                                                     send_with_headers)
             return
         await self.app(scope, receive, send_with_headers)
-
-
-def sse(event: str, data) -> str:
-    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 def carpetas_internas(data_directory: Path, carpeta_copiloto: Path, carpeta_guia: Path) -> tuple[str, ...]:
@@ -598,8 +410,9 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     def seguidor_al_tablero(_previous, board) -> None:
         try:
             if board and board.get("terminales") != "sin_conexion":
-                seguidor.revisar({a.get("session_id") for a in board_agents(board) if a.get("session_id")})
+                seguidor.revisar({a.get("session_id") for a in agentes_del_tablero(board) if a.get("session_id")})
         except Exception:
+            log.debug("seguidor_al_tablero: falló (se sigue)", exc_info=True)
             pass
 
     hub.observers.append(seguidor_al_tablero)
@@ -608,7 +421,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         for queue in list(hub.subscribers):
             hub._offer(queue, (event, data))
 
-    from .nudo import NudoStore, validar_respuesta
+    from .nudo import NudoStore
     nudo = NudoStore(lambda queue, item: hub._offer(queue, item))
 
     from .notas import NotasStore
@@ -623,6 +436,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         try:
             telemetria.anotar("pedido", **campos_pedido(item, origen, estado, motivo, pedidos_pestana.wall()))
         except Exception:
+            log.debug("telemetria_pedido: falló (se sigue)", exc_info=True)
             pass
 
     pedidos_pestana.on_final(telemetria_pedido)
@@ -641,6 +455,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         enchufe.conectar_estados(estados)
     hub.estados = estados
     estados.al_cierre_diferido = hub.reaplicar
+    mensajes.al_frenar = estados.interrumpir
     hub.fuente = lambda: ganchos_ajustes.fuente_estado(cfg)
 
     from .recarga import RecargaService, ServidorRecarga, sesiones_desde_board
@@ -665,7 +480,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
 
     def avisar_pedido(p) -> None:
         board = hub.board or {}
-        name = _agents(board).get(p.pane_id, ("Sesión", {}))[0]
+        name = agentes_por_pane(board).get(p.pane_id, ("Sesión", {}))[0]
         texto = PUSH_TEXTS.get(p.herramienta, "Quiere usar una herramienta")
         push.avisar_bloqueo(p.session_id, name, texto)
 
@@ -673,7 +488,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         board = hub.board
         if not board:
             return None
-        agentes = _agents(board)
+        agentes = agentes_por_pane(board)
         if pane_id not in agentes:
             return None
         agent = agentes[pane_id][1]
@@ -711,7 +526,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         }
         if not panes_abiertos:
             return
-        agentes = _agents(board)
+        agentes = agentes_por_pane(board)
         fuente = ganchos_ajustes.fuente_estado(cfg)
         for pane in panes_abiertos:
             if pane not in agentes:
@@ -732,7 +547,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         board = hub.board
         if board:
             nombres = nombres_herdr(board)
-            for agent in board_agents(board):
+            for agent in agentes_del_tablero(board):
                 if agent.get("pane_id") == pane_id and agent.get("session_id") == session_id:
                     nom = nombres.get(session_id) or agent.get("label") or pane_id
                     return nom, pane_id
@@ -756,7 +571,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
 
     mrs.enviar = mrs_enviar
     redactor = redactor or Redactor(cfg, uso, data_directory, data_directory / "mrs-claude")
-    cambios_svc = CambiosService()
+    cambios_svc = CambiosService(bases_get=state.base_cambios)
 
     def mrs_broadcast(version: int) -> None:
         for queue in list(hub.subscribers):
@@ -830,601 +645,17 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_session)])
     public.include_router(actualizacion_router(data_directory / "actualizaciones", lambda: cfg.app_origin))
 
-    @public.post("/login")
-    async def login(body: LoginBody, request: Request):
-        ip = request.client.host if request.client else "?"
-        async with limiter.gate:
-            wait = limiter.retry_after(ip)
-            if wait:
-                return JSONResponse({"detail": "demasiados intentos"}, status_code=429,
-                                    headers={"Retry-After": str(wait)})
-            if not await asyncio.to_thread(verify_pin, body.pin, cfg.pin):
-                limiter.fail(ip)
-                log.warning("login fallido desde %s", ip)
-                raise HTTPException(status_code=401, detail="PIN incorrecto")
-            limiter.ok(ip)
-        log.info("login ok desde %s", ip)
-        response = JSONResponse({"ok": True})
-        response.set_cookie(auth.COOKIE_NAME, auth.sign_session(secret, epoch=epoch[0]), max_age=auth.COOKIE_TTL,
-                            httponly=True, samesite="strict", path="/", secure=True)
-        return response
+    api.include_router(tablero_router(hub=hub, state=state, emit_all=emit_all, app_state=app.state))
+    api.include_router(sesiones_router(digests=digests, enchufe=enchufe, handoffs_dir=handoffs_dir, hub=hub, mensajes=mensajes, pregunta_sesion=pregunta_sesion, traspasos=traspasos))
 
-    @api.post("/logout")
-    async def logout():
-        tacciones.ventana.cerrar()
-        response = JSONResponse({"ok": True})
-        response.delete_cookie(auth.COOKIE_NAME, path="/", secure=True, httponly=True, samesite="strict")
-        return response
+    api.include_router(cierre_router(cierres=cierres, guardado=guardado, mudanzas=mudanzas, sombra=sombra))
 
-    @api.post("/sessions/revoke-all")
-    async def revoke_all():
-        epoch[0] = bump_epoch(data_directory)
-        tacciones.ventana.cerrar()
-        response = JSONResponse({"ok": True})
-        response.delete_cookie(auth.COOKIE_NAME, path="/", secure=True, httponly=True, samesite="strict")
-        return response
+    api.include_router(limpieza_router(cierres=cierres, guardado=guardado, hub=hub, limpieza=limpieza,
+                                       copias_huerfanas=lambda abiertos: tacciones.copias_huerfanas(abiertos)))
 
-    @api.get("/me")
-    async def me():
-        return {"ok": True}
+    api.include_router(permisos_router(dialogos=dialogos, hub=hub, permisos=permisos))
 
-    @api.get("/board")
-    async def board():
-        try:
-            return await hub.current()
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
 
-    @api.get("/tablero/orden")
-    async def tablero_orden_get():
-        return {"orden": state.orden_tablero(), "pestanas": state.orden_pestanas(), "plegadas": state.plegadas(),
-                "silenciadas": state.silenciadas()}
-
-    @api.put("/tablero/orden")
-    async def tablero_orden_put(body: OrdenTableroBody):
-        orden = body.orden
-        state.set_orden_tablero(orden)
-        emit_all("orden_tablero", {"orden": orden})
-        if not orden:
-            had = bool(state.orden_pestanas())
-            state.clear_orden_pestanas()
-            if had:
-                emit_all("orden_pestanas", {"grupo": "", "orden": []})
-        return {"ok": True}
-
-    @api.get("/atajos")
-    async def atajos_get():
-        return {"atajos": state.atajos()}
-
-    @api.put("/atajos")
-    async def atajos_put(body: AtajosBody):
-        state.set_atajos(body.atajos)
-        return {"ok": True}
-
-    @api.put("/tablero/orden-pestanas")
-    async def tablero_orden_pestanas_put(body: OrdenPestanasBody):
-        grupo = body.grupo
-        orden = body.orden
-        state.set_orden_pestanas_grupo(grupo, orden)
-        emit_all("orden_pestanas", {"grupo": grupo, "orden": orden})
-        return {"ok": True}
-
-    @api.put("/tablero/plegadas")
-    async def tablero_plegadas_put(body: PlegadasBody):
-        plegadas = body.plegadas
-        state.set_plegadas(plegadas)
-        emit_all("plegadas", {"plegadas": plegadas})
-        return {"ok": True}
-
-    @api.put("/sesiones/{sid}/silencio")
-    async def sesion_silencio_put(sid: str, body: SilencioBody):
-        if not SESSION_RE.match(sid):
-            raise HTTPException(status_code=400, detail="sid inválido")
-        state.set_silenciada(sid, body.on)
-        emit_all("silenciadas", {"silenciadas": state.silenciadas()})
-        return {"ok": True}
-
-    @api.post("/sesiones/{sid}/ir-a-pc")
-    async def sesion_ir_a_pc(sid: str):
-        if not SESSION_RE.match(sid):
-            raise HTTPException(status_code=400, detail="sid inválido")
-        try:
-            agent = find_session_agent(await hub.current(), sid)
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        if not agent:
-            raise HTTPException(status_code=404, detail="sesión no encontrada")
-        try:
-            await app.state.ir_a_pc.abrir(sid, agent.get("pane_id"), agent.get("title") or agent.get("doing") or "")
-        except IrAPcError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-        return {"ok": True}
-
-    @api.get("/sesiones/{sid}/cambios")
-    async def sesion_cambios(sid: str, refrescar: bool = False):
-        if not SESSION_RE.match(sid):
-            raise HTTPException(status_code=400, detail="sid inválido")
-        try:
-            agent = find_session_agent(await hub.current(), sid)
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        if not agent:
-            raise HTTPException(status_code=404, detail="sesión no encontrada")
-        try:
-            carpeta = validar_carpeta(agent.get("cwd") or "", cfg.plan_cwds_con_self())
-        except TraspasoError:
-            raise HTTPException(status_code=403, detail="La carpeta de la sesión no está entre las permitidas")
-        return await cambios_svc.cambios(carpeta, refrescar=refrescar)
-
-    @api.get("/events")
-    async def events(request: Request, cid: str = "", pc: int = 0):
-        if len(hub.subscribers) >= MAX_SUBSCRIBERS:
-            raise HTTPException(status_code=503, detail="demasiados clientes conectados")
-        device = cid if DEVICE_RE.match(cid) else ""
-        queue = hub.subscribe()
-        es_pc = bool(device) and pc == 1
-
-        async def stream():
-            last = None
-            seen: dict = {}
-            if device:
-                push.presencia.connect(device)
-            if es_pc:
-                nudo.pc_conectada(device, queue)
-                reunion.pc_volvio(device, queue)
-                guia.pc_conectada(device, queue)
-            try:
-                yield sse("build", {"id": build_id(dist, build_cache)})
-                try:
-                    first = await hub.current()
-                    last = hub.fp_for(first)
-                    seen = session_activity(first)
-                    yield sse("board", first)
-                except (TerminalesError, OSError, ValueError):
-                    pass
-                while True:
-                    try:
-                        board = await asyncio.wait_for(queue.get(), KEEPALIVE)
-                    except asyncio.TimeoutError:
-                        # Evento con nombre (no comentario) para que el cliente detecte conexiones muertas.
-                        yield sse("ping", {"build": build_id(dist, build_cache)})
-                        continue
-                    if isinstance(board, tuple):
-                        yield sse(*board)
-                        continue
-                    fp = hub.fp_for(board)
-                    if fp != last:
-                        last = fp
-                        yield sse("board", board)
-                        current = session_activity(board)
-                        for session_id, mtime in current.items():
-                            if seen.get(session_id) not in (None, mtime):
-                                yield sse("session", {"session_id": session_id, "mtime": mtime})
-                        seen = current
-            finally:
-                if es_pc:
-                    nudo.pc_desconectada(device, queue)
-                    reunion.pc_caida(device, queue)
-                    guia.pc_desconectada(device, queue)
-                if device:
-                    push.presencia.disconnect(device)
-                hub.unsubscribe(queue)
-
-        headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
-        body = stream()
-        if cfg.sse_gzip and acepta_gzip(request.headers.get("accept-encoding", "")):
-            body = comprimir(body)
-            headers["Content-Encoding"] = "gzip"
-            headers["Vary"] = "Accept-Encoding"
-        return StreamingResponse(body, media_type="text/event-stream", headers=headers)
-
-    @api.get("/sessions/{session_id}/digest")
-    async def digest(session_id: str, turns: int = 8):
-        result = await asyncio.to_thread(digests.summary, session_id, min(max(turns, 1), 50))
-        if result is None:
-            raise HTTPException(status_code=404, detail="transcript no encontrado")
-        return result
-
-    @api.post("/focus")
-    async def focus(body: FocusBody):
-        if not valido(ID_RE, body.tab_id):
-            raise HTTPException(status_code=422, detail="tab_id inválido")
-        try:
-            board = await hub.current()
-            workspace_id = next((w["id"] for w in board["workspaces"]
-                                 if any(t["id"] == body.tab_id for t in w["tabs"])), None)
-            if workspace_id is None:
-                raise HTTPException(status_code=404, detail="tab desconocido")
-            await enchufe.enfocar(body.tab_id)
-        except NoExiste:
-            raise HTTPException(status_code=404, detail="tab desconocido")
-        except TerminalesError as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        return {"ok": True}
-
-    @api.get("/handoffs/{name}")
-    async def handoff(name: str):
-        if not HANDOFF_NAME_RE.match(name):
-            raise HTTPException(status_code=404, detail="brief no encontrado")
-        base = handoffs_dir.resolve()
-        path = (base / name).resolve()
-        if path.parent != base or not path.is_file():
-            raise HTTPException(status_code=404, detail="brief no encontrado")
-        return {"name": name, "text": await asyncio.to_thread(path.read_text, "utf-8", "replace")}
-
-    @api.post("/traspaso/execute")
-    async def traspaso_execute(request: Request):
-        try:
-            body = TraspasoBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return await traspasos.execute(body)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.post("/traspaso/variante")
-    async def traspaso_variante(request: Request):
-        try:
-            body = TraspasoBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            message = proponer(body, hub.board or {"workspaces": []}, handoffs_dir)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-        return {"message": message}
-
-    @api.post("/mensaje/execute")
-    async def mensaje_execute(request: Request):
-        try:
-            body = MensajeBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        if body.origen not in ORIGENES_PUBLICOS:
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return await mensajes.execute(body)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.get("/sessions/{session_id}/pregunta")
-    async def session_pregunta(session_id: str):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        try:
-            return JSONResponse(await pregunta_sesion.leer(session_id), headers={"Cache-Control": "no-store"})
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.post("/sessions/{session_id}/pregunta/responder")
-    async def session_pregunta_responder(session_id: str, request: Request):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        try:
-            body = PreguntaBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return await pregunta_sesion.responder(session_id, body)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.post("/sessions/stop")
-    async def session_stop(request: Request):
-        try:
-            body = StopBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return await mensajes.stop(body)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.post("/close/preview")
-    async def close_preview(request: Request):
-        try:
-            body = PreviewBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return await cierres.preview(body)
-        except TraspasoError as exc:
-            return JSONResponse({"detail": exc.detail, **exc.extra}, status_code=exc.status)
-
-    @api.post("/close/execute")
-    async def close_execute(request: Request):
-        try:
-            body = CierreBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        if body.origen in ("plan", "pedido-pestana"):
-            raise HTTPException(status_code=400, detail="origen inválido")
-        try:
-            out = await guardado.iniciar_uno(body, sin_guardar=body.sin_guardar)
-        except TraspasoError as exc:
-            return JSONResponse({"detail": exc.detail, **exc.extra}, status_code=exc.status)
-        return {"ok": True, "guardando": out.public()} if isinstance(out, Lote) else out
-
-    @api.get("/mudanza")
-    async def mudanza_candidatas():
-        return await mudanzas.candidatas()
-
-    async def _mudanza(request: Request, modelo, accion):
-        try:
-            body = modelo.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return await accion(body)
-        except TraspasoError as exc:
-            return JSONResponse({"detail": exc.detail, **exc.extra}, status_code=exc.status)
-
-    @api.post("/mudanza/execute")
-    async def mudanza_execute(request: Request):
-        return await _mudanza(request, MudanzaBody, mudanzas.mudar)
-
-    @api.post("/mudanza/todas")
-    async def mudanza_todas(request: Request):
-        return await _mudanza(request, MudarTodasBody, mudanzas.mudar_todas)
-
-    @api.post("/mudanza/retomar")
-    async def mudanza_retomar(request: Request):
-        return await _mudanza(request, RetomarBody, mudanzas.retomar)
-
-    @api.get("/close/guardado")
-    async def close_guardado_lista():
-        return {"lotes": guardado.listar()}
-
-    @api.post("/close/guardado")
-    async def close_guardado_accion(request: Request):
-        try:
-            body = GuardadoAccionBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return {"guardando": await guardado.accion(body.lote_id, body.accion)}
-        except TraspasoError as exc:
-            return JSONResponse({"detail": exc.detail, **exc.extra}, status_code=exc.status)
-
-    @api.get("/ganchos/sombra")
-    def ganchos_sombra(dias: int = Query(7, ge=1, le=30)):
-        return {"dias": sombra.resumen(dias)}
-
-    @api.get("/limpieza/candidatos")
-    async def limpieza_candidatos(dias: Optional[int] = None):
-        if dias is not None and not 1 <= dias <= 90:
-            raise HTTPException(status_code=422, detail="dias fuera de rango")
-        try:
-            return await limpieza.candidatos(dias)
-        except (TerminalesError, TraspasoError):
-            raise HTTPException(status_code=502, detail="Las terminales no responden")
-
-    @api.post("/limpieza/preview")
-    async def limpieza_preview(request: Request):
-        try:
-            body = LimpiezaPreviewBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        out = []
-        for item in body.items:
-            try:
-                out.append({"tipo": item.tipo, "target_id": item.target_id,
-                            "preview": await cierres.preview(PreviewBody(tipo=item.tipo, target_id=item.target_id))})
-            except TraspasoError as exc:
-                out.append({"tipo": item.tipo, "target_id": item.target_id, "error": exc.detail, **exc.extra})
-        return out
-
-    @api.post("/limpieza/ejecutar")
-    async def limpieza_ejecutar(request: Request):
-        try:
-            body = LimpiezaEjecutarBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        if limpieza.lote_activo:
-            raise HTTPException(status_code=409, detail="ya hay una limpieza en curso")
-        limpieza.lote_activo = True
-
-        async def close_one(item: LimpiezaEjecutarItem) -> dict:
-            """Sin guardado (a pedido del usuario): se cierra de a uno, como antes."""
-            try:
-                if not await limpieza.sigue_siendo_candidato(item.tipo, item.target_id, body.dias):
-                    return {"target_id": item.target_id, "ok": False, "salteado": True,
-                            "error": "Cambió, revisalo de nuevo"}
-                result = await guardado.iniciar_uno(CierreBody(
-                    id=item.id, tipo=item.tipo, target_id=item.target_id, huella=item.huella, origen="limpieza",
-                    lote_id=body.lote_id), sin_guardar=True)
-                return {"target_id": item.target_id, "ok": True, "sesiones": result.get("sesiones", [])}
-            except TraspasoError as exc:
-                return {"target_id": item.target_id, "ok": False, "salteado": True, "error": exc.detail}
-            except (TerminalesError, ValueError):
-                return {"target_id": item.target_id, "ok": False, "salteado": True, "error": "No pude revisarlo"}
-
-        async def stream_sin_guardar():
-            cerrados = salteados = 0
-            try:
-                for item in body.items:
-                    if await request.is_disconnected():
-                        break
-                    task = asyncio.ensure_future(close_one(item))
-                    try:
-                        result = await asyncio.shield(task)
-                    except asyncio.CancelledError:
-                        await asyncio.gather(task, return_exceptions=True)
-                        raise
-                    cerrados += 1 if result["ok"] else 0
-                    salteados += 0 if result["ok"] else 1
-                    yield sse("item", result)
-                yield sse("fin", {"cerrados": cerrados, "salteados": salteados})
-            finally:
-                limpieza.lote_activo = False
-
-        def resultado_item(item: LimpiezaEjecutarItem, target: dict) -> dict:
-            if target["estado"] == "cerrado":
-                return {"target_id": item.target_id, "ok": True, "sesiones": (target.get("resultado") or {}).get("sesiones", [])}
-            return {"target_id": item.target_id, "ok": False, "salteado": True,
-                    "error": target["error"] or "No se cerró: revisalo"}
-
-        async def stream_con_guardado():
-            """Un solo lote para toda la limpieza (spec 20.3 / 16): un pedido a todas las sesiones, un timeout, y la
-            hoja ve el estado "guardando" por el evento `guardando`. Nunca cierra por vencimiento: lo decide el usuario."""
-            cerrados = salteados = 0
-            emitidos: set = set()
-            por_id = {i.id: i for i in body.items}
-            lote_id = body.lote_id
-            cola: asyncio.Queue = asyncio.Queue()
-            tarea = None
-            try:
-                entradas = []
-                for item in body.items:
-                    try:
-                        if await limpieza.sigue_siendo_candidato(item.tipo, item.target_id, body.dias):
-                            entradas.append((item.id, CierreBody(
-                                id=item.id, tipo=item.tipo, target_id=item.target_id, huella=item.huella,
-                                origen="limpieza", lote_id=body.lote_id), item.huella))
-                            continue
-                        error = "Cambió, revisalo de nuevo"
-                    except (TerminalesError, TraspasoError, ValueError):
-                        error = "No pude revisarlo"
-                    salteados += 1
-                    yield sse("item", {"target_id": item.target_id, "ok": False, "salteado": True, "error": error})
-                if entradas:
-                    tarea = asyncio.ensure_future(guardado.iniciar_tanda(
-                        lote_id, entradas, origen="limpieza", listener=lambda l: cola.put_nowait(l.public())))
-                    tarea.add_done_callback(lambda t: cola.put_nowait(None))
-                while entradas:
-                    pub = await cola.get()
-                    if pub is None:
-                        if tarea.cancelled() or tarea.exception() is not None:
-                            for key, _cuerpo, _h in entradas:
-                                if key not in emitidos:
-                                    salteados += 1
-                                    yield sse("item", {"target_id": por_id[key].target_id, "ok": False, "salteado": True,
-                                                       "error": "No pude revisarlo"})
-                            break
-                        continue
-                    yield sse("guardando", pub)
-                    for target in pub["targets"]:
-                        if target["key"] in emitidos or target["estado"] not in ("cerrado", "error", "cancelado"):
-                            continue
-                        emitidos.add(target["key"])
-                        result = resultado_item(por_id[target["key"]], target)
-                        cerrados += 1 if result["ok"] else 0
-                        salteados += 0 if result["ok"] else 1
-                        yield sse("item", result)
-                    if pub["terminado"]:
-                        break
-                yield sse("fin", {"cerrados": cerrados, "salteados": salteados})
-            finally:
-                if tarea is not None and not tarea.done():
-                    tarea.cancel()
-                actual = guardado.lote(lote_id)
-                if actual is not None and not actual.terminado:
-                    guardado.cancelar(lote_id)
-                limpieza.lote_activo = False
-
-        stream = stream_sin_guardar if body.sin_guardar else stream_con_guardado
-
-        def release() -> None:
-            limpieza.lote_activo = False
-
-        return _ReleasingStream(stream(), release, media_type="text/event-stream",
-                                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-
-    @api.get("/sessions/{session_id}/dialog")
-    async def session_dialog(session_id: str):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        try:
-            return await dialogos.read(session_id)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.get("/permisos")
-    def permisos_listar():
-        return {"pedidos": permisos.listar()}
-
-    @api.get("/permisos/registro")
-    def permisos_registro():
-        board = hub.board
-        nombres = nombres_herdr(board)
-        items = []
-        for row in permisos.auditoria.leer_clasificados():
-            pane_id = row.get("pane_id")
-            session_id = row.get("session_id")
-            sesion = None
-            if pane_id and session_id and board:
-                for agent in board_agents(board):
-                    if agent.get("pane_id") == pane_id and agent.get("session_id") == session_id:
-                        sesion = nombres.get(session_id)
-                        break
-            items.append({**row, "sesion": sesion})
-        return {"items": items}
-
-    @api.post("/permisos/{pedido_id}/decidir")
-    async def permisos_decidir(pedido_id: str, body: DecidirBody, request: Request):
-        if body.accion == "siempre":
-            try:
-                await dialogos.verificar_pin(
-                    body.pin, request.client.host if request.client else "?"
-                )
-            except TraspasoError as exc:
-                headers = (
-                    {"Retry-After": str(exc.extra["retry_after"])}
-                    if "retry_after" in exc.extra
-                    else None
-                )
-                return JSONResponse(
-                    {"detail": exc.detail}, status_code=exc.status, headers=headers
-                )
-        try:
-            return await permisos.decidir(
-                pedido_id, body.accion, body.motivo, body.huella_regla
-            )
-        except PermisoError as exc:
-            return JSONResponse({"detail": exc.detalle}, status_code=exc.status)
-        except TraspasoError as exc:
-            headers = (
-                {"Retry-After": str(exc.extra["retry_after"])}
-                if "retry_after" in exc.extra
-                else None
-            )
-            return JSONResponse(
-                {"detail": exc.detail}, status_code=exc.status, headers=headers
-            )
-
-    @api.post("/sessions/dialog/answer")
-    async def dialog_answer(request: Request):
-        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-            raise HTTPException(status_code=415, detail="Content-Type debe ser application/json")
-        try:
-            body = RespuestaBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            # Sin el detalle de pydantic: devolvería el cuerpo recibido, que puede traer el PIN.
-            raise HTTPException(status_code=422, detail="cuerpo inválido")
-        try:
-            return await dialogos.answer(body, request.client.host if request.client else "?")
-        except TraspasoError as exc:
-            headers = {"Retry-After": str(exc.extra["retry_after"])} if "retry_after" in exc.extra else None
-            return JSONResponse({"detail": exc.detail}, status_code=exc.status, headers=headers)
-
-    @api.get("/terminales/{pane_id}/salida")
-    async def terminal_salida(pane_id: str, rev: str = ""):
-        if len(rev) > 64:
-            raise HTTPException(status_code=400, detail="rev inválido")
-        try:
-            data = await terminales.salida(pane_id, rev)
-        except TraspasoError as exc:
-            headers = {"Retry-After": str(exc.extra["retry_after"])} if "retry_after" in exc.extra else None
-            return JSONResponse({"detail": exc.detail}, status_code=exc.status, headers=headers)
-        return JSONResponse(data, headers={"Cache-Control": "no-store"})
-
-    def tctx(request: Request) -> tacc.Ctx:
-        return tacc.Ctx(ip=request.client.host if request.client else "?",
-                        user=request.headers.get("tailscale-user-login", "")[:80],
-                        device=request.headers.get("user-agent", "")[:80],
-                        cookie=request.cookies.get(auth.COOKIE_NAME, ""),
-                        token=request.headers.get(tacc.HEADER_TOKEN, ""))
 
     async def tnotify(title: str, body: str, tag: str, pane_id: str = "") -> None:
         await asyncio.wait_for(push.dispatch_terminal(title, body, tag, pane_id), 3)
@@ -1440,7 +671,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
             sess = agent.get("agent_session") or {}
             if sess.get("kind") == "id" and isinstance(sess.get("value"), str):
                 out.add(sess["value"])
-        for agent in board_agents(board):
+        for agent in agentes_del_tablero(board):
             sid = agent.get("session_id")
             if isinstance(sid, str) and sid:
                 out.add(sid)
@@ -1462,7 +693,11 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
                                      worktrees=worktrees_nt, cierres=cierres,
                                      fijados=lambda: hub.pinned,
                                      confianza=confianza_preparar, preparar=lambda: cfg.preparar,
-                                     puertos_colmena=lambda: frozenset({cfg.port, cfg.viewer_port}))
+                                     puertos_colmena=lambda: frozenset({cfg.port, cfg.viewer_port}),
+                                     cwd_de_pane=lambda pane: next(
+                                         ((a["cwd"], a.get("title") or pane, a.get("session_id") or "")
+                                          for a in agentes_del_tablero(hub.board or {})
+                                          if a.get("pane_id") == pane and a.get("cwd")), None))
     app.state.tacciones = tacciones
     comando_sesion = ComandoSesionService(lambda: hub.refresh(force=True), digests, enchufe, locks, tacciones.audit,
                                           tacciones.limit, escritura, tnotify,
@@ -1479,105 +714,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     app.state.mensajes = mensajes
     app.state.pregunta_sesion = pregunta_sesion
 
-    def tfail(exc: TraspasoError) -> JSONResponse:
-        headers = {"Retry-After": str(exc.extra["retry_after"])} if "retry_after" in exc.extra else None
-        cuerpo = {"detail": exc.detail, **{k: exc.extra[k] for k in ("codigo", "confianza") if k in exc.extra}}
-        return JSONResponse(cuerpo, status_code=exc.status, headers=headers)
 
-    async def tbody(request: Request, model):
-        # Sin el detalle de pydantic: devolvería el cuerpo recibido.
-        try:
-            return model.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-
-    @api.get("/terminales/config")
-    async def terminales_config():
-        body = dict(tacciones.config())
-        body["vivo"] = vivo_habilitado()
-        return JSONResponse(body, headers={"Cache-Control": "no-store"})
-
-    @api.get("/terminales/auditoria")
-    async def terminales_auditoria(limit: int = 20):
-        return JSONResponse(tacciones.entradas(limit), headers={"Cache-Control": "no-store"})
-
-    @api.get("/terminales/carpetas")
-    async def terminales_carpetas():
-        return JSONResponse(await tacciones.carpetas_disponibles(), headers={"Cache-Control": "no-store"})
-
-    @api.post("/terminales/preview")
-    async def terminales_preview(request: Request):
-        body = await tbody(request, tacc.PreviewBody)
-        try:
-            return JSONResponse(await tacciones.preview(body), headers={"Cache-Control": "no-store"})
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/terminales/nueva")
-    async def terminales_nueva(request: Request):
-        body = await tbody(request, tacc.NuevaBody)
-        try:
-            return JSONResponse(await tacciones.nueva(tctx(request), body), headers={"Cache-Control": "no-store"})
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/terminales/nueva-tarea")
-    async def terminales_nueva_tarea(request: Request):
-        body = await tbody(request, tacc.NuevaTareaBody)
-        try:
-            creado = await tacciones.nueva_tarea(tctx(request), body)
-        except TraspasoError as exc:
-            return tfail(exc)
-        sin_pegar = [] if creado.get("repetido") else \
-            await pegar_mensajes_nuevos(creado, f"ntm-{body.id[:40]}", body.nombre or creado["tarea"])
-        out = {"ok": True, "pane_id": creado["pane_id"], "ruta": creado["ruta"], "rama": creado["rama"]}
-        if sin_pegar:
-            out["pegado"] = False
-        if "preparar" in creado:
-            out["preparar"] = creado["preparar"]
-        return JSONResponse(out, headers={"Cache-Control": "no-store"})
-
-    @api.post("/terminales/nueva-tarea/confiar")
-    async def terminales_confiar_preparar(request: Request):
-        body = await tbody(request, tacc.ConfiarPrepararBody)
-        try:
-            return JSONResponse(await tacciones.confiar_preparar(tctx(request), body),
-                                headers={"Cache-Control": "no-store"})
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/terminales/nueva-tarea/borrar-copia")
-    async def terminales_borrar_copia(request: Request):
-        body = await tbody(request, tacc.BorrarCopiaBody)
-        try:
-            return JSONResponse(await tacciones.borrar_copia(tctx(request), body), headers={"Cache-Control": "no-store"})
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.get("/sesiones/viejas")
-    async def sesiones_viejas_list(q: str = ""):
-        return JSONResponse(
-            await asyncio.to_thread(tacciones.listar_sesiones_viejas, q),
-            headers={"Cache-Control": "no-store"},
-        )
-
-    @api.post("/sesiones/viejas/retomar")
-    async def sesiones_viejas_retomar(request: Request):
-        try:
-            body = tacc.RetomarViejaBody.model_validate(await request.json())
-        except ValidationError as exc:
-            raise HTTPException(status_code=422, detail="cuerpo inválido") from exc
-        try:
-            return JSONResponse(
-                await tacciones.retomar_sesion_vieja(tctx(request), body),
-                headers={"Cache-Control": "no-store"},
-            )
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.get("/pedidos-pestana")
-    async def pedidos_pestana_listar():
-        return JSONResponse(pedidos_pestana.listar_pendientes(), headers={"Cache-Control": "no-store"})
 
     async def pegar_mensajes_nuevos(creado: dict, base_id: str, destino: str, origen: str = "manual") -> list:
         """Pega el mensaje inicial en cada Claude recién abierto; devuelve las filas que no se pudieron pegar."""
@@ -1668,8 +805,9 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         programar=reunion_opts.get("programar") or (lambda d, fn: asyncio.get_running_loop().call_later(d, fn)),
         lanzar=lanzar_reunion, pc_objetivo=nudo.pc_objetivo,
         reunion_activa=lambda: (reunion.snapshot() or {}).get("estado") in REUNION_ACTIVA,
-        registrar_foto=nudo.registrar_foto, soltar_nudo=soltar_nudo_guia)
+        registrar_foto=nudo.registrar_foto, soltar_nudo=soltar_nudo_guia, anotar=telemetria.anotar)
     nudo.es_guia = guia.es_guia
+    nudo.al_dibujo_guia = guia.al_senalar
     estados.al_stop.append(guia.al_stop)
     app.state.guia = guia
     app.state.puente_guia = puente_guia
@@ -1712,7 +850,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
             if hijo.name.startswith(".") or hijo.is_symlink() or not hijo.is_dir():
                 continue
             sumar(os.path.realpath(hijo))
-        for agente in board_agents(hub.board or {}):
+        for agente in agentes_del_tablero(hub.board or {}):
             cwd = agente.get("cwd")
             if not isinstance(cwd, str) or not cwd:
                 continue
@@ -1722,948 +860,133 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
                 continue
         return out
 
-    def error_reunion(exc: ReunionError, no_existe: int = 404) -> HTTPException:
-        return HTTPException(status_code=no_existe if exc.status == 404 else exc.status, detail=exc.mensaje)
+    api.include_router(reunion_router(reunion=reunion, guia=guia, repos_reunion=repos_reunion, ctx_reunion=ctx_reunion,
+                                      tctx=tctx, lanzar_reunion=lanzar_reunion))
+    api.include_router(guia_router(guia))
+    api.include_router(eventos_router(build_cache=build_cache, build_id=build_id, cfg=cfg, dist=dist, guia=guia, hub=hub,
+                                      keepalive=lambda: KEEPALIVE, nudo=nudo, push=push, reunion=reunion))
 
-    def misma_reunion(rid: str) -> None:
-        if (reunion.snapshot() or {}).get("reunion") != rid:
-            raise HTTPException(status_code=409, detail="No hay una reunión con ese id.")
+    # ── despertadores: mensajes de una sola vez que sobreviven al reinicio ──
+    from .despertadores import SIN_TABLERO, Despertadores, FiltroStop
+    from .despertadores_api import build_router as despertadores_router
 
-    @api.get("/reunion/repos")
-    async def reunion_repos():
-        repos = await asyncio.to_thread(repos_reunion)
-        return JSONResponse({"repos": repos, "todos": str(Path.home() / "development")},
-                            headers={"Cache-Control": "no-store"})
+    ws_protegidos = {w.strip().casefold() for w in (cfg.protected_workspaces or [])}
 
-    @api.post("/reunion/empezar")
-    async def reunion_empezar(body: EmpezarReunionBody, request: Request):
-        if not DEVICE_RE.match(body.device):
-            raise HTTPException(status_code=422, detail="dispositivo inválido")
-        permitidas = {r["ruta"] for r in await asyncio.to_thread(repos_reunion)}
-        if any(r not in permitidas for r in body.repos):
-            raise HTTPException(status_code=422, detail="Ese repo no está en la lista.")
-        ctx_reunion[0] = tctx(request)
-        try:
-            resultado = await reunion.empezar(body.device, list(dict.fromkeys(body.repos)), body.todos, body.tema)
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
-        lanzar_reunion(guia.por_reunion())
-        return resultado
+    def _agente_del_board(pane_id: str) -> Optional[tuple[str, dict]]:
+        for ws in (hub.board or {}).get("workspaces", []):
+            for tab in ws.get("tabs", []):
+                for agent in tab.get("agents", []):
+                    if agent.get("pane_id") == pane_id:
+                        return ws.get("label") or agent.get("title") or pane_id, agent
+        return None
 
-    @api.post("/reunion/texto", status_code=202)
-    async def reunion_texto(body: TextoReunionBody):
-        try:
-            reunion.texto(body.reunion, body.device, body.texto)
-        except ReunionError as exc:
-            raise error_reunion(exc, 409) from None
-        return {"ok": True}
+    def _estado_para_despertar(pane_id: str) -> Optional[str]:
+        if hub.board is None:  # recién arrancado: sin el primer snapshot no se sabe si la sesión está
+            return SIN_TABLERO
+        hallado = _agente_del_board(pane_id)
+        return None if hallado is None else (hallado[1].get("status") or "unknown")
 
-    @api.post("/reunion/tocar", status_code=202)
-    async def reunion_tocar(body: TocarReunionBody):
-        misma_reunion(body.reunion)
-        try:
-            return {"estado": await reunion.tocar(body.reunion, body.linea)}
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
+    def _destino_prohibido(pane_id: str) -> Optional[str]:
+        if pane_id in {p for p in (hub.self_pane_id, env_pane) if p}:
+            return "No se le puede programar un despertador al orquestador."
+        for ws in (hub.board or {}).get("workspaces", []):
+            if (ws.get("label") or "").strip().casefold() not in ws_protegidos:
+                continue
+            if any(a.get("pane_id") == pane_id for tab in ws.get("tabs", []) for a in tab.get("agents", [])):
+                return "Esa sesión está en el workspace protegido: no se le programan despertadores."
+        return None
 
-    @api.post("/reunion/descartar", status_code=202)
-    async def reunion_descartar(body: TocarReunionBody):
-        misma_reunion(body.reunion)
-        try:
-            return {"estado": await reunion.descartar(body.reunion, body.linea)}
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
+    async def _mandar_despertador(pane_id: str, texto: str, ident: str) -> None:
+        hallado = _agente_del_board(pane_id)
+        await mensajes.execute(MensajeBody(id=ident[:64], pane_id=pane_id, texto=texto[:MAX_TEXT], origen="programada",
+                                           destino=hallado[0] if hallado else pane_id))
 
-    @api.post("/reunion/anotar", status_code=202)
-    async def reunion_anotar(body: TocarReunionBody):
-        misma_reunion(body.reunion)
-        try:
-            return await reunion.anotar(body.reunion, body.linea)
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
+    async def _avisar_despertador(titulo: str, cuerpo: str, pane_id: str) -> None:
+        await tnotify(titulo, cuerpo, f"dsp-{pane_id}", pane_id)
 
-    @api.post("/reunion/memoria", status_code=202)
-    async def reunion_memoria(body: TocarReunionBody):
-        misma_reunion(body.reunion)
-        try:
-            return await reunion.guardar_en_memoria(body.reunion, body.linea)
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
+    despertadores = Despertadores(data_directory, mandar=_mandar_despertador, estado_de=_estado_para_despertar,
+                                  avisar=_avisar_despertador, emit=lambda: emit_all("despertadores", {}),
+                                  destino_prohibido=_destino_prohibido)
+    app.state.despertadores = despertadores
+    filtro_stop = FiltroStop(estados)
 
-    @api.post("/reunion/preguntar-ultimo", status_code=202)
-    async def reunion_preguntar_ultimo(body: ReunionIdBody):
-        misma_reunion(body.reunion)
-        try:
-            return {"linea": await reunion.preguntar_ultimo(body.reunion)}
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
+    # ── vigilancia de pipelines: solo lee GitLab; el error de un job va a la sesión con Mandar / No ──
+    from .vigilancia import VigilanciaPipelines, es_comando_de_push
 
-    @api.post("/reunion/mostrar", status_code=202)
-    async def reunion_mostrar(body: MostrarReunionBody):
-        misma_reunion(body.reunion)
-        try:
-            imagen = await asyncio.to_thread(mostrar_mod.decodificar_imagen, body.imagen)
-            foto = await asyncio.to_thread(mostrar_mod.validar_foto, body.foto)
-        except ValueError:
-            raise HTTPException(status_code=422, detail="La captura no es válida.") from None
-        try:
-            return await reunion.mostrar(body.reunion, body.device, body.pregunta, foto, imagen)
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
-
-    @api.post("/reunion/pausar", status_code=202)
-    async def reunion_pausar(body: ReunionIdBody):
-        try:
-            reunion.pausar(body.reunion)
-        except ReunionError as exc:
-            raise error_reunion(exc, 409) from None
-        return {"ok": True}
-
-    @api.post("/reunion/seguir", status_code=202)
-    async def reunion_seguir(body: ReunionIdBody):
-        try:
-            reunion.seguir(body.reunion)
-        except ReunionError as exc:
-            raise error_reunion(exc, 409) from None
-        return {"ok": True}
-
-    async def _terminar_reunion(rid: str) -> None:
-        try:
-            await reunion.terminar(rid)
-        except ReunionError:
-            log.warning("reunión: no pude terminar %s", rid)
-
-    @api.post("/reunion/terminar", status_code=202)
-    async def reunion_terminar(body: ReunionIdBody):
-        misma_reunion(body.reunion)
-        lanzar_reunion(_terminar_reunion(body.reunion))
-        return {"ok": True}
-
-    @api.get("/reunion/estado")
-    async def reunion_estado():
-        return JSONResponse(reunion.snapshot() or None, headers={"Cache-Control": "no-store"})
-
-    def error_guia(exc: GuiaError) -> HTTPException:
-        return HTTPException(status_code=exc.status, detail={"codigo": exc.codigo, "mensaje": exc.mensaje})
-
-    async def captura_guia(foto_raw: dict, imagen_raw: dict) -> tuple:
-        try:
-            imagen = await asyncio.to_thread(mostrar_mod.decodificar_imagen, imagen_raw)
-            foto = await asyncio.to_thread(mostrar_mod.validar_foto, foto_raw)
-        except ValueError:
-            raise HTTPException(status_code=422, detail={"codigo": "invalida",
-                                                         "mensaje": "La captura no es válida."}) from None
-        return foto, imagen
-
-    async def correr_guia(coro):
-        try:
-            return await coro
-        except GuiaError as exc:
-            raise error_guia(exc) from None
-        except OSError:
-            # guardar_captura no pudo escribir (disco, enlace): la guía ya se limpió sola.
-            log.exception("guía: no pude guardar la captura")
-            raise HTTPException(status_code=500, detail={"codigo": "fallo",
-                                                         "mensaje": "No pude guardar la captura."}) from None
-
-    @api.post("/guia/pedir", status_code=202)
-    async def guia_pedir(body: PedirGuiaBody):
-        if not body.pregunta.strip():
-            raise error_guia(GuiaError(422, "sin_pregunta", guia_mod.SIN_PREGUNTA))
-        foto, imagen = await captura_guia(body.foto, body.imagen)
-        return await correr_guia(guia.pedir(body.device, body.pregunta, foto, imagen))
-
-    @api.post("/guia/siguiente", status_code=202)
-    async def guia_siguiente(body: SiguienteGuiaBody):
-        foto, imagen = await captura_guia(body.foto, body.imagen)
-        return await correr_guia(guia.siguiente(body.device, foto, imagen))
-
-    @api.post("/guia/salir")
-    async def guia_salir(body: SalirGuiaBody):
-        await correr_guia(guia.salir(body.device))
-        return {"ok": True}
-
-    async def _aprobar_cierre_de_terminal(pedido_id: str, item: dict, request: Request):
-        """Ando aprobó el pedido de cerrar una terminal: misma acción que el botón Cerrar del tablero.
-
-        Se compara contra lo que vio el pedido al crearse (terminal, carpeta, lugar y proceso). Si ya es otra
-        terminal, o el intento tocó la terminal y falló, el pedido se descarta; si solo se movió, sigue pendiente."""
-        term = item.get("terminal") or {}
-        pane_id = term.get("pane_id") or ""
-        op_id = f"cerrar-{pedido_id}"
-        esperado = {k: term.get(k) or "" for k in ("terminal_id", "cwd", "workspace_id", "tab_id", "proceso")
-                    if k in term}
-        try:
-            previa = await tacciones.preview(tacc.PreviewBody(pane_id=pane_id))
-            await tacciones.cerrar(
-                tctx(request),
-                tacc.AccionBody(id=op_id, pane_id=pane_id, huella=previa["huella"]),
-                origen="pedido-pestana",
-                esperado=esperado,
-            )
-        except TraspasoError as exc:
-            if exc.status == 404 or exc.extra.get("otra_terminal"):
-                # La terminal ya no existe o es otra: el pedido no puede cumplirse, no queda pendiente.
-                pedidos_pestana.marcar(pedido_id, "rechazado")
-            elif tacciones.id_gastado(op_id):
-                # Se tocó la terminal y falló: con el mismo id el reintento diría "ya se hizo" hasta vencer.
-                pedidos_pestana.marcar(pedido_id, "rechazado")
-                return JSONResponse({"detail": "no pude cerrar la terminal: descarté el pedido"},
-                                    status_code=exc.status)
-            return tfail(exc)
-        except Exception:
-            log.exception("pedido-pestana: falló al cerrar %s", pane_id)
-            if tacciones.id_gastado(op_id):
-                pedidos_pestana.marcar(pedido_id, "rechazado")
-                return JSONResponse({"detail": "no pude cerrar la terminal: descarté el pedido"}, status_code=500)
-            return JSONResponse({"detail": "falló al cerrar la terminal"}, status_code=500)
-        pedidos_pestana.marcar(pedido_id, "abierto")
-        push.avisos.marcar_donde(pedido=pedido_id)
-        return {"ok": True, "pane_id": pane_id, "cerrada": True}
-
-    async def _aprobar_trabajador_cursor(pedido_id: str, item: dict, request: Request):
-        runner = request.app.state.cursor_runner
-        origen = {"tipo": "claude", **{k: v for k, v in item["origen"].items() if isinstance(v, str) and v}}
-        # Antes del await: un doble toque, el celu y la PC a la vez o un "No" en el medio ven 409.
-        if not pedidos_pestana.tomar_para_lanzar(pedido_id):
-            raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
-        final = "pendiente"
-        try:
-            trabajador = await runner.lanzar(carpeta=item["carpeta"], pedido=item["mensaje"], nombre=item["nombre"],
-                                             origen=origen, base="head",
-                                             modelo=(item.get("cursor") or {}).get("modelo") or "")
-            final = "abierto"
-        except TraspasoError as exc:
-            if exc.status in (400, 503):
-                # Reintentar no lo arregla: sin cursor-agent o con una carpeta que no sirve.
-                final = "rechazado"
-            return tfail(exc)
-        finally:
-            pedidos_pestana.soltar_lanzamiento(pedido_id, final)
-            if final != "pendiente":
-                push.avisos.marcar_donde(pedido=pedido_id)
-        return JSONResponse({"ok": True, "trabajador": trabajador}, headers={"Cache-Control": "no-store"})
-
-    def _pedido_en_repo_colmena(item: dict) -> bool:
-
-        carpetas = [item.get("carpeta") or ""] + [p.get("carpeta") or "" for p in item.get("pestanas") or []]
-        return any(c and es_repo_colmena(c) for c in carpetas)
-
-    async def _verificar_cierre(item: dict):
-        """Preview + protección + estructura de un pedido de cierre. Devuelve (preview, final, motivo, respuesta);
-        con `respuesta` el pedido no se puede cerrar: `final` dice cómo queda y `motivo` qué avisar al origen."""
-        cierre = item["cierre"]
-        try:
-            preview = await cierres.preview(PreviewBody(tipo=cierre["tipo"], target_id=cierre["target_id"]))
-        except TraspasoError as exc:
-            if exc.status in (400, 403):
-                return None, "rechazado", "cierre_protegido", tfail(exc)
-            if exc.status == 404:
-                return None, "rechazado", "cierre_cambio", tfail(exc)
-            return None, "pendiente", None, tfail(exc)
-        except Exception:
-            log.exception("pedido-pestana: falló el preview del cierre")
-            return None, "rechazado", "cierre_no_hecho", JSONResponse(
-                {"detail": "falló al revisar lo que había que cerrar"}, status_code=500)
-        if preview.get("protegido"):
-            return None, "rechazado", "cierre_protegido", JSONResponse(
-                {"detail": "Eso no se puede cerrar: descarté el pedido"}, status_code=409)
-        if CierreService.estructura(preview) != cierre.get("estructura"):
-            return None, "rechazado", "cierre_cambio", JSONResponse(
-                {"detail": "Cambió lo que había que cerrar: descarté el pedido"}, status_code=409)
-        return preview, "pendiente", None, None
-
-    @api.post("/pedidos-pestana/{pedido_id}/vista-cierre")
-    async def pedidos_pestana_vista_cierre(pedido_id: str):
-        item = pedidos_pestana.get(pedido_id) if AVISO_PEDIDO_RE.match(pedido_id or "") else None
-        if item is None or item["estado"] != "pendiente" or not item.get("cierre"):
-            raise HTTPException(status_code=404, detail="pedido no encontrado")
-        preview, final, motivo, respuesta = await _verificar_cierre(item)
-        if respuesta is not None:
-            if final != "pendiente":
-                # Si una aprobación lo tomó mientras tanto, `marcar` no lo cambia y no se avisa dos veces.
-                marcado = pedidos_pestana.marcar(pedido_id, final, motivo=motivo)
-                if marcado is not None and marcado["estado"] == final:
-                    pedidos_pestana.descartar(item.get("origen") or {}, motivo, pid=pedido_id)
-                    push.avisos.marcar_donde(pedido=pedido_id)
-            return respuesta
-        vista = vista_cierre(preview)
-        pedidos_pestana.marcar_vista_cierre(pedido_id, vista["huella"])
-        if vista["trabajando"]:
-            pedidos_pestana.marcar_aviso_cierre(pedido_id, vista["huella"])
-        return JSONResponse(vista, headers={"Cache-Control": "no-store"})
-
-    async def _aprobar_cierre_objetivo(pedido_id: str, item: dict, body: AbrirPedidoBody):
-        """Ando aprobó cerrar una sesión, pestaña o tarjeta: guarda en Engram antes y respeta el aviso de "trabajando"."""
-        cierre = item["cierre"]
-        origen = item.get("origen") or {}
-        if not pedidos_pestana.tomar_para_lanzar(pedido_id):
-            raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
-        final = "pendiente"
-        try:
-            preview, final, motivo, respuesta = await _verificar_cierre(item)
-            if respuesta is not None:
-                if motivo:
-                    pedidos_pestana.descartar(origen, motivo, pid=pedido_id)
-                return respuesta
-            cuerpo = CierreBody(id=f"pc-{pedido_id.replace('-', '')[:48]}", tipo=cierre["tipo"],
-                                target_id=cierre["target_id"], huella=preview["huella"], origen="pedido-pestana",
-                                destino=(cierre.get("label") or "")[:200], confirmado_por="usuario")
-            if preview.get("bloqueantes"):
-                aviso = cierre.get("aviso_huella")
-                if not (body.forzar and body.huella and body.huella == aviso == preview["huella"]):
-                    return JSONResponse({"detail": "Está trabajando: revisalo", "bloqueantes": preview["bloqueantes"]},
-                                        status_code=409)
-                await cierres.execute(cuerpo, guardado="saltado", forzar=True)
-                final = "abierto"
-                return {"ok": True, "pane_id": "", "cerrada": True}
-            if not (body.huella and body.huella == cierre.get("vista_huella") == preview["huella"]):
-                # Sin la vista, o con otra huella: lo que se aprobó no es lo que hay ahora.
-                final = "rechazado"
-                pedidos_pestana.descartar(origen, "cierre_cambio", pid=pedido_id)
-                return JSONResponse({"detail": "Cambió lo que había que cerrar: descarté el pedido"}, status_code=409)
-            avisado = False
-
-            def al_lote(lote) -> None:
-                nonlocal avisado
-                if avisado:
-                    return
-                motivo = motivo_fin_lote(lote.public())
-                if not motivo:
-                    return
-                avisado = True
-                if lote.vencido:
-                    guardado.cancelar(lote.id)
-                pedidos_pestana.descartar(origen, motivo, pid=pedido_id)
-
-            out = await guardado.iniciar_uno(cuerpo, listener=al_lote)
-            final = "abierto"
-            es_lote = isinstance(out, Lote)
-            return {"ok": True, "pane_id": "", "cerrada": not es_lote, "guardando": es_lote}
-        except TraspasoError as exc:
-            if exc.status != 409:
-                final = "rechazado"
-                pedidos_pestana.descartar(origen, "cierre_protegido" if exc.status in (400, 403)
-                                          else "cierre_no_hecho", pid=pedido_id)
-            return JSONResponse({"detail": exc.detail, **({"bloqueantes": exc.extra["bloqueantes"]}
-                                                          if "bloqueantes" in exc.extra else {})},
-                                status_code=exc.status)
-        except Exception:
-            log.exception("pedido-pestana: falló al cerrar %s", cierre.get("target_id"))
-            final = "rechazado"
-            pedidos_pestana.descartar(origen, "cierre_no_hecho", pid=pedido_id)
-            return JSONResponse({"detail": "falló al cerrar"}, status_code=500)
-        finally:
-            pedidos_pestana.soltar_lanzamiento(pedido_id, final)
-            if final != "pendiente":
-                push.avisos.marcar_donde(pedido=pedido_id)
-
-    def _codigo_fallo_mcp(resp: JSONResponse) -> dict:
-        try:
-            cuerpo = json.loads(resp.body or b"{}")
-        except ValueError:
-            cuerpo = {}
-        if resp.status_code == 429:
-            extra = {}
+    async def _pipeline_fallo(info: dict) -> None:
+        cuerpo = f"{info['repo_corto']} !{info['iid']} · {info['job']['nombre'] or 'job'}"
+        if info.get("auto"):
             try:
-                extra["retry_after"] = int(resp.headers.get("retry-after") or 0) or None
-            except ValueError:
-                pass
-            return {"codigo": "tope_alcanzado", **{k: v for k, v in extra.items() if v}}
-        if isinstance(cuerpo, dict) and cuerpo.get("codigo") == "requiere_confianza":
-            return {"codigo": "requiere_confianza"}
-        return {"codigo": "error_al_ejecutar"}
+                await vigilancia.mandar(info["project_id"], info["iid"], info["job"]["id"], info["session_id"])
+                await tnotify("Falló el pipeline", f"{cuerpo} · se lo mandé a {info['nombre_sesion']}",
+                              f"mr-error-{info['ref']}", info.get("pane_id") or "")
+                return
+            except GitlabError as exc:
+                log.info("envío automático del job falló: %s", exc.detail)
+        item, _motivo = pedidos_pestana.crear("", f"Falló {info['job']['nombre'] or 'un job'} en {info['titulo']}", None,
+                                              {"pane_id": "", "nombre": "Colmena", "session_id": ""},
+                                              accion="mr_error", mr_error=info, via="colmena")
+        if item is not None:
+            spawn(push.dispatch_pestana(item["id"], "Falló el pipeline", cuerpo))
 
-    def _espera_cerrar_igual(resp: JSONResponse) -> bool:
-        """409 "Está trabajando": el pedido sigue pendiente para que Ando lo fuerce; no es una falla."""
-        if resp.status_code != 409:
-            return False
-        try:
-            cuerpo = json.loads(resp.body or b"{}")
-        except ValueError:
-            return False
-        return isinstance(cuerpo, dict) and "bloqueantes" in cuerpo
+    vigilancia = VigilanciaPipelines(mrs, al_terminar=despertadores.pipeline_termino, al_fallo=_pipeline_fallo)
+    app.state.vigilancia = vigilancia
 
-    @api.post("/pedidos-pestana/{pedido_id}/abrir")
-    async def pedidos_pestana_abrir(pedido_id: str, request: Request):
-        resp = await _pedidos_pestana_abrir(pedido_id, request)
-        item = pedidos_pestana.get(pedido_id) if AVISO_PEDIDO_RE.match(pedido_id or "") else None
-        if not item or item.get("via") != "mcp" or not isinstance(resp, JSONResponse):
-            return resp
-        # Para la sesión que pidió por MCP: el resultado (o por qué falló) queda en el pedido.
-        if resp.status_code < 400:
-            try:
-                cuerpo = json.loads(resp.body or b"{}")
-            except ValueError:
-                cuerpo = {}
-            if "resultado" not in item:
-                pedidos_pestana.poner_resultado(pedido_id, {k: cuerpo[k] for k in ("pane_id", "pane_ids", "trabajador")
-                                                            if k in cuerpo})
-        elif item["estado"] in ("pendiente", "lanzando") and not _espera_cerrar_igual(resp):
-            fallo = _codigo_fallo_mcp(resp)
-            pedidos_pestana.fallar(pedido_id, fallo.pop("codigo"), **fallo)
-            push.avisos.marcar_donde(pedido=pedido_id)
-        return resp
+    def _despertadores_al_estado(pane_id: str, evento: str) -> None:
+        if filtro_stop.es_fin_de_turno(pane_id, evento):
+            spawn(despertadores.al_stop(pane_id))
+            hallado = _agente_del_board(pane_id)
+            sid = hallado[1].get("session_id") if hallado else None
+            if sid and vigilancia.pendiente_de(sid):
+                spawn(vigilancia.al_stop(sid))
 
-    async def _aprobar_mensaje(pedido_id: str, item: dict):
-        envio = item["envio"]
-        if not pedidos_pestana.tomar_para_lanzar(pedido_id):
-            raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
-        final = "pendiente"
-        try:
-            await mensajes.execute(MensajeBody(
-                id=f"ppx-{pedido_id.replace('-', '')[:52]}", pane_id=envio["pane_id"], texto=envio["texto"][:MAX_TEXT],
-                origen="pedido-pestana", destino=envio.get("nombre") or envio["pane_id"]))
-            final = "abierto"
-        except TraspasoError as exc:
-            return tfail(exc)
-        finally:
-            pedidos_pestana.soltar_lanzamiento(pedido_id, final)
-            if final != "pendiente":
-                push.avisos.marcar_donde(pedido=pedido_id)
-        pedidos_pestana.poner_resultado(pedido_id, {"pane_id": envio["pane_id"]})
-        return JSONResponse({"ok": True, "pane_id": envio["pane_id"]}, headers={"Cache-Control": "no-store"})
+    estados.observadores.append(_despertadores_al_estado)
+
+    async def despertadores_startup():
+        if not os.environ.get("ORQ_NO_AUTOINDEX"):
+            spawn(despertadores.bucle())
+
+    app.router.on_startup.append(despertadores_startup)
+    api.include_router(despertadores_router(despertadores, lambda p: (_agente_del_board(p) or (None,))[0]))
 
     def agendar_programada_unica(item: dict) -> float:
-        """Mensaje único a la sesión destino a la próxima HH:MM. Vive en memoria: si el backend se reinicia, se pierde."""
-        from .agenda import seconds_until_next
-        from .colmena_pestana import PREFIJO_PEDIDO
-
+        """Aprobó Ando el pedido de otra sesión: queda un despertador persistente. Devuelve los segundos que faltan
+        (0 para los de evento). Idempotente por id de pedido."""
         prog = item["programada"]
-        espera = seconds_until_next(parse_hora(prog["cuando"]), list(range(7)), datetime.now())
-        cuerpo = MensajeBody(id=f"ppp-{item['id'].replace('-', '')[:52]}", pane_id=prog["pane_id"],
-                             texto=(PREFIJO_PEDIDO + item["mensaje"])[:MAX_TEXT], origen="pedido-pestana",
-                             destino=prog.get("nombre") or prog["pane_id"])
-
-        async def mandar():
-            await asyncio.sleep(espera)
-            try:
-                await mensajes.execute(cuerpo)
-            except TraspasoError:
-                log.warning("programada %s: no pude mandar el mensaje a %s", item["id"], prog["pane_id"])
-
-        spawn(mandar())
-        return espera
+        origen = item.get("origen") or {}
+        d = despertadores.crear(destino={"pane_id": prog["pane_id"], "nombre": prog.get("nombre") or prog["pane_id"]},
+                                texto=item["mensaje"],
+                                disparo=prog.get("disparo") or {"tipo": "hora", "hora": prog.get("cuando")},
+                                origen={"tipo": "sesion", "pane_id": origen.get("pane_id"),
+                                        "nombre": origen.get("nombre")},
+                                ident=item["id"])
+        return max(0.0, (d.get("vence") or 0) - datetime.now().timestamp()) if d.get("vence") else 0.0
 
     app.state.agendar_programada_unica = agendar_programada_unica
 
-    async def _aprobar_programada(pedido_id: str, item: dict, request: Request):
-        espera = request.app.state.agendar_programada_unica(item)
-        pedidos_pestana.marcar(pedido_id, "abierto")
-        push.avisos.marcar_donde(pedido=pedido_id)
-        resultado = {"cuando": item["programada"]["cuando"], "en_segundos": int(espera)}
-        pedidos_pestana.poner_resultado(pedido_id, resultado)
-        return JSONResponse({"ok": True, **resultado}, headers={"Cache-Control": "no-store"})
 
-    async def _aprobar_tarea(pedido_id: str, item: dict, request: Request):
-        ticket = item["tarea"]["ticket"]
-        nota = item.get("mensaje") or ""
-        body = tacc.NuevaTareaBody(id=f"ppt-{pedido_id.replace('-', '')[:52]}", repo=item["carpeta"],
-                                   tarea=nota, nombre=ticket, ticket=ticket)
-        if not pedidos_pestana.tomar_para_lanzar(pedido_id):
-            raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
-        final = "pendiente"
-        try:
-            creado = await tacciones.nueva_tarea(tctx(request), body, permiso="default", nota_ajena=True)
-            final = "abierto"
-        except TraspasoError as exc:
-            return tfail(exc)
-        finally:
-            pedidos_pestana.soltar_lanzamiento(pedido_id, final)
-            if final != "pendiente":
-                push.avisos.marcar_donde(pedido=pedido_id)
-        if not creado.get("repetido"):
-            await pegar_mensajes_nuevos(creado, f"ntm-{body.id[:40]}", ticket)
-        pedidos_pestana.poner_resultado(pedido_id, {"pane_id": creado["pane_id"]})
-        return JSONResponse({"ok": True, "pane_id": creado["pane_id"]}, headers={"Cache-Control": "no-store"})
+    rutas_publicas, rutas_sesion = auth_routers(cfg=cfg, data_directory=data_directory, epoch=epoch, limiter=limiter, secret=secret,
+                                                tacciones=tacciones)
+    public.include_router(rutas_publicas)
+    api.include_router(rutas_sesion)
 
-    async def _pedidos_pestana_abrir(pedido_id: str, request: Request):
-        if not AVISO_PEDIDO_RE.match(pedido_id or ""):
-            raise HTTPException(status_code=404, detail="pedido no encontrado")
-        item = pedidos_pestana.get(pedido_id)
-        if item is None:
-            raise HTTPException(status_code=404, detail="pedido no encontrado")
-        if item["estado"] == "vencido":
-            raise HTTPException(status_code=404, detail="pedido no encontrado")
-        if item["estado"] != "pendiente":
-            raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
-        if item.get("accion") == "cerrar" and item.get("cierre"):
-            try:
-                crudo = await request.body()
-                body = AbrirPedidoBody.model_validate_json(crudo) if crudo.strip() else AbrirPedidoBody()
-            except ValidationError:
-                raise HTTPException(status_code=400, detail="cuerpo inválido")
-            return await _aprobar_cierre_objetivo(pedido_id, item, body)
-        if item.get("accion") == "cerrar":
-            return await _aprobar_cierre_de_terminal(pedido_id, item, request)
-        if _pedido_en_repo_colmena(item):
-            pedidos_pestana.marcar(pedido_id, "rechazado")
-            push.avisos.marcar_donde(pedido=pedido_id)
-            return JSONResponse({"detail": "Colmena no abre pedidos en su propio repo"}, status_code=400)
-        if item.get("accion") == "cursor":
-            return await _aprobar_trabajador_cursor(pedido_id, item, request)
-        if item.get("accion") == "mensaje":
-            return await _aprobar_mensaje(pedido_id, item)
-        if item.get("accion") == "programada":
-            return await _aprobar_programada(pedido_id, item, request)
-        if item.get("accion") == "tarea":
-            return await _aprobar_tarea(pedido_id, item, request)
-        grupo = await tacciones.grupo_de_sesion(item["origen"].get("pane_id") or "")
-        idem = pedidos_pestana.idempotencia_nueva(pedido_id)
-        marcado = False
+    api.include_router(pedidos_router(cierres=cierres, despertadores=despertadores, guardado=guardado,
+                                      mensajes=mensajes, pedidos_pestana=pedidos_pestana, pegar_mensajes_nuevos=pegar_mensajes_nuevos,
+                                      push=push, tacciones=tacciones, tnotify=tnotify, vigilancia=vigilancia))
 
-        def marcar_abierto() -> None:
-            # Se llama apenas existen las pestañas (antes de esperar a Claude) y, de respaldo, al terminar.
-            nonlocal marcado
-            if marcado:
-                return
-            marcado = True
-            pedidos_pestana.marcar(pedido_id, "abierto")
-            push.avisos.marcar_donde(pedido=pedido_id)
+    api.include_router(terminales_router(comando_sesion=comando_sesion, escritura=escritura, pegar_mensajes_nuevos=pegar_mensajes_nuevos,
+                                         tacciones=tacciones, terminales=terminales, vivo_habilitado=vivo_habilitado))
 
-        try:
-            try:
-                creado = await tacciones.abrir_desde_pedido_pestana(
-                    tctx(request),
-                    item,
-                    idempotencia=idem,
-                    grupo=grupo,
-                    al_crear=marcar_abierto,
-                    permiso="default",
-                )
-            except TraspasoError as exc:
-                if not grupo or exc.status != 409:
-                    raise
-                creado = await tacciones.abrir_desde_pedido_pestana(
-                    tctx(request),
-                    item,
-                    idempotencia=idem,
-                    grupo=None,
-                    al_crear=marcar_abierto,
-                    permiso="default",
-                )
-        except TraspasoError as exc:
-            return tfail(exc)
-        from .colmena_pestana import PREFIJO_PEDIDO
+    api.include_router(transcripts_router(hub=hub, subagentes=subagentes, transcripts=transcripts))
 
-        sin_pegar: list[dict] = []
-        for fila in creado.get("detalle") or []:
-            if fila.get("tipo") != "claude":
-                continue
-            if not fila.get("pegado"):
-                sin_pegar.append(fila)
-                continue
-            texto = fila.get("mensaje")
-            if not texto:
-                continue
-            msg_id = f"ppm-{pedido_id.replace('-', '')[:52]}-{fila['pane_id'].replace(':', '')[:8]}"
-            cuerpo = MensajeBody(
-                id=msg_id,
-                pane_id=fila["pane_id"],
-                texto=(PREFIJO_PEDIDO + texto)[:MAX_TEXT],
-                origen="pedido-pestana",
-                destino=item["origen"].get("nombre") or fila["pane_id"],
-            )
-            try:
-                await mensajes.execute(cuerpo)
-            except TraspasoError:
-                fila["pegado"] = False
-                sin_pegar.append(fila)
-        marcar_abierto()
-        if sin_pegar:
-            nombres = ", ".join(f"«{f.get('nombre') or f['pane_id']}»" for f in sin_pegar)
-            log.warning("pedido-pestana %s: no pude pegar el mensaje en %s",
-                        pedido_id, ", ".join(f["pane_id"] for f in sin_pegar))
-            try:
-                await tnotify("No pude pegar el mensaje",
-                              f"En {nombres} el mensaje quedó sin pegar: pegalo a mano.",
-                              "terminal-pedido-sin-pegar", sin_pegar[0]["pane_id"])
-            except Exception:
-                log.warning("pedido-pestana %s: no pude avisar que no pegó", pedido_id, exc_info=True)
-        out: dict = {"ok": True, "pane_id": creado["pane_id"]}
-        if creado.get("pane_ids"):
-            out["pane_ids"] = creado["pane_ids"]
-        if sin_pegar:
-            out["pegado"] = False
-        return JSONResponse(out, headers={"Cache-Control": "no-store"})
 
-    @api.post("/pedidos-pestana/{pedido_id}/rechazar")
-    async def pedidos_pestana_rechazar(pedido_id: str):
-        if not AVISO_PEDIDO_RE.match(pedido_id or ""):
-            raise HTTPException(status_code=404, detail="pedido no encontrado")
-        item = pedidos_pestana.get(pedido_id)
-        if item is None:
-            raise HTTPException(status_code=404, detail="pedido no encontrado")
-        if item["estado"] == "vencido":
-            raise HTTPException(status_code=404, detail="pedido no encontrado")
-        if item["estado"] != "pendiente":
-            raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
-        pedidos_pestana.marcar(pedido_id, "rechazado")
-        push.avisos.marcar_donde(pedido=pedido_id)
-        return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+    api.include_router(adjuntos_router(uploads_dir, voz))
 
-    @api.post("/terminales/ctrl-c")
-    async def terminales_ctrl_c(request: Request):
-        if not escritura():
-            tacciones.rechazo(tctx(request), "ctrl_c")
-            raise HTTPException(status_code=403, detail="escritura apagada")
-        body = await tbody(request, tacc.AccionBody)
-        try:
-            return await tacciones.ctrl_c(tctx(request), body)
-        except TraspasoError as exc:
-            return tfail(exc)
+    api.include_router(uso_router(hub=hub, uso_claude=uso_claude))
 
-    @api.post("/terminales/cerrar")
-    async def terminales_cerrar(request: Request):
-        body = await tbody(request, tacc.AccionBody)
-        try:
-            return await tacciones.cerrar(tctx(request), body)
-        except TraspasoError as exc:
-            return tfail(exc)
 
-    @api.post("/terminales/renombrar")
-    async def terminales_renombrar(request: Request):
-        body = await tbody(request, tacc.RenombrarBody)
-        try:
-            return await tacciones.renombrar(tctx(request), body)
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/terminales/repetir/preparar")
-    async def terminales_repetir_preparar(request: Request):
-        if not escritura():
-            tacciones.rechazo(tctx(request), "repetir_preparar")
-            raise HTTPException(status_code=403, detail="escritura apagada")
-        body = await tbody(request, tacc.AccionBody)
-        try:
-            return await tacciones.repetir_preparar(tctx(request), body)
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/terminales/repetir/confirmar")
-    async def terminales_repetir_confirmar(request: Request):
-        if not escritura():
-            tacciones.rechazo(tctx(request), "repetir_confirmar")
-            raise HTTPException(status_code=403, detail="escritura apagada")
-        body = await tbody(request, tacc.ConfirmarBody)
-        try:
-            return await tacciones.repetir_confirmar(tctx(request), body)
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/terminales/ventana")
-    async def terminales_ventana(request: Request):
-        if not escritura():
-            tacciones.rechazo(tctx(request), "ventana_abierta")
-            raise HTTPException(status_code=403, detail="escritura apagada")
-        try:
-            body = tacc.VentanaBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=422, detail="cuerpo inválido")
-        try:
-            return JSONResponse(await tacciones.abrir_ventana(tctx(request), body), headers={"Cache-Control": "no-store"})
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/terminales/ventana/cerrar")
-    async def terminales_ventana_cerrar(request: Request):
-        return tacciones.cerrar_ventana(tctx(request))
-
-    @api.post("/terminales/comando")
-    async def terminales_comando(request: Request):
-        if not escritura():
-            tacciones.rechazo(tctx(request), "comando")
-            raise HTTPException(status_code=403, detail="escritura apagada")
-        body = await tbody(request, tacc.ComandoBody)
-        try:
-            return await tacciones.comando(tctx(request), body)
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.post("/sessions/{session_id}/comando")
-    async def session_comando(session_id: str, request: Request):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        body = await tbody(request, ComandoSesionBody)
-        try:
-            return JSONResponse(await comando_sesion.correr(session_id, body, tctx(request)),
-                                headers={"Cache-Control": "no-store"})
-        except TraspasoError as exc:
-            return tfail(exc)
-
-    @api.get("/sessions/{session_id}/comando")
-    async def session_comando_get(session_id: str):
-        return JSONResponse({"detail": "método no permitido"}, status_code=405, headers={"Allow": "POST"})
-
-    for _path in ("/terminales/ventana", "/terminales/ventana/cerrar", "/terminales/comando",
-                  "/terminales/ctrl-c", "/terminales/repetir/preparar", "/terminales/repetir/confirmar",
-                  "/terminales/preview", "/terminales/nueva", "/terminales/renombrar", "/terminales/nueva-tarea", "/terminales/nueva-tarea/confiar", "/terminales/nueva-tarea/borrar-copia"):
-        api.add_api_route(_path, lambda: JSONResponse({"detail": "método no permitido"}, status_code=405,
-                                                     headers={"Allow": "POST"}), methods=["GET"])
-
-    @api.get("/sessions/{session_id}/transcript")
-    async def transcript(session_id: str, before: Optional[int] = None, limit: int = DEFAULT_LIMIT,
-                         desde: Optional[int] = None):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        try:
-            agent = find_session_agent(await hub.current(), session_id)
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        if not agent:
-            raise HTTPException(status_code=404, detail="sesión no encontrada")
-        page = await asyncio.to_thread(transcripts.page, session_id, before, min(max(limit, 1), MAX_LIMIT), desde)
-        if page is None:
-            page = await asyncio.to_thread(transcripts.vacia, session_id)
-        return {**page, "title": agent["doing"], "status": agent["status"], "pane_id": agent["pane_id"]}
-
-    @api.get("/sessions/{session_id}/subagentes")
-    async def subagentes_de(session_id: str):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        return {"items": await asyncio.to_thread(subagentes.listar, session_id)}
-
-    @api.post("/sessions/{session_id}/seen", status_code=204)
-    async def seen(session_id: str):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        try:
-            agent = find_session_agent(await hub.current(), session_id)
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        if agent is None:
-            raise HTTPException(status_code=404, detail="sesión no encontrada")
-        hub.mark_seen(session_id)
-        return Response(status_code=204)
-
-    @api.post("/sessions/{session_id}/pregunta-vista", status_code=204)
-    async def pregunta_vista(session_id: str):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        try:
-            agent = find_session_agent(await hub.current(), session_id)
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        if agent is None:
-            raise HTTPException(status_code=404, detail="sesión no encontrada")
-        hub.mark_pregunta_vista(session_id)
-        return Response(status_code=204)
-
-    @api.post("/uploads")
-    async def upload(request: Request):
-        try:
-            return await uploads_mod.save_upload(request.stream(), request.headers.get("content-type", ""),
-                                                 uploads_dir)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.get("/uploads/{ident}")
-    async def upload_get(ident: str):
-        path = uploads_mod.upload_path(uploads_dir, ident)
-        if path is None:
-            raise HTTPException(status_code=404, detail="adjunto no encontrado")
-        inline = uploads_mod.kind_of(ident.rsplit(".", 1)[-1]) != "text"
-        return FileResponse(path, media_type=uploads_mod.media_type(ident), filename=ident,
-                            content_disposition_type="inline" if inline else "attachment",
-                            headers={"Cache-Control": "private, max-age=3600"})
-
-    @api.get("/voz/estado")
-    async def voz_estado():
-        return voz.estado()
-
-    @api.post("/voz/transcribir")
-    async def voz_transcribir(request: Request):
-        try:
-            return await voz.transcribe(request.stream(), request.headers.get("content-type", ""))
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @api.get("/uso/claude")
-    async def uso_claude_endpoint():
-        nombres = nombres_herdr(hub.board)
-        return JSONResponse(await asyncio.to_thread(uso_claude.summary, nombres), headers={"Cache-Control": "no-store"})
-
-    @api.get("/memoria/estado")
-    async def memoria_estado():
-        return JSONResponse(await asyncio.to_thread(memoria.estado), headers={"Cache-Control": "no-store"})
-
-    @api.post("/memoria/reindexar")
-    async def memoria_reindexar():
-        if not memoria.habilitada:
-            raise HTTPException(status_code=409, detail="la memoria está deshabilitada")
-        try:
-            memoria.reindexar()
-        except Demasiado:
-            raise HTTPException(status_code=429, detail="Ya se reindexó hace poco: probá en unos minutos")
-        return {"ok": True}
-
-    @api.delete("/memoria/indice")
-    async def memoria_borrar():
-        await asyncio.to_thread(memoria.borrar)
-        return {"ok": True}
-
-    @api.get("/memoria/cita")
-    async def memoria_cita(session_id: str = "", turno: Optional[int] = None, engram: Optional[int] = None):
-        if engram is not None:
-            if engram < 1:
-                raise HTTPException(status_code=400, detail="id inválido")
-            cita = await asyncio.to_thread(memoria.cita_engram, engram)
-        else:
-            if not SESSION_ID.match(session_id) or turno is None or turno < 0:
-                raise HTTPException(status_code=400, detail="cita inválida")
-            cita = await asyncio.to_thread(memoria.cita_sesion, session_id, turno)
-        if cita is None:
-            raise HTTPException(status_code=404, detail="No encontré ese fragmento")
-        return JSONResponse(cita, headers={"Cache-Control": "no-store"})
-
-    def lib_filters(tipo: str, session: str, desde: str, hasta: str, q: str) -> dict:
-        if session and not SESSION_ID.match(session):
-            raise HTTPException(status_code=400, detail="session inválido")
-        if any(d and not DATE_RE.match(d) for d in (desde, hasta)) or len(q) > 100 or len(tipo) > 80:
-            raise HTTPException(status_code=422, detail="filtro inválido")
-        return {"tipo": tipo, "session": session, "desde": desde, "hasta": hasta, "q": q}
-
-    @api.get("/biblioteca")
-    async def biblioteca_list(tipo: str = "", session: str = "", desde: str = "", hasta: str = "", q: str = "",
-                              cursor: Optional[str] = None, limit: int = 60):
-        filters = lib_filters(tipo, session, desde, hasta, q)
-        if not cursor:
-            await asyncio.to_thread(library.rescan_on_demand)
-        return await asyncio.to_thread(library.listing, cursor, limit, **filters)
-
-    @api.post("/biblioteca/quitar")
-    async def biblioteca_quitar(body: QuitarBody):
-        if not body.ids or any(not isinstance(i, str) or not ITEM_ID.match(i) for i in body.ids):
-            raise HTTPException(status_code=422, detail="ids inválidos")
-        quitados = await asyncio.to_thread(library.quitar, body.ids)
-        return {"quitados": quitados}
-
-    @api.get("/biblioteca/sesiones")
-    async def biblioteca_sessions():
-        return await asyncio.to_thread(library.session_list)
-
-    @api.get("/biblioteca/{ident}")
-    async def biblioteca_item(ident: str, tipo: str = "", session: str = "", desde: str = "", hasta: str = "",
-                              q: str = ""):
-        filters = lib_filters(tipo, session, desde, hasta, q)
-        found = await asyncio.to_thread(library.detail, ident, **filters)
-        if found is None:
-            raise HTTPException(status_code=404, detail="no encontrado")
-        return found
-
-    @api.get("/biblioteca/{ident}/texto")
-    async def biblioteca_text(ident: str):
-        text = await asyncio.to_thread(library.text_of, ident)
-        if text is None:
-            raise HTTPException(status_code=404, detail="no encontrado")
-        return {"text": text}
-
-    @api.get("/biblioteca/{ident}/charla")
-    async def biblioteca_charla(ident: str):
-        charla = await asyncio.to_thread(library.charla_de, ident)
-        if charla is None:
-            raise HTTPException(status_code=404, detail="no encontrado")
-        return JSONResponse({"charla": charla}, headers={"Cache-Control": "no-store"})
-
-    @api.get("/avisos")
-    async def avisos_list(limite: int = 50, antes: int = 0, incluir_prueba: bool = False):
-        return JSONResponse(push.avisos.page(limite, antes, incluir_prueba=incluir_prueba), headers={"Cache-Control": "no-store"})
-
-    @api.post("/avisos/prueba")
-    async def avisos_prueba(body: AvisoPruebaBody):
-        if body.kind not in push.prueba_kinds():
-            raise HTTPException(status_code=422, detail="kind inválido")
-        if body.destino == "notch":
-            if body.kind not in NOTCH_PRUEBA_KINDS:
-                raise HTTPException(status_code=422, detail="este tipo solo va al celular")
-            entry = push.prueba_aviso_notch(body.kind)
-            return {"ok": True, "id": entry["id"]}
-        if not push.active:
-            raise HTTPException(status_code=404, detail="no hay dispositivos suscriptos")
-        enviados = await push.prueba_push_celu(body.kind)
-        if not enviados:
-            raise HTTPException(status_code=502, detail="no se pudo enviar el aviso")
-        return {"ok": True}
-
-    @api.post("/avisos/leidos")
-    async def avisos_leidos(body: LeidosBody):
-        excluir = body.endpoint or ""
-        if body.kind is not None and body.kind not in push.avisos.kinds:
-            raise HTTPException(status_code=422, detail="kind inválido")
-        if body.hasta is not None:
-            return {"ok": True, "no_leidos": push.marcar(hasta=body.hasta, excluir=excluir)}
-        return {"ok": True, "no_leidos": push.marcar(excluir=excluir, session_id=body.session_id or "",
-                                                      pane_id=body.pane_id or "", kind=body.kind or "",
-                                                      mr=body.mr or "", mensaje=body.mensaje or "")}
-
-    @api.post("/presencia")
-    async def presencia(body: PresenciaBody):
-        push.presencia.report(body.device, body.visible, body.mirando, escritorio=body.escritorio)
-        if body.visible:
-            mrs.nudge()
-        return {"ok": True}
-
-    @api.post("/abrir-en-pc")
-    async def abrir_en_pc(body: AbrirEnPcBody):
-        if not push.presencia.hay_escritorio():
-            return {"ok": False, "motivo": "sin_pc"}
-        payload = {"pane_id": body.pane_id, "titulo": body.titulo}
-        for queue in list(hub.subscribers):
-            hub._offer(queue, ("abrir_terminal", payload))
-        return {"ok": True}
-
-    @api.post("/nudo/salir")
-    async def nudo_salir(body: NudoSalirBody):
-        if nudo.pc_objetivo() != body.device:
-            raise HTTPException(status_code=403, detail="No es la PC conectada")
-        nudo.salir(body.device)
-        return {"ok": True}
-
-    @api.post("/nudo/{pid}/respuesta")
-    async def nudo_respuesta(pid: str, body: NudoRespuestaBody):
-        if not NUDO_PID_RE.match(pid):
-            raise HTTPException(status_code=404, detail="Pedido desconocido")
-        op = nudo.op_de(pid)
-        invalido = False
-        if op:
-            try:
-                validar_respuesta(op, body.resultado)
-            except ValueError:
-                invalido = True
-        if not nudo.resolver(pid, body.device, body.token, body.resultado):
-            raise HTTPException(status_code=404, detail="Pedido desconocido")
-        if invalido:
-            raise HTTPException(status_code=422, detail="Respuesta inválida")
-        return {"ok": True}
-
-    @api.get("/push/key")
-    async def push_key():
-        return {"key": push.keys.public}
-
-    @api.post("/push/subscribe")
-    async def push_subscribe(body: SubscribeBody):
-        if not endpoint_allowed(body.subscription.endpoint):
-            raise HTTPException(status_code=400, detail="endpoint de push no permitido")
-        entry = {"endpoint": body.subscription.endpoint, "keys": body.subscription.keys.model_dump(),
-                 "device": body.device.strip(), "prefs": body.prefs.model_dump()}
-        if not push.store.upsert(entry):
-            raise HTTPException(status_code=409, detail="demasiados dispositivos suscriptos")
-        hub.set_keep_alive(True)
-        return {"ok": True}
-
-    @api.post("/push/unsubscribe")
-    async def push_unsubscribe(body: EndpointBody):
-        removed = push.store.remove(body.endpoint)
-        hub.set_keep_alive(push.active)
-        return {"ok": removed}
-
-    @api.post("/push/test")
-    async def push_test(body: TestBody):
-        if not push.active:
-            raise HTTPException(status_code=404, detail="no hay dispositivos suscriptos")
-        if not await push.send_test(body.endpoint):
-            raise HTTPException(status_code=502, detail="no se pudo enviar el aviso")
-        return {"ok": True}
+    api.include_router(memoria_router(memoria))
+    api.include_router(biblioteca_router(library))
 
     async def enviar_cierre_dia(endpoint: Optional[str] = None) -> int:
         board = hub.board
@@ -2676,15 +999,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         frase = frase_resumen_cierre(contenido)
         return await push.dispatch_cierre(frase, endpoint)
 
-    @api.post("/push/cierre/test")
-    async def push_cierre_test(body: TestBody):
-        if not push.active:
-            raise HTTPException(status_code=404, detail="no hay dispositivos suscriptos")
-        if body.endpoint is None:
-            raise HTTPException(status_code=422, detail="falta el dispositivo")
-        if not await enviar_cierre_dia(body.endpoint):
-            raise HTTPException(status_code=422, detail="hoy no hay nada para cerrar")
-        return {"ok": True}
+    api.include_router(avisos_router(push=push, hub=hub, mrs=mrs, nudo=nudo, enviar_cierre_dia=enviar_cierre_dia))
 
     cierre_aviso = CierreDiaAviso(data_directory, lambda: cfg.cierre_hora, lambda: cfg.cierre_dias, enviar_cierre_dia)
 
@@ -2692,7 +1007,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
 
     def _sesiones_para_trabas() -> list:
         out = []
-        for agent in board_agents(hub.board or {}):
+        for agent in agentes_del_tablero(hub.board or {}):
             sid = agent.get("session_id")
             if not sid:
                 continue
@@ -2801,7 +1116,17 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
 
     app.router.on_shutdown.append(state_shutdown)
 
-    pedidos_sesion = PedidosSesion(pedidos_pestana, lambda: hub.board, cfg, push, spawn, cierres)
+    def _cabeza_de_pane(pane: str, carpeta: str) -> dict:
+        from .nueva_tarea import cabeza_de
+
+        sesion = tacciones.cwd_de_pane(pane)
+        if not sesion:
+            raise TraspasoError(400, "No encuentro esa sesión")
+        return {**cabeza_de(sesion[0], carpeta), "nombre": sesion[1]}
+
+    pedidos_sesion = PedidosSesion(pedidos_pestana, lambda: hub.board, cfg, push, spawn, cierres,
+                                   cabeza_de_pane=_cabeza_de_pane)
+    pedidos_sesion.despertadores = despertadores
     app.state.pedidos_sesion = pedidos_sesion
 
     def _pestana_desde_bash(msg, pane: str | None) -> None:
@@ -2821,10 +1146,19 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         nombre, donde = _nombre_sesion_permiso(pane, sid)
         pedidos_sesion.desde_marca(payload, pane, sid, nombre)
 
+    def _vigilar_si_empujo(msg) -> None:
+        datos = msg.datos if isinstance(msg.datos, dict) else {}
+        entrada = datos.get("tool_input")
+        if datos.get("tool_name") == "Bash" and isinstance(entrada, dict) and msg.ids.claude \
+                and es_comando_de_push(entrada.get("command")):
+            vigilancia.vigilar_sesion(msg.ids.claude)
+
     def _post_tool_use(msg, pane: str | None) -> None:
         _pestana_desde_bash(msg, pane)
+        _vigilar_si_empujo(msg)
 
     app.state.pestana_desde_bash = _pestana_desde_bash
+    app.state.vigilar_si_empujo = _vigilar_si_empujo
     def _al_evento_trabas(msg, pane: str | None) -> None:
         sid = msg.ids.claude
         if not sid:
@@ -2836,8 +1170,14 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
             spawn(vigia_trabas.revisar(sid))
 
     seguidor_cierres = SeguidorCierres(telemetria.anotar)
+    def _al_stop(msg) -> None:
+        seguidor_cierres.al_stop(msg)
+        avisos_copia = getattr(app.state, "avisos_copia", None)
+        if avisos_copia is not None:
+            avisos_copia.al_stop(msg)
+
     enrutador = Enrutador(estados, permisos, hub, post_tool_use=_post_tool_use, al_evento=_al_evento_trabas,
-                          al_stop=seguidor_cierres.al_stop)
+                          al_stop=_al_stop)
 
     if ganchos_socket is not None:
         from .ganchos.canal import ServidorGanchos
@@ -2951,39 +1291,13 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     else:
         app.state.nudo_socket = None
 
-    def wctx(ws: WebSocket) -> tacc.Ctx:
-        client = ws.scope.get("client")
-        return tacc.Ctx(
-            ip=client[0] if client else "?",
-            user=ws.headers.get("tailscale-user-login", "")[:80],
-            device=ws.headers.get("user-agent", "")[:80],
-            cookie=ws.cookies.get(auth.COOKIE_NAME, ""),
-            token="",
-        )
+    app.include_router(vivo_router(abrir_vivo=_abrir_vivo, app_state=app.state, cupos_vivo=cupos_vivo, enchufe=enchufe,
+                                   escritura=escritura, secret=secret, tacciones=tacciones, vivo_habilitado=vivo_habilitado))
 
-    @app.websocket("/api/terminal/{sesion_id}/vivo")
-    async def ws_terminal_vivo(websocket: WebSocket, sesion_id: str):
-        ctx = wctx(websocket)
-        await terminal_vivo.atender(
-            websocket,
-            sesion_id,
-            secret=secret,
-            epoch=app.state.epoch,
-            habilitado=vivo_habilitado,
-            abrir=_abrir_vivo,
-            cupos=cupos_vivo,
-            escritura_habilitada=escritura,
-            ventana=tacciones.ventana,
-            escribir=enchufe.escribir,
-            teclas=enchufe.teclas,
-            audit=tacciones.audit,
-            ip_cliente=ctx.ip,
-            cookie_sesion=ctx.cookie,
-        )
 
     # ── [pista-A] comentarios del diff ──
     from .comentarios_diff import build_router as comentarios_router
-    api.include_router(comentarios_router(hub=hub, cambios_svc=cambios_svc, mensajes=mensajes, cfg=cfg))
+    api.include_router(comentarios_router(hub=hub, cambios_svc=cambios_svc, mensajes=mensajes, cfg=cfg, state=state))
     # (fin pista-A)
     # ── [pista-B] MR a la sesión ──
     async def mrs_enviar_origen(pane_id: str, texto: str, ident: str, origen: str) -> None:
@@ -2996,15 +1310,6 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     mrs.enviar_origen = mrs_enviar_origen
     # (fin pista-B)
     # ── [pista-C] uso del plan ──
-    from time import time as _ahora
-    from .uso_claude import read_limits
-
-    def uso_limites_actuales():
-        return read_limits(ctx_dir(), _ahora()) or {"sin_datos": True}
-
-    @api.get("/uso/limites")
-    async def uso_limites():
-        return JSONResponse(await asyncio.to_thread(uso_limites_actuales), headers={"Cache-Control": "no-store"})
 
     # (fin pista-C)
     # ── [pista-E1] trabajador Cursor ──
@@ -3016,6 +1321,9 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     app.state.cursor_runner = cursor_runner
     aviso_libre = AvisoLibre(lambda body: mensajes.execute(body), lambda: hub.board, spawn)
     hub.observers.append(aviso_libre.al_tablero)
+    from .copia_aparte import AvisosCopia
+    app.state.avisos_copia = AvisosCopia(lambda: tacciones.worktrees.todas() if tacciones.worktrees else [],
+                                         lambda: hub.board, aviso_libre.encolar, spawn)
     cursor_runner.al_terminar.append(lambda t: aviso_libre.encolar(t["origen"], texto_fin_trabajador(t))
                                      if t["origen"].get("tipo") == "claude" else None)
     app.router.on_startup.append(cursor_runner.al_arrancar)   # marca interrumpidos
@@ -3058,7 +1366,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
         return {**creado, "pegado": not sin_pegar}
 
     def pane_abierto(pane_id: str) -> bool:
-        return any(a.get("pane_id") == pane_id for a in board_agents(hub.board or {}))
+        return any(a.get("pane_id") == pane_id for a in agentes_del_tablero(hub.board or {}))
 
     programadas = Programadas(data_directory, lanzar_claude=lanzar_programada_claude,
                               cursor_runner=lambda: getattr(app.state, "cursor_runner", None),
@@ -3089,6 +1397,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
             resumen = json.loads(ultimo["resumen_raw"])["resumen"]
             return metrica_de(resumen, e["regla"], e["clave"])
         except Exception:
+            log.debug("metrica_actual_propuesta: falló (se sigue)", exc_info=True)
             return None
 
     api.include_router(telemetria_router(telemetria, propuestas=propuestas, metrica_actual=metrica_actual_propuesta))
@@ -3135,34 +1444,5 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     app.include_router(public)
     app.include_router(api)
 
-    @app.api_route(
-        "/api/{path:path}",
-        methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        include_in_schema=False,
-    )
-    async def api_inexistente(path: str):
-        raise HTTPException(status_code=404)
-
-    def _spa_cache_headers(rel: str, *, fallback_index: bool = False) -> Optional[dict]:
-        if fallback_index or rel == "index.html" or rel == "sw.js":
-            return {"Cache-Control": "no-cache"}
-        if rel.startswith("assets/"):
-            return {"Cache-Control": "public, max-age=31536000, immutable"}
-        return None
-
-    @app.get("/{path:path}", include_in_schema=False)
-    async def spa(path: str):
-        if path.startswith("api/"):
-            raise HTTPException(status_code=404)
-        index = dist / "index.html"
-        if not index.is_file():
-            return HTMLResponse(MISSING_BUILD)
-        target = (dist / path).resolve()
-        if path and target.is_file() and dist.resolve() in target.parents:
-            hdrs = _spa_cache_headers(path.replace("\\", "/"))
-            if hdrs:
-                return FileResponse(target, headers=hdrs)
-            return FileResponse(target)
-        return FileResponse(index, headers={"Cache-Control": "no-cache"})
-
+    app.include_router(spa_router(dist=dist))
     return app

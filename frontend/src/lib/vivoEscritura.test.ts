@@ -3,7 +3,6 @@ import {
   TECLAS_BARRA,
   mensajeEntrada,
   mensajeTecla,
-  formatoVentana,
   debeAbrirPin,
   manejarErrorEscritura,
 } from './vivoEscritura'
@@ -17,11 +16,6 @@ describe('vivoEscritura', () => {
   it('lista cerrada de teclas de barra', () => {
     expect(TECLAS_BARRA).toContain('ctrl-c')
     expect(TECLAS_BARRA).not.toContain('f1')
-  })
-
-  it('formato cuenta regresiva', () => {
-    expect(formatoVentana(125)).toBe('2:05')
-    expect(formatoVentana(9)).toBe('0:09')
   })
 
   it('decide cuándo pedir PIN', () => {

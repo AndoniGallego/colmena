@@ -10,7 +10,7 @@ from typing import Optional
 
 from python_multipart.multipart import MultipartParser, parse_options_header
 
-from .traspaso import TraspasoError
+from .dominio import TraspasoError
 
 MAX_UPLOAD = 20 * 1024 * 1024
 MAX_BODY_OVERHEAD = 64 * 1024

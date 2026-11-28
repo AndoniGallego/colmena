@@ -1,14 +1,16 @@
 import { normalizeDialog, PIN_WRONG } from '../lib/dialogo'
 import type { DialogView, PedidoPermiso, PreguntaSesion } from './types'
 import { createSSEParser } from '../lib/sse'
-import { AVISO_TAG_RE, normalizeAvisos, normalizeBlockers, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizeVistaCierrePedido } from './normalize'
+import { AVISO_TAG_RE, normalizeAvisos, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizeVistaCierrePedido } from './normalize'
 import { libQuery } from '../lib/biblioteca'
 import { EVENTO_CURSOR, EVENTO_PROGRAMADAS } from '../lib/tareas'
 import { normalizeClaudeUso } from '../lib/usoClaude'
 import { extFor } from '../lib/voz'
 import { tracked } from '../lib/update'
 import { deviceId } from '../lib/device'
-import { ApiError, type Api, type CategoriaPermiso, type CloseBlocker, type ConfianzaPreparar, type PrepararResumen, type ConnectionState, type LimpiezaHandlers, type RegistroPermiso, type SubscribeOpts } from './types'
+import { ApiError, type Api, type CategoriaPermiso, type PrepararResumen, type ConnectionState, type LimpiezaHandlers, type RegistroPermiso, type SubscribeOpts } from './types'
+import { SE_CORTO } from '../lib/errores'
+import { alPerderSesion, request } from './cliente'
 
 let mirando: string | null = null
 let reportNow: (() => void) | null = null
@@ -20,52 +22,7 @@ export function informarMirando(id: string | null) {
   reportNow?.()
 }
 
-async function errorBody(res: Response): Promise<{ detail: string; bloqueantes: CloseBlocker[]; sinCuerpo: boolean; codigo?: string; confianza?: ConfianzaPreparar }> {
-  try {
-    const body = await res.clone().json()
-    if (typeof body?.detail === 'string') {
-      const conf = body.codigo === 'requiere_confianza' && body.confianza && typeof body.confianza === 'object' ? body.confianza : undefined
-      return { detail: body.detail, bloqueantes: normalizeBlockers(body.bloqueantes), sinCuerpo: false, ...(conf ? { codigo: 'requiere_confianza', confianza: normalizarConfianza(conf) } : {}) }
-    }
-  } catch {
-    /* not json */
-  }
-  return { detail: res.statusText || `HTTP ${res.status}`, bloqueantes: [], sinCuerpo: true }
-}
-
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
-  const send = fetch(path, {
-    credentials: 'same-origin',
-    ...init,
-    headers: init.body instanceof FormData ? init.headers : { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
-  })
-  const res = await (init.method && init.method !== 'GET' ? tracked(send) : send)
-  if (!res.ok) {
-    const ra = Number(res.headers.get('Retry-After'))
-    const { detail, bloqueantes, sinCuerpo, codigo, confianza } = await errorBody(res)
-    throw new ApiError(res.status, detail, Number.isFinite(ra) && ra > 0 ? ra : null, bloqueantes, sinCuerpo, codigo, confianza)
-  }
-  return res
-}
-
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
-
-function normalizarConfianza(c: Record<string, unknown>): ConfianzaPreparar {
-  const o = (v: unknown) => (typeof v === 'string' ? v : null)
-  return {
-    repo: str(c.repo),
-    base: str(c.base),
-    origen: str(c.origen),
-    setup_toml: str(c.setup_toml),
-    setup_sha256: str(c.setup_sha256),
-    script: o(c.script),
-    script_contenido: o(c.script_contenido),
-    script_sha256: o(c.script_sha256),
-    copiar: Array.isArray(c.copiar) ? c.copiar.filter((x): x is string => typeof x === 'string') : [],
-    puertos: typeof c.puertos === 'number' ? c.puertos : 0,
-    docker: c.docker === true,
-  }
-}
 
 function normalizarPreparar(p: unknown): PrepararResumen | undefined {
   if (!p || typeof p !== 'object') return undefined
@@ -159,7 +116,7 @@ function uploadWithProgress(file: File, onProgress: (fraction: number) => void, 
     xhr.open('POST', '/api/uploads')
     xhr.withCredentials = true
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
-    xhr.onerror = () => reject(new ApiError(0, 'Se cortó la conexión con el servidor'))
+    xhr.onerror = () => reject(new ApiError(0, SE_CORTO))
     xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'))
     xhr.onload = () => {
       let body: any = null
@@ -185,6 +142,7 @@ const RESUME_MS = 8_000
 
 /** `kindsAviso`: kinds de aviso que suman las piezas montadas. */
 export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => readonly string[] = () => []): Api {
+  alPerderSesion(onUnauthorized)
   const guard = async <T>(p: Promise<T>): Promise<T> => {
     try {
       return await p
@@ -303,7 +261,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           .then((d) => Math.max(0, Number(d?.no_leidos) || 0)),
       ),
 
-    subscribeBoard({ onBoard, onState, onSession, onLibrary, onBuild, onAviso, onAvisosLeidos, onOrdenTablero, onOrdenPestanas, onPlegadas, onSilenciadas, onMrs, onNotas, onPermisos, onGuardado, onAbrirTerminal, onPedidoPestana, onNudo, onGuia, onReunion, onPcListo }, opts?: SubscribeOpts) {
+    subscribeBoard({ onBoard, onState, onSession, onLibrary, onBuild, onAviso, onAvisosLeidos, onOrdenTablero, onOrdenPestanas, onPlegadas, onSilenciadas, onMrs, onNotas, onDespertadores, onPermisos, onGuardado, onAbrirTerminal, onPedidoPestana, onNudo, onGuia, onReunion, onPcListo }, opts?: SubscribeOpts) {
       const presencia = opts?.presencia !== false
       const escritorio = opts?.escritorio
       const pcNudo = opts?.pcNudo === true
@@ -483,6 +441,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           const version = parseData((ev as MessageEvent).data)?.version
           if (Number.isInteger(version)) onMrs?.(version)
         })
+        es.addEventListener('despertadores', () => onDespertadores?.())
         es.addEventListener('notas', (ev) => {
           const d = parseData((ev as MessageEvent).data)
           if (Number.isInteger(d?.version)) onNotas?.({ version: d.version, pendientes: Number.isInteger(d.pendientes) ? d.pendientes : 0 })
@@ -741,8 +700,13 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
       }
       return {
         carpetas: carpetas
-          .filter((c: unknown): c is { ruta: string; nombre: string; repo?: unknown } => !!c && typeof c === 'object' && typeof (c as { ruta?: unknown }).ruta === 'string' && typeof (c as { nombre?: unknown }).nombre === 'string')
-          .map((c: { ruta: string; nombre: string; repo?: unknown }) => ({ ruta: c.ruta, nombre: c.nombre, repo: c.repo === true })),
+          .filter((c: unknown): c is { ruta: string; nombre: string; repo?: unknown; real?: unknown } => !!c && typeof c === 'object' && typeof (c as { ruta?: unknown }).ruta === 'string' && typeof (c as { nombre?: unknown }).nombre === 'string')
+          .map((c: { ruta: string; nombre: string; repo?: unknown; real?: unknown }) => ({
+            ruta: c.ruta,
+            nombre: c.nombre,
+            repo: c.repo === true,
+            ...(typeof c.real === 'string' && c.real.startsWith('/') ? { real: c.real } : {}),
+          })),
         grupos: gruposRaw.filter(grupoOk).map((g: { id: string; nombre: string; carpeta: string | null }) => ({
           id: g.id,
           nombre: g.nombre,
@@ -759,6 +723,23 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
       const d = await guard(post('/api/terminales/nueva-tarea/confiar', body).then((r) => r.json()))
       if (!d?.ok) throw new ApiError(502, 'Respuesta rara del servidor')
       return { ok: true as const }
+    },
+    async getLimpiezaCopias() {
+      const d = await guard(json('/api/limpieza/copias'))
+      const lista = Array.isArray(d?.copias) ? d.copias : []
+      const s = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+      return lista
+        .filter((c: any) => c && typeof c.ruta === 'string' && typeof c.rama === 'string')
+        .map((c: any) => ({
+          ruta: s(c.ruta, 1024),
+          rama: s(c.rama, 120),
+          repo: s(c.repo, 1024),
+          origen_rama: s(c.origen_rama, 120),
+          origen_nombre: s(c.origen_nombre, 120),
+          borrable: c.borrable === true,
+          ...(c.olvidable === true ? { olvidable: true } : {}),
+          motivo: s(c.motivo, 200),
+        }))
     },
     async postBorrarCopia(ruta) {
       const d = await guard(post('/api/terminales/nueva-tarea/borrar-copia', { ruta }).then((r) => r.json()))
@@ -783,6 +764,11 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
         sesion_id: d.sesion_id,
         pane_id: typeof d.pane_id === 'string' ? d.pane_id : d.sesion_id,
       }
+    },
+    async postBifurcar(sessionId, body) {
+      const d = await guard(post(`/api/sessions/${encodeURIComponent(sessionId)}/bifurcar`, body).then((r) => r.json()))
+      if (!d?.ok || typeof d.sesion !== 'string') throw new ApiError(502, 'Respuesta rara del servidor')
+      return { ok: true as const, sesion: d.sesion }
     },
     async previewTerminal(paneId) {
       return normalizeTerminalPreview(await guard(json('/api/terminales/preview', { method: 'POST', body: JSON.stringify({ pane_id: paneId }) })))

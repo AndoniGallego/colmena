@@ -88,6 +88,6 @@ function onLeave(el: Element, done: () => void) {
 .nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-lg); font-weight: 580; color: var(--text); }
 .car { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); color: var(--text-3); }
 .tags { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 5px; align-items: center; }
-.tag { font-style: normal; font-size: var(--t-xs); font-weight: 600; padding: 2px 8px; border-radius: var(--r-pill); color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.tag { font-style: normal; font-size: var(--t-xs); font-weight: 600; padding: 2px 8px; border-radius: var(--r-pill); color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); }
 .tag.sug-tag { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
 </style>

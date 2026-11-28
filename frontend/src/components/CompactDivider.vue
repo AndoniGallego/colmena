@@ -115,9 +115,9 @@ function toggle() {
 .md {
   margin-top: 10px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   font-size: var(--t-lg);
   line-height: 1.55;
   color: var(--text-2);

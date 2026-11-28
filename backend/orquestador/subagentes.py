@@ -82,7 +82,7 @@ def _blocks(obj: dict) -> list:
     return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
-def _epoch(stamp) -> Optional[float]:
+def iso_a_epoch(stamp) -> Optional[float]:
     try:
         return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
     except (AttributeError, ValueError):
@@ -224,7 +224,7 @@ class SubagentService:
                         handback = b["name"] == "SubagentHandback"
             if step_found and model:
                 break
-        stamps = [_epoch(o.get("timestamp")) for o in head if o.get("timestamp")]
+        stamps = [iso_a_epoch(o.get("timestamp")) for o in head if o.get("timestamp")]
         stamps = [s for s in stamps if s]
         desc = meta.get("description")
         return {

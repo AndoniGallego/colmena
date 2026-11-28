@@ -10,9 +10,17 @@ import {
 } from '../../lib/notchFoco'
 import { esCampoTextoNotch } from '../../lib/notchTeclado'
 import { guiaMontada } from '../../lib/notchGuia'
-import { crearPuente, escuchar as escucharApp } from '../../lib/notchPuente'
+import { crearPuente, escuchar as escucharApp, escucharDato } from '../../lib/notchPuente'
 import { crearReporteConexion, iniciarRegistroNotch } from '../../lib/registroPuente'
-import { accionAlTocarNotch, reunionViva } from '../../lib/notchReunionVentana'
+import {
+  type AccionPuerta,
+  accionAlAbrirReunion,
+  contarNuevas,
+  PUERTA_CERRADA,
+  reducirPuerta,
+  reunionViva,
+} from '../../lib/notchReunionVentana'
+import { PUERTA_S } from '../../lib/reunionVuelo'
 import { useNow } from '../../lib/time'
 import { vaciarCola } from '../../lib/notasCola'
 import { auth, boardState, pcNudoActivo } from '../../state/app'
@@ -50,6 +58,7 @@ import NotchNotas from './NotchNotas.vue'
 import NotchPanel from './NotchPanel.vue'
 import NotchReunion from './NotchReunion.vue'
 import NotchPill from './NotchPill.vue'
+import NotchReunionChip from './NotchReunionChip.vue'
 
 const now = useNow()
 const foco = ref(false)
@@ -79,10 +88,6 @@ function aplicarFoco(accion: AccionFocoNotch) {
 }
 
 function onAlternar() {
-  if (accionAlTocarNotch({ modo: modo.value, estadoReunion: reunion.value.estado, enPrograma: puente().enPrograma }) === 'mostrar_ventana') {
-    puente().mostrarReunion()
-    return
-  }
   aplicarFoco({ tipo: 'alternar', eraPanel: modo.value === 'panel' || modo.value === 'reunion' || modo.value === 'guia' })
   alternarPanel()
 }
@@ -103,6 +108,65 @@ function onCerrarGuia() {
 }
 
 /** Con la reunión en marcha la sigue la ventana "Reunión": el notch no se expande a esa vista. */
+function onAbrirReunion() {
+  if (accionAlAbrirReunion({ estadoReunion: reunion.value.estado, enPrograma: puente().enPrograma }) === 'mostrar_ventana') {
+    abrirPuerta()
+    puente().mostrarReunion(!isSoft())
+    if (modo.value === 'panel') cerrarPanel()
+    return
+  }
+  abrirReunion()
+}
+
+// ---------- ventana Reunión guardada en el notch ----------
+/** La ventana "Reunión" está guardada en el notch: la cara muestra su pastilla. */
+const enNotch = ref(false)
+/** Líneas que ya estaban al guardarla: el contador cuenta solo las que llegan después. */
+const vistas = ref<Set<string>>(new Set())
+const nuevas = computed(() => (enNotch.value ? contarNuevas(reunion.value.lineas, vistas.value) : 0))
+
+/** La puerta giratoria de la pastilla: la abejita entra por el frente y la pastilla queda en el dorso. */
+const puerta = ref(PUERTA_CERRADA)
+let giro: ReturnType<typeof setTimeout> | null = null
+const moverPuerta = (a: AccionPuerta) => (puerta.value = reducirPuerta(puerta.value, a))
+
+function alEnNotch(v: boolean) {
+  if (v && !enNotch.value) vistas.value = new Set(reunion.value.lineas.map((l) => l.id))
+  enNotch.value = v
+  moverPuerta(v ? 'en_notch' : 'fuera')
+}
+
+/** La puerta gira de vuelta para dejar salir la abejita; al terminar de girar, la pastilla se va. */
+function abrirPuerta() {
+  moverPuerta('tocar')
+  if (!puerta.value.sale) return
+  if (giro !== null) clearTimeout(giro)
+  giro = setTimeout(
+    () => {
+      giro = null
+      moverPuerta('girada')
+    },
+    isSoft() ? 0 : PUERTA_S * 1000,
+  )
+}
+
+function onChip(punto: [number, number]) {
+  // Mientras la abejita llega (frente) o la puerta ya gira para salir, el toque no hace nada.
+  if (puerta.value.cara !== 'dorso' || puerta.value.sale) return
+  abrirPuerta()
+  puente().mostrarReunion(!isSoft(), punto)
+}
+
+watch(
+  () => reunionViva(reunion.value.estado),
+  (viva) => {
+    // Al terminar, y también al empezar otra: no queda una puerta de la reunión anterior. Si la app ya dijo
+    // que la ventana está guardada (el estado de la reunión llegó después, al recargar), queda la pastilla.
+    if (!viva) enNotch.value = false
+    puerta.value = viva && enNotch.value ? reducirPuerta(PUERTA_CERRADA, 'en_notch') : PUERTA_CERRADA
+  },
+)
+
 watch(
   () => reunionViva(reunion.value.estado) && puente().enPrograma,
   (viva) => {
@@ -260,6 +324,14 @@ onMounted(() => {
   iniciarEscuchaNotas()
   // La ventana "Reunión" no tiene el lector: el cierre (que vuelca la cola de texto) lo hace el notch.
   void escucharApp('reunion-terminar-pedido', () => void terminarReunion())
+  void escucharDato('reunion-en-notch', (p) => alEnNotch(p === true))
+  void escucharDato('reunion-puerta', (p) => {
+    if (p === 'llega') moverPuerta('llega')
+  })
+  void puente()
+    .ventanaEnNotch()
+    .then(alEnNotch)
+    .catch(() => undefined)
   iniciarAvisosNotch()
   initPedidosPestana()
   iniciarResumenVisible()
@@ -268,6 +340,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  if (giro !== null) clearTimeout(giro)
   detenerRegistro()
   clearTimeout(capturaTimer)
   clearTimeout(guiaTimer)
@@ -332,8 +405,17 @@ watch(
     :brillo="brilloPill"
     :pendientes="pendientes"
     :escuchando="escuchando"
+    :ocultar-escucha="enNotch"
     @alternar="onAlternar"
   >
+    <template #extra>
+      <NotchReunionChip
+        v-if="puerta.visible && reunionViva(reunion.estado) && auth === 'ready'"
+        :nuevas="nuevas"
+        :cara="puerta.cara"
+        @abrir="onChip"
+      />
+    </template>
     <template #cara>
       <span ref="marca" class="mark-wrap">
         <LogoPanal
@@ -410,7 +492,7 @@ watch(
         :reunion-disponible="pcNudoActivo"
         @abrir-sesion="abrirSesion"
         @abrir-colmena="abrirColmena"
-        @abrir-reunion="abrirReunion"
+        @abrir-reunion="onAbrirReunion"
       />
     </template>
   </NotchPill>
@@ -499,7 +581,7 @@ html.notch .fx-layer {
 .k-dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--k);
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--k) 18%, transparent),

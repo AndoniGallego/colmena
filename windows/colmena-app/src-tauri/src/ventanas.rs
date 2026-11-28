@@ -3,13 +3,14 @@ use colmena_nucleo::forma::RegionFisica;
 use colmena_nucleo::foco::{pasos_foco, PasoFoco};
 use colmena_nucleo::nudo::coords::{a_overlay, lado_hacia, origen_nudo, posicion_globo_evitando, RectLogico};
 use colmena_nucleo::posicion::{ancla_de, encajar, monitor_de, Rect};
-use colmena_nucleo::reunion::ventana::{recordada, VentanaGuardada, ALTO_MIN, ANCHO_MIN, TAMANO_INICIAL};
+use colmena_nucleo::reunion::ventana::{self as ventana_reunion, recordada, VentanaGuardada, ALTO_MIN, ANCHO_MIN, TAMANO_INICIAL};
+use colmena_nucleo::reunion::vuelo::{self, AlMostrar, Lugar};
 use colmena_nucleo::validar::{url_colmena, url_notch, url_reunion, x_centrada};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 #[cfg(not(windows))]
 use tauri::{LogicalSize, PhysicalPosition};
@@ -19,6 +20,9 @@ use crate::{programar_guardado_ancla, Estado};
 
 pub const ARGS: &str = "--autoplay-policy=no-user-gesture-required";
 const SEPARACION_ARRIBA: f64 = 5.0;
+/// Fondo explícito de las ventanas transparentes: sin él, tao deja el borrado del fondo a Windows y en un
+/// cambio de tamaño o de región se ve un cuadro blanco un instante. WebView2 lo toma transparente (alfa 0).
+const TRANSPARENTE: tauri::window::Color = tauri::window::Color(0, 0, 0, 0);
 
 pub(crate) fn estilo_notch(window: &WebviewWindow, no_activar: bool) -> Result<(), String> {
     estilo_notch_impl(window, no_activar)
@@ -300,6 +304,7 @@ pub fn crear_notch(app: &AppHandle, origen: &str) -> Result<WebviewWindow, Strin
     )
     .decorations(false)
     .transparent(true)
+    .background_color(TRANSPARENTE)
     .always_on_top(true)
     .skip_taskbar(true)
     .focused(false)
@@ -318,13 +323,22 @@ pub fn crear_notch(app: &AppHandle, origen: &str) -> Result<WebviewWindow, Strin
 
 const ETIQUETA_REUNION: &str = "reunion";
 
-/// Ventana "Reunión": se abre al empezar a escuchar y sigue la reunión con marco normal.
+/// Ventana "Reunión": se abre al empezar a escuchar y sigue la reunión, sin marco de Windows
+/// (la página la arrastra desde su encabezado y los bordes la redimensionan).
 /// Si ya existe la trae al frente; solo se abre con una reunión en curso.
-pub fn mostrar_reunion(app: &AppHandle) -> Result<(), String> {
+/// `punto`: centro de la pastilla del notch que se tocó (px CSS de la ventana del notch), de donde sale la abejita.
+pub fn mostrar_reunion(app: &AppHandle, animar: bool, punto: Option<(f64, f64)>) -> Result<(), String> {
     if !crate::reunion::escuchando(app) {
         return Ok(());
     }
-    if let Some(w) = app.get_webview_window(ETIQUETA_REUNION) {
+    let ventana = app.get_webview_window(ETIQUETA_REUNION);
+    match vuelo::al_mostrar(lugar_reunion(app)) {
+        AlMostrar::Nada => return Ok(()),
+        AlMostrar::SalirDelNotch if ventana.is_some() => return salir_del_notch(app, animar, punto),
+        AlMostrar::SalirDelNotch => poner_lugar(app, Lugar::Normal),
+        AlMostrar::Traer => {}
+    }
+    if let Some(w) = ventana {
         let _ = w.show();
         let _ = w.unminimize();
         return w.set_focus().map_err(|e| e.to_string());
@@ -340,13 +354,236 @@ pub fn mostrar_reunion(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Termina con la ventana (no con la X: esa solo la oculta).
+/// Primero cancela la animación en curso (bajo el lock del lugar, para que no aterrice después) y recién
+/// después destruye la ventana, así ningún paso pendiente toca una ventana que ya no existe.
 pub fn cerrar_reunion(app: &AppHandle) {
+    let estado = app.state::<Estado>();
+    {
+        let mut lugar = estado.reunion_lugar.lock().unwrap();
+        estado.reunion_vuelo_gen.fetch_add(1, Ordering::SeqCst);
+        *lugar = Lugar::Normal;
+        *estado.reunion_partida.lock().unwrap() = None;
+        *estado.reunion_alto_abierto.lock().unwrap() = None;
+        let _ = app.emit_to("notch", "reunion-en-notch", false);
+    }
+    crate::nudo::cancelar_viaje(app);
     if let Some(w) = app.get_webview_window(ETIQUETA_REUNION) {
         let _ = w.destroy();
     }
 }
 
+fn lugar_reunion(app: &AppHandle) -> Lugar {
+    *app.state::<Estado>().reunion_lugar.lock().unwrap()
+}
+
+fn poner_lugar(app: &AppHandle, l: Lugar) {
+    *app.state::<Estado>().reunion_lugar.lock().unwrap() = l;
+}
+
+/// Revisa y pasa a `Volando` bajo un único lock.
+fn despegar(app: &AppHandle, desde: Lugar) -> bool {
+    vuelo::despegar(&mut app.state::<Estado>().reunion_lugar.lock().unwrap(), desde)
+}
+
+fn abortar(app: &AppHandle, desde: Lugar) {
+    vuelo::abortar(&mut app.state::<Estado>().reunion_lugar.lock().unwrap(), desde);
+}
+
+fn rect_ventana(w: &WebviewWindow) -> Result<VentanaGuardada, String> {
+    let pos = w.outer_position().map_err(|e| e.to_string())?;
+    let tam = w.inner_size().map_err(|e| e.to_string())?;
+    Ok(VentanaGuardada { x: pos.x, y: pos.y, ancho: tam.width, alto: tam.height })
+}
+
+fn rect_notch(app: &AppHandle) -> Result<Rect, String> {
+    let n = app.get_webview_window("notch").ok_or_else(|| "sin notch".to_string())?;
+    let v = rect_ventana(&n)?;
+    Ok(Rect { x: v.x, y: v.y, ancho: v.ancho, alto: v.alto })
+}
+
+/// Monitor (índice y datos) de un punto, entre los disponibles.
+fn monitor_del_punto(app: &AppHandle, x: i32, y: i32) -> Option<(usize, Monitor)> {
+    let monitores = app.available_monitors().unwrap_or_default();
+    let rects: Vec<Rect> = monitores.iter().map(monitor_rect).collect();
+    monitor_de(colmena_nucleo::posicion::Ancla { x, y }, &rects).map(|i| (i, monitores[i].clone()))
+}
+
+#[derive(Clone, Copy)]
+enum Fin {
+    Ocultar,
+    Enfocar,
+}
+
+/// Dónde vuela la abejita, en coordenadas lógicas de la capa que cubre el monitor del notch.
+struct Abeja {
+    monitor: Monitor,
+    ventana: (f64, f64),
+    puerta: (f64, f64),
+}
+
+/// Hay abeja solo animando, con la capa del nudo libre y la ventana en el monitor del notch.
+/// `punto` (de la página del notch) gana sobre la estimación por la forma de la pastilla.
+fn plan_abeja(
+    app: &AppHandle,
+    animar: bool,
+    partida: VentanaGuardada,
+    punto: Option<(f64, f64)>,
+    con_pastilla: bool,
+) -> Option<Abeja> {
+    if !animar {
+        return None;
+    }
+    let notch_w = app.get_webview_window("notch")?;
+    let notch = rect_notch(app).ok()?;
+    let centro = vuelo::centro(partida);
+    let en_ventana = monitor_del_punto(app, centro.0, centro.1).map(|(i, _)| i);
+    let medio_notch = (notch.x.saturating_add((notch.ancho / 2) as i32), notch.y.saturating_add((notch.alto / 2) as i32));
+    let en_notch = monitor_del_punto(app, medio_notch.0, medio_notch.1);
+    if !vuelo::con_abeja(animar, en_ventana, en_notch.as_ref().map(|(i, _)| *i), crate::nudo::capa_libre(app)) {
+        return None;
+    }
+    let (_, monitor) = en_notch?;
+    let escala_notch = notch_w.scale_factor().unwrap_or(1.0);
+    let pastilla = app.state::<Estado>().notch_pastilla.lock().unwrap().clone();
+    let puerta = punto
+        .and_then(|p| vuelo::punto_desde_pagina(notch, p, escala_notch))
+        .unwrap_or_else(|| vuelo::punto_puerta(notch, pastilla.as_ref(), con_pastilla, escala_notch));
+    let (mr, escala) = (monitor_rect(&monitor), monitor.scale_factor());
+    Some(Abeja { ventana: vuelo::a_capa(centro, mr, escala), puerta: vuelo::a_capa(puerta, mr, escala), monitor })
+}
+
+fn nuevo_gen(app: &AppHandle) -> u64 {
+    app.state::<Estado>().reunion_vuelo_gen.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// Duerme hasta el instante `ms` de la animación (pasos de duración fija, no una espera de condición)
+/// y dice si la animación `gen` sigue vigente.
+fn esperar_paso(app: &AppHandle, inicio: Instant, ms: u64, gen: u64) -> bool {
+    if let Some(falta) = Duration::from_millis(ms).checked_sub(inicio.elapsed()) {
+        std::thread::sleep(falta);
+    }
+    app.state::<Estado>().reunion_vuelo_gen.load(Ordering::SeqCst) == gen
+}
+
+/// Guarda la ventana "Reunión" en el notch sin moverla: la página cierra la tarjeta en un punto de miel,
+/// la abejita lo lleva al notch y la ventana se oculta en su lugar. Devuelve "abeja" o "directo" (sin animación).
+/// Si no puede ir (ya está en camino o ya está guardada) devuelve error, así la página se restaura.
+pub fn reunion_al_notch(app: &AppHandle, animar: bool) -> Result<&'static str, String> {
+    if !despegar(app, Lugar::Normal) {
+        return Err("la ventana no está en su lugar".to_string());
+    }
+    let preparar = || -> Result<(WebviewWindow, VentanaGuardada), String> {
+        let w = app.get_webview_window(ETIQUETA_REUNION).ok_or_else(|| "sin ventana".to_string())?;
+        let partida = rect_ventana(&w)?;
+        Ok((w, partida))
+    };
+    let (w, partida) = preparar().inspect_err(|_| abortar(app, Lugar::Normal))?;
+    *app.state::<Estado>().reunion_partida.lock().unwrap() = Some(partida);
+    let gen = nuevo_gen(app);
+    let Some(abeja) = plan_abeja(app, animar, partida, None, false) else {
+        terminar_vuelo(app, &w, Fin::Ocultar, gen);
+        return Ok("directo");
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let (pasos, inicio) = (vuelo::ida(), Instant::now());
+        if !esperar_paso(&app, inicio, pasos.abeja, gen) {
+            return;
+        }
+        crate::nudo::viaje_abeja(&app, &abeja.monitor, "ida", abeja.ventana, abeja.puerta, vuelo::VUELO_MS, gen);
+        if !esperar_paso(&app, inicio, pasos.ocultar, gen) {
+            return;
+        }
+        let _ = w.hide();
+        if !esperar_paso(&app, inicio, pasos.estirar, gen) {
+            return;
+        }
+        avisar_puerta(&app, gen);
+        if !esperar_paso(&app, inicio, pasos.llega, gen) {
+            return;
+        }
+        terminar_vuelo(&app, &w, Fin::Ocultar, gen);
+    });
+    Ok("abeja")
+}
+
+/// Saca la ventana del notch: la abejita sale de la pastilla y vuela al centro de la ventana, que se
+/// muestra en su lugar y abre la tarjeta desde ese punto. Ante un error antes de mostrarla, el lugar
+/// vuelve a `EnNotch` (si no, la ventana no volvería nunca).
+fn salir_del_notch(app: &AppHandle, animar: bool, punto: Option<(f64, f64)>) -> Result<(), String> {
+    if !despegar(app, Lugar::EnNotch) {
+        return Ok(());
+    }
+    let preparar = || -> Result<(WebviewWindow, VentanaGuardada), String> {
+        let w = app.get_webview_window(ETIQUETA_REUNION).ok_or_else(|| "sin ventana".to_string())?;
+        let guardada = *app.state::<Estado>().reunion_partida.lock().unwrap();
+        let partida = match guardada {
+            Some(p) => p,
+            None => rect_ventana(&w)?,
+        };
+        Ok((w, partida))
+    };
+    let (w, partida) = preparar().inspect_err(|_| abortar(app, Lugar::EnNotch))?;
+    let gen = nuevo_gen(app);
+    let _ = w.unminimize();
+    let _ = w.set_position(tauri::PhysicalPosition::new(partida.x, partida.y));
+    let Some(abeja) = plan_abeja(app, animar, partida, punto, true) else {
+        let _ = app.emit_to(ETIQUETA_REUNION, "reunion-vuelo", "aparece");
+        w.show().map_err(|e| e.to_string()).inspect_err(|_| abortar(app, Lugar::EnNotch))?;
+        terminar_vuelo(app, &w, Fin::Enfocar, gen);
+        return Ok(());
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let (pasos, inicio) = (vuelo::vuelta(), Instant::now());
+        if !esperar_paso(&app, inicio, pasos.abeja, gen) {
+            return;
+        }
+        crate::nudo::viaje_abeja(&app, &abeja.monitor, "vuelta", abeja.puerta, abeja.ventana, vuelo::VUELO_MS, gen);
+        if !esperar_paso(&app, inicio, pasos.mostrar, gen) {
+            return;
+        }
+        // El aviso va antes de mostrarla: la tarjeta sigue cerrada en el punto y se abre al verse.
+        let _ = app.emit_to(ETIQUETA_REUNION, "reunion-vuelo", "abre");
+        let _ = w.show();
+        terminar_vuelo(&app, &w, Fin::Enfocar, gen);
+    });
+    Ok(())
+}
+
+/// Avisa al notch que muestre el botón REUNIÓN, solo si la ida `gen` sigue en vuelo. La revisión y el aviso
+/// van bajo el lock del lugar, como en `terminar_vuelo`: un cierre no puede colarse entre los dos y dejar
+/// el botón suelto (su `reunion-en-notch` false llega siempre después).
+fn avisar_puerta(app: &AppHandle, gen: u64) {
+    let estado = app.state::<Estado>();
+    let lugar = estado.reunion_lugar.lock().unwrap();
+    if *lugar == Lugar::Volando && estado.reunion_vuelo_gen.load(Ordering::SeqCst) == gen {
+        let _ = app.emit_to("notch", "reunion-puerta", "llega");
+    }
+}
+
+/// Aterriza solo si la animación `gen` sigue vigente: la revisión, el cambio de lugar y el aviso van bajo
+/// el lock del lugar, el mismo que toma `cerrar_reunion`, así un cierre no queda pisado por un aterrizaje.
+fn terminar_vuelo(app: &AppHandle, w: &WebviewWindow, fin: Fin, gen: u64) {
+    let estado = app.state::<Estado>();
+    if estado.reunion_vuelo_gen.load(Ordering::SeqCst) != gen {
+        return;
+    }
+    let en_notch = matches!(fin, Fin::Ocultar);
+    if en_notch {
+        let _ = w.hide();
+    } else {
+        let _ = w.set_focus();
+    }
+    let mut lugar = estado.reunion_lugar.lock().unwrap();
+    let vigente = estado.reunion_vuelo_gen.load(Ordering::SeqCst) == gen;
+    if vuelo::aterrizar(&mut lugar, en_notch, vigente) {
+        let _ = app.emit_to("notch", "reunion-en-notch", en_notch);
+    }
+}
+
 fn crear_reunion(app: &AppHandle, origen: &str) -> Result<(), String> {
+    *app.state::<Estado>().reunion_alto_abierto.lock().unwrap() = None;
     let url = url_reunion(origen);
     let window = WebviewWindowBuilder::new(
         app,
@@ -354,7 +591,10 @@ fn crear_reunion(app: &AppHandle, origen: &str) -> Result<(), String> {
         WebviewUrl::External(url.parse().map_err(|_| "url inválida")?),
     )
     .title("Reunión — Colmena")
-    .decorations(true)
+    .decorations(false)
+    .transparent(true)
+    .background_color(TRANSPARENTE)
+    .shadow(false)
     .resizable(true)
     .always_on_top(true)
     .visible(false)
@@ -392,13 +632,19 @@ fn registrar_eventos_reunion(app: &AppHandle, window: &WebviewWindow) {
 }
 
 fn programar_guardado_reunion(app: &AppHandle, window: &WebviewWindow, gen_atom: &Arc<AtomicU64>) {
+    // Los puntos del vuelo y el escondite en el notch no son "su lugar".
+    if !vuelo::guarda_posicion(lugar_reunion(app)) {
+        return;
+    }
     if window.is_minimized().unwrap_or(false) {
         return;
     }
     let (Ok(pos), Ok(tam)) = (window.outer_position(), window.inner_size()) else {
         return;
     };
-    let v = VentanaGuardada { x: pos.x, y: pos.y, ancho: tam.width, alto: tam.height };
+    let actual = VentanaGuardada { x: pos.x, y: pos.y, ancho: tam.width, alto: tam.height };
+    // Achicada se recuerda con el alto que tenía abierta.
+    let v = ventana_reunion::a_guardar(actual, *app.state::<Estado>().reunion_alto_abierto.lock().unwrap());
     let gen = gen_atom.fetch_add(1, Ordering::SeqCst) + 1;
     let gen_atom = Arc::clone(gen_atom);
     let ruta = app.state::<Estado>().ruta_config.clone();
@@ -411,6 +657,48 @@ fn programar_guardado_reunion(app: &AppHandle, window: &WebviewWindow, gen_atom:
         cfg.reunion_ventana = Some(v);
         let _ = crate::escribir_config_archivo(&ruta, &colmena_nucleo::config::escribir_config(&cfg));
     });
+}
+
+/// Achica la ventana "Reunión" (barra + una línea, `alto` lógico que manda la página) o la vuelve a abrir.
+/// Achicada no se redimensiona; al abrir vuelve al alto guardado. Sin alto guardado, abrir no hace nada
+/// (la página lo pide al montarse por si se recargó achicada). El lock no se sostiene mientras se toca la ventana:
+/// el `Resized` que dispara corre en el hilo principal y lo vuelve a tomar.
+pub fn achicar_reunion(w: &WebviewWindow, estado: &Estado, achicada: bool, alto: Option<f64>) -> Result<(), String> {
+    let tam = w.inner_size().map_err(|e| e.to_string())?;
+    let escala = w.scale_factor().map_err(|e| e.to_string())?;
+    if achicada {
+        let logico = alto.ok_or_else(|| "falta el alto".to_string())?;
+        let fisico = ventana_reunion::alto_achicado(logico, escala)?;
+        let previo = *estado.reunion_alto_abierto.lock().unwrap();
+        let nuevo = ventana_reunion::abierto_al_achicar(previo, tam.height);
+        *estado.reunion_alto_abierto.lock().unwrap() = nuevo;
+        let r = w
+            .set_resizable(false)
+            .and_then(|_| w.set_min_size(Some(tauri::LogicalSize::new(f64::from(ANCHO_MIN), logico))))
+            .and_then(|_| w.set_size(tauri::PhysicalSize::new(tam.width, fisico)))
+            .map_err(|e| e.to_string());
+        *estado.reunion_alto_abierto.lock().unwrap() = ventana_reunion::abierto_tras_achicar(previo, nuevo, r.is_ok());
+        if r.is_err() {
+            // Deshace lo que alcanzó a cambiar: vuelve a redimensionarse con el mínimo de siempre.
+            let _ = w.set_min_size(Some(tauri::LogicalSize::new(f64::from(ANCHO_MIN), f64::from(ALTO_MIN))));
+            let _ = w.set_resizable(true);
+        }
+        return r;
+    }
+    let min_fisico = (f64::from(ALTO_MIN) * escala).ceil() as u32;
+    // Se lee sin sacar: si la ventana no vuelve, el alto abierto sigue recordado para el próximo intento.
+    let guardado = *estado.reunion_alto_abierto.lock().unwrap();
+    let Some(alto_abierto) = ventana_reunion::alto_al_abrir(guardado, min_fisico) else {
+        return Ok(());
+    };
+    let r = w
+        .set_size(tauri::PhysicalSize::new(tam.width, alto_abierto))
+        .and_then(|_| w.set_min_size(Some(tauri::LogicalSize::new(f64::from(ANCHO_MIN), f64::from(ALTO_MIN)))))
+        .and_then(|_| w.set_resizable(true))
+        .map_err(|e| e.to_string());
+    let mut abierto = estado.reunion_alto_abierto.lock().unwrap();
+    *abierto = ventana_reunion::abierto_tras_agrandar(*abierto, r.is_ok());
+    r
 }
 
 pub const GLOBO_TAMANO: (f64, f64) = (280.0, 128.0);
@@ -441,6 +729,7 @@ fn crear_nudo_ventanas(app: &AppHandle) -> Result<(), String> {
             .visible(false)
             .decorations(false)
             .transparent(true)
+            .background_color(TRANSPARENTE)
             .always_on_top(true)
             .skip_taskbar(true)
             .focused(false)
@@ -460,6 +749,13 @@ fn crear_nudo_ventanas(app: &AppHandle) -> Result<(), String> {
     aplicar_visibilidad(app, cfg_desde_app(app).nudo.se_ve_al_compartir, crate::reunion::escuchando(app))
 }
 
+/// Estira la capa del nudo para cubrir el monitor entero.
+pub fn cubrir_monitor(w: &WebviewWindow, monitor: &Monitor) -> Result<(), String> {
+    let (pos, tam) = (monitor.position(), monitor.size());
+    w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y)).map_err(|e| e.to_string())?;
+    w.set_size(tauri::PhysicalSize::new(tam.width, tam.height)).map_err(|e| e.to_string())
+}
+
 /// Cubre el monitor con el overlay y pone el globo junto al objetivo (o cerca del origen del nudo).
 pub fn ubicar_nudo(app: &AppHandle, monitor: &Monitor, objetivo: Option<&RectLogico>) -> Result<(), String> {
     let escala = monitor.scale_factor();
@@ -468,8 +764,7 @@ pub fn ubicar_nudo(app: &AppHandle, monitor: &Monitor, objetivo: Option<&RectLog
     let logico = (f64::from(tam.width) / escala, f64::from(tam.height) / escala);
 
     if let Some(w) = app.get_webview_window("nudo") {
-        w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y)).map_err(|e| e.to_string())?;
-        w.set_size(tauri::PhysicalSize::new(tam.width, tam.height)).map_err(|e| e.to_string())?;
+        cubrir_monitor(&w, monitor)?;
     }
     if let Some(g) = app.get_webview_window("nudo-globo") {
         let (ox, oy) = origen_nudo(logico);
@@ -500,13 +795,85 @@ pub fn ubicar_nudo(app: &AppHandle, monitor: &Monitor, objetivo: Option<&RectLog
 }
 
 /// Con una reunión en curso el notch también se oculta al compartir, salvo que el interruptor diga que se vea.
+/// Si una ventana falla, igual se aplica a las demás y se devuelve el primer error.
 pub fn aplicar_visibilidad(app: &AppHandle, se_ve: bool, escuchando: bool) -> Result<(), String> {
-    for (label, visible) in colmena_nucleo::reunion::visibilidad::afinidades(escuchando, se_ve) {
-        if let Some(w) = app.get_webview_window(label) {
-            afinidad_pantalla(&w, visible)?;
-        }
+    use colmena_nucleo::reunion::visibilidad::{afinidades, aplicar_todas};
+
+    aplicar_todas(afinidades(escuchando, se_ve), |(label, visible)| match app.get_webview_window(label) {
+        Some(w) => afinidad_pantalla(&w, visible),
+        None => Ok(()),
+    })
+}
+
+/// El candado de la visibilidad (ver `Estado::visibilidad`). Nunca desde el hilo principal.
+pub fn candado_visibilidad(estado: &crate::Estado) -> std::sync::MutexGuard<'_, ()> {
+    estado.visibilidad.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Vuelve a la visibilidad que dicen la config y la reunión en este momento. Llamar con el candado tomado.
+pub fn restaurar_visibilidad(app: &AppHandle) {
+    let se_ve = cfg_desde_app(app).nudo.se_ve_al_compartir;
+    if let Err(e) = aplicar_visibilidad(app, se_ve, crate::reunion::escuchando(app)) {
+        crate::registro::anotar(
+            colmena_nucleo::registro::Nivel::Aviso,
+            colmena_nucleo::registro::Origen::Nudo,
+            &format!("no pude restaurar la visibilidad: {e}"),
+        );
     }
-    Ok(())
+}
+
+/// Antes de "Mostrame": saca de la captura las ventanas propias (cajita, reunión, abejita y globo), así se
+/// capturan a la vista. En el hilo principal, para leer la afinidad que de verdad quedó; si alguna no quedó
+/// excluida (Windows anterior a 2004, o falló), el plan es esconder el nudo como antes.
+/// Siempre hay que llamar a `aplicar_visibilidad` después de capturar.
+pub fn excluir_para_captura(app: &AppHandle) -> colmena_nucleo::nudo::exclusion::PlanCaptura {
+    use colmena_nucleo::nudo::exclusion::{plan_captura, PlanCaptura, ESPERA_EXCLUSION_MS, VENTANAS_CAPTURA};
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let app_hilo = app.clone();
+    let pedido = app.run_on_main_thread(move || {
+        let leidas: Vec<Option<u32>> = VENTANAS_CAPTURA
+            .iter()
+            .map(|label| app_hilo.get_webview_window(label).map(|w| excluir_y_leer(&w)))
+            .collect();
+        let _ = tx.send(leidas);
+    });
+    let leidas = match pedido.ok().and_then(|_| rx.recv_timeout(std::time::Duration::from_millis(500)).ok()) {
+        Some(l) => l,
+        None => return PlanCaptura::EsconderNudo,
+    };
+    let plan = plan_captura(&leidas);
+    if plan == PlanCaptura::ConTodoALaVista {
+        std::thread::sleep(std::time::Duration::from_millis(ESPERA_EXCLUSION_MS));
+    }
+    plan
+}
+
+/// Excluye la ventana de la captura y devuelve la afinidad que quedó (0 si no se pudo).
+fn excluir_y_leer(window: &WebviewWindow) -> u32 {
+    if window.set_content_protected(true).is_err() {
+        return 0;
+    }
+    afinidad_actual(window)
+}
+
+#[cfg(windows)]
+fn afinidad_actual(window: &WebviewWindow) -> u32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowDisplayAffinity;
+
+    let Ok(hwnd) = window.hwnd() else {
+        return 0;
+    };
+    let mut afinidad: u32 = 0;
+    if unsafe { GetWindowDisplayAffinity(hwnd.0, &mut afinidad) } == 0 {
+        return 0;
+    }
+    afinidad
+}
+
+#[cfg(not(windows))]
+fn afinidad_actual(_window: &WebviewWindow) -> u32 {
+    0
 }
 
 /// `set_content_protected` hace `SetWindowDisplayAffinity` en el hilo dueño de la ventana, sea cual sea el hilo que llame.

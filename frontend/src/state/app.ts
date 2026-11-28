@@ -4,7 +4,7 @@ import type { ClaudeUso } from '../lib/usoClaude'
 import { boardReducer, initialBoardState, type BoardAction, type BoardState } from './boardReducer'
 import { findFirst, trackAttention, type AttentionKind } from '../lib/order'
 import { noteBuild } from './update'
-import { mensajeError } from '../lib/errores'
+import { SE_CORTO, detalleApi, mensajeError } from '../lib/errores'
 import { desktop } from '../lib/viewport'
 import { manejarAbrirTerminalSse } from './abrirTerminalSse'
 
@@ -28,7 +28,27 @@ export interface ArranqueOpts {
 }
 
 let arranqueOpts: ArranqueOpts = {}
-let salirNudoDe = ''
+export const opcionesArranque = (): ArranqueOpts => arranqueOpts
+
+/**
+ * Reacciones del arranque a eventos del servidor que viven en módulos que a su vez leen app.ts
+ * (notas, permisos, diálogo, reunión, guía, terminal vivo). Las registra state/enganches.ts, que
+ * importa main.ts: así app.ts no depende de ellos y no hay ciclo.
+ */
+export interface Enganches {
+  onNotas(d: { version: number; pendientes: number }): void
+  cargarNotas(): void
+  onPermisos(pedidos: PedidoPermiso[]): void
+  onNudo(orden: unknown, device: string): void
+  onReunion(evento: string, data: unknown, device: string): void
+  onGuia(data: unknown, device: string): void
+  onPcListo(device: string): void
+  abrirVivo(paneId: string, titulo: string): void
+}
+const enganches: Partial<Enganches> = {}
+export function enganchar(e: Partial<Enganches>) {
+  Object.assign(enganches, e)
+}
 
 /** La página del notch corre dentro de la app de Windows: ahí existe el panel de Reunión. */
 export const pcNudoActivo = ref(false)
@@ -90,91 +110,23 @@ function startBoard() {
     onPlegadas: (plegadas) => (plegadasEvent.value = { plegadas, n: ++plegadasEventN }),
     onSilenciadas: (silenciadas) => (silenciadasEvent.value = { silenciadas, n: ++silenciadasEventN }),
     onMrs: (version) => (mrsEvent.value = version),
-    onNotas: (d) => void import('./notas').then((m) => m.onNotas(d)).catch(() => undefined),
-    // Import diferido: dialogo carga motion, que necesita el navegador.
-    onPermisos: (pedidos: PedidoPermiso[]) => {
-      void import('./permisos').then((m) => m.actualizarPedidos(pedidos))
-      void import('./dialogo').then((m) => m.onPermisosPedidos(pedidos))
-    },
+    onNotas: (d) => enganches.onNotas?.(d),
+    onDespertadores: () => void import('./despertadores').then((m) => m.onDespertadoresEvent()).catch(() => undefined),
+    onPermisos: (pedidos: PedidoPermiso[]) => enganches.onPermisos?.(pedidos),
     onGuardado: (g) => (guardados[g.id] = g),
-    onNudo: (orden, device) => {
-      const invoke = window.__TAURI__?.core?.invoke
-      if (arranqueOpts.pcNudo !== true || arranqueOpts.vistaReunion || typeof invoke !== 'function') return
-      void import('../lib/nudoPuente').then((m) => {
-        if (salirNudoDe !== device) {
-          salirNudoDe = device
-          void m
-            .escucharSalirNudo(device, { listen: window.__TAURI__?.event?.listen, post: m.postJson })
-            .then((ok) => {
-              if (!ok && salirNudoDe === device) salirNudoDe = ''
-            })
-        }
-        const o = m.normalizarOrdenNudo(orden)
-        if (o) void m.atenderOrdenNudo(o, device, { invoke, post: m.postJson })
-      }).catch((e) => console.warn('[nudo] no se pudo cargar el puente', e))
-    },
-    onReunion: (evento, data, device) => {
-      if (arranqueOpts.pcNudo !== true) return
-      void import('./reunion').then((m) => {
-        m.fijarDevice(device)
-        m.aplicarServidor(evento, data)
-      })
-    },
-    onGuia: (data, device) => {
-      if (arranqueOpts.pcNudo !== true || arranqueOpts.vistaReunion) return
-      void import('./guia').then((m) => {
-        m.fijarDevice(device)
-        void m.aplicarServidorGuia(data)
-      })
-    },
-    onPcListo: (device) => {
-      if (arranqueOpts.pcNudo !== true) return
-      void conectarReunion(device)
-      if (!arranqueOpts.vistaReunion) void import('./guia').then((m) => m.fijarDevice(device))
-    },
+    onNudo: (orden, device) => enganches.onNudo?.(orden, device),
+    onReunion: (evento, data, device) => enganches.onReunion?.(evento, data, device),
+    onGuia: (data, device) => enganches.onGuia?.(data, device),
+    onPcListo: (device) => enganches.onPcListo?.(device),
     onAbrirTerminal: (e) =>
       manejarAbrirTerminalSse(e, { presenciaActiva: arranqueOpts.presencia !== false, esEscritorio: desktop.value }, (paneId, titulo) => {
-        void import('./terminalVivo').then((m) => m.abrirVivo(paneId, titulo))
+        enganches.abrirVivo?.(paneId, titulo)
       }),
   }, {
     presencia: arranqueOpts.presencia !== false,
     pcNudo: arranqueOpts.pcNudo === true,
     escritorio: () => desktop.value,
   })
-}
-
-let lectorReunionDe = ''
-let soltarLector: (() => void) | null = null
-
-/** Con la app de Windows: engancha el lector de subtítulos (una vez por conexión) y se pone al día con el back. */
-async function conectarReunion(device: string) {
-  const invoke = window.__TAURI__?.core?.invoke
-  const listen = window.__TAURI__?.event?.listen
-  try {
-    const m = await import('./reunion')
-    m.fijarDevice(device)
-    if (!arranqueOpts.vistaReunion && lectorReunionDe !== device && typeof invoke === 'function' && typeof listen === 'function') {
-      lectorReunionDe = device
-      soltarLector?.()
-      soltarLector = null
-      m.fijarLector(null)
-      const puente = await import('../lib/reunionPuente')
-      const nuevo = await puente.conectarLector({
-        listen: listen as never,
-        invoke,
-        post: m.postear,
-        reunionId: m.idParaTexto,
-        device,
-        alLector: m.alLector,
-      })
-      soltarLector = nuevo
-      m.fijarLector(nuevo)
-    }
-    await m.alReconectar()
-  } catch (e) {
-    lectorReunionDe = ''
-    console.warn('[reunion] no se pudo conectar el lector', e)
-  }
 }
 
 export const abrirEnPc: Api['abrirEnPc'] = (...args) => api.abrirEnPc(...args)
@@ -262,7 +214,7 @@ export async function postMensaje(paneId: string, destino: string, texto: string
   } catch (e) {
     if (e instanceof ApiError && e.status === 409 && ALREADY_DONE.test(e.detail)) return { ok: true }
     if (e instanceof ApiError && e.status === 409 && UNCERTAIN.test(e.detail)) return { ok: false, error: e.detail, uncertain: true }
-    return { ok: false, error: e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor' }
+    return { ok: false, error: detalleApi(e) }
   }
   return { ok: true }
 }
@@ -280,7 +232,7 @@ export async function stopSession(paneId: string): Promise<boolean> {
     setTimeout(() => delete stopOk[paneId], 1200)
     return true
   } catch (e) {
-    if (!(e instanceof ApiError && e.status === 401)) stopErr[paneId] = e instanceof ApiError ? e.message : mensajeError(e, 'Se cortó la conexión con el servidor')
+    if (!(e instanceof ApiError && e.status === 401)) stopErr[paneId] = e instanceof ApiError ? e.message : mensajeError(e, SE_CORTO)
     return false
   } finally {
     delete stopping[paneId]
@@ -334,9 +286,11 @@ export const getTerminalesCarpetas: Api['getTerminalesCarpetas'] = () => api.get
 export const postTerminalesNuevaTarea: Api['postTerminalesNuevaTarea'] = (...a) => api.postTerminalesNuevaTarea(...a)
 export const postTerminalesNuevaTareaConfiar: Api['postTerminalesNuevaTareaConfiar'] = (...a) => api.postTerminalesNuevaTareaConfiar(...a)
 export const postBorrarCopia: Api['postBorrarCopia'] = (...a) => api.postBorrarCopia(...a)
+export const getLimpiezaCopias: Api['getLimpiezaCopias'] = () => api.getLimpiezaCopias()
 export const postTerminalesNueva: Api['postTerminalesNueva'] = (...a) => api.postTerminalesNueva(...a)
 export const getSesionesViejas: Api['getSesionesViejas'] = (...a) => api.getSesionesViejas(...a)
 export const postSesionesViejasRetomar: Api['postSesionesViejasRetomar'] = (...a) => api.postSesionesViejasRetomar(...a)
+export const postBifurcar: Api['postBifurcar'] = (...a) => api.postBifurcar(...a)
 export const previewTerminal: Api['previewTerminal'] = (...a) => api.previewTerminal(...a)
 export const terminalCtrlC: Api['terminalCtrlC'] = (...a) => api.terminalCtrlC(...a)
 export const cerrarTerminal: Api['cerrarTerminal'] = (...a) => api.cerrarTerminal(...a)
@@ -374,8 +328,6 @@ export function markSeen(sessionId: string) {
 /** Da por leída la pregunta de una sesión; el tablero nuevo llega por el stream. */
 export const marcarPreguntaVista: Api['marcarPreguntaVista'] = (sessionId) => api.marcarPreguntaVista(sessionId)
 
-export const loadHandoff = (name: string) => api.getHandoff(name)
-
 export async function revokeAllSessions(): Promise<boolean> {
   try {
     await api.revokeAll()
@@ -410,7 +362,7 @@ export async function boot(opts: { quiet?: boolean; gate?: Promise<unknown> } = 
     dispatch({ type: 'board', board: b })
     auth.value = 'ready'
     startBoard()
-    void import('./notas').then((m) => m.cargarNotas()).catch(() => undefined)
+    enganches.cargarNotas?.()
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) auth.value = 'login'
     else if (e instanceof ApiError && e.status === 403) auth.value = 'forbidden'

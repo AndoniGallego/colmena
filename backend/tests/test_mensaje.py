@@ -89,14 +89,14 @@ def test_own_pane_400(authed, enchufe):
     assert enchufe.calls == []
 
 
-@pytest.mark.parametrize("texto", ["", "   \n ", "x" * 4001, "a\x1bb", "a\x00b", "a\x85b"])
+@pytest.mark.parametrize("texto", ["", "   \n ", "x" * 20001, "a\x1bb", "a\x00b", "a\x85b"])
 def test_invalid_text_400(authed, enchufe, texto):
     assert post(authed, payload(texto=texto)).status_code == 400
     assert enchufe.calls == []
 
 
 def test_text_limit_boundary_and_tabs_ok(authed, enchufe):
-    assert post(authed, payload(texto="x" * 4000)).status_code == 200
+    assert post(authed, payload(texto="x" * 20000)).status_code == 200
     assert post(authed, payload(id="otro-id-123", texto="a\tb")).status_code == 200
 
 
@@ -105,9 +105,32 @@ def test_leading_dash_gets_space(authed, enchufe):
     assert prompts(enchufe)[0][2] == " --force y listo"
 
 
-def test_normalizes_and_flattens_newlines(authed, enchufe):
-    assert post(authed, payload(texto="  uno\r\ndos\n\ntres  ")).status_code == 200
+def test_ando_conserva_saltos_de_linea_y_normaliza_cr(authed, enchufe):
+    assert post(authed, payload(texto="  uno\r\ndos\rtres\n\ncuatro  ")).status_code == 200
+    assert prompts(enchufe)[0][2] == "uno\ndos\ntres\n\ncuatro"
+
+
+def test_ando_rechaza_esc_para_que_no_cierre_el_pegado(authed, enchufe):
+    assert post(authed, payload(texto="uno\ndos\x1b[201~\nrm -rf")).status_code == 400
+    assert enchufe.calls == []
+
+
+@pytest.mark.parametrize("origen", ["programada", "pedido-pestana", "cursor-aviso", "mr-job"])
+def test_lo_automatico_sigue_en_una_linea_y_con_tope_de_4000(enchufe, tmp_path, origen):
+    from orquestador.mensaje import MensajeBody
+    from orquestador.dominio import TraspasoError
+    s = _servicio(enchufe, tmp_path, [])
+    cuerpo = MensajeBody(id="abcdefgh", pane_id="w1:p1", texto="uno\ndos\n\ntres", origen=origen)
+    asyncio.run(s.execute(cuerpo))
     assert prompts(enchufe)[0][2] == "uno dos tres"
+    largo = MensajeBody(id="abcdefgi", pane_id="w1:p1", texto="x" * 4001, origen=origen)
+    with pytest.raises(TraspasoError):
+        asyncio.run(s.execute(largo))
+
+
+def test_el_registro_guarda_el_texto_limpio_con_saltos(authed):
+    assert post(authed, payload(texto="uno\ndos")).status_code == 200
+    assert authed.app.state.state.mensajes()[-1]["texto"] == "uno\ndos"
 
 
 @pytest.mark.parametrize("over", [{"id": "corto"}, {"id": "con espacio 123"}, {"origen": "otro"},

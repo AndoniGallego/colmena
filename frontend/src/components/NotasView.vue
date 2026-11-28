@@ -9,7 +9,9 @@ import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { desktop } from '../lib/viewport'
 import { gsap, isSoft, useGsap } from '../motion'
 import { boardState } from '../state/app'
-import { borrarNota, crearNota, editarNota, marcarHecha, notas, saltoMensaje } from '../state/notas'
+import { borrarNota, crearNota, editarNota, marcarHecha, notas as todasLasNotas, saltoMensaje } from '../state/notas'
+import { borrarConDeshacer } from '../state/avisoAccion'
+import { estaOculto, mostrar, ocultar } from '../state/ocultos'
 import { openSessionChat } from '../state/session'
 import Icon from './Icon.vue'
 import NotaTarjeta from './NotaTarjeta.vue'
@@ -32,6 +34,7 @@ const VACIO: Record<FiltroNotas, string> = {
   hechas: 'Todavía no completaste ningún recordatorio.',
 }
 
+const notas = computed(() => todasLasNotas.value.filter((n) => !estaOculto('nota', n.id)))
 const filtro = ref<FiltroNotas>('todas')
 const filtradas = computed(() => filtrarNotas(notas.value, filtro.value))
 const mostradas = shallowRef<Nota[]>(filtradas.value)
@@ -184,7 +187,6 @@ const seleccion = computed(() => notas.value.find((n) => n.id === seleccionId.va
 const editando = ref(false)
 const borrador = ref('')
 const borradorTipo = ref<TipoNota>('apunte')
-const confirmarBorrar = ref(false)
 const ocupadoDetalle = ref(false)
 const detalle = ref<HTMLElement | null>(null)
 const TIPOS: { value: TipoNota; label: string }[] = [
@@ -218,7 +220,6 @@ function cerrarDetalle() {
 }
 watch(seleccionId, async () => {
   editando.value = false
-  confirmarBorrar.value = false
   errorDetalle.value = ''
   if (!desktop.value || !seleccionId.value) return
   await nextTick()
@@ -273,24 +274,16 @@ function teclaEdicion(e: KeyboardEvent) {
     editando.value = false
   }
 }
-async function borrar() {
+function borrar() {
   const s = seleccion.value
   if (!s || ocupadoDetalle.value) return
-  if (!confirmarBorrar.value) {
-    confirmarBorrar.value = true
-    return
-  }
-  ocupadoDetalle.value = true
-  errorDetalle.value = ''
-  try {
-    await borrarNota(s.id)
-    seleccionId.value = null
-  } catch (err) {
-    errorDetalle.value = mensaje(err, 'No pude borrar la nota.')
-  } finally {
-    ocupadoDetalle.value = false
-    confirmarBorrar.value = false
-  }
+  const id = s.id
+  borrarConDeshacer({
+    texto: 'Nota borrada',
+    ocultar: () => ocultar('nota', id),
+    mostrar: () => mostrar('nota', id),
+    borrar: () => borrarNota(id),
+  })
 }
 function irASesion(n: Nota) {
   if (!n.origen || !viva(n)) return
@@ -418,7 +411,7 @@ function hojaSale(el: Element, done: () => void) {
             <section
               ref="detalle"
               class="detalle"
-              :class="{ 'sheet-panel': !desktop }"
+              :class="{ 'sheet-panel': !desktop, 'sin-nota': !seleccion }"
               :role="desktop ? undefined : 'dialog'"
               :aria-label="desktop ? 'Detalle de la nota' : undefined"
               :aria-modal="desktop ? undefined : 'true'"
@@ -463,13 +456,11 @@ function hojaSale(el: Element, done: () => void) {
                     <button type="button" class="btn btn-ghost btn-sm hit" @click="empezarEdicion"><Icon name="pen" :size="14" /> Editar</button>
                     <button
                       type="button"
-                      class="btn btn-sm hit"
-                      :class="confirmarBorrar ? 'btn-danger' : 'btn-ghost'"
+                      class="btn btn-sm btn-ghost hit"
                       :disabled="ocupadoDetalle"
                       @click="borrar"
-                      @blur="confirmarBorrar = false"
                     >
-                      <Icon name="trash" :size="14" /> {{ confirmarBorrar ? '¿Seguro? Borrar' : 'Borrar' }}
+                      <Icon name="trash" :size="14" /> Borrar
                     </button>
                   </div>
                 </template>
@@ -523,8 +514,7 @@ function hojaSale(el: Element, done: () => void) {
 }
 .frasco-l {
   font: 600 var(--t-2xs) / 1 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
 }
 .frasco:focus-visible {
@@ -555,7 +545,7 @@ function hojaSale(el: Element, done: () => void) {
   padding: 6px 6px 6px 8px;
   border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .notas-anotar:focus-within {
   box-shadow: inset 0 0 0 1.5px var(--accent-line);
@@ -569,11 +559,10 @@ function hojaSale(el: Element, done: () => void) {
   padding: 0 10px;
   border-radius: var(--r-pill);
   font: 600 var(--t-2xs) / 1 var(--font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   touch-action: manipulation;
 }
 .anotar-sello {
@@ -684,7 +673,13 @@ function hojaSale(el: Element, done: () => void) {
   padding: 16px;
   border-radius: var(--r-card);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
+}
+.en-columna .detalle.sin-nota {
+  min-height: 0;
+  padding: 16px 4px;
+  background: none;
+  box-shadow: none;
 }
 .sheet-root .detalle {
   padding-left: max(18px, env(safe-area-inset-left));
@@ -695,8 +690,7 @@ function hojaSale(el: Element, done: () => void) {
   align-items: center;
   gap: 8px;
   font: 600 var(--t-2xs) / 1 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
 }
 .dk-sello {
@@ -760,7 +754,7 @@ function hojaSale(el: Element, done: () => void) {
   border-radius: var(--r-md);
   background: var(--bg-2);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   font: 500 var(--t-lg) / 1.45 var(--font-ui);
   outline: none;
 }

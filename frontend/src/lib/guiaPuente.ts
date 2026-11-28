@@ -1,5 +1,6 @@
 import { normalizarCaptura } from './mostrarPuente'
 import type { Invoke } from './nudoPuente'
+import { pedirCrudo } from '../api/cliente'
 
 export type ErrorGuia =
   | 'apagado'
@@ -28,16 +29,6 @@ export const MENSAJE_GUIA: Record<ErrorGuia, string> = {
   fallo: 'No pude mirar la ventana',
 }
 
-export class ErrorHttpGuia extends Error {
-  constructor(
-    public status: number,
-    public codigo: string | null,
-  ) {
-    super(`guia ${status}${codigo ? ` ${codigo}` : ''}`)
-    this.name = 'ErrorHttpGuia'
-  }
-}
-
 type Post = (url: string, body: unknown) => Promise<unknown>
 
 export type RespuestaGuia = { ok: true; guia: number; estado: 'preparando' | 'mirando' } | { ok: false; error: ErrorGuia }
@@ -46,22 +37,7 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === '
 const CODIGOS_HTTP = new Set<string>(['reunion', 'otra_pc', 'mirando', 'sin_guia', 'sin_pregunta', 'invalida'])
 
 export async function postGuia(url: string, body: unknown): Promise<unknown> {
-  const res = await fetch(url, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) {
-    let codigo: string | null = null
-    try {
-      const c = obj(obj(await res.json())?.detail)?.codigo
-      if (typeof c === 'string') codigo = c
-    } catch {
-      // cuerpo sin JSON: queda sin código
-    }
-    throw new ErrorHttpGuia(res.status, codigo)
-  }
+  const res = await pedirCrudo(url, { method: 'POST', body: JSON.stringify(body) })
   return res.json()
 }
 
@@ -80,9 +56,21 @@ function errorDeHttp(e: unknown): ErrorGuia {
   return 'fallo'
 }
 
-async function capturarYPostear(deps: { invoke: Invoke; post: Post }, url: string, cuerpo: (c: NonNullable<ReturnType<typeof normalizarCaptura>>) => Record<string, unknown>): Promise<RespuestaGuia> {
+/** Tope del backend para `ms_pc`: un valor fuera de rango no se manda. */
+const MS_PC_MAX = 600_000
+
+type Deps = { invoke: Invoke; post: Post; ahora?: () => number }
+
+async function capturarYPostear(
+  deps: Deps,
+  url: string,
+  cuerpo: (c: NonNullable<ReturnType<typeof normalizarCaptura>>) => Record<string, unknown>,
+  limpiar: Record<string, unknown> | undefined,
+): Promise<RespuestaGuia> {
+  const ahora = deps.ahora ?? (() => performance.now())
+  const desde = ahora()
   try {
-    await deps.invoke('nudo_limpiar')
+    await (limpiar ? deps.invoke('nudo_limpiar', limpiar) : deps.invoke('nudo_limpiar'))
   } catch {
     // sin dibujo previo que borrar o falló: se mira igual
   }
@@ -93,8 +81,11 @@ async function capturarYPostear(deps: { invoke: Invoke; post: Post }, url: strin
     return { ok: false, error: errorDeInvoke(e) }
   }
   if (!captura) return { ok: false, error: 'fallo' }
+  const body = cuerpo(captura)
+  const ms = Math.round(ahora() - desde)
+  if (Number.isFinite(ms) && ms >= 0 && ms <= MS_PC_MAX) body.ms_pc = ms
   try {
-    const r = obj(await deps.post(url, cuerpo(captura)))
+    const r = obj(await deps.post(url, body))
     const estado = r?.estado
     if (typeof r?.guia !== 'number' || !Number.isInteger(r.guia) || (estado !== 'preparando' && estado !== 'mirando')) return { ok: false, error: 'fallo' }
     return { ok: true, guia: r.guia, estado }
@@ -105,12 +96,13 @@ async function capturarYPostear(deps: { invoke: Invoke; post: Post }, url: strin
 
 const fotoDe = (c: { foto: number; ventana: unknown; controles: unknown }) => ({ foto: c.foto, ventana: c.ventana, controles: c.controles })
 
-export function pedirGuia(deps: { invoke: Invoke; post: Post; device: string; pregunta: string }): Promise<RespuestaGuia> {
-  return capturarYPostear(deps, '/api/guia/pedir', (c) => ({ device: deps.device, pregunta: deps.pregunta, foto: fotoDe(c), imagen: c.imagen }))
+export function pedirGuia(deps: Deps & { device: string; pregunta: string }): Promise<RespuestaGuia> {
+  return capturarYPostear(deps, '/api/guia/pedir', (c) => ({ device: deps.device, pregunta: deps.pregunta, foto: fotoDe(c), imagen: c.imagen }), undefined)
 }
 
-export function siguienteGuia(deps: { invoke: Invoke; post: Post; device: string }): Promise<RespuestaGuia> {
-  return capturarYPostear(deps, '/api/guia/siguiente', (c) => ({ device: deps.device, foto: fotoDe(c), imagen: c.imagen }))
+/** En el paso siguiente el globo queda en "Mirando la pantalla…" mientras se mira (la app lo excluye de la captura). */
+export function siguienteGuia(deps: Deps & { device: string }): Promise<RespuestaGuia> {
+  return capturarYPostear(deps, '/api/guia/siguiente', (c) => ({ device: deps.device, foto: fotoDe(c), imagen: c.imagen }), { mirar: true })
 }
 
 export async function salirGuia(deps: { post: Post; device: string }): Promise<void> {

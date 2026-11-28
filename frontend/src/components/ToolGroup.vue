@@ -109,7 +109,7 @@ li svg {
   font-size: 11px;
   color: var(--text-3);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: color 0.2s, background 0.2s, scale 0.35s var(--spring);
 }
 .more:hover {

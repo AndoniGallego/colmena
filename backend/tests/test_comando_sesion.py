@@ -368,17 +368,17 @@ def test_bash_input_que_aparece_antes_de_escribir_frena(tmp_path):
                 fh.write(json.dumps({"type": "user", "message": {"content": f"<bash-input>{DCMD}</bash-input>"}}) + "\n")
 
     svc, enchufe = _directo(tmp_path, al_tablero=anotar)
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(TraspasoError) as exc:
         asyncio.run(svc.correr(SID, ComandoSesionBody(mid=MID, indice=0, comando=DCMD), CTX))
-    assert getattr(exc.value, "status", None) == 409
+    assert exc.value.status == 409
     assert enchufe.calls == []
 
 
 def test_sesion_que_se_pone_a_trabajar_antes_de_escribir_frena(tmp_path):
     svc, enchufe = _directo(tmp_path, tableros=["idle", "working"])
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(TraspasoError) as exc:
         asyncio.run(svc.correr(SID, ComandoSesionBody(mid=MID, indice=0, comando=DCMD), CTX))
-    assert getattr(exc.value, "status", None) == 409
+    assert exc.value.status == 409
     assert enchufe.calls == []
 
 
@@ -448,7 +448,7 @@ def test_si_no_puede_leer_la_pantalla_limpia_y_no_manda(authed, projects, enchuf
 # ---------- validación: invisibles que no son de control y la barra final ----------
 
 from orquestador.terminales_acciones import validar_comando  # noqa: E402
-from orquestador.traspaso import TraspasoError  # noqa: E402
+from orquestador.dominio import TraspasoError  # noqa: E402
 
 
 @pytest.mark.parametrize("invisible", ["️", "︀", "͏", "឴", "឵", "\U000e0100", "\U000e01ef",
@@ -580,3 +580,46 @@ def test_codigo_traspaso_que_lanza_no_cambia_el_error(authed, projects, enchufe,
     aplicar_snapshot(enchufe, make_snapshot("working"))
     r = post(authed)
     assert r.status_code == 409 and r.json()["detail"] == "La sesión está trabajando; probá cuando termine"
+
+
+# ---------- turno terminado con agentes de fondo ----------
+
+from orquestador.estado_sesiones import EstadoSesiones, aplicar_fuente  # noqa: E402
+from orquestador.ganchos.mensaje import Ids, MensajeGancho  # noqa: E402
+
+
+def _con_estado(svc, estados):
+    async def board():
+        return aplicar_fuente(_tablero("working"), estados, "ganchos")
+    svc.board = board
+
+
+def _gancho(evento, tid=None, agente=None, **datos):
+    if tid:
+        datos.update(tool_use_id=tid, tool_name="Bash")
+    if agente:
+        datos["agent_id"] = agente
+    return MensajeGancho(evento, "global", Ids(None, "p1", None, None, SID), datos)
+
+
+def test_corre_con_el_turno_terminado_aunque_sigan_agentes_de_fondo(tmp_path):
+    estados = EstadoSesiones()
+    for m in (_gancho("UserPromptSubmit"), _gancho("PreToolUse", "t0", tool_name="Agent"), _gancho("PostToolUse", "t0"),
+              _gancho("Stop", last_assistant_message="Corré esto"), _gancho("PreToolUse", "a1", agente="ag1")):
+        estados.recibir(m, "p1")
+    svc, enchufe = _directo(tmp_path)
+    _con_estado(svc, estados)
+    asyncio.run(svc.correr(SID, ComandoSesionBody(mid=MID, indice=0, comando=DCMD), CTX))
+    assert len(_escritos(enchufe)) == 1
+
+
+def test_no_corre_mientras_el_turno_principal_sigue(tmp_path):
+    estados = EstadoSesiones()
+    for m in (_gancho("UserPromptSubmit"), _gancho("PreToolUse", "a1", agente="ag1")):
+        estados.recibir(m, "p1")
+    svc, enchufe = _directo(tmp_path)
+    _con_estado(svc, estados)
+    with pytest.raises(TraspasoError) as exc:
+        asyncio.run(svc.correr(SID, ComandoSesionBody(mid=MID, indice=0, comando=DCMD), CTX))
+    assert exc.value.status == 409
+    assert enchufe.calls == []

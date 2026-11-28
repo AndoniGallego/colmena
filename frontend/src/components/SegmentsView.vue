@@ -115,7 +115,7 @@ const items = computed(() => {
   height: 1.05em;
   margin-left: 2px;
   vertical-align: -0.17em;
-  border-radius: 2px;
+  border-radius: var(--r-2);
   background: var(--accent);
   position: relative;
   box-shadow: 0 0 2px var(--accent);
@@ -126,7 +126,7 @@ const items = computed(() => {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: 0 0 10px var(--accent);
+  box-shadow: var(--sombra-brillo-10);
   pointer-events: none;
   animation: caret-glow 0.9s var(--ease-in-out) infinite;
 }
@@ -153,7 +153,7 @@ const items = computed(() => {
   flex: none;
   width: 11px;
   height: 11px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid var(--accent);
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;

@@ -9,7 +9,7 @@ export const GRUPOS: Record<GrupoId, string> = {
   ir: 'Ir a',
   accion: 'Acciones',
   sesion: 'Sesiones y terminales',
-  tablero: 'Workspaces y tabs',
+  tablero: 'Espacios y pestañas',
   biblioteca: 'Biblioteca',
   aviso: 'Avisos',
 }
@@ -203,8 +203,8 @@ export const SECCIONES: SeccionCatalogo[] = [
   { s: 'ajustes', titulo: 'Ajustes', sub: 'Apariencia, avisos, permisos', icono: 'grid', claves: 'configuracion preferencias opciones' },
 ]
 
-const ICONO_LIB: Record<string, IconoBuscador> = { diagrama: 'diagrama', image: 'image', svg: 'image', gif: 'film', video: 'film', pdf: 'doc', html: 'doc', text: 'doc' }
-const KIND_LIB: Record<string, string> = { diagrama: 'Diagrama', image: 'Imagen', svg: 'Imagen', gif: 'Animación', video: 'Video', pdf: 'PDF', html: 'Página', text: 'Texto', remoto: 'Enlace', otro: 'Archivo' }
+const ICONO_LIB: Record<string, IconoBuscador> = { diagrama: 'diagrama', image: 'image', svg: 'image', gif: 'film', video: 'film', pdf: 'doc', html: 'doc', text: 'doc', markdown: 'doc', office: 'doc' }
+const KIND_LIB: Record<string, string> = { diagrama: 'Diagrama', image: 'Imagen', svg: 'Imagen', gif: 'Animación', video: 'Video', pdf: 'PDF', html: 'Página', text: 'Texto', markdown: 'Texto', office: 'Documento', remoto: 'Enlace', otro: 'Archivo' }
 const ICONO_AVISO: Record<string, IconoBuscador> = { asks: 'ask', blocked: 'warn', done: 'check', terminal: 'terminal', test: 'bell' }
 
 const nombreTab = (label: string) => (/^\d+$/.test(label) ? `Tab ${label}` : label)

@@ -23,12 +23,6 @@ export function checkFile(file: { name: string; size: number }, count: number): 
   return file.size > MAX_BYTES ? 'Pesa más de 20 MB' : null
 }
 
-export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1).replace('.0', '')} MB`
-}
-
 let srcOf = (id: string) => `/api/uploads/${encodeURIComponent(id)}`
 export const uploadSrc = (id: string) => srcOf(id)
 export const setUploadSrc = (fn: (id: string) => string) => (srcOf = fn)

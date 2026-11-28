@@ -30,7 +30,7 @@ import Icon from './Icon.vue'
   color: var(--text-2);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(10px);
-  box-shadow: 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-borde-2);
 }
 .demo-dot {
   width: 6px;

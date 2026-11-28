@@ -35,6 +35,10 @@ for cod in carpeta_colmena carpeta_no_permitida fila_llena cooldown tope tope_al
   check "colmena-mcp: tabla de errores incluye $cod" "$(grep -c "| \`$cod\` |" "$MCP" 2>/dev/null)" "1"
 done
 check "colmena-mcp: carpeta_colmena sugiere subagentes" "$(grep '| `carpeta_colmena` |' "$MCP" | grep -c 'subagentes')" "1"
+check "colmena-mcp: programar sobrevive al reinicio" "$(grep -c 'Sobrevive a un reinicio' "$MCP" 2>/dev/null)" "1"
+check "colmena-mcp: despertador propio sin tarjeta" "$(grep -c 'Para vos misma no hay tarjeta' "$MCP" 2>/dev/null)" "1"
+check "colmena-mcp: herramientas de despertadores" "$(grep -c '`colmena_despertadores`\|`colmena_cancelar_despertador`' "$MCP" 2>/dev/null)" "2"
+check "colmena-mcp: ya no dice que vive en memoria" "$(grep -c 'Vive en memoria' "$MCP" 2>/dev/null)" "0"
 check "colmena-pestanas: nota del MCP" "$(grep -c 'colmena-mcp.md' "$PEST")" "1"
 check "trabajo/ sin la línea" "$(cat "$REGLAS"/trabajo/*.md 2>/dev/null | grep -cF "$LINEA" || true)" "0"
 

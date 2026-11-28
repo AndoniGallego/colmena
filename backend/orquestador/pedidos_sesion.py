@@ -4,6 +4,7 @@ Cada método valida, crea el pedido en el store y manda el push. Devuelve `(item
 motivo por el que no se creó. La marca ignora el resultado (el aviso al origen lo da el store); el MCP lo devuelve.
 """
 import logging
+import os
 import re
 from typing import Any, Callable, Optional
 
@@ -11,23 +12,36 @@ from .cierre import PreviewBody
 from .mensaje import MAX_TEXT
 from .nueva_terminal import es_repo_colmena, validar_carpeta
 from .pedido_cierre import resolver_objetivo, resumen_cierre
-from .traspaso import TraspasoError
+from .dominio import TraspasoError
 
-log = logging.getLogger("orquestador.app")
+log = logging.getLogger(__name__)
 
 _TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-\d{1,7}$")
 
 Resultado = tuple[Optional[dict], Optional[str]]
 
+# Pestañas, tarjetas y tareas sin ticket se pueden pedir en el repo de Colmena: el push y la tarjeta lo avisan en rojo
+# y aprobarlo exige confirmarlo. Cursor, programadas y tareas con ticket siguen rechazadas ahí.
+AVISO_COLMENA = "⚠ Toca Colmena: "
+
+
+def _titulo(titulo: str, colmena: bool) -> str:
+    return AVISO_COLMENA + titulo if colmena else titulo
+
 
 class PedidosSesion:
-    def __init__(self, store, board: Callable[[], Optional[dict]], cfg, push, spawn: Callable, cierres) -> None:
+    def __init__(self, store, board: Callable[[], Optional[dict]], cfg, push, spawn: Callable, cierres,
+                 cabeza_de_pane: Optional[Callable[[str, str], dict]] = None) -> None:
+        """`cabeza_de_pane(pane, carpeta)`: rama y nombre de la sesión que pide una tarea desde su rama (o
+        `TraspasoError` si no sirve). Colmena la saca del tablero, nunca de lo que mande la sesión."""
+        self.cabeza_de_pane = cabeza_de_pane
         self.store = store
         self.board = board
         self.cfg = cfg
         self.push = push
         self.spawn = spawn
         self.cierres = cierres
+        self.despertadores = None
 
     @staticmethod
     def _origen(pane: str, sid: str, nombre: str, via: Optional[str] = None) -> dict:
@@ -150,10 +164,9 @@ class PedidosSesion:
                     self.store.descartar(origen_pedido, "carpeta_no_permitida")
                     return None, "carpeta_no_permitida"
 
-        if any(es_repo_colmena(c) for c in carpetas):
-            log.info("colmena-pestana carpeta de Colmena: %s", pane)
-            self.store.descartar(origen_pedido, "carpeta_colmena")
-            return None, "carpeta_colmena"
+        colmena = any(es_repo_colmena(c) for c in carpetas)
+        if colmena:
+            log.info("colmena-pestana pedido en el repo de Colmena: %s", pane)
         nombre_tab = payload.get("nombre") or ""
         item, motivo = self.store.crear(
             carpeta,
@@ -162,6 +175,7 @@ class PedidosSesion:
             origen_pedido,
             tarjeta=payload.get("tarjeta"),
             pestanas=pestanas,
+            colmena=colmena,
             **extra,
         )
         if item is None:
@@ -177,7 +191,8 @@ class PedidosSesion:
         else:
             cuerpo = f"{nombre} quiere abrir una pestaña en {carpeta}"
         cuerpo += self.resumen_mensajes(pestanas or [{"tipo": "claude", "mensaje": payload.get("mensaje") or ""}])
-        self.spawn(self.push.dispatch_pestana(item["id"], titulo, cuerpo, session_id=sid, pane_id=pane))
+        self.spawn(self.push.dispatch_pestana(item["id"], _titulo(titulo, colmena), cuerpo, session_id=sid,
+                                              pane_id=pane))
         return item, None
 
     def cursor(self, payload: dict, pane: str, sid: str, nombre: str, via: Optional[str] = None,
@@ -230,13 +245,16 @@ class PedidosSesion:
             return await self.crear_cierre(hallado, origen, nombre)
         if payload.get("accion") == "cursor":
             return self.cursor(payload, pane, sid, nombre, via=via)
+        if payload.get("accion") == "tarea":
+            return self.tarea_libre(payload, pane, sid, nombre, via=via)
         return self.abrir(payload, pane, sid, nombre, via=via)
 
     def mensaje(self, destino: dict, texto: str, pane: str, sid: str, nombre: str,
                 via: Optional[str] = None) -> Resultado:
         """Mensaje a otra sesión: siempre un pedido pendiente, con `PREFIJO_PEDIDO` (aunque la destino la haya
         abierto la misma sesión)."""
-        from .colmena_pestana import PREFIJO_PEDIDO, _norm_mensaje
+        from .colmena_pestana import _norm_mensaje
+        from .dominio import PREFIJO_PEDIDO
 
         limpio = _norm_mensaje(texto)
         if not limpio:
@@ -252,27 +270,39 @@ class PedidosSesion:
                                               session_id=sid, pane_id=pane))
         return item, None
 
-    def programada(self, texto: str, cuando: str, destino: dict, pane: str, sid: str, nombre: str,
-                   via: Optional[str] = None) -> Resultado:
-        """Mensaje programado de una sola vez (HH:MM, la próxima vez que llegue esa hora) a una sesión."""
-        from .agenda import parse_hora
+    def programada(self, texto: str, cuando: Optional[str], destino: dict, pane: str, sid: str, nombre: str,
+                   via: Optional[str] = None, disparo: Optional[dict] = None) -> Resultado:
+        """Despertador de una sola vez para otra sesión: siempre por tarjeta. `cuando` (HH:MM) es el disparo
+        clásico; `disparo` admite además `en` minutos y los de evento (ver `despertadores.validar_disparo`)."""
         from .colmena_pestana import _norm_mensaje
+        from .despertadores import DespertadorError, describir_disparo, validar_disparo
 
-        if parse_hora(cuando) is None:
+        try:
+            disparo = validar_disparo(disparo if disparo is not None else {"tipo": "hora", "hora": cuando})
+        except DespertadorError:
             return None, "cuando_invalido"
         limpio = _norm_mensaje(texto)
         if not limpio:
             return None, "mensaje_invalido"
-        datos = {"cuando": cuando.strip(), "pane_id": destino["pane_id"],
-                 "nombre": destino.get("nombre") or destino["pane_id"]}
+        datos = {"pane_id": destino["pane_id"], "nombre": destino.get("nombre") or destino["pane_id"],
+                 "disparo": disparo, "cuando_texto": describir_disparo(disparo)}
+        if disparo["tipo"] == "hora":
+            datos["cuando"] = disparo["hora"]
         item, motivo = self.store.crear("", limpio, None, self._origen(pane, sid, nombre, via), accion="programada",
                                         programada=datos, via=via)
         if item is None:
             return None, motivo
         self.spawn(self.push.dispatch_pestana(item["id"], "Pedido de mensaje programado",
-                                              f"{nombre} quiere programar un mensaje a las {datos['cuando']}",
+                                              f"{nombre} quiere despertar a {datos['nombre']} {datos['cuando_texto']}",
                                               session_id=sid, pane_id=pane))
         return item, None
+
+    def despertar_propia(self, texto: str, disparo: dict, pane: str, nombre: str) -> dict:
+        """Una sesión se programa a sí misma: sin tarjeta (decisión de Ando). Lanza `DespertadorError`."""
+        if self.despertadores is None:
+            raise RuntimeError("sin servicio de despertadores")
+        return self.despertadores.crear(destino={"pane_id": pane, "nombre": nombre}, texto=texto, disparo=disparo,
+                                        origen={"tipo": "sesion", "pane_id": pane, "nombre": nombre})
 
     def tarea(self, ticket: str, carpeta: str, nota: str, pane: str, sid: str, nombre: str,
               via: Optional[str] = None) -> Resultado:
@@ -303,6 +333,48 @@ class PedidosSesion:
                                               session_id=sid, pane_id=pane))
         return item, None
 
+    def tarea_libre(self, payload: dict, pane: str, sid: str, nombre: str, via: Optional[str] = None) -> Resultado:
+        """Tarea sin ticket en una copia aparte (`accion:"tarea"`): siempre con tarjeta Crear / No. La rama se decide
+        acá para que la tarjeta muestre la misma que se crea; `base="mi_rama"` parte del último commit de esta sesión."""
+        from .nueva_tarea import SUFIJO_MAX, mensaje_copia, rama_copia, rama_para
+
+        origen = self._origen(pane, sid, nombre, via)
+        try:
+            real = validar_carpeta(payload["carpeta"], self.cfg.plan_cwds)
+        except TraspasoError:
+            self.store.descartar(origen, "carpeta_no_permitida")
+            return None, "carpeta_no_permitida"
+        colmena = es_repo_colmena(real)
+        brief, base = payload["mensaje"], payload.get("base") or "defecto"
+        datos: dict = {"base": base}
+        if base == "mi_rama":
+            try:
+                cab = self.cabeza_de_pane(pane, real) if self.cabeza_de_pane else None
+            except TraspasoError:
+                cab = None
+            if not cab:
+                self.store.descartar(origen, "sesion_sin_rama")
+                return None, "sesion_sin_rama"
+            datos.update(rama=rama_copia(brief), head=cab["head"], origen_rama=cab["rama"],
+                         origen_nombre=cab.get("nombre") or nombre)
+            try:
+                # El texto que verá la sesión nueva, con el peor sufijo de dependencias: si no entra, se rechaza ahora.
+                mensaje_copia(datos["rama"], datos["origen_nombre"], datos["origen_rama"], brief, "x" * SUFIJO_MAX,
+                              ajena=True)
+            except TraspasoError:
+                self.store.descartar(origen, "tarea_larga")
+                return None, "tarea_larga"
+        else:
+            datos["rama"] = rama_para(os.path.basename(real), brief)
+        item, motivo = self.store.crear(real, brief, payload.get("nombre"), origen, accion="tarea", tarea=datos, via=via,
+                                        colmena=colmena)
+        if item is None:
+            return None, motivo
+        self.spawn(self.push.dispatch_pestana(item["id"], _titulo("Pedido de tarea", colmena),
+                                              f"{nombre} quiere abrir una tarea en una copia aparte de {real}",
+                                              session_id=sid, pane_id=pane))
+        return item, None
+
     # --- marca ---
 
     def desde_marca(self, payload: dict, pane: str, sid: str, nombre: str) -> None:
@@ -315,5 +387,8 @@ class PedidosSesion:
             return
         if payload.get("accion") == "cursor":
             self.cursor(payload, pane, sid, nombre)
+            return
+        if payload.get("accion") == "tarea":
+            self.tarea_libre(payload, pane, sid, nombre)
             return
         self.abrir(payload, pane, sid, nombre)

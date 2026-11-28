@@ -382,3 +382,43 @@ Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defe
 - [ ] **164.** En la notebook, editá `data/actualizaciones/ultima.json` y poné una `version` más alta que la real sin volver a firmar: al tocar el ítem no instala (`la firma no verifica`).
 - [ ] **165.** Con dos armados hechos, en `data/actualizaciones/` quedan solo los dos últimos `.exe` y `anterior.json` nombra el penúltimo.
 - [ ] **166.** Una app compilada en la PC con `colmena.ps1 instalar` (versión 0.1.0) también ve la actualización y se actualiza al instalador de la notebook.
+
+Ítems 167 a 178: la ventana "Reunión" se guarda en el notch. Antes de probar, publicá el front en la notebook y recién después actualizá la app: una app nueva con el front viejo deja la ventana sin marco y sin forma de moverla.
+
+- [ ] **167.** Empezá una reunión: la ventana "Reunión" abre sin la barra de título de Windows, con esquinas redondeadas y el mismo fondo y borde que el resto de Colmena.
+- [ ] **168.** Arrastrala desde el encabezado (en la zona libre, no en los botones): se mueve. Tocar Pausar o Terminar no la arrastra.
+- [ ] **169.** Agrandala y achicala desde cada borde y cada esquina: cambia de tamaño y no baja del mínimo. Cerrá y volvé a abrir la reunión: aparece en el mismo lugar y tamaño.
+- [ ] **170.** Tocá el botón chico junto a "Escuchando": la tarjeta se cierra hacia su centro hasta quedar en un punto de miel, ahí aparece la abejita de la guía y vuela en curva hasta el notch. La ventana no se mueve: se oculta en su lugar. Mientras llega, el notch se estira y muestra el botón REUNIÓN; la abejita entra y el botón gira como una puerta y deja la pastilla REUNIÓN con el puntito de Escuchando (el puntito de la cara del notch no se repite). Todo dura algo más de un segundo, sin saltos ni parpadeos.
+- [ ] **171.** Con la ventana guardada, que alguien haga una pregunta: la pastilla muestra "1" y el número late una vez. Otra pregunta: "2" y vuelve a latir. Una frase clave no suma.
+- [ ] **172.** Tocá la pastilla: la puerta gira de vuelta al botón, la abejita sale de ahí y vuela en curva hasta donde estaba la ventana, y la tarjeta se abre desde ese punto en su lugar y tamaño de antes. La pastilla se va al terminar de girar y el contador vuelve a cero la próxima vez que la guardes.
+- [ ] **173.** Con la ventana guardada, abrí el panel del notch y tocá **Reunión**: la puerta gira y la abejita hace el mismo vuelo de vuelta (sale del borde derecho de la pastilla).
+- [ ] **174.** Guardala, cerrá la app con **Salir** y volvé a abrirla en otra posición del notch: la ventana vuelve a donde la habías dejado antes de guardarla, no al lado del notch.
+- [ ] **175.** Con la ventana en otro monitor que el notch, tocá el botón: desaparece sin abejita y la pastilla aparece directa, sin girar; al tocar la pastilla la ventana aparece entera en su lugar en ese monitor, también sin abejita.
+- [ ] **176.** Activá "Reducir animaciones" de Windows (o el modo suave de Colmena): guardar y volver solo hacen desaparecer y aparecer la ventana, sin punto de miel, sin abejita y sin que la puerta gire; el contador no late.
+- [ ] **177.** Compartí la pantalla entera en Meet con la ventana visible, guardala y sacala del notch: en ningún momento se ve en lo compartido (salvo con el interruptor "se ve al compartir" prendido). Con los Subtítulos en «Superpuesto», la cajita sigue escondida antes, durante y después del vuelo. La abejita se ve o no en lo compartido igual que la guía de "Mostrame" (mismo ajuste).
+- [ ] **178.** Con la ventana guardada, bandeja → **Reunión: dejar de escuchar**: la pastilla desaparece y no queda ninguna ventana invisible (Alt+Tab no muestra "Reunión"). Empezá otra reunión: la ventana abre normal, en su lugar recordado.
+
+Ítems 179 a 185: la abejita que guarda la ventana "Reunión".
+
+- [ ] **179.** Guardá la ventana y, apenas aparece la abejita, tocá con el mouse cualquier cosa debajo de su recorrido: el clic pasa (la capa de la abejita no lo ataja) y ninguna ventana pierde el foco por la abejita.
+- [ ] **180.** Con la guía de "Mostrame" señalando algo en pantalla, guardá la ventana: no aparece la abejita del viaje (la de la guía sigue donde estaba) y la ventana se oculta directa; la pastilla aparece sin girar. Al cerrar la guía, guardar y sacar vuelven a mostrar la abejita.
+- [ ] **181.** Pedí una guía de "Mostrame" mientras la abejita vuela: gana la guía, la abejita del viaje se corta y la ventana igual queda guardada (o vuelve) bien.
+- [ ] **182.** Guardá la ventana y, durante el vuelo, bandeja → **Reunión: dejar de escuchar**: la abejita se corta, el botón REUNIÓN del notch se va y no queda ninguna ventana invisible ni la capa de la abejita trabada encima de la pantalla.
+- [ ] **183.** Tocá el botón de guardar dos veces seguidas muy rápido, y la pastilla dos veces seguidas: hay un solo viaje en cada sentido, sin dos abejitas ni la ventana a medio abrir.
+- [ ] **184.** Con el notch en un monitor con escala distinta de 100 % (125 % o 150 %), guardá y sacá la ventana: la abejita sale del centro de la ventana y entra justo por el botón REUNIÓN (y en la vuelta sale de la pastilla), sin desfasajes.
+- [ ] **185.** Con una app vieja (sin actualizar) y el front nuevo publicado: guardar la ventana hace el vuelo viejo (se achica hacia el notch) y sacarla la hace crecer, sin punto de miel ni puerta; nada queda trabado.
+
+Ítems 186 a 197: la ventana "Reunión" más sobria, achicar sin esconder y sin destello en el notch. Publicá el front y reiniciá el back antes de actualizar la app (el tiempo y las horas los manda el back nuevo).
+
+- [ ] **186.** Empezá una reunión: arriba hay una sola barra con el puntito, "Reunión", el tiempo transcurrido (avanza cada segundo) y cuatro botones de ícono (pausar, terminar, achicar y guardar en el notch). No aparece el contador "0/180" ni cajas dentro de la ventana.
+- [ ] **187.** Pasá el mouse por cada botón: aparece su nombre (tooltip), el fondo se aclara apenas y crece un poco; Terminar se pone rojo solo con el mouse encima.
+- [ ] **188.** Tocá Terminar una vez: el botón muestra "¿Terminar?" en rojo y la reunión sigue. Esperá 3 segundos: vuelve solo al ícono. Tocá dos veces seguidas: termina. Nunca aparece un cartel del navegador.
+- [ ] **189.** Tocá cualquier botón con el mouse: no queda ningún anillo de color alrededor. Con Tab desde el teclado, el botón enfocado sí muestra el anillo.
+- [ ] **190.** Con preguntas, pedidos y frases clave: cada nota tiene una rayita a la izquierda del color de su tipo, la etiqueta chica arriba, la hora a la derecha y una línea finita entre notas. Las notas nuevas entran con un desliz corto, sin saltos.
+- [ ] **191.** Pasá el mouse por una nota: aparecen anotar y descartar en la esquina y la hora se esconde mientras tanto; al salir vuelve la hora.
+- [ ] **192.** Sin notas todavía: en el centro se ve un puntito que late, "Escuchando…" y "Las preguntas aparecen acá.". En pausa el puntito queda quieto y dice "En pausa".
+- [ ] **193.** Tocá Achicar: la ventana se recoge hacia arriba, sin moverse de lugar, hasta quedar en la barra y una línea con la última nota. No se ve ningún borde blanco ni negro durante el cambio. Tocá la línea (o el botón, ahora Agrandar): vuelve al alto de antes con la lista.
+- [ ] **194.** Achicada, intentá agrandarla desde el borde: no cambia de tamaño. Al agrandarla vuelve a poder redimensionarse y no baja del mínimo de siempre.
+- [ ] **195.** Achicala, cerrá la reunión y abrí otra: la ventana abre con el tamaño abierto de antes, no achicada. Lo mismo si cerrás la app con Salir estando achicada.
+- [ ] **196.** Guardá la ventana en el notch y sacala varias veces, con la pastilla creciendo y encogiéndose: alrededor de la pastilla no aparece ningún destello blanco al encoger. Repetí con el notch en un monitor con escala de 125 % o 150 %.
+- [ ] **197.** Con una app vieja (sin actualizar) y el front nuevo publicado: no aparece el botón de achicar y el resto funciona igual. Con el back sin reiniciar: no se ven el tiempo ni las horas, y nada se rompe.

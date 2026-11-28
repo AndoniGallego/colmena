@@ -15,9 +15,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from .config import private_write
+from .almacen import leer_json, private_write
 from .nueva_tarea import _GIT_ENV, GIT_TIMEOUT, _git
-from .traspaso import TraspasoError
+from .dominio import TraspasoError
 
 try:
     import tomllib
@@ -323,11 +323,8 @@ class ConfianzaPreparar:
         self._lock = threading.Lock()
 
     def _repos(self) -> dict:
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        repos = data.get("repos") if isinstance(data, dict) else None
+        data = leer_json(self.path, dict, tragar_oserror=True)
+        repos = data.get("repos") if data else None
         return {k: v for k, v in repos.items() if isinstance(v, dict)} if isinstance(repos, dict) else {}
 
     def hay(self, repo: str, setup_sha: str, script_sha: Optional[str]) -> bool:

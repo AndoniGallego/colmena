@@ -49,7 +49,7 @@ const broken = ref<Record<string, boolean>>({})
   height: 100px;
   border-radius: var(--r-md);
   overflow: hidden;
-  box-shadow: 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-borde-2);
   background: var(--surface);
   transition: scale 0.35s var(--spring), box-shadow 0.25s;
 }
@@ -76,7 +76,7 @@ const broken = ref<Record<string, boolean>>({})
   font-size: var(--t-md);
   color: var(--text-2);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .doc span {
   overflow: hidden;

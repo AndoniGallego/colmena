@@ -379,7 +379,7 @@ defineExpose({
   display: grid;
   gap: 10px;
   padding: 12px 12px 10px;
-  border-radius: 20px;
+  border-radius: var(--r-xl);
   background:
     radial-gradient(120% 70% at 50% 0%, var(--accent-soft), transparent 72%),
     var(--surface);
@@ -403,7 +403,7 @@ defineExpose({
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   color: var(--accent-ink);
   background: var(--accent);
   box-shadow: 0 0 16px -4px var(--accent);
@@ -412,10 +412,8 @@ defineExpose({
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -429,10 +427,10 @@ defineExpose({
   width: 40px;
   height: 40px;
   margin: -2px -4px -2px 0;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   color: var(--text-2, var(--text-3));
   background: color-mix(in srgb, var(--surface-2) 80%, transparent);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: color 0.2s, background 0.2s, scale 0.35s var(--spring);
 }
 .mini:hover {
@@ -464,10 +462,10 @@ defineExpose({
 }
 kbd {
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--r-5);
   font-size: var(--t-xs);
   color: var(--text-4);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 
 .prog {
@@ -487,7 +485,7 @@ kbd {
 .seg i {
   display: block;
   height: 4px;
-  border-radius: 99px;
+  border-radius: var(--r-99);
   background: var(--line-2);
   position: relative;
   overflow: hidden;
@@ -518,14 +516,14 @@ kbd {
   width: 18px;
   height: 18px;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   color: var(--text-4);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: color 0.3s, background 0.3s, box-shadow 0.3s, scale 0.35s var(--spring);
 }
 .seg.end.done {
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .seg.end.on {
   color: var(--accent-ink);
@@ -588,12 +586,12 @@ kbd {
   text-align: left;
   color: var(--text);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.25s, box-shadow 0.3s, translate 0.35s var(--spring), scale 0.35s var(--spring);
   -webkit-tap-highlight-color: transparent;
 }
 .opt.rec {
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 @media (hover: hover) {
   .opt:not(:disabled):hover {
@@ -619,7 +617,7 @@ kbd {
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
   transition: background 0.3s, color 0.3s, scale 0.35s var(--spring), opacity 0.35s;
 }
 .rec .n,
@@ -652,7 +650,7 @@ kbd {
   letter-spacing: 0.02em;
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
   white-space: nowrap;
 }
 .detalle {
@@ -677,7 +675,7 @@ kbd {
   width: 100%;
   min-height: 44px;
   margin-top: 6px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 13px;
   color: var(--text-3);
   box-shadow: inset 0 0 0 1px transparent;
@@ -685,7 +683,7 @@ kbd {
 }
 .other:hover:not(:disabled) {
   color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .free {
   display: flex;
@@ -695,7 +693,7 @@ kbd {
   padding: 5px 5px 5px 12px;
   border-radius: var(--r-lg);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
   transition: box-shadow 0.3s;
 }
 .free:focus-within {
@@ -755,7 +753,7 @@ kbd {
   border-radius: var(--r-lg);
   text-align: left;
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.25s, box-shadow 0.3s, scale 0.35s var(--spring);
 }
 .row .n {
@@ -764,7 +762,7 @@ kbd {
   box-shadow: none;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 12px;
 }
 .row:active {
@@ -798,7 +796,7 @@ kbd {
 @media (hover: hover) {
   .row:hover {
     background: var(--surface-hover);
-    box-shadow: inset 0 0 0 1px var(--accent-line);
+    box-shadow: var(--sombra-aro-accent);
   }
   .row:hover .edit {
     color: var(--accent);
@@ -831,7 +829,7 @@ kbd {
   gap: 6px;
   min-height: 44px;
   padding: 0 14px 0 10px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: var(--t-lg);
   color: var(--text-2);
   transition: color 0.2s, background 0.2s, opacity 0.2s, scale 0.35s var(--spring);
@@ -868,13 +866,13 @@ kbd {
 .go.soft {
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .go:disabled {
   cursor: default;
   color: var(--text-4);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .go:not(:disabled):active {
   scale: var(--press-scale);
@@ -882,7 +880,7 @@ kbd {
 @media (max-width: 1023px) {
   .stp {
     padding: 11px 10px 8px;
-    border-radius: 18px;
+    border-radius: var(--r-18);
   }
   .q {
     font-size: 17px;

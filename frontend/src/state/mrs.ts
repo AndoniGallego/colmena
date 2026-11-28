@@ -2,7 +2,6 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ApiError } from '../api/types'
 import { httpMrsApi, REF_RE, type Mr, type MrDestino, type MrDetalle, type MrsApi } from '../api/mrsApi'
 import { auth, mrsEvent } from './app'
-import { marcarDestino } from './avisos'
 import { historyEntry } from '../lib/historyEntry'
 import { desktop } from '../lib/viewport'
 
@@ -22,6 +21,10 @@ export type Accion = 'aprobar' | 'desaprobar' | 'comentar' | 'reintentar' | 'rev
 export const mrs = reactive({
   items: [] as Mr[],
   sesiones: {} as Record<string, string>,
+  vigilar: true,
+  vigilados: [] as string[],
+  autoMandar: [] as string[],
+  ajusteErr: '',
   error: '',
   disponible: true,
   habilitado: false,
@@ -94,6 +97,9 @@ export async function cargarMrs(silencioso = false, manual = false) {
     if (mine !== seq) return
     mrs.items = out.items
     mrs.sesiones = out.sesiones
+    mrs.vigilar = out.vigilar
+    mrs.vigilados = out.vigilados
+    mrs.autoMandar = out.autoMandar
     mrs.error = out.error
     mrs.disponible = out.disponible
     mrs.habilitado = out.habilitado !== false
@@ -166,12 +172,18 @@ function soltarMr() {
 /** En el celu el detalle tapa la lista: vive en su propia entrada de historial para que Atrás y el gesto de volver lo cierren. */
 const navMr = historyEntry('orqMr', soltarMr)
 
+let alAbrir: ((ref: string) => void) | null = null
+/** Lo registra avisos.ts: abrir un MR da por leídos sus avisos. Así mrs.ts no importa a avisos.ts (ciclo). */
+export function alAbrirMr(fn: (ref: string) => void) {
+  alAbrir = fn
+}
+
 export function abrirMr(ref: string) {
   if (!REF_RE.test(ref)) return
   mrs.sel = ref
   if (!desktop.value) navMr.push(ref)
   void cargarDetalle(ref)
-  void marcarDestino({ mr: ref })
+  alAbrir?.(ref)
 }
 
 export function cerrarMr() {
@@ -297,6 +309,38 @@ export async function elegirDestino(sessionId: string): Promise<void> {
   } catch (e) {
     mrsDestino.error = mensaje(e, 'No pude mandarlo a la sesión')
     mrsDestino.busy = false
+  }
+}
+
+/** Ajustes de la vigilancia: optimistas, con vuelta atrás si el backend no los guarda. */
+export async function ponerVigilar(activo: boolean): Promise<boolean> {
+  const prev = mrs.vigilar
+  ++seq
+  mrs.vigilar = activo
+  if (!activo) mrs.vigilados = []
+  try {
+    await api.vigilar(activo)
+    mrs.ajusteErr = ''
+    return true
+  } catch (e) {
+    mrs.vigilar = prev
+    mrs.ajusteErr = mensaje(e, 'No pude guardar el ajuste')
+    return false
+  }
+}
+
+export async function ponerAutoMandar(ref: string, activo: boolean): Promise<boolean> {
+  const prev = [...mrs.autoMandar]
+  ++seq
+  mrs.autoMandar = activo ? [...new Set([...prev, ref])] : prev.filter((r) => r !== ref)
+  try {
+    await api.autoMandar(ref, activo)
+    mrs.ajusteErr = ''
+    return true
+  } catch (e) {
+    mrs.autoMandar = prev
+    mrs.ajusteErr = mensaje(e, 'No pude guardar el ajuste')
+    return false
   }
 }
 

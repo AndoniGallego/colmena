@@ -95,7 +95,7 @@ async function submit() {
 .lbl input:focus {
   outline: none;
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: var(--sombra-foco-suave);
 }
 .err {
   margin: 0;

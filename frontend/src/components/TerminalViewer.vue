@@ -146,7 +146,7 @@ h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.chip .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--st-idle); }
+.chip .dot { flex: none; width: 6px; height: 6px; border-radius: var(--r-circulo); background: var(--st-idle); }
 .chip.corriendo { color: var(--st-working); background: var(--st-working-soft); }
 .chip.corriendo .dot { background: var(--st-working); }
 .chip.prompt .dot { background: var(--st-done); }
@@ -163,7 +163,7 @@ h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1
   font-size: var(--t-md);
   font-weight: 600;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: color 0.2s, background 0.2s, box-shadow 0.2s, opacity 0.2s, scale 0.35s var(--spring);
 }
 .tool:hover:not(:disabled) { color: var(--text); background: var(--accent-soft); }
@@ -185,9 +185,9 @@ h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1
 }
 .wait { flex: 1; display: grid; place-items: center; }
 .state { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; padding: 24px; max-width: 520px; margin: 0 auto; }
-.kicker { margin: 0; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--st-blocked); }
+.kicker { margin: 0; font-size: 12px; letter-spacing: 0.01em; color: var(--st-blocked); }
 h2 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 24px; letter-spacing: -0.02em; }
-.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: var(--r-pill); border: 1px solid var(--line-2); }
+.btn { gap: 8px; padding: 9px 16px; border-radius: var(--r-pill); border: 1px solid var(--line-2); }
 .note {
   position: absolute;
   left: 50%;

@@ -192,7 +192,8 @@ def test_comando_con_nueva_linea_o_cr_queda_en_una_linea():
 
 
 def test_mensaje_tope_3900():
-    from orquestador.colmena_pestana import MAX_MENSAJE, PREFIJO_PEDIDO
+    from orquestador.colmena_pestana import MAX_MENSAJE
+    from orquestador.dominio import PREFIJO_PEDIDO
     from orquestador.mensaje import MAX_TEXT
 
     assert MAX_MENSAJE == 3900
@@ -420,7 +421,7 @@ def test_abrir_crea_pestana_y_pegado(apagada_app, enchufe):
 
 
 def test_abrir_pedido_pega_con_prefijo(apagada_app):
-    from orquestador.colmena_pestana import PREFIJO_PEDIDO
+    from orquestador.dominio import PREFIJO_PEDIDO
     from orquestador.mensaje import MAX_TEXT
 
     c, app, _, _, _ = apagada_app
@@ -530,7 +531,7 @@ def test_abrir_sin_grupo_del_origen_abre_aparte(apagada_app, enchufe):
 
 
 def test_abrir_grupo_cerrado_reintenta_sin_grupo(apagada_app, enchufe):
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
 
     c, app, _, _, _ = apagada_app
     pid, abrir = _abrir_con_mocks(c, app, enchufe, "g3:p7", "g3")
@@ -640,7 +641,7 @@ def test_abrir_multi_tope_hora(apagada_app):
         "w1:p1",
     )
     pid = c.get("/api/pedidos-pestana").json()[0]["id"]
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
 
     app.state.tacciones.abrir_desde_pedido_pestana = AsyncMock(
         side_effect=TraspasoError(429, "tope", {"retry_after": 60})
@@ -967,7 +968,7 @@ def _colmena_falsa(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("forma", ["una", "pestanas", "pestana_hija"])
-def test_pedido_en_repo_colmena_descartado_con_aviso(apagada_app, tmp_path, monkeypatch, forma):
+def test_pedido_en_repo_colmena_se_crea_marcado_y_avisa(apagada_app, tmp_path, monkeypatch, forma):
     c, app, push, sender, _ = apagada_app
     raiz = _colmena_falsa(tmp_path, monkeypatch)
     descartes = []
@@ -981,9 +982,20 @@ def test_pedido_en_repo_colmena_descartado_con_aviso(apagada_app, tmp_path, monk
                                                   {"nombre": "B", "tipo": "claude", "mensaje": "x",
                                                    "carpeta": str(raiz)}])
     app.state.pestana_desde_bash(_msg_bash(SID, cmd), "w1:p1")
-    assert c.get("/api/pedidos-pestana").json() == []
-    assert not push.avisos.items and not sender.sent
-    assert descartes == ["carpeta_colmena"]
+    lista = c.get("/api/pedidos-pestana").json()
+    assert len(lista) == 1 and lista[0]["colmena"] is True
+    assert descartes == []
+    aviso = [e for e in push.avisos.items if e["kind"] == "pestana"][0]
+    assert aviso["titulo"].startswith("⚠ Toca Colmena: ")
+
+
+def test_pedido_fuera_de_colmena_no_lleva_marca(apagada_app, tmp_path, monkeypatch):
+    c, app, push, _, _ = apagada_app
+    _colmena_falsa(tmp_path, monkeypatch)
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta="/tmp", mensaje="x")), "w1:p1")
+    assert "colmena" not in c.get("/api/pedidos-pestana").json()[0]
+    aviso = [e for e in push.avisos.items if e["kind"] == "pestana"][0]
+    assert "Colmena" not in aviso["titulo"]
 
 
 def test_aviso_carpeta_colmena_tiene_texto():
@@ -991,9 +1003,45 @@ def test_aviso_carpeta_colmena_tiene_texto():
 
     t = TEXTOS["carpeta_colmena"]
     assert "repo de Colmena" in t and "tablero" in t and "subagentes" in t
+    assert "Cursor" in t and "ticket" in t and "programad" in t
 
 
-def test_abrir_pedido_en_repo_colmena_se_rechaza(apagada_app, tmp_path, monkeypatch):
+def _pedido_colmena(c, app, tmp_path, monkeypatch, **kw):
+    raiz = _colmena_falsa(tmp_path, monkeypatch)
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta=str(raiz), **(kw or {"mensaje": "x"}))), "w1:p1")
+    return c.get("/api/pedidos-pestana").json()[0]["id"], raiz
+
+
+@pytest.mark.parametrize("cuerpo", [None, {}, {"confirmo_colmena": False}, {"confirmo_colmena": "si"}])
+def test_abrir_pedido_en_colmena_sin_confirmar_queda_pendiente(apagada_app, tmp_path, monkeypatch, cuerpo):
+    c, app, _, _, _ = apagada_app
+    pid, _ = _pedido_colmena(c, app, tmp_path, monkeypatch)
+    abrir = AsyncMock()
+    app.state.tacciones.abrir_desde_pedido_pestana = abrir
+    r = c.post(f"/api/pedidos-pestana/{pid}/abrir", **({} if cuerpo is None else {"json": cuerpo}))
+    assert r.status_code == 400
+    assert "Colmena" in r.json()["detail"] and r.json()["codigo"] == "confirmar_colmena"
+    abrir.assert_not_awaited()
+    assert app.state.pedidos_pestana.get(pid)["estado"] == "pendiente"
+
+
+def test_abrir_pedido_en_colmena_confirmado_abre(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    pid, raiz = _pedido_colmena(c, app, tmp_path, monkeypatch)
+    app.state.tacciones.grupo_de_sesion = AsyncMock(return_value=None)
+    abrir = AsyncMock(return_value={"ok": True, "pane_id": "w2:p1",
+                                    "detalle": [{"tipo": "claude", "pane_id": "w2:p1", "pegado": True,
+                                                 "mensaje": "x"}]})
+    app.state.tacciones.abrir_desde_pedido_pestana = abrir
+    app.state.mensajes.execute = AsyncMock(return_value={"ok": True})
+    r = c.post(f"/api/pedidos-pestana/{pid}/abrir", json={"confirmo_colmena": True})
+    assert r.status_code == 200, r.text
+    abrir.assert_awaited_once()
+    assert app.state.pedidos_pestana.get(pid)["estado"] == "abierto"
+
+
+def test_abrir_pedido_que_paso_a_ser_de_colmena_pide_confirmar(apagada_app, tmp_path, monkeypatch):
+    """Sin la marca (creado antes), el endpoint lo recalcula y también pide confirmar."""
     from orquestador import config
 
     c, app, _, _, _ = apagada_app
@@ -1001,13 +1049,46 @@ def test_abrir_pedido_en_repo_colmena_se_rechaza(apagada_app, tmp_path, monkeypa
     (raiz / ".git").mkdir(parents=True)
     app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta=str(raiz), mensaje="x")), "w1:p1")
     pid = c.get("/api/pedidos-pestana").json()[0]["id"]
+    assert "colmena" not in app.state.pedidos_pestana.get(pid)
     monkeypatch.setattr(config, "REPO_ROOT", raiz)
     abrir = AsyncMock()
     app.state.tacciones.abrir_desde_pedido_pestana = abrir
     r = c.post(f"/api/pedidos-pestana/{pid}/abrir")
-    assert r.status_code == 400
+    assert r.status_code == 400 and r.json()["codigo"] == "confirmar_colmena"
     abrir.assert_not_awaited()
-    assert app.state.pedidos_pestana.get(pid)["estado"] == "rechazado"
+    assert app.state.pedidos_pestana.get(pid)["estado"] == "pendiente"
+
+
+def test_abrir_pedido_mcp_en_colmena_sin_confirmar_no_falla_el_pedido(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    raiz = _colmena_falsa(tmp_path, monkeypatch)
+    item, motivo = asyncio.run(app.state.pedidos_sesion.desde_mcp(
+        {"carpeta": str(raiz), "mensaje": "x"}, "w1:p1", SID, "Uno"))
+    assert motivo is None and item["colmena"] is True
+    r = c.post(f"/api/pedidos-pestana/{item['id']}/abrir")
+    assert r.status_code == 400
+    assert app.state.pedidos_pestana.get(item["id"])["estado"] == "pendiente"
+
+
+@pytest.mark.parametrize("accion", ["cursor", "ticket"])
+def test_cursor_o_ticket_en_colmena_se_rechazan_al_aprobar_aunque_confirme(apagada_app, tmp_path, monkeypatch,
+                                                                           accion):
+    """Creado antes de que la carpeta fuera de Colmena: al aprobar se rechaza igual que antes."""
+    from orquestador import config
+
+    c, app, _, _, _ = apagada_app
+    raiz = tmp_path / "colmena"
+    (raiz / ".git").mkdir(parents=True)
+    store = app.state.pedidos_pestana
+    origen = {"pane_id": "w1:p1", "nombre": "Uno", "session_id": SID}
+    if accion == "cursor":
+        item, _ = store.crear(str(raiz), "y", "X", origen, accion="cursor", cursor={"modelo": ""})
+    else:
+        item, _ = store.crear(str(raiz), "", "SITE-1", origen, accion="tarea", tarea={"ticket": "SITE-1"})
+    monkeypatch.setattr(config, "REPO_ROOT", raiz)
+    r = c.post(f"/api/pedidos-pestana/{item['id']}/abrir", json={"confirmo_colmena": True})
+    assert r.status_code == 400
+    assert store.get(item["id"])["estado"] == "rechazado"
 
 
 def test_push_incluye_mensajes(apagada_app):
@@ -1362,7 +1443,7 @@ def test_vista_con_la_verificacion_fallida_descarta_el_pedido(apagada_app, enchu
 
 
 def test_vista_no_avisa_si_la_aprobacion_ya_tomo_el_pedido(apagada_app, enchufe, monkeypatch):
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
 
     c, app, _, _, _ = apagada_app
     motivos = _espiar_descartes(app, monkeypatch)
@@ -1379,7 +1460,7 @@ def test_vista_no_avisa_si_la_aprobacion_ya_tomo_el_pedido(apagada_app, enchufe,
 
 
 def test_forzar_con_execute_que_lanza_no_deja_el_pedido_tomado(apagada_app, enchufe, monkeypatch):
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
 
     c, app, _, _, _ = apagada_app
     motivos = _espiar_descartes(app, monkeypatch)
@@ -1397,7 +1478,7 @@ def test_forzar_con_execute_que_lanza_no_deja_el_pedido_tomado(apagada_app, ench
 
 
 def test_cierre_que_pasa_a_protegido_entre_la_verificacion_y_el_cierre_avisa_protegido(apagada_app, enchufe, monkeypatch):
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
 
     c, app, _, _, _ = apagada_app
     motivos = _espiar_descartes(app, monkeypatch)

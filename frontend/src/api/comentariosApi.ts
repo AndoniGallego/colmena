@@ -1,4 +1,4 @@
-import { ApiError } from './types'
+import { pedir } from './cliente'
 
 export interface ComentarioBody {
   path: string
@@ -12,30 +12,15 @@ export interface ComentarioBody {
 export interface ComentariosBody {
   id: string
   comentarios: ComentarioBody[]
+  head: string
+  base?: string
+  alcance: string
+  /** Ids de los pendientes que viajan: el servidor los marca como mandados. */
+  ids?: string[]
 }
 
 export async function postComentariosDiff(sid: string, body: ComentariosBody): Promise<{ ok: boolean; enviados: number }> {
-  let res: Response
-  try {
-    res = await fetch(`/api/sesiones/${encodeURIComponent(sid)}/cambios/comentarios`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.status === 401 ? 'La sesión venció, volvé a entrar' : 'No pude mandar los comentarios'
-    try {
-      const d = await res.json()
-      if (typeof d?.detail === 'string') detail = d.detail
-    } catch {
-      /* not json */
-    }
-    throw new ApiError(res.status, detail)
-  }
+  const res = await pedir(`/api/sesiones/${encodeURIComponent(sid)}/cambios/comentarios`, { method: 'POST', body: JSON.stringify(body) }, { fallo: 'No pude mandar los comentarios' })
   const out = await res.json().catch(() => ({}))
   return { ok: true, enviados: typeof out?.enviados === 'number' ? out.enviados : 0 }
 }

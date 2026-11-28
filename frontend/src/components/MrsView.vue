@@ -8,9 +8,10 @@ import { mrsAutoSelectRef } from '../lib/mrsAutoSelect'
 import InlineAlert from './InlineAlert.vue'
 import EmptyState from './EmptyState.vue'
 import SkeletonList from './SkeletonList.vue'
-import { abrirMr, cargarMrs, cerrarMr, crearRequest, cuenta, enPausa, mrs, visibles } from '../state/mrs'
+import { abrirMr, cargarMrs, cerrarMr, crearRequest, cuenta, enPausa, mrs, ponerVigilar, visibles } from '../state/mrs'
 import Icon from './Icon.vue'
 import MrCard from './MrCard.vue'
+import SwitchFila from './SwitchFila.vue'
 import MrPausados from './MrPausados.vue'
 import MrCreateSheet from './MrCreateSheet.vue'
 import MrDetail from './MrDetail.vue'
@@ -212,13 +213,23 @@ function detLeave(el: Element, done: () => void) {
 
         <ul class="items">
           <li v-for="m in visibles" :key="m.ref" class="item">
-            <MrCard :m="m" :now="now" @open="abrir" />
+            <MrCard :m="m" :now="now" :vigilado="mrs.vigilados.includes(m.ref)" @open="abrir" />
           </li>
         </ul>
 
         <MrPausados v-model:open="pausaAbierta" :items="enPausa" :now="now" @open="abrir" />
 
         <EmptyState v-if="mrs.loaded && !visibles.length && !mrs.error" icon="merge">{{ vacioMsg }}</EmptyState>
+
+        <div v-if="mrs.loaded && mrs.habilitado" class="vigilar">
+          <SwitchFila
+            :on="mrs.vigilar"
+            label="Vigilar pipelines"
+            hint="Después del push de una sesión, si falla un job te pregunto si le mando el error"
+            @cambiar="(on) => void ponerVigilar(on)"
+          />
+          <p v-if="mrs.ajusteErr" class="ajuste-err" role="alert">{{ mrs.ajusteErr }}</p>
+        </div>
       </div>
     </template>
 
@@ -264,6 +275,8 @@ function detLeave(el: Element, done: () => void) {
 .pull-ind { position: absolute; top: 0; left: 50%; display: grid; place-items: center; width: 28px; height: 28px; opacity: 0; transform: translate(-50%, -28px); will-change: transform; pointer-events: none; }
 .items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .seg { width: 100%; min-width: 0; }
+.vigilar { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
+.ajuste-err { margin: 0; font-size: 12px; color: var(--danger); }
 .det { position: absolute; inset: 0; z-index: 3; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--bg); touch-action: pan-y; overscroll-behavior-x: none; }
 .det-in {
   min-height: 0;
@@ -273,6 +286,7 @@ function detLeave(el: Element, done: () => void) {
   overflow: hidden;
 }
 .det .empty { align-self: center; }
+.aside-scroll > .empty { margin-block: auto; }
 @media (min-width: 1024px) {
   .det { position: relative; inset: auto; z-index: auto; background: transparent; }
   .pull { display: none; }

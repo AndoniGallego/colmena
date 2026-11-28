@@ -19,29 +19,24 @@ from .digest import LOCAL_PREFIX, is_system_text, queued_prompt
 from .enchufe import TerminalesError
 from .jsonl_incremental import read_new_lines
 from .legado import LEGACY_FENCE
-from .opciones import lenient_json
+from .bloques import LIMITES, TIPOS_TARJETA, de_tipos, lenient_json
 from .terminales import clean, redactar
 from .telemetria import proyecto_de
+from . import telemetria_eventos
 from .terminales_acciones import COMANDO_LIMITS, MAX_COMMAND, validar_comando
-from .traspaso import TraspasoError
+from .dominio import CARPETA_DISTINTA, NO_PREPARADO, TRABAJANDO, YA_CORRIDO, TraspasoError
 
-log = logging.getLogger("orquestador.terminales")
+log = logging.getLogger(__name__)
 
-MAX_BLOQUES = 20
+MAX_BLOQUES = LIMITES["comando"]["por_mensaje"]
 MAX_USADOS = 500
 PAUSA_BANG = 0.3
 PAUSA_ENTER = 0.5
-CARPETA_DISTINTA = "La carpeta pedida no es donde corre la sesión"
-TRABAJANDO = "La sesión está trabajando; probá cuando termine"
-YA_CORRIDO = "Ese comando ya se corrió"
-NO_PREPARADO = "No pude preparar el comando en la sesión"
 _REGLA = re.compile(r"^[\s│]*[─━]{10,}[\s│]*$")
 _BORDE = "│┃ \t"
 
 # Los mismos tipos de bloque que reconoce el front (segments.ts): un ```comando dentro de otro bloque no cuenta.
-_ABRE = re.compile(r"(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*(opciones|diagrama|pregunta|aviso|estado|pruebas|comando|%s)\b[^\n]*\n"
-                   % LEGACY_FENCE, re.I)
-_TIPOS = re.compile(r"(opciones|diagrama|pregunta|aviso|estado|pruebas|comando|%s)\b" % LEGACY_FENCE, re.I)
+_TIPOS = re.compile(r"(%s)\b" % "|".join(TIPOS_TARJETA + (LEGACY_FENCE,)), re.I)
 _FENCE_ABRE = re.compile(r"^( {0,3})(`{3,}|~{3,})[ \t]*(.*)$")
 _FENCE_CIERRA = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*$")
 _BASH_INPUT = re.compile(r"<bash-input>(.*?)</bash-input>", re.S)
@@ -87,30 +82,24 @@ def bloques_comando(text: str) -> list:
     """Cada bloque ```comando cuyo JSON trae un `comando` de texto no vacío, válido o no: así los índices
     coinciden con las tarjetas del front aunque alguna sea inválida."""
     text = text or ""
-    out = []
-    pos = 0
     zonas = None
-    while True:
-        m = _ABRE.search(text, pos)
-        if not m:
-            return out
-        fence, kind = m.group(2), m.group(3).lower()
-        if kind == "comando":
-            # Citado dentro de otro bloque de código o con sangría de código (4+ espacios): no es un pedido.
-            inicio = m.start() + len(m.group(1))
-            zonas = zonas_codigo(text) if zonas is None else zonas
-            if _sangria(text[inicio:m.start(2)]) >= 4 or any(a <= inicio < b for a, b in zonas):
-                pos = m.end() - 1
-                continue
-        close = re.compile(r"\n[ \t]*" + ("`" if fence[0] == "`" else "~") + "{%d,}[ \t]*(?=\n|$)" % len(fence))
-        c = close.search(text, m.end() - 1)
-        if kind == "comando":
-            value = lenient_json(text[m.end():c.start() if c else len(text)])
+
+    def citado(m) -> bool:
+        """Dentro de otro bloque de código o con sangría de código (4+ espacios): es un ejemplo, no un pedido."""
+        nonlocal zonas
+        if m.group(3).lower() != "comando":
+            return False
+        inicio = m.start() + len(m.group(1))
+        zonas = zonas_codigo(text) if zonas is None else zonas
+        return _sangria(text[inicio:m.start(2)]) >= 4 or any(a <= inicio < b for a, b in zonas)
+
+    out = []
+    for b in de_tipos(text, TIPOS_TARJETA, legado=True, saltar=citado):
+        if b.tipo == "comando":
+            value = lenient_json(b.cuerpo)
             if isinstance(value, dict) and isinstance(value.get("comando"), str) and value["comando"]:
                 out.append(value)
-        if not c:
-            return out
-        pos = c.end()
+    return out
 
 
 def entrada_en_modo_bash(pantalla: str, comando: str) -> bool:
@@ -233,8 +222,7 @@ class ComandoSesionService:
         try:
             codigo = None
             if detail is not None:
-                from .telemetria_eventos import codigo_traspaso  # tardío: telemetria_eventos importa este módulo
-                codigo = codigo_traspaso(detail)
+                codigo = telemetria_eventos.codigo_traspaso(detail)
             self.anotar("comando_sesion", resultado=resultado, codigo=codigo, proyecto=proyecto_de(info["cwd"]))
         except Exception as exc:
             log.warning("telemetría de comando de sesión falló: %s", type(exc).__name__)

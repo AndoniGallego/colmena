@@ -25,3 +25,11 @@ describe('httpPushApi', () => {
     }
   })
 })
+
+describe('red caída', () => {
+  it('el TypeError de fetch sale tal cual (la pantalla muestra "No llego a Colmena")', async () => {
+    const { httpPushApi } = await import('./pushApi')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(httpPushApi.key()).rejects.toBeInstanceOf(TypeError)
+  })
+})

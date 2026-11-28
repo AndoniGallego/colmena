@@ -823,7 +823,7 @@ def test_abrir_pedido_espera_listo_no_idle(tmp_path, caplog):
         llamadas.append((sesion_id, timeout))
         raise Tiempo("no quedó listo")
 
-    with caplog.at_level("WARNING", logger="orquestador.terminales"):
+    with caplog.at_level("WARNING", logger="orquestador.terminales_acciones"):
         fila = _abrir_pedido_un_claude(tmp_path, vence)
     assert llamadas == [("g1:p1", 90.0)]
     assert fila["pegado"] is False
@@ -856,7 +856,7 @@ def test_abrir_pedido_listo_vencido_con_guardian_nuevo_no_pega_aunque_haya_ganch
     async def vence(sesion_id, timeout):
         raise Tiempo("no quedó listo", listo_conocido=True)
 
-    with caplog.at_level("WARNING", logger="orquestador.terminales"):
+    with caplog.at_level("WARNING", logger="orquestador.terminales_acciones"):
         assert _abrir_pedido_un_claude(tmp_path, vence, estados)["pegado"] is False
     assert "g1:p1 no quedó listo" in caplog.text
 
@@ -947,7 +947,7 @@ def test_abrir_al_crear_que_falla_no_tumba_la_apertura(tmp_path, caplog):
     def al_crear():
         raise RuntimeError("boom")
 
-    with caplog.at_level("WARNING", logger="orquestador.terminales"):
+    with caplog.at_level("WARNING", logger="orquestador.terminales_acciones"):
         out = asyncio.run(
             ta.abrir_desde_pedido_pestana(tacc.Ctx(), item, idempotencia="abrirtemp2", grupo=None, al_crear=al_crear)
         )
@@ -1021,7 +1021,7 @@ def test_abrir_pedido_revalida_el_comando_antes_de_escribir(tmp_path):
 
     import pytest
 
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
 
     ta, g, tacc = _ta_guardian(tmp_path)
     item = {"carpeta": "/tmp", "pestanas": [{"nombre": "T", "tipo": "terminal", "carpeta": "/tmp",
@@ -1087,7 +1087,7 @@ def test_abrir_pedido_copiloto_no_necesita_su_carpeta_en_plan_cwds(tmp_path, mon
 
     import pytest
     from orquestador.guardian import lanzador as lz
-    from orquestador.traspaso import TraspasoError
+    from orquestador.dominio import TraspasoError
 
     destino = tmp_path / "reunion-copiloto"
     destino.mkdir()

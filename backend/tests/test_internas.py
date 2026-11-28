@@ -4,7 +4,7 @@ import pytest
 
 from orquestador.internas import filtrar_snapshot, pane_interno, predicado_de_carpetas
 from orquestador.terminales import Terminales
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 GUIA = "/data/orq/guia"
 COPILOTO = "/data/orq/reunion-copiloto"

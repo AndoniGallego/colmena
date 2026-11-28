@@ -14,13 +14,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from py_vapid import Vapid02
 
 from .avisos import AvisosStore, SESSION_RE, TAG_RE
-from .config import private_write
+from .almacen import apartar_roto, leer_json, private_write
 from .enchufe.ids import PANE_RE, valido
 from .digest import clip_words, fin_de_turno
 from .presencia import Presencia
 from .tareas import vigilar
 
-log = logging.getLogger("orquestador.push")
+log = logging.getLogger(__name__)
 MAX_SUBSCRIPTIONS = 10
 # Solo frena rebotes de estado dentro de un mismo turno; cada fin de turno avisa.
 SESSION_COOLDOWN = 10.0
@@ -110,20 +110,14 @@ def endpoint_allowed(url: str) -> bool:
 class VapidKeys:
     def __init__(self, directory: Path):
         self.path = directory / "vapid.json"
-        data = None
-        if self.path.exists():
+        data = leer_json(self.path, dict)
+        if data is not None:
             try:
-                data = json.loads(self.path.read_text(encoding="utf-8"))
                 self.vapid = Vapid02.from_pem(data["private"].encode())
                 self.public = data["public"]
                 return
-            except (ValueError, KeyError, TypeError):
-                log.warning("vapid.json ilegible, genero claves nuevas")
-                try:
-                    private_write(self.path.with_name("vapid.json.roto"),
-                                  self.path.read_text(encoding="utf-8", errors="replace"))
-                except OSError:
-                    log.warning("No se pudo respaldar el vapid.json ilegible")
+            except (ValueError, KeyError, TypeError, AttributeError):
+                apartar_roto(self.path, "sin claves VAPID válidas")
         self.vapid = Vapid02()
         self.vapid.generate_keys()
         raw = self.vapid.public_key.public_bytes(serialization.Encoding.X962,
@@ -136,11 +130,9 @@ class PushStore:
     def __init__(self, directory: Path):
         self.path = directory / "push.json"
         self.subs: list = []
-        if self.path.exists():
-            try:
-                self.subs = list(json.loads(self.path.read_text(encoding="utf-8")).get("subs", []))
-            except (ValueError, AttributeError):
-                pass
+        data = leer_json(self.path, dict)
+        if data is not None:
+            self.subs = list(data.get("subs", []))
 
     def _save(self) -> None:
         private_write(self.path, json.dumps({"subs": self.subs}, ensure_ascii=False))
@@ -172,7 +164,7 @@ def _fondo(agent: dict) -> bool:
     return isinstance(f, list) and len(f) > 0
 
 
-def _agents(board: Optional[dict]) -> dict:
+def agentes_por_pane(board: Optional[dict]) -> dict:
     out = {}
     for ws in (board or {}).get("workspaces", []):
         for tab in ws.get("tabs", []):
@@ -447,7 +439,7 @@ class PushService:
 
     def _complete_deferred_done(self, key: str, pane: str, name: str, session_id: str) -> None:
         self._pending_done.pop(key, None)
-        agents = _agents(self._latest_board)
+        agents = agentes_por_pane(self._latest_board)
         entry = agents.get(pane)
         if entry is None:
             return
@@ -479,9 +471,9 @@ class PushService:
     def observe(self, prev: Optional[dict], new: dict) -> list:
         self._latest_board = new
         now = self.clock()
-        before = _agents(prev)
+        before = agentes_por_pane(prev)
         events = []
-        for pane, (name, agent) in _agents(new).items():
+        for pane, (name, agent) in agentes_por_pane(new).items():
             status = agent.get("status")
             old = before.get(pane)
             if prev is None or old is None:

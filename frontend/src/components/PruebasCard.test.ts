@@ -19,7 +19,8 @@ const data: Pruebas = {
 describe('PruebasCard', () => {
   it('muestra título, contador sin ceros, resumen y casos', () => {
     const w = mount(PruebasCard, { props: { data: { ...data, casos: data.casos.slice(0, 2) } } })
-    expect(w.text()).toContain('🧪')
+    expect(w.text()).not.toContain('🧪')
+    expect(w.find('.ico svg').exists()).toBe(true)
     expect(w.text()).toContain('1 ok · 1 falla')
     expect(w.text()).not.toContain('omitida')
     expect(w.text()).toContain('Resumen')

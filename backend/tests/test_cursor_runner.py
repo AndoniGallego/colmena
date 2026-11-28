@@ -11,7 +11,7 @@ import pytest
 from orquestador import cursor_runner as cr
 from orquestador.cursor_runner import CursorRunner, argv_cursor, env_filtrado, texto_fin_trabajador
 from orquestador.nueva_tarea import Worktrees
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 
 @pytest.fixture(autouse=True)

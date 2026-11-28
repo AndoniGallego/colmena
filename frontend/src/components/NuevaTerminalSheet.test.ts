@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   postTerminalesNueva: vi.fn(),
   postTerminalesNuevaTarea: vi.fn(),
   postTerminalesNuevaTareaConfiar: vi.fn(),
+  boardState: { value: { board: null as unknown } },
 }))
 vi.mock('../state/app', () => api)
 vi.mock('../motion', () => ({ gsap: { fromTo: (_e: unknown, _a: unknown, v: { onComplete?: () => void }) => v.onComplete?.(), to: (_e: unknown, v: { onComplete?: () => void }) => v.onComplete?.(), set: () => {} }, haptic: vi.fn(), isSoft: () => true, useGsap: () => ({ run: (fn: () => void) => fn() }) }))
@@ -17,8 +18,8 @@ const { default: Sheet } = await import('./NuevaTerminalSheet.vue')
 const { default: fuente } = await import('./NuevaTerminalSheet.vue?raw')
 
 const CARPETAS = [
-  { ruta: '~/Proyectos/orq', nombre: 'orq', repo: true },
-  { ruta: '~/Proyectos/acmekit', nombre: 'acmekit', repo: true },
+  { ruta: '~/Proyectos/orq', real: '/home/cc/Proyectos/orq', nombre: 'orq', repo: true },
+  { ruta: '~/Proyectos/acmekit', real: '/home/cc/Proyectos/acmekit', nombre: 'acmekit', repo: true },
   { ruta: '~/Documents', nombre: 'Documents', repo: false },
 ]
 
@@ -283,6 +284,16 @@ describe('NuevaTerminalSheet: confiar en el setup del repo', () => {
     expect(q('.conf')).toBeNull()
   })
 
+  it('Confiar manda la base (commit) que mostró la tarjeta cuando la copia parte de otra rama', async () => {
+    const sha = 'c'.repeat(40)
+    api.postTerminalesNuevaTarea.mockRejectedValueOnce(new ApiError(409, 'revisalo', null, [], false, 'requiere_confianza', { ...CONFIANZA, base: sha }))
+    api.postTerminalesNuevaTareaConfiar.mockResolvedValue({ ok: true })
+    await abrirConTicket()
+    boton('Confiar y abrir').click()
+    await tick()
+    expect(api.postTerminalesNuevaTareaConfiar).toHaveBeenCalledWith({ repo: '~/Proyectos/orq', setup_sha256: 'a'.repeat(64), script_sha256: 'b'.repeat(64), base: sha })
+  })
+
   it('Cancelar no confía ni reintenta ni crea nada', async () => {
     api.postTerminalesNuevaTarea.mockRejectedValueOnce(pide())
     await abrirConTicket()
@@ -298,5 +309,73 @@ describe('NuevaTerminalSheet: confiar en el setup del repo', () => {
     await abrirConTicket()
     expect(document.body.textContent).toContain('los puertos son fijos')
     expect(document.body.textContent).toContain('41000')
+  })
+})
+
+describe('NuevaTerminalSheet: partir de la rama de una sesión', () => {
+  const agente = (pane_id: string, cwd: string, title: string) => ({ kind: 'claude', pane_id, cwd, title })
+  const abrirModoTarea = async () => {
+    localStorage.setItem('orq.nuevaModo', 'tarea')
+    api.boardState.value = {
+      board: {
+        workspaces: [{ tabs: [{ agents: [agente('w1:p1', '/home/cc/Proyectos/orq', 'Sesión Uno'), agente('w3:p1', '/home/cc/Otro', 'Ajena')] }] }],
+      },
+    }
+    await montar()
+  }
+  const clic = async (sel: string, texto: string) => {
+    const b = [...document.body.querySelectorAll(sel)].find((x) => x.textContent?.includes(texto)) as HTMLElement
+    b.click()
+    await tick()
+  }
+  const escribir = async (texto: string) => {
+    const ta = q<HTMLTextAreaElement>('textarea.tarea')!
+    ta.value = texto
+    ta.dispatchEvent(new Event('input'))
+    await tick()
+    return ta
+  }
+
+  it('por defecto no manda base', async () => {
+    await abrirModoTarea()
+    const ta = await escribir('algo')
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
+    await tick()
+    const body = api.postTerminalesNuevaTarea.mock.calls[0][0]
+    expect(body.base).toBeUndefined()
+    expect(body.base_pane).toBeUndefined()
+  })
+
+  it('lista solo las sesiones del repo y no deja abrir hasta elegir una', async () => {
+    await abrirModoTarea()
+    await escribir('algo')
+    await clic('.seg button', 'Rama de una sesión')
+    const sesiones = [...document.body.querySelectorAll('[aria-label="Sesión de la que parte"] .nom')].map((n) => n.textContent)
+    expect(sesiones).toEqual(['Sesión Uno'])
+    expect(botonAbrir().disabled).toBe(true)
+    await clic('[aria-label="Sesión de la que parte"] .carp', 'Sesión Uno')
+    expect(botonAbrir().disabled).toBe(false)
+    expect(q<HTMLInputElement>('input.ticket')!.disabled).toBe(true)
+  })
+
+  it('manda base mi_rama y el pane elegido, sin rama ni ticket', async () => {
+    await abrirModoTarea()
+    await escribir('probar el borde')
+    await clic('.seg button', 'Rama de una sesión')
+    await clic('[aria-label="Sesión de la que parte"] .carp', 'Sesión Uno')
+    botonAbrir().click()
+    await tick()
+    const body = api.postTerminalesNuevaTarea.mock.calls[0][0]
+    expect(body).toMatchObject({ repo: '~/Proyectos/orq', tarea: 'probar el borde', base: 'mi_rama', base_pane: 'w1:p1' })
+    expect(body.rama).toBeUndefined()
+    expect(body.ticket).toBeUndefined()
+  })
+
+  it('sin sesiones en el repo lo dice', async () => {
+    localStorage.setItem('orq.nuevaModo', 'tarea')
+    api.boardState.value = { board: null }
+    await montar()
+    await clic('.seg button', 'Rama de una sesión')
+    expect(document.body.textContent).toContain('No hay sesiones de Claude abiertas en este repo.')
   })
 })

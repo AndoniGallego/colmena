@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from .subagentes import DONE_STATUSES, NOTIFICATION, PARENT_TAIL_BYTES, _read_tail
+from .subagentes import DONE_STATUSES, NOTIFICATION, PARENT_TAIL_BYTES, _read_tail, iso_a_epoch
 
 FONDO_MAX_S = 2 * 3600
 AGENT_ASYNC = re.compile(r"async agent launched", re.I)
@@ -15,13 +15,6 @@ TEXT_MAX = 60
 def _clip(text: str, limit: int = TEXT_MAX) -> str:
     text = " ".join(str(text).split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
-
-
-def _epoch(stamp) -> Optional[float]:
-    try:
-        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
-    except (AttributeError, ValueError):
-        return None
 
 
 def _truthy(value) -> bool:
@@ -108,7 +101,7 @@ def tareas_pendientes(lines: list, now: Optional[float] = None) -> list:
             continue
         if not isinstance(obj, dict):
             continue
-        stamp = _epoch(obj.get("timestamp"))
+        stamp = iso_a_epoch(obj.get("timestamp"))
         for block in _blocks(obj):
             if block.get("type") != "tool_use":
                 continue

@@ -43,6 +43,9 @@ ARCHIVO_MAX = 200
 REPETIDAS_VENTANA = 30
 JACCARD_MIN = 0.8
 CLAVE_JACCARD = 0.6  # un punto clave se repite con otras palabras: contra los otros clave se compara más laxo
+LAXO_JACCARD = 0.6  # pregunta o pedido con otras palabras: contra las del mismo tipo, sin palabras vacías
+VACIAS = frozenset("de del la el lo los las que al a para si y e o u en un una unos unas se es son por con sin sus su "
+                   "le les me te nos como pero mas muy ya hay esta este esto eso ese".split())
 TERMINADORES = ".?!…"
 TIPOS_DETECTADOS = frozenset({"pregunta", "requerimiento", "clave"})
 
@@ -92,6 +95,7 @@ def ajustes_reunion(raw: dict) -> AjustesReunion:
 
 
 def normalizar_linea(texto: str) -> str:
+    texto = re.sub(r"\([^)]*\)", " ", texto)
     sin_marcas = "".join(c for c in unicodedata.normalize("NFKD", texto.casefold()) if not unicodedata.combining(c))
     return " ".join("".join(c if c.isalnum() else " " for c in sin_marcas).split())
 
@@ -102,16 +106,33 @@ def es_clave_repetida(nueva: str, previas: list[str]) -> bool:
     return es_repetida(nueva, [p for p in previas if set(re.findall(r"\d+", p)) == numeros], CLAVE_JACCARD)
 
 
-def es_repetida(nueva: str, previas: list[str], umbral: float = JACCARD_MIN) -> bool:
+def es_linea_repetida(nueva: str, tipo: str, previas: list[tuple[str, str]]) -> bool:
+    """Preguntas y pedidos: umbral laxo y sin palabras vacías contra las líneas del mismo tipo."""
+    mismas = [t for t, tp in previas if tp == tipo]
+    numeros = set(re.findall(r"\d+", nueva))
+    return es_repetida(nueva, [t for t in mismas if set(re.findall(r"\d+", t)) == numeros], LAXO_JACCARD, True)
+
+
+def recortar_linea(texto: str) -> str:
+    texto = texto.strip()
+    if len(texto) <= LINEA_MAX:
+        return texto
+    corte = texto.rfind(" ", 0, LINEA_MAX)
+    if corte < LINEA_MAX // 2:
+        corte = LINEA_MAX - 1
+    return texto[:corte].rstrip() + "…"
+
+
+def es_repetida(nueva: str, previas: list[str], umbral: float = JACCARD_MIN, sin_vacias: bool = False) -> bool:
     n = normalizar_linea(nueva)
     if not n:
         return True
-    pn = set(n.split())
+    pn = {w for w in n.split() if not (sin_vacias and w in VACIAS)} or set(n.split())
     for p in previas[-REPETIDAS_VENTANA:]:
         np = normalizar_linea(p)
         if n == np:
             return True
-        pp = set(np.split())
+        pp = {w for w in np.split() if not (sin_vacias and w in VACIAS)} or set(np.split())
         if pp and len(pn & pp) / len(pn | pp) >= umbral:
             return True
     return False
@@ -208,7 +229,7 @@ class ReunionStore:
         return t > 0 and r.detecciones >= t
 
     def _estado_ev(self, r: _Reunion) -> dict:
-        return {"reunion": r.id, "estado": r.estado, "tope": self._tope(r), "solo_a_mano": self._ajustes.tope_detecciones <= 0,
+        return {"reunion": r.id, "inicio": r.inicio, "estado": r.estado, "tope": self._tope(r), "solo_a_mano": self._ajustes.tope_detecciones <= 0,
                 "detecciones": r.detecciones,
                 "tope_detecciones": self._ajustes.tope_detecciones,
                 "copiloto": "abriendo" if r.abriendo else "listo" if r.copiloto_pane else "sin_copiloto",
@@ -223,7 +244,7 @@ class ReunionStore:
             return {}
         return {**self._estado_ev(r), "device": r.device, "repos": list(r.repos), "todos": r.todos,
                 "charla_chars": r.chars,
-                "lineas": [{"id": x.id, "texto": x.texto, "tipo": x.tipo, "respuesta": x.respuesta, "nota": x.nota_id,
+                "lineas": [{"id": x.id, "texto": x.texto, "tipo": x.tipo, "ts": x.ts, "respuesta": x.respuesta, "nota": x.nota_id,
                             "memoria": x.memoria}
                            for x in r.lineas if not x.descartada]}
 
@@ -363,8 +384,10 @@ class ReunionStore:
     def _sumar_linea_detectada(self, r: _Reunion, item: object) -> None:
         if not isinstance(item, dict) or item.get("tipo") not in TIPOS_DETECTADOS:
             return
-        texto = _limpio(str(item.get("texto") or ""))[:LINEA_MAX].strip()
+        texto = recortar_linea(_limpio(str(item.get("texto") or "")))
         if not texto or len(r.lineas) >= LINEAS_MAX or es_repetida(texto, [x.texto for x in r.lineas]):
+            return
+        if item["tipo"] != "clave" and es_linea_repetida(texto, item["tipo"], [(x.texto, x.tipo) for x in r.lineas]):
             return
         if item["tipo"] == "clave" and es_clave_repetida(texto, [x.texto for x in r.lineas if x.tipo == "clave"]):
             return
@@ -384,7 +407,7 @@ class ReunionStore:
                        fin_chars=r.chars, tramo=tramo)
         r.lineas.append(linea)
         self._diario(r.id, "linea", id=linea.id, texto=texto, tipo=tipo, ts=linea.ts, fin_chars=linea.fin_chars)
-        self._emitir("reunion-linea", {"reunion": r.id, "id": linea.id, "texto": texto, "tipo": tipo})
+        self._emitir("reunion-linea", {"reunion": r.id, "id": linea.id, "texto": texto, "tipo": tipo, "ts": linea.ts})
         return linea
 
     # ---- pausar y seguir
@@ -618,6 +641,7 @@ class ReunionStore:
         try:
             bloque = self._puente.leer_respuesta(texto, lin.id)
         except Exception:
+            log.debug("al_stop: falló (se sigue)", exc_info=True)
             bloque = None
         if not isinstance(bloque, dict) or not isinstance(bloque.get("texto"), str):
             self._poner_respuesta(r, lin, "error")

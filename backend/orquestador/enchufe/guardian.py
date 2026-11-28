@@ -33,7 +33,6 @@ if TYPE_CHECKING:
 
 from .modelo import (
     Creado,
-    ESTADOS_HERDR,
     Espacio,
     EstadoSesion,
     InfoProceso,
@@ -357,6 +356,7 @@ class ClienteGuardian:
                 try:
                     msg = leer_mensaje(linea)
                 except Exception:
+                    log.debug("_loop_lector: falló (se sigue)", exc_info=True)
                     continue
                 if "id" in msg:
                     pid = msg.get("id")
@@ -686,6 +686,7 @@ async def _leer_hasta_id(
         try:
             msg = leer_mensaje(raw)
         except Exception:
+            log.debug("_leer_hasta_id: falló (se sigue)", exc_info=True)
             continue
         if msg.get("id") == pid:
             return msg
@@ -731,6 +732,7 @@ class CanalVivo:
             try:
                 return leer_mensaje(raw)
             except Exception:
+                log.debug("_leer_mensaje: falló (se sigue)", exc_info=True)
                 continue
 
     async def _pedir_tablero(self) -> dict | None:
@@ -804,6 +806,7 @@ class CanalVivo:
             try:
                 ev = leer_mensaje(raw)
             except Exception:
+                log.debug("_concat_salidas: falló (se sigue)", exc_info=True)
                 break
             if "id" in ev:
                 self._pendientes.insert(0, ev)
@@ -913,6 +916,7 @@ class _SuscripcionGuardian:
                     try:
                         ev = leer_mensaje(raw)
                     except Exception:
+                        log.debug("_correr: falló (se sigue)", exc_info=True)
                         continue
                     trad = _evento_de_guardian(ev)
                     if trad is not None:
@@ -922,6 +926,7 @@ class _SuscripcionGuardian:
             except asyncio.CancelledError:
                 raise
             except Exception:
+                log.debug("_correr: falló (se sigue)", exc_info=True)
                 pass
             finally:
                 with contextlib.suppress(OSError):

@@ -175,7 +175,7 @@ defineExpose({ entrar, reveal, altoMax })
   min-width: 0;
   max-height: var(--rec-max, 260px);
   padding: 14px 16px 16px;
-  border-radius: 16px;
+  border-radius: var(--r-card);
   background: linear-gradient(160deg, var(--surface-2), var(--surface));
   box-shadow: inset 0 0 0 1px var(--line-2), 0 14px 34px -22px rgba(0, 0, 0, 0.55);
   overflow: hidden;
@@ -218,7 +218,7 @@ defineExpose({ entrar, reveal, altoMax })
 }
 .tag {
   padding: 1px 8px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 11px;
   font-weight: 700;
   color: var(--st-working);
@@ -244,7 +244,7 @@ defineExpose({ entrar, reveal, altoMax })
   padding: 2px 9px 2px 3px;
   border-radius: var(--r-lg);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .act i {
   display: grid;
@@ -281,7 +281,7 @@ defineExpose({ entrar, reveal, altoMax })
   margin: 0;
   padding: 5px 9px;
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 12px;
   line-height: 1.4;
   background: var(--code-bg);
@@ -321,12 +321,12 @@ defineExpose({ entrar, reveal, altoMax })
 }
 .b {
   height: var(--bh, 38px);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 15px;
   font-weight: 700;
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
   transition: scale 0.3s var(--spring), background 0.2s, opacity 0.2s;
 }
 .opt.no .b {
@@ -380,11 +380,11 @@ defineExpose({ entrar, reveal, altoMax })
   margin-top: 2px;
   height: 36px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 @media (hover: hover) {
   .otra:hover { color: var(--text); background: var(--surface-hover); }

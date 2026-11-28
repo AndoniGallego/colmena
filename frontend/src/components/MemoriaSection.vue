@@ -132,7 +132,7 @@ onBeforeUnmount(() => clearTimeout(refresco))
 </template>
 
 <style scoped>
-.card { min-width: 0; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.card { min-width: 0; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--sombra-aro); }
 .rows { padding: 4px 18px 14px; }
 .row { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; padding: 16px 0; }
 .row + .row { border-top: 1px solid var(--line); }
@@ -144,7 +144,7 @@ onBeforeUnmount(() => clearTimeout(refresco))
   flex: none;
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid var(--accent);
   border-right-color: transparent;
   animation: giro 0.8s linear infinite;
@@ -158,7 +158,7 @@ onBeforeUnmount(() => clearTimeout(refresco))
   height: 24px;
   border-radius: var(--r-pill);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   opacity: 0.85;
   transition: background 0.3s;
 }
@@ -168,26 +168,21 @@ onBeforeUnmount(() => clearTimeout(refresco))
   left: 3px;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--text-4);
   transition: transform 0.4s var(--spring), background 0.3s;
 }
-.switch.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.switch.on { background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .switch.on i { transform: translateX(18px); background: var(--accent); }
 .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
 .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
   height: 38px;
-  padding: 0 14px;
   border-radius: var(--r-md);
   font-size: 13px;
   font-weight: 580;
   color: var(--text-2);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, scale 0.3s var(--spring), opacity 0.2s;
 }
 .btn:hover { background: var(--surface-hover); }
@@ -195,10 +190,10 @@ onBeforeUnmount(() => clearTimeout(refresco))
 .btn:disabled { opacity: 0.5; pointer-events: none; }
 .btn.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); box-shadow: none; }
 .engram { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 560; color: var(--text-3); }
-.engram i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-4); }
+.engram i { width: 8px; height: 8px; border-radius: var(--r-circulo); background: var(--text-4); }
 .engram.ok { color: var(--text); }
 .engram.ok i { background: var(--st-done); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-done) 22%, transparent); }
-.aviso { margin: 2px 0 10px; padding: 9px 12px; border-radius: var(--r-md); font-size: var(--t-md); color: var(--text-2); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.aviso { margin: 2px 0 10px; padding: 9px 12px; border-radius: var(--r-md); font-size: var(--t-md); color: var(--text-2); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .nota { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--text-4); }
 .nota :deep(svg) { flex: none; margin-top: 1px; }
 .aviso-enter-active { transition: opacity 0.25s, transform 0.4s var(--spring); }

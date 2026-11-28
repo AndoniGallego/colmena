@@ -2,6 +2,7 @@ import { setUploadSrc } from '../lib/attachments'
 import { attachTerminales, mockAbrirVentana, mockAuditoria, mockCerrar, mockComando, mockCtrlC, mockPreview, mockRepetirConfirmar, mockRepetirPreparar, mockSalida, mockTerminalConfig, mockBorrarCopia, mockTerminalesCarpetas, mockTerminalesNueva, mockTerminalesNuevaTarea } from './mockTerminales'
 import { createMockLimpieza } from './mockLimpieza'
 import { mockClaudeUso } from './mockUsoClaude'
+import type { DiosDia, DiosTokens } from '../lib/usoClaude'
 import { createMockMemoria } from './mockMemoria'
 import { createMockNotas } from './mockNotas'
 import { createMockLibrary, MOCK_LIB_IDS } from './mockLibrary'
@@ -21,12 +22,10 @@ import {
   type ClosePreview,
   type DecidirPermisoRequest,
   type Digest,
-  type DiosTokens,
   type PedidoPermiso,
   type RegistroPermiso,
   type SessionEvent,
   type TranscriptItem,
-  type DiosDia,
 } from '../api/types'
 
 let vozLoaded = false
@@ -592,6 +591,7 @@ export function createMockApi(onUnauthorized: () => void): Api {
     postTerminalesNuevaTarea: (body) => mockTerminalesNuevaTarea(body),
     postTerminalesNuevaTareaConfiar: async () => ({ ok: true as const }),
     postBorrarCopia: () => mockBorrarCopia(),
+    getLimpiezaCopias: async () => [],
     getSesionesViejas: async () => [
       {
         session_id: '6f1c1e0b-4a55-4e1d-9d33-1f3c2a7d9e10',
@@ -601,6 +601,7 @@ export function createMockApi(onUnauthorized: () => void): Api {
         ultima_frase: 'última línea de prueba',
       },
     ],
+    postBifurcar: async () => ({ ok: true as const, sesion: '00000000-0000-4000-8000-0000000000aa' }),
     postSesionesViejasRetomar: async () => ({ ok: true as const, espacio_id: 'g9', sesion_id: 'g9:p1', pane_id: 'g9:p1' }),
     previewTerminal: (paneId) => mockPreview(paneId),
     terminalCtrlC: (b) => mockCtrlC(b.pane_id),

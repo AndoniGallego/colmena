@@ -24,8 +24,10 @@ const props = defineProps<{
   /** Sesión dueña del mensaje: habilita Correr en los bloques comando. */
   sessionId?: string
   sessionNombre?: string
+  /** La lista está abriendo una copia: el botón Seguir desde acá queda deshabilitado. */
+  abriendoCopia?: boolean
 }>()
-const emit = defineEmits<{ pick: [text: string]; other: [] }>()
+const emit = defineEmits<{ pick: [text: string]; other: []; seguir: [uuid: string, boton: HTMLElement | null] }>()
 
 const bash = computed(() => (props.item.kind === 'user' ? bashLocal(props.item.text) : null))
 const user = computed(() => (props.item.kind === 'user' && !bash.value ? splitAttachments(props.item.text) : null))
@@ -110,6 +112,11 @@ async function guardarNota() {
   }
 }
 
+const puedeSeguir = computed(() => !!props.sessionId && !!props.item.uuid && (props.item.kind === 'user' || props.item.kind === 'claude'))
+function pedirSeguir(e: MouseEvent) {
+  if (props.item.uuid) emit('seguir', props.item.uuid, e.currentTarget as HTMLElement | null)
+}
+
 onBeforeUnmount(() => clearTimeout(errorTimer))
 
 onMounted(() => {
@@ -145,7 +152,7 @@ onMounted(() => {
           <p v-if="!bash.texto && !bash.error" class="vacia">Sin salida</p>
         </template>
       </div>
-      <span v-if="when && bash.tipo === 'salida'" class="when mono">{{ when }}</span>
+      <span v-if="when && bash.tipo === 'salida'" class="when num">{{ when }}</span>
     </template>
     <template v-else-if="user">
       <div ref="textoEl" class="bubble">
@@ -153,7 +160,7 @@ onMounted(() => {
         <p v-if="user.text" class="text">{{ user.text }}</p>
       </div>
       <div class="pie">
-        <span v-if="when" class="when mono">{{ when }}</span>
+        <span v-if="when" class="when num">{{ when }}</span>
         <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">NOTA</span>
         <button
           v-if="puedeGuardar"
@@ -166,6 +173,18 @@ onMounted(() => {
           @click="guardarNota"
         >
           <Icon name="hex" :size="13" />
+        </button>
+        <button
+          v-if="puedeSeguir"
+          class="guardar seguir hit"
+          type="button"
+          data-seguir-desde
+          aria-label="Seguir desde acá en una pestaña nueva"
+          title="Seguir desde acá"
+          :disabled="abriendoCopia"
+          @click="pedirSeguir"
+        >
+          <Icon name="branch" :size="13" />
         </button>
       </div>
       <p v-if="errorNota" class="nota-error" role="alert">{{ errorNota }}</p>
@@ -190,7 +209,7 @@ onMounted(() => {
         />
         <LibChips v-if="item.lib_ids?.length" :ids="item.lib_ids" library />
         <div class="pie">
-          <span v-if="when" class="when mono">{{ when }}</span>
+          <span v-if="when" class="when num">{{ when }}</span>
           <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">NOTA</span>
           <button
           v-if="puedeGuardar"
@@ -204,9 +223,21 @@ onMounted(() => {
         >
             <Icon name="hex" :size="13" />
           </button>
+          <button
+            v-if="puedeSeguir"
+            class="guardar seguir hit"
+            type="button"
+            data-seguir-desde
+            aria-label="Seguir desde acá en una pestaña nueva"
+            title="Seguir desde acá"
+            :disabled="abriendoCopia"
+            @click="pedirSeguir"
+          >
+            <Icon name="branch" :size="13" />
+          </button>
         </div>
         <p v-if="errorNota" class="nota-error" role="alert">{{ errorNota }}</p>
-      <p v-if="avisoNota" class="nota-aviso" role="status">{{ avisoNota }}</p>
+        <p v-if="avisoNota" class="nota-aviso" role="status">{{ avisoNota }}</p>
       </div>
     </template>
   </article>
@@ -306,7 +337,7 @@ onMounted(() => {
   left: 3px;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--text-4);
 }
 .rail::after {
@@ -339,7 +370,7 @@ onMounted(() => {
   color: var(--miel);
   background: var(--miel-soft);
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
 }
 .guardar {
   position: relative;
@@ -350,7 +381,7 @@ onMounted(() => {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: transparent;
   color: var(--text-4);
   cursor: pointer;
@@ -375,6 +406,13 @@ onMounted(() => {
   margin: 2px 0 0;
   font-size: var(--t-xs);
   color: var(--text-3);
+}
+.guardar {
+  touch-action: manipulation;
+}
+.guardar:focus-visible {
+  outline: 2px solid var(--miel);
+  outline-offset: 2px;
 }
 .guardar:disabled {
   cursor: default;

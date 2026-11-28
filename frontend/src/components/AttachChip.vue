@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Attachment } from '../state/attachments'
-import { extOf, formatSize, uploadSrc } from '../lib/attachments'
+import { extOf, uploadSrc } from '../lib/attachments'
+import { formatSize } from '../lib/formato'
 import { haptic, isSoft, ring } from '../motion'
 import Icon from './Icon.vue'
 
@@ -72,13 +73,13 @@ watch(
   width: 64px;
   height: 64px;
   margin-bottom: 4px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   display: grid;
   place-items: center;
   overflow: hidden;
   color: var(--text-3);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: box-shadow 0.3s;
 }
 .chip[data-st='error'] .thumb {
@@ -138,7 +139,7 @@ watch(
   bottom: 4px;
   width: 16px;
   height: 16px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   display: grid;
   place-items: center;
   background: var(--st-done);
@@ -156,7 +157,7 @@ watch(
   z-index: 1;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   display: grid;
   place-items: center;
   color: var(--text);

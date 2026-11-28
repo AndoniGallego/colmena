@@ -19,6 +19,7 @@ import {
   idOperacionNueva,
   placeholderNombre,
   validarNombreNueva,
+  sesionesDelRepo,
   type GrupoItem,
 } from './nuevaTerminal'
 
@@ -212,5 +213,19 @@ describe('esAtajoEnviar con la combinación cambiada', () => {
     const e = { key: 'Enter', ctrlKey: true, metaKey: false, altKey: true }
     expect(esAtajoEnviar(e, 'mod+alt+enter')).toBe(true)
     expect(esAtajoEnviar({ ...e, altKey: false }, 'mod+alt+enter')).toBe(false)
+  })
+})
+
+describe('sesión en copia aparte', () => {
+  const ag = (pane_id: string, cwd: string, kind = 'claude', title = '') => ({ pane_id, cwd, kind, title }) as never
+  const ws = [{ tabs: [{ agents: [ag('w1:p1', '/r/proy', 'claude', 'Uno'), ag('w1:p2', '/r/proy-aux'), ag('w1:p3', '/r/proyecto'), ag('w1:p4', '/r/proy', 'shell'), ag('w1:p5', '/otro')] }] }] as never
+  it('lista las sesiones de Claude del repo o de una copia suya', () => {
+    expect(sesionesDelRepo(ws, '/r/proy/').map((x) => x.pane_id)).toEqual(['w1:p1', 'w1:p2'])
+    expect(sesionesDelRepo(ws, '/r/proy')[0].nombre).toBe('Uno')
+    expect(sesionesDelRepo(undefined, '/r/proy')).toEqual([])
+  })
+  it('con sesión elegida manda base y pane, y no ticket ni rama', () => {
+    const b = armarCuerpoTarea({ ruta: '/r/proy', nombre: 'p' }, ' x ', '', 'feature/y', 'id1', 'ABC-1', '', 'w1:p1')
+    expect(b).toEqual({ id: 'id1', repo: '/r/proy', tarea: 'x', base: 'mi_rama', base_pane: 'w1:p1' })
   })
 })

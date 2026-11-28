@@ -5,7 +5,7 @@ from orquestador.replies import ReplyTracker
 from orquestador.state import StateStore
 
 from conftest import SID
-from test_replies import Clock, agent_of, tracker
+from test_replies import agent_of, tracker
 
 
 def board_asks(status="idle", asks=True, sid=SID):

@@ -1,4 +1,5 @@
 import { ApiError } from './types'
+import { pedir } from './cliente'
 
 export const NOMBRE_RE = /^[a-z0-9_-]{1,64}$/
 
@@ -176,49 +177,11 @@ export function normalizarResultadoPrueba(raw: unknown): ResultadoPrueba {
 }
 
 export async function probarEntorno(p: PedidoPrueba, f?: typeof fetch): Promise<ResultadoPrueba> {
-  const fetchFn = f ?? fetch
-  let res: Response
-  try {
-    res = await fetchFn('/api/entornos/probar', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(p),
-    })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.statusText || `HTTP ${res.status}`
-    try {
-      const d = (await res.json()) as { error?: unknown; detail?: unknown }
-      if (typeof d?.error === 'string') detail = d.error
-      else if (typeof d?.detail === 'string') detail = d.detail
-    } catch {
-      /* not json */
-    }
-    throw new ApiError(res.status, detail)
-  }
+  const res = await pedir('/api/entornos/probar', { method: 'POST', body: JSON.stringify(p) }, { f, motivoError: true })
   return normalizarResultadoPrueba(await res.json())
 }
 
 export async function listarEntornos(f?: typeof fetch): Promise<ListadoEntornos> {
-  const fetchFn = f ?? fetch
-  let res: Response
-  try {
-    res = await fetchFn('/api/entornos', { credentials: 'same-origin' })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.statusText || `HTTP ${res.status}`
-    try {
-      const d = (await res.json()) as { detail?: unknown }
-      if (typeof d?.detail === 'string') detail = d.detail
-    } catch {
-      /* not json */
-    }
-    throw new ApiError(res.status, detail)
-  }
+  const res = await pedir('/api/entornos', {}, { f, motivoError: true })
   return normalizarEntornos(await res.json())
 }

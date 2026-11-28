@@ -3,7 +3,10 @@ import { ApiError, type CopiaCierre, type CloseBlocker, type Guardado, type Guar
 import { closeBody, soloUnknown } from '../lib/cerrar'
 import { newId } from '../lib/reply'
 import { haptic } from '../motion'
-import { accionGuardado, ALREADY_DONE, executeClose, guardados, postBorrarCopia, previewClose } from './app'
+import { armarCuerpoRetomar, mensajeErrorRetomar } from '../lib/retomarSesion'
+import { accionGuardado, ALREADY_DONE, boardState, executeClose, guardados, postBorrarCopia, postSesionesViejasRetomar, previewClose } from './app'
+import { avisarAccion } from './avisoAccion'
+import { SE_CORTO, detalleApi } from '../lib/errores'
 
 export interface CloseTarget {
   tipo: CloseTipo
@@ -74,13 +77,46 @@ export async function loadPreview() {
     if (e instanceof ApiError && e.status === 401) return dismissClose()
     close.preview = null
     close.phase = e instanceof ApiError && e.status === 404 ? 'gone' : 'error'
-    close.error = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    close.error = detalleApi(e)
   }
 }
 
 /** The board moved under the open sheet: ask the server again so the list and the fingerprint stay true. */
 export function refreshPreview() {
   if (close.phase === 'ready') void loadPreview()
+}
+
+const GRUPO_RE = /^g\d{1,6}$/
+const VOLVER_MS = 10000
+
+/** Aviso "Volver a abrir": retoma lo que se cerró, en la misma tarjeta si todavía está o en una nueva con su nombre. */
+function avisarVolverAAbrir(sesiones: CloseSession[], grupoId: string, nombreTarjeta: string) {
+  const vistas = new Set<string>()
+  const lista = sesiones.flatMap((s) => (s.session_id && !vistas.has(s.session_id) && vistas.add(s.session_id) ? [{ ...s, session_id: s.session_id }] : []))
+  if (!lista.length) return
+  const retomar = async () => {
+    let grupo = (boardState.value.board?.workspaces ?? []).some((w) => w.id === grupoId) ? grupoId : ''
+    let hechas = 0
+    for (const s of lista) {
+      const sesion = { session_id: s.session_id, titulo: s.titulo, carpeta: s.cwd, ultimo_ts: '', ultima_frase: '' }
+      const titulo = s.titulo.slice(0, 60)
+      const body = armarCuerpoRetomar(sesion, titulo, grupo, nombreTarjeta, newId()) ?? armarCuerpoRetomar(sesion, '', grupo, nombreTarjeta, newId())
+      if (!body) continue
+      try {
+        const out = await postSesionesViejasRetomar(body)
+        if (GRUPO_RE.test(out.espacio_id)) grupo = out.espacio_id
+        hechas++
+      } catch (e) {
+        avisarAccion({ texto: e instanceof ApiError ? mensajeErrorRetomar(e.status, e.detail) : 'No pude retomarla' })
+      }
+    }
+    if (hechas) avisarAccion({ texto: hechas === 1 ? 'Sesión reabierta' : `${hechas} sesiones reabiertas` })
+  }
+  avisarAccion({
+    texto: lista.length === 1 ? 'Sesión cerrada' : `${lista.length} sesiones cerradas`,
+    accion: { label: 'Volver a abrir', hacer: () => void retomar() },
+    ms: VOLVER_MS,
+  })
 }
 
 function finish(sesiones: CloseSession[], aviso?: string, copias: CopiaCierre[] = []) {
@@ -91,6 +127,8 @@ function finish(sesiones: CloseSession[], aviso?: string, copias: CopiaCierre[] 
   close.sesiones = sesiones
   close.copias = copias.map((c) => ({ ...c, estado: 'pendiente' as const, error: '' }))
   close.phase = 'done'
+  const grupoId = t.tipo === 'workspace' ? t.targetId : t.targetId.split(':')[0]
+  avisarVolverAAbrir(sesiones, grupoId, close.preview?.workspace_label || t.label)
   if (!sesiones.length && !copias.length) {
     setTimeout(() => dismissClose(), close.listoTxt ? 1100 : 0)
   }
@@ -110,7 +148,7 @@ export async function confirmClose(sinGuardar = false, forzar = false): Promise<
   } catch (e) {
     if (!(e instanceof ApiError)) {
       close.phase = 'ready'
-      close.notice = 'Se cortó la conexión con el servidor'
+      close.notice = SE_CORTO
       return
     }
     if (e.status === 401) return dismissClose()
@@ -170,7 +208,7 @@ export async function accionLoteSheet(accion: GuardadoAccion): Promise<void> {
     applyLote(await accionGuardado(g.id, accion))
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return dismissClose()
-    close.notice = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    close.notice = detalleApi(e)
   }
 }
 
@@ -185,6 +223,6 @@ export async function borrarCopia(ruta: string): Promise<void> {
     c.estado = 'borrada'
   } catch (e) {
     c.estado = 'error'
-    c.error = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    c.error = detalleApi(e)
   }
 }

@@ -80,7 +80,7 @@ describe('reinicioLabel', () => {
 
 describe('detalles', () => {
   it('detalleTokens suma la caché y pluraliza', () => {
-    expect(detalleTokens({ input: 1200, cache_write: 500, cache_read: 1500, output: 30, mensajes: 1, total: 3230 })).toBe('1.2 k entrada · 2 k caché · 30 salida · 1 mensaje')
+    expect(detalleTokens({ input: 1200, cache_write: 500, cache_read: 1500, output: 30, mensajes: 1, total: 3230 })).toBe('1k entrada · 2k caché · 30 salida · 1 mensaje')
   })
   it('pctLabel y limiteEstado', () => {
     expect(pctLabel(0.4, 3)).toBe('<1')
@@ -99,8 +99,8 @@ describe('formato de dólares', () => {
     expect(fmtUsd(null)).toBe('—')
   })
   it('usoHoyLine: tokens y dólares de hoy, o solo tokens sin precio, o nada sin uso', () => {
-    expect(usoHoyLine({ total: 312_000, usd: 4.1 })).toBe(`312 k tok · ≈ ${usd(4.1)} hoy`)
-    expect(usoHoyLine({ total: 312_000, usd: null })).toBe('312 k tok · ≈ — hoy')
+    expect(usoHoyLine({ total: 312_000, usd: 4.1 })).toBe(`312k tok · ≈ ${usd(4.1)} hoy`)
+    expect(usoHoyLine({ total: 312_000, usd: null })).toBe('312k tok · ≈ — hoy')
     expect(usoHoyLine({ total: 0, usd: 0 })).toBe('')
     expect(usoHoyLine(null)).toBe('')
     expect(usoHoyLine(undefined)).toBe('')

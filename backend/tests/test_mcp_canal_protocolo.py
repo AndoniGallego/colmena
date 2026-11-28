@@ -4,7 +4,6 @@ import errno
 import json
 import os
 import shutil
-import socket
 import stat
 import subprocess
 import sys
@@ -97,7 +96,8 @@ async def _pedir(r, w, obj) -> dict:
 
 def test_lista_de_ops_cerrada_y_sin_aprobar():
     assert mcp_canal.OPS == frozenset({"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "abrir", "mensaje",
-                                       "cerrar", "cursor", "programar", "tarea_ticket", "estado_pedido"})
+                                       "cerrar", "cursor", "programar", "tarea_ticket", "tarea", "estado_pedido",
+                                       "despertadores", "cancelar_despertador"})
     assert isinstance(mcp_canal.OPS, frozenset)
     for op in mcp_canal.OPS:
         assert "aprob" not in op and "rechaz" not in op
@@ -291,11 +291,11 @@ def test_anotaciones_de_lectura_y_destructivas():
     from orquestador.mcp_colmena import HERRAMIENTAS, ServidorStdio
     defs = {h[0]: ServidorStdio._definicion(h) for h in HERRAMIENTAS}
     for n in ("colmena_sesiones", "colmena_leer_sesion", "colmena_pedidos", "colmena_buscar_memoria",
-              "colmena_estado_pedido"):
+              "colmena_estado_pedido", "colmena_despertadores"):
         assert defs[n]["annotations"]["readOnlyHint"] is True
     assert defs["colmena_cerrar"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True,
                                                      "openWorldHint": False}
-    for n in ("colmena_abrir", "colmena_cursor", "colmena_mensaje", "colmena_programar", "colmena_tarea_ticket"):
+    for n in ("colmena_abrir", "colmena_cursor", "colmena_mensaje", "colmena_programar", "colmena_tarea_ticket", "colmena_tarea"):
         assert defs[n]["annotations"]["readOnlyHint"] is False
         assert defs[n]["annotations"]["destructiveHint"] is False
 

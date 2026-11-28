@@ -36,3 +36,11 @@ markers = [
   "unix: socket unix real; correr fuera del sandbox",
   "pty: PTY real con programas falsos",
 ]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+# Reglas minimas: errores de sintaxis, nombres indefinidos, comparaciones rotas e imports sin usar.
+# Un re-export intencional lleva `# noqa: F401` (o `__all__`).
+select = ["E9", "F63", "F7", "F82", "F401"]

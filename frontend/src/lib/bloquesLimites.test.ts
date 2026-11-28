@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { COMANDO_LIMITES } from './comando'
+import { ESTADO_CHARS } from './estado'
+import { MAX_DETALLE, MAX_LABEL, MAX_OPCIONES, MAX_PREGUNTA } from './opciones'
+import { PRUEBAS_LIMITES } from './pruebas'
+import limites from '../../../backend/orquestador/bloques_limites.json?raw'
+
+/** Contrato con el backend: backend/orquestador/bloques_limites.json se genera de bloques.LIMITES. */
+const back = JSON.parse(limites)
+
+describe('límites de bloques: el front coincide con el backend', () => {
+  it('estado', () => {
+    expect(ESTADO_CHARS).toBe(back.estado.chars)
+  })
+  it('opciones', () => {
+    expect({ max_opciones: MAX_OPCIONES, label: MAX_LABEL, detalle: MAX_DETALLE, pregunta: MAX_PREGUNTA }).toEqual(back.opciones)
+  })
+  it('pruebas', () => {
+    const { resultados, ...numeros } = back.pruebas
+    expect(PRUEBAS_LIMITES).toEqual(numeros)
+    expect(resultados).toEqual(['ok', 'falla', 'omitida'])
+  })
+  it('comando', () => {
+    expect(COMANDO_LIMITES.comando).toBe(back.comando.largo)
+  })
+})
+// Diagrama: el front (diagrama.ts LIM/MAX_CONEXIONES) y el back (bloques.LIMITES) tienen límites distintos
+// (título 100 vs 120, conexiones 80 vs 400); es una diferencia previa que hay que decidir, ver carril-front.md.

@@ -17,7 +17,7 @@ from orquestador.enchufe import FakeTerminales
 from orquestador.guia import TOPE
 from orquestador.nudo import crear_manejador
 from orquestador.state import StateStore
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 from orquestador.uso_claude import project_key
 
 DEV = "device-abc123"
@@ -370,6 +370,42 @@ def test_orden_del_pane_guia_lleva_guia_true(rc):
     ordenes = [o for o in pc.de("nudo") if o.get("op") == "senalar"]
     assert ordenes and ordenes[-1]["guia"] is True
     assert app.state.nudo.es_guia(PANE_GUIA) and not app.state.nudo.es_guia("w1:p1")
+
+
+@pytest.mark.parametrize("malo", [-1, 600_001, "rápido", True])
+def test_ms_pc_invalido_es_422(rc, malo):
+    Pc(rc)
+    assert rc.post("/api/guia/pedir", json=_pedir(ms_pc=malo)).status_code == 422
+
+
+def test_paso_anota_telemetria_por_tramo(rc, armado):
+    import json as _json
+
+    pc = Pc(rc)
+    assert rc.post("/api/guia/pedir", json=_pedir(ms_pc=420)).status_code == 202
+    pc.tomar()
+    manejar = crear_manejador(rc.app.state.nudo, lambda: None)
+
+    async def senalar():
+        t = asyncio.ensure_future(manejar({"op": "senalar", "sesion": PANE_GUIA, "args": {"n": 1, "texto": "Acá"}}))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        t.cancel()
+        try:
+            await t
+        except BaseException:
+            pass
+
+    rc.portal.call(senalar)
+    bloque = 'listo\n```guia\n{"guia": "1.1", "paso": 1, "total": 3, "texto": "Tocá Archivo", "fin": false}\n```'
+    for cb in rc.app.state.estados.al_stop:
+        rc.portal.call(lambda: _llamar(cb, PANE_GUIA, bloque))
+    lineas = [_json.loads(x) for f in sorted((armado.datos / "telemetria").glob("*.jsonl"))
+              for x in f.read_text().splitlines()]
+    (paso,) = [x for x in lineas if x["ev"] == "guia_paso"]
+    assert paso["turno"] == 1 and paso["estado"] == "paso" and paso["captura_ms"] == 420
+    assert paso["controles"] == 1 and paso["arranque"] is True
+    assert all(isinstance(paso[k], int) for k in ("pegar_ms", "senalar_ms", "stop_ms"))
 
 
 def test_arranque_borra_capturas_y_transcripts_de_la_guia(cfg, tmp_path, handoffs):

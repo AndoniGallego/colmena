@@ -56,7 +56,7 @@ onMounted(() => void cargarKit())
         <h2 class="kv-rtitulo">{{ kit.regla.titulo }}</h2>
         <p v-if="kit.regla.cargando" class="kv-mudo" role="status">Leyendo la regla…</p>
         <InlineAlert v-else-if="kit.regla.error">{{ kit.regla.error }}</InlineAlert>
-        <!-- eslint-disable-next-line vue/no-v-html -- renderMarkdown sanitiza con DOMPurify -->
+        <!-- renderMarkdown sanitiza con DOMPurify -->
         <div v-else class="md kv-texto ui-card" data-test="regla-texto" v-html="html" />
       </section>
 
@@ -186,7 +186,7 @@ onMounted(() => void cargarKit())
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   display: grid;
   place-items: center;
 }

@@ -9,7 +9,6 @@ from orquestador.enchufe import FakeTerminales
 from orquestador import uploads
 from orquestador.app import create_app
 from orquestador.state import StateStore
-from fastapi.testclient import TestClient
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 ID_RE = uploads.UPLOAD_ID_RE

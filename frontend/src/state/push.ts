@@ -6,6 +6,7 @@ import { detectEnv, deviceName, normalizePrefs, resolveSupport, subscribeRequest
 import { piezas } from '../piezas'
 import { DEMO } from '../lib/demoActual'
 import { usarMock } from '../lib/modoDemo'
+import { CLAVES, guardarJson, leerJson } from '../lib/storage'
 
 export type PushStatus = 'checking' | 'unsupported' | 'install' | 'denied' | 'off' | 'on' | 'programa'
 
@@ -17,25 +18,16 @@ try {
 }
 const PROGRAMA = enAppWindows(location.search, sessionStore)
 
-const PREFS_KEY = 'orq.push.prefs'
 const MOCK = usarMock({ demo: DEMO, dev: import.meta.env.DEV, search: location.search })
 const scenario = DEMO ? 'unsupported' : MOCK ?(new URLSearchParams(location.search).get('push') ?? 'off') : ''
 
 function loadPrefs(): PushPrefs {
   const extras = piezas().flatMap((p) => (p.notificaciones ? [p.notificaciones.pref.key] : []))
-  try {
-    return normalizePrefs(JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null'), extras)
-  } catch {
-    return normalizePrefs(null, extras)
-  }
+  return normalizePrefs(leerJson(CLAVES.pushPrefs) ?? null, extras)
 }
 
 function savePrefs(p: PushPrefs) {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p))
-  } catch {
-    /* storage unavailable: prefs live only in memory */
-  }
+  guardarJson(CLAVES.pushPrefs, p)
 }
 
 export const pushState = reactive({

@@ -113,9 +113,6 @@ export const CHOICE_LABEL: Record<DialogChoice, string> = {
   no: 'No',
 }
 
-/** Choices that change what the session asks from now on; they are not offered as a plain tap. */
-export const isModeChoice = (c: DialogChoice) => c === 'si_auto' || c === 'si_ediciones'
-
 export interface PinCopy {
   note: string
   code: string | null
@@ -179,7 +176,6 @@ export function permisoBody(v: DialogView, sessionId: string, id: string, choice
 export function otroProblem(text: string): string | null {
   const t = text.trim()
   if (!t) return 'Escribí la respuesta'
-  // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(t)) return 'No puede tener saltos de línea ni caracteres de control'
   return t.length > MAX_OTRO ? `Máximo ${MAX_OTRO} caracteres (van ${t.length})` : null
 }

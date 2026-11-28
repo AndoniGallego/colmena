@@ -76,6 +76,7 @@ const JOBS = (estado: PipeEstado): MrJob[] => {
     duracion: 40 + i * 37,
     reintentable: e === 'fallo' || e === 'cancelado',
     permitido_fallar: false,
+    mandado: null,
   }))
 }
 
@@ -239,7 +240,9 @@ export function createMockMrs(): MrsApi {
   let items = seed()
   const sesiones: Record<string, string> = { 'mock-wG-p1': '101:409', 'mock-wC-p1': '101:412', 'mock-wA-p1': '230:77' }
   let failsPin = 0
-  const listado = (): MrsListado => ({ items: items.map((m) => structuredClone(m)), error: '', actualizado: Math.floor(Date.now() / 1000), refrescando: false, disponible: true, habilitado: true, sesiones: { ...sesiones } })
+  let vigilar = true
+  let autoMandar: string[] = []
+  const listado = (): MrsListado => ({ items: items.map((m) => structuredClone(m)), error: '', actualizado: Math.floor(Date.now() / 1000), refrescando: false, disponible: true, habilitado: true, sesiones: { ...sesiones }, vigilar, vigilados: [], autoMandar: [...autoMandar] })
   const find = (ref: string) => {
     const m = items.find((x) => x.ref === ref)
     if (!m) throw new ApiError(404, 'Ese MR no está en tu lista')
@@ -293,6 +296,15 @@ export function createMockMrs(): MrsApi {
       m.draft = draft
       const base = m.titulo.replace(/^draft:\s*/i, '')
       m.titulo = draft ? `Draft: ${base}` : base
+    },
+    async vigilar(activo) {
+      await sleep(200)
+      vigilar = activo
+    },
+    async autoMandar(ref, activo) {
+      await sleep(200)
+      find(ref)
+      autoMandar = activo ? [...new Set([...autoMandar, ref])] : autoMandar.filter((r) => r !== ref)
     },
     async pausar(ref, si) {
       await sleep(280)

@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { ApiError } from '../api/types'
 import { duracionLabel, MOTIVO_LABEL, type ReunionGuardada } from '../lib/reunion'
+import { capitalize } from '../lib/formato'
 import { getLibraryCharla } from '../state/app'
 
 const props = defineProps<{
@@ -77,7 +78,7 @@ async function verCharla() {
       <h4>Lo que se tocó</h4>
       <ul class="tocadas">
         <li v-for="(t, i) in data.tocadas" :key="i" class="tocada">
-          <p class="texto"><b v-if="t.tipo" class="tipo mono">{{ t.tipo }}</b>{{ t.texto }}</p>
+          <p class="texto"><b v-if="t.tipo" class="tipo mono">{{ capitalize(t.tipo) }}</b>{{ t.texto }}</p>
           <p v-if="t.respuesta" class="respuesta"><span>Respuesta</span>{{ t.respuesta }}</p>
           <p v-if="t.archivos.length" class="archivos mono">{{ t.archivos.join(' · ') }}</p>
         </li>
@@ -108,7 +109,7 @@ async function verCharla() {
   min-width: 0;
   border-radius: var(--r-lg);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .cab {
   display: flex;
@@ -169,15 +170,14 @@ dd {
   font-size: 11px;
   color: var(--text-2);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   overflow-wrap: anywhere;
 }
 .bloque h4 {
   margin: 0 0 6px;
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
 }
 .puntos,
@@ -203,14 +203,14 @@ dd {
   top: 0.62em;
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
 }
 .tocada {
   padding: 8px 10px;
   border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   min-width: 0;
 }
 .tocada p {
@@ -248,14 +248,12 @@ dd {
   color: var(--text-2);
 }
 .btn {
-  display: inline-flex;
-  align-items: center;
   min-height: 44px;
   padding: 0 18px;
   border-radius: var(--r-pill);
   font-size: var(--t-lg);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   touch-action: manipulation;
   transition: background 0.2s, box-shadow 0.2s, scale 0.3s var(--spring);
 }
@@ -273,7 +271,7 @@ dd {
 @media (hover: hover) and (pointer: fine) {
   .btn:hover {
     background: var(--surface-hover);
-    box-shadow: inset 0 0 0 1px var(--accent-line);
+    box-shadow: var(--sombra-aro-accent);
   }
 }
 .pre {
@@ -288,7 +286,7 @@ dd {
   overflow-wrap: anywhere;
   border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 @media (max-width: 519px) {
   .datos {

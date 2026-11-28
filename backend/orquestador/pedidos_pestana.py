@@ -4,7 +4,7 @@ import time
 import uuid
 from typing import Callable, Literal
 
-log = logging.getLogger("orquestador.pedidos_pestana")
+log = logging.getLogger(__name__)
 
 COOLDOWN = 30.0
 VENCE_S = 600
@@ -17,7 +17,7 @@ MAX_DESCARTES_SESION = 20
 DESCARTES_TTL = 3600
 # Una lectura de otra sesión marca el próximo pedido si fue hace menos de esto.
 LECTURA_VIGENTE_S = 30 * 60
-ACCIONES_DATOS = ("envio", "programada", "tarea")
+ACCIONES_DATOS = ("envio", "programada", "tarea", "mr_error")
 
 
 class PedidosPestanaStore:
@@ -175,11 +175,12 @@ class PedidosPestanaStore:
         cierre: dict | None = None,
         cooldown: bool = True,
         via: str | None = None,
+        colmena: bool = False,
         **datos: dict,
     ) -> tuple[dict | None, str | None]:
         """`cooldown=False` cuando el que llama ya lo consumió con `permitir`. `via="mcp"` marca los pedidos del
-        MCP (su descarte no avisa al origen). `datos`: el dato propio de las acciones nuevas (envio, programada,
-        tarea)."""
+        MCP (su descarte no avisa al origen). `colmena=True`: toca el repo de Colmena (la tarjeta lo muestra en rojo
+        y aprobarlo exige confirmarlo). `datos`: el dato propio de las acciones nuevas (envio, programada, tarea)."""
         if set(datos) - set(ACCIONES_DATOS):
             raise TypeError(f"datos desconocidos: {sorted(set(datos) - set(ACCIONES_DATOS))}")
         sid = str(origen.get("session_id") or "")
@@ -227,6 +228,8 @@ class PedidosPestanaStore:
                 item[clave] = dict(valor)
         if quien.get("via"):
             item["via"] = quien["via"]
+        if colmena:
+            item["colmena"] = True
         if leyo := self._lectura_para_pedido(sid, ts):
             item["leyo_otra_sesion"] = leyo
         if sid:
@@ -356,6 +359,8 @@ class PedidosPestanaStore:
                 fila["leyo_otra_sesion"] = dict(it["leyo_otra_sesion"])
             if it.get("via"):
                 fila["via"] = it["via"]
+            if it.get("colmena"):
+                fila["colmena"] = True
             out.append(fila)
         return out
 

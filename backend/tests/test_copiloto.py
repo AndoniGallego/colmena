@@ -1,7 +1,6 @@
 import asyncio
 import json
 import stat
-from pathlib import Path
 
 import pytest
 
@@ -485,3 +484,22 @@ def test_mensaje_inicial_aclara_que_el_tema_es_contexto():
     m = cp.mensaje_inicial(["/r/a"], False, "Plux en ps9")
     assert "es solo contexto" in m and "lo que se diga en la charla" in m
     assert "es solo contexto" not in cp.mensaje_inicial(["/r/a"], False)
+
+
+def test_leer_respuesta_acepta_cierre_pegado_al_json():
+    assert cp.leer_respuesta('```copiloto\n{"linea": "l1", "texto": "pegado"}```', "l1")["texto"] == "pegado"
+
+
+def test_leer_respuesta_acepta_apertura_a_mitad_de_linea():
+    t = 'Listo: ```copiloto\n{"linea": "l1", "texto": "mitad"}\n```'
+    assert cp.leer_respuesta(t, "l1")["texto"] == "mitad"
+
+
+def test_leer_respuesta_lee_el_valido_si_sigue_uno_sin_cerrar():
+    t = _bloque("l1", "valido") + '\n```copiloto\n{"linea": "l1", "texto": "cort'
+    assert cp.leer_respuesta(t, "l1")["texto"] == "valido"
+
+
+def test_leer_respuesta_sigue_aceptando_mayusculas_y_fence_en_el_texto():
+    t = '```Copiloto  extra\n{"linea": "l1", "texto": "mirá ```x``` eso"}\n```'
+    assert cp.leer_respuesta(t, "l1")["texto"] == "mirá ```x``` eso"

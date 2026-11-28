@@ -17,7 +17,7 @@ export function setTheme(next: Theme, from?: HTMLElement | null) {
   theme.value = next
   const apply = () => {
     document.documentElement.dataset.theme = next
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#0c0e0d' : '#f1efe7')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#0c0e0d' : '#f3f5f1')
   }
   const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
   if (doc.startViewTransition && !isSoft()) doc.startViewTransition(apply)

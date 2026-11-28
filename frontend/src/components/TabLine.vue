@@ -87,7 +87,7 @@ watch(soft, () => {
 .halo {
   position: absolute;
   inset: 0;
-  border-radius: 2px;
+  border-radius: var(--r-2);
   transform-origin: 50% 50%;
 }
 .fill {

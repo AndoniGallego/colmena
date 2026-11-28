@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reunion-ventana-en-notch"
+description = "Enables the reunion_ventana_en_notch command without any pre-configured scope."
+commands.allow = ["reunion_ventana_en_notch"]
+
+[[permission]]
+identifier = "deny-reunion-ventana-en-notch"
+description = "Denies the reunion_ventana_en_notch command without any pre-configured scope."
+commands.deny = ["reunion_ventana_en_notch"]

@@ -18,7 +18,7 @@ TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)?$")
 ARCHIVO_RE = re.compile(r"^(\d{4})-(\d{2})\.jsonl$")
 TOPE_BYTES = 20 * 1024 * 1024
 RETENCION_DIAS = 90
-_LOG = logging.getLogger("orquestador.telemetria")
+_LOG = logging.getLogger(__name__)
 
 _S, _I, _B = (str,), (int,), (bool,)
 _NULL = type(None)
@@ -87,6 +87,16 @@ ESQUEMA: dict[str, dict[str, tuple]] = {
         "codigo": _c((str, _NULL), _TOKEN),
         "ms": _c((int, _NULL)),
         "version": _c((str, _NULL), _VERSION),
+    },
+    "guia_paso": {
+        "turno": _c(_I),
+        "arranque": _c(_B),
+        "controles": _c(_I),
+        "estado": _c(_S, ("paso", "fin", "no_encontrado", "sin_respuesta")),
+        "captura_ms": _c((int, _NULL)),
+        "pegar_ms": _c((int, _NULL)),
+        "senalar_ms": _c((int, _NULL)),
+        "stop_ms": _c((int, _NULL)),
     },
     "resumen": {
         "semana": _c(_S, _SEMANA),

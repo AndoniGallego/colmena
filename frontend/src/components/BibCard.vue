@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { LibItem } from '../api/types'
-import { diagramaOf, cardVariant, reunionOf, coverHues, formatSize, KIND_LABEL, safeClaudeUrl } from '../lib/biblioteca'
+import { formatSize } from '../lib/formato'
+import { diagramaOf, cardVariant, reunionOf, coverHues, KIND_LABEL, safeClaudeUrl } from '../lib/biblioteca'
 import { clock } from '../lib/time'
 import { duracionLabel } from '../lib/reunion'
 import { gsap, isSoft, useGsap } from '../motion'
@@ -126,7 +127,7 @@ defineExpose({ el: root, measure, pulse })
         <span class="art-note">Solo en claude.ai</span>
       </template>
       <template v-else>
-        <div class="art"><Icon :name="item.kind === 'pdf' ? 'doc' : item.kind === 'video' ? 'film' : 'doc'" :size="30" /></div>
+        <Icon class="doc-ico" :name="item.kind === 'video' ? 'film' : 'doc'" :size="20" />
         <code v-if="item.nombre" class="cover-file mono">{{ item.nombre }}</code>
       </template>
       <span v-if="variant === 'gone'" class="gone-note">{{ item.motivo || 'Ya no está en disco' }}</span>
@@ -141,8 +142,8 @@ defineExpose({ el: root, measure, pulse })
       <span class="sub">
         <i class="dot" :style="{ background: dot }" />
         <span class="sess">{{ item.kind === 'pruebas' && item.description ? item.description : item.session_titulo }}</span>
-        <span class="when mono">{{ when }}</span>
-        <span v-if="layout === 'list'" class="size mono">{{ formatSize(item.size) }}</span>
+        <span class="when num">{{ when }}</span>
+        <span v-if="layout === 'list'" class="size num">{{ formatSize(item.size) }}</span>
       </span>
     </div>
   </article>
@@ -156,14 +157,14 @@ defineExpose({ el: root, measure, pulse })
   min-width: 0;
   border-radius: var(--r-lg);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   cursor: pointer;
   outline: none;
   transition: translate 0.4s var(--spring), box-shadow 0.3s, background 0.25s;
   -webkit-tap-highlight-color: transparent;
 }
 .card:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: var(--sombra-marca-2);
 }
 .card.selected {
   box-shadow: inset 0 0 0 2px var(--accent), 0 14px 34px -18px var(--accent);
@@ -225,7 +226,7 @@ defineExpose({ el: root, measure, pulse })
   align-items: center;
   gap: 14px;
   padding: 8px 14px 8px 8px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
 }
 .card.list .art {
   width: 34px;
@@ -237,7 +238,7 @@ defineExpose({ el: root, measure, pulse })
   width: 64px;
   height: 48px;
   aspect-ratio: auto;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 .thumb img,
 .thumb video {
@@ -252,7 +253,7 @@ defineExpose({ el: root, measure, pulse })
   position: relative;
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   display: grid;
   place-items: center;
   color: #fff;
@@ -278,7 +279,7 @@ defineExpose({ el: root, measure, pulse })
 .win i {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--text-4);
   opacity: 0.7;
 }
@@ -322,10 +323,10 @@ defineExpose({ el: root, measure, pulse })
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 16px;
+  border-radius: var(--r-card);
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .art .emoji {
   font-size: 26px;
@@ -343,7 +344,30 @@ defineExpose({ el: root, measure, pulse })
   font-size: var(--t-sm);
   color: var(--text-3);
 }
-.doc .thumb,
+.doc .thumb {
+  aspect-ratio: auto;
+  min-height: 56px;
+  grid-auto-flow: column;
+  justify-content: start;
+  align-content: center;
+  justify-items: start;
+  gap: 10px;
+  padding: 0 64px 0 14px;
+  border-radius: 14px 14px 0 0;
+}
+.doc .thumb .doc-ico {
+  flex: none;
+  color: var(--text-3);
+}
+.doc .cover-file {
+  display: block;
+  min-width: 0;
+}
+.card.list.doc .thumb {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
 .remoto .thumb,
 .gone .thumb,
 .diagrama .thumb {
@@ -376,7 +400,7 @@ defineExpose({ el: root, measure, pulse })
   color: var(--text-2);
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(6px);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .chip.kind {
   color: var(--accent);
@@ -391,9 +415,15 @@ defineExpose({ el: root, measure, pulse })
 .list .meta {
   flex: 1;
   padding: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   align-items: center;
   gap: 14px;
+}
+@media (max-width: 640px) {
+  .list .meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 .name {
   font-size: var(--t-lg);
@@ -415,7 +445,7 @@ defineExpose({ el: root, measure, pulse })
   flex: none;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
 }
 .sess {
   min-width: 0;
@@ -446,11 +476,11 @@ defineExpose({ el: root, measure, pulse })
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   color: var(--text-2);
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(6px);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: opacity 0.2s, color 0.2s, background 0.2s, scale 0.3s var(--spring);
 }
 .del:hover {
@@ -492,7 +522,7 @@ defineExpose({ el: root, measure, pulse })
   right: 12px;
 }
 .card.picking.checked {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: var(--sombra-marca-2);
 }
 .card.picking.checked .thumb {
   opacity: 0.85;

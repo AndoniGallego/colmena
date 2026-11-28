@@ -1,9 +1,9 @@
 import { computed, reactive, shallowRef } from 'vue'
 import { ApiError } from '../api/types'
 import { addHistorial } from '../lib/terminales'
+import { CLAVES, borrarClave, guardarJson, leerJson } from '../lib/storage'
 import { abrirVentana, cerrarVentana } from './app'
 
-const HISTORIAL_KEY = 'orq.terminales.historial'
 
 /** El token vive solo en memoria: nunca en localStorage, URL ni cookie. */
 export const ventana = reactive({ token: '', venceAt: 0, idleAt: 0, inactividad: 0, now: Date.now() })
@@ -88,30 +88,18 @@ export function pinProblem(e: unknown): { message: string; retryAfter: number | 
 export const historial = shallowRef<string[]>(loadHistorial())
 
 function loadHistorial(): string[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(HISTORIAL_KEY) ?? '[]')
-    return Array.isArray(raw) ? raw.filter((c): c is string => typeof c === 'string').slice(0, 30) : []
-  } catch {
-    return []
-  }
+  const raw = leerJson(CLAVES.terminalesHistorial)
+  return Array.isArray(raw) ? raw.filter((c): c is string => typeof c === 'string').slice(0, 30) : []
 }
 
 function saveHistorial(list: string[]) {
   historial.value = list
-  try {
-    localStorage.setItem(HISTORIAL_KEY, JSON.stringify(list))
-  } catch {
-    /* sin almacenamiento: queda en memoria */
-  }
+  guardarJson(CLAVES.terminalesHistorial, list)
 }
 
 export const rememberCommand = (cmd: string) => saveHistorial(addHistorial(historial.value, cmd))
 
 export function clearHistorial() {
   saveHistorial([])
-  try {
-    localStorage.removeItem(HISTORIAL_KEY)
-  } catch {
-    /* nada que borrar */
-  }
+  borrarClave(CLAVES.terminalesHistorial)
 }

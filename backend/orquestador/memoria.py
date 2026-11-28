@@ -1,3 +1,4 @@
+import logging
 import shutil
 import threading
 import time
@@ -8,6 +9,8 @@ from .config import Config
 from .engram import HERRAMIENTAS as ENGRAM_LECTURA, EngramCliente, EngramError, argv_docker
 from .memoria_indice import SESSION_RE, IndiceMemoria, leer, titulo_de
 from .redaccion import redactar
+
+log = logging.getLogger(__name__)
 
 THROTTLE_TABLERO = 60.0
 REINDEXAR_CADA = 600.0
@@ -110,6 +113,7 @@ class MemoriaService:
         try:
             return titulo_de(conn, session_id)
         except Exception:
+            log.debug("titulo: falló (se sigue)", exc_info=True)
             return None
         finally:
             conn.close()

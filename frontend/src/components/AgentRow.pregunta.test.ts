@@ -21,7 +21,14 @@ vi.mock('../state/terminalVivo', () => ({ abrirVivo: vi.fn(), loadTerminalConfig
 vi.mock('../state/terminalActions', () => ({ tconfig: { value: null } }))
 vi.mock('./SessionPreview.vue', () => ({ default: { render: () => null } }))
 vi.mock('./Icon.vue', () => ({ default: { props: ['name'], render() { return h('i', { class: 'icon' }) } } }))
-vi.mock('./StatusPill.vue', () => ({ default: { render: () => null } }))
+vi.mock('./StatusPill.vue', () => ({
+  default: {
+    props: ['status'],
+    render(this: { status: string }) {
+      return h('span', { class: 'pill-mock', 'data-status': this.status })
+    },
+  },
+}))
 vi.mock('./MrPipe.vue', () => ({ default: { render: () => null } }))
 vi.mock('./CtxRing.vue', () => ({ default: { render: () => null } }))
 
@@ -42,6 +49,26 @@ describe('AgentRow: Te pregunta', () => {
     const w = montar({ session_id: 's9', asks_user: true })
     await w.get('[aria-label="Abrir el chat de la sesión"]').trigger('click')
     expect(openSessionChat).toHaveBeenCalledWith('s9')
+  })
+
+  it('trabajando y con pregunta muestra un solo estado: "Te pregunta"', () => {
+    const w = montar({ status: 'working', asks_user: true })
+    const pills = w.findAll('.pill-mock')
+    expect(pills).toHaveLength(1)
+    expect(pills[0]!.attributes('data-status')).toBe('pregunta')
+  })
+
+  it('bloqueado y con pregunta muestra un solo estado: "Bloqueado"', () => {
+    const w = montar({ status: 'blocked', asks_user: true })
+    const pills = w.findAll('.pill-mock')
+    expect(pills).toHaveLength(1)
+    expect(pills[0]!.attributes('data-status')).toBe('blocked')
+    expect(w.findAll('[aria-label="Abrir el chat de la sesión"]')).toHaveLength(1)
+  })
+
+  it('el botón para contestar no repite el estado: dice "Responder"', () => {
+    const w = montar({ asks_user: true })
+    expect(w.get('[aria-label="Abrir el chat de la sesión"]').text()).toBe('Responder')
   })
 
   it('no ofrece pedirle a Centinela', () => {

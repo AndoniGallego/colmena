@@ -25,9 +25,20 @@ import {
 } from '../../state/reunion'
 import { abrirBiblioteca, abrirColmena } from '../../state/notch'
 import { pcNudoActivo } from '../../state/app'
+import { crearPuenteReunion, esZonaArrastre } from '../../lib/reunionVuelo'
+import { avisoAchicada, horaCorta } from '../../lib/reunionBarra'
+import NotchReunionBarra from './NotchReunionBarra.vue'
 
 /** En la ventana aparte el panel llena el alto y solo la lista scrollea; en el notch sigue fluyendo. */
-defineProps<{ ventana?: boolean }>()
+/** `sinMarco`: la ventana nueva de la app, la única que se arrastra desde el encabezado y se guarda en el notch. */
+/** `achicable`: la app puede achicar la ventana; `achicada`: muestra solo la barra y la última nota. */
+const props = defineProps<{ ventana?: boolean; sinMarco?: boolean; achicable?: boolean; achicada?: boolean }>()
+const emit = defineEmits<{ 'al-notch': []; achicar: [] }>()
+
+/** En la ventana sin marco, el encabezado la arrastra (salvo que el toque caiga en un botón). */
+function arrastrarVentana(ev: PointerEvent) {
+  if (props.ventana && props.sinMarco && ev.button === 0 && esZonaArrastre(ev.target)) crearPuenteReunion().arrastrar()
+}
 
 onMounted(() => {
   if (!reunion.value.reunion) void cargarRepos()
@@ -96,6 +107,12 @@ const ETIQUETA: Record<string, string> = {
   guardada: 'Guardada',
 }
 const etiqueta = computed(() => (sinSubtitulos.value ? 'Sin subtítulos' : (ETIQUETA[e.value.estado] ?? '')))
+const claseEstado = computed(() => (sinSubtitulos.value ? 'sin_subtitulos' : e.value.estado))
+const achicadaVentana = computed(() => !!props.ventana && !!props.achicable && !!props.achicada)
+const ultima = computed(() => e.value.lineas[0] ?? null)
+const alertaAchicada = computed(() =>
+  avisoAchicada({ estado: e.value.estado, sinSubtitulos: sinSubtitulos.value, sinTexto: sinTexto.value, copiloto: e.value.copiloto }),
+)
 
 function verEnBiblioteca() {
   const id = e.value.biblioteca
@@ -140,8 +157,44 @@ watch(scroller, (el) => {
 </script>
 
 <template>
-  <section class="reunion" :class="{ 'en-ventana': ventana }" aria-label="Reunión">
-    <header class="cab">
+  <section class="reunion" :class="{ 'en-ventana': ventana, 'sin-marco': ventana && sinMarco }" aria-label="Reunión">
+    <NotchReunionBarra
+      v-if="ventana"
+      :estado="e.estado"
+      :etiqueta="etiqueta"
+      :clase-estado="claseEstado"
+      :inicio="e.inicio"
+      :en-curso="enCurso"
+      :puede-terminar="puedeTerminar"
+      :llena="principal"
+      :guardable="!!sinMarco"
+      :achicable="!!achicable"
+      :achicada="achicadaVentana"
+      @pointerdown="arrastrarVentana"
+      @pausar="pausar()"
+      @seguir="seguir()"
+      @terminar="terminar()"
+      @achicar="emit('achicar')"
+      @al-notch="emit('al-notch')"
+    />
+    <button
+      v-if="achicadaVentana"
+      type="button"
+      class="ultima"
+      :class="{ alerta: !!alertaAchicada }"
+      aria-label="Agrandar la ventana"
+      @click="emit('achicar')"
+    >
+      <span v-if="alertaAchicada" class="ultima-texto" role="status">{{ alertaAchicada }}</span>
+      <template v-else-if="ultima">
+        <span class="tipo" :class="`t-${ultima.tipo}`">{{ TIPO[ultima.tipo] }}</span>
+        <span class="ultima-texto">{{ ultima.texto }}</span>
+        <time v-if="ultima.ts" class="hora">{{ horaCorta(ultima.ts) }}</time>
+      </template>
+      <span v-else class="ultima-texto vacia">Sin notas todavía</span>
+    </button>
+    <template v-if="!achicadaVentana">
+    <header v-if="!ventana" class="cab" @pointerdown="arrastrarVentana">
       <h3>Reunión</h3>
       <span v-if="etiqueta" class="estado" :class="`e-${sinSubtitulos ? 'sin_subtitulos' : e.estado}`" role="status">
         <span class="punto loop" aria-hidden="true" />{{ etiqueta }}
@@ -242,7 +295,12 @@ watch(scroller, (el) => {
       </div>
       </div>
 
-      <div v-if="!e.lineas.length" class="vacio" role="status">
+      <div v-if="!e.lineas.length && ventana" class="vacio vacio-ventana" role="status">
+        <span class="latido loop" :class="{ quieta: e.estado === 'pausada' }" aria-hidden="true" />
+        <p class="vacio-titulo">{{ e.estado === 'pausada' ? 'En pausa' : 'Escuchando…' }}</p>
+        <p class="vacio-texto">{{ e.estado === 'pausada' ? 'Tocá Seguir para retomar la escucha.' : 'Las preguntas aparecen acá.' }}</p>
+      </div>
+      <div v-else-if="!e.lineas.length" class="vacio" role="status">
         <span class="onda" :class="{ quieta: e.estado === 'pausada' }" aria-hidden="true">
           <i /><i /><i />
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -255,10 +313,11 @@ watch(scroller, (el) => {
       </div>
       <div v-else ref="scroller" class="scroll">
         <TransitionGroup name="lin" tag="ul" class="lista">
-          <li v-for="l in e.lineas" :key="l.id" class="linea" :class="{ hay: !!l.respuesta, 'con-acc': conAcciones(l) }">
+          <li v-for="l in e.lineas" :key="l.id" class="linea" :class="[`k-${l.tipo}`, { hay: !!l.respuesta, 'con-acc': conAcciones(l) }]">
             <button type="button" class="texto" :disabled="!tocable(l)" :aria-label="`${TIPO[l.tipo]}: ${l.texto}`" @click="tocar(l.id)">
               <span class="tipo" :class="`t-${l.tipo}`">{{ TIPO[l.tipo] }}</span>
               <span class="cuerpo">{{ l.texto }}</span>
+              <time v-if="ventana && l.ts" class="hora">{{ horaCorta(l.ts) }}</time>
             </button>
             <div v-if="conAcciones(l)" class="acc-grupo">
               <button v-if="!l.nota" type="button" class="acc" aria-label="Anotar" title="Anotar" @click.stop="anotar(l.id)">
@@ -313,6 +372,7 @@ watch(scroller, (el) => {
     </template>
 
     <p v-if="errorReunion" class="error" role="alert">{{ errorReunion }}</p>
+    </template>
   </section>
 </template>
 
@@ -332,7 +392,7 @@ button {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  gap: 8px;
+  gap: 0;
   padding: 0;
 }
 .cab {
@@ -343,28 +403,6 @@ button {
   gap: 8px 12px;
   padding: 8px 6px 0;
 }
-.en-ventana .cab {
-  flex: none;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent) inset;
-}
-.en-ventana .cab h3 {
-  flex: 1 1 auto;
-}
-.en-ventana .controles {
-  flex: 1 1 100%;
-}
-.en-ventana .ctl {
-  flex: 1;
-  height: 40px;
-  font-size: var(--t-md);
-}
-.en-ventana .ctl::before {
-  inset: -2px;
-}
 .extras {
   display: grid;
   gap: 10px;
@@ -374,6 +412,7 @@ button {
 }
 .en-ventana .extras {
   flex: none;
+  padding: 10px 14px 0;
   max-height: 40%;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -381,10 +420,7 @@ button {
 .en-ventana .elegir,
 .en-ventana .cierre {
   flex: none;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  padding: 14px;
 }
 .scroll {
   min-width: 0;
@@ -396,13 +432,11 @@ button {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
-  padding-right: 2px;
 }
 .cab h3 {
   margin: 0;
   font: 600 var(--t-xs) var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
 }
 .estado {
@@ -415,12 +449,12 @@ button {
 .estado .punto {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--st-idle);
 }
 .estado.e-escuchando .punto {
   background: var(--miel);
-  box-shadow: 0 0 0 3px var(--miel-soft);
+  box-shadow: var(--sombra-foco-miel);
   animation: latido 1.8s ease-in-out infinite;
 }
 .estado.e-sin_subtitulos .punto,
@@ -454,8 +488,7 @@ button {
 .rotulo {
   margin: 0;
   font: 600 var(--t-2xs) var(--font-mono);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
 }
 .chips {
@@ -702,9 +735,30 @@ button:focus-visible {
   background: linear-gradient(180deg, color-mix(in srgb, var(--miel) 5%, transparent), transparent 70%);
   text-align: center;
 }
-.en-ventana .vacio {
+.vacio-ventana {
   flex: 1;
   margin: 0;
+  padding: 24px 20px;
+  border: 0;
+  background: none;
+  gap: 4px;
+}
+.vacio-ventana .vacio-titulo {
+  margin: 10px 0 0;
+  font-size: var(--t-sm);
+}
+.latido {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-circulo);
+  background: var(--miel);
+  box-shadow: 0 0 0 4px var(--miel-soft);
+  animation: latido 1.8s ease-in-out infinite;
+}
+.latido.quieta {
+  background: var(--st-idle);
+  box-shadow: 0 0 0 4px var(--st-idle-soft);
+  animation: none;
 }
 .vacio-titulo {
   margin: 4px 0 0;
@@ -725,14 +779,14 @@ button:focus-visible {
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--miel-soft);
   color: var(--miel);
 }
 .onda i {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1px solid color-mix(in srgb, var(--miel) 50%, transparent);
   opacity: 0;
   animation: onda 2.8s var(--ease-out) infinite;
@@ -775,30 +829,152 @@ button:focus-visible {
   padding-bottom: 4px;
   border-radius: var(--r-md);
 }
+/* Ventana: una sola superficie. Notas en lista con hairlines y una rayita del color del tipo. */
 .en-ventana .lista {
-  gap: 8px;
+  gap: 0;
 }
 .en-ventana .linea {
-  padding: 4px 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  transition:
-    background-color 120ms ease-out,
-    border-color 120ms ease-out;
+  --k: var(--text-3);
+  gap: 6px;
+  padding: 11px 14px 12px 18px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
 }
-.en-ventana .linea.hay {
-  border-color: var(--line-2);
+.en-ventana .linea:last-child {
+  border-bottom: 0;
+}
+.en-ventana .linea::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 13px;
+  bottom: 14px;
+  width: 2px;
+  border-radius: var(--r-pill);
+  background: var(--k);
+  opacity: 0.85;
+}
+.linea.k-pregunta {
+  --k: var(--st-working);
+}
+.linea.k-requerimiento {
+  --k: var(--miel);
+}
+.linea.k-clave {
+  --k: var(--st-fondo);
+}
+.en-ventana .texto {
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 22px auto;
+  gap: 2px 12px;
+  align-items: center;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  font-size: var(--t-md);
+  line-height: 1.45;
+}
+.en-ventana .texto .tipo {
+  color: var(--text-3);
+  letter-spacing: 0.1em;
+}
+.en-ventana .texto .cuerpo {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+}
+.hora {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  font: 500 var(--t-2xs) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  transition: opacity 120ms ease-out;
+}
+.en-ventana .linea.con-acc .texto {
+  padding-right: 0;
+}
+/* Sin hover (táctil) las acciones quedan a la vista: la hora se corre a su izquierda. */
+.en-ventana .linea.con-acc .hora {
+  margin-right: 64px;
+}
+.en-ventana .acc-grupo {
+  top: 8px;
+  right: 8px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  box-shadow: -12px 0 10px -4px var(--bg);
 }
 .en-ventana .acc {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
+}
+.en-ventana .resp,
+.en-ventana .fila-nota {
+  margin-inline: 0;
+}
+.en-ventana .sello {
+  margin-inline: 0;
 }
 @media (hover: hover) and (pointer: fine) {
-  .en-ventana .linea:hover {
-    background: var(--surface-2);
-    border-color: var(--line-2);
+  .en-ventana .texto:hover:not(:disabled) {
+    background: transparent;
   }
+  .en-ventana .linea.con-acc .hora {
+    margin-right: 0;
+  }
+  .en-ventana .linea.con-acc:hover .hora,
+  .en-ventana .linea.con-acc:focus-within .hora {
+    opacity: 0;
+  }
+}
+/* Achicada: la última nota en una línea, debajo de la barra. */
+.ultima {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: var(--t-sm);
+  line-height: 34px;
+  cursor: pointer;
+}
+.ultima .tipo {
+  flex: none;
+  color: var(--text-3);
+}
+.ultima-texto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ultima.alerta {
+  background: var(--st-blocked-soft);
+}
+.ultima-texto.vacia {
+  color: var(--text-3);
+}
+.ultima .hora {
+  flex: none;
+}
+.ultima:focus:not(:focus-visible) {
+  outline: none;
+}
+.ultima:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ultima:active {
+  scale: 1;
 }
 .linea.con-acc .texto {
   padding-right: 80px;
@@ -835,8 +1011,7 @@ button:focus-visible {
   background: color-mix(in srgb, var(--miel) 18%, transparent);
   color: var(--text-2);
   font: 600 var(--t-2xs) var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 .fila-nota {
   display: flex;
@@ -894,8 +1069,7 @@ button:focus-visible {
 }
 .tipo {
   font: 600 var(--t-2xs) var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
 }
 .tipo.t-pregunta {
@@ -987,6 +1161,9 @@ button:focus-visible {
 .lin-move {
   transition: transform 200ms var(--ease-out);
 }
+.en-ventana .lin-enter-from {
+  transform: translateY(-4px);
+}
 @media (prefers-reduced-motion: reduce) {
   .lin-enter-active,
   .lin-leave-active,
@@ -996,14 +1173,15 @@ button:focus-visible {
   .chip,
   .primario,
   .suave,
-  .terminar {
+  .terminar,
+  .hora {
     transition: none;
   }
   .mostrar-campo {
     transition: none;
   }
   .onda i,
-  .en-ventana .linea,
+  .latido,
   .estado.e-escuchando .punto,
   .resp.espera,
   .mostrar .mirando {

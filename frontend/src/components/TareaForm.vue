@@ -189,21 +189,21 @@ function onLeave(el: Element, done: () => void) {
 .field i { font-style: normal; font-weight: 500; color: var(--text-4); }
 input,
 .sel,
-.pedido { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: 16px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 12px; outline: none; }
+.pedido { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: 16px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); border-radius: var(--r-12); outline: none; }
 input,
 .sel { height: 44px; padding: 0 12px; }
 .pedido { padding: 10px 12px; line-height: 1.4; resize: vertical; min-height: 110px; }
 input:focus,
 .sel:focus,
-.pedido:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.pedido:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .pick { display: grid; gap: 6px; max-height: min(34dvh, 240px); overflow-y: auto; }
-.carp { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; font: inherit; color: var(--text-2); background: var(--surface-2); border: 0; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; min-width: 0; }
-.carp.on { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.carp { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: var(--r-12); font: inherit; color: var(--text-2); background: var(--surface-2); border: 0; box-shadow: var(--sombra-aro); cursor: pointer; min-width: 0; }
+.carp.on { color: var(--text); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .nom { font-size: 14px; font-weight: 600; }
 .ruta { font-size: 12px; color: var(--text-4); overflow-wrap: anywhere; }
 .dias { display: flex; flex-wrap: wrap; gap: 6px; }
-.dia { min-width: 40px; height: 40px; border-radius: 50%; border: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-3); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-2); cursor: pointer; }
-.dia[aria-pressed='true'] { color: var(--text); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.dia { min-width: 40px; height: 40px; border-radius: var(--r-circulo); border: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-3); background: var(--bg-2); box-shadow: var(--sombra-aro-2); cursor: pointer; }
+.dia[aria-pressed='true'] { color: var(--text); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .sub { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; color: var(--text-3); }
 .hora { max-width: 160px; }
 .mas { display: grid; gap: 12px; }

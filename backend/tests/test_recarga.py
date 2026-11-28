@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import errno
 import json
-import socket
 from pathlib import Path
 
 import logging
@@ -22,7 +21,6 @@ from orquestador.recarga import (
     SesionInfo,
     TEXTO_RECARGA,
     cliente_recargar,
-    ruta_socket,
     sesiones_desde_board,
 )
 
@@ -262,7 +260,7 @@ def test_cliente_socket_inexistente(tmp_path):
 def test_cli_sin_socket(capsys, monkeypatch):
     from orquestador.cli import recargar_sesiones
 
-    monkeypatch.setattr("orquestador.recarga.ruta_socket", lambda _env=None: Path("/no/existe/recarga.sock"))
+    monkeypatch.setattr("orquestador.rutas.socket_recarga", lambda _env=None: Path("/no/existe/recarga.sock"))
     assert recargar_sesiones() == 0
     assert "no está andando" in capsys.readouterr().out
 
@@ -280,7 +278,7 @@ def test_cli_con_servidor(tmp_path, capsys, monkeypatch):
             await srv.abrir(ruta)
         except (PermissionError, OSError) as exc:
             _skip_sandbox(exc)
-        monkeypatch.setattr("orquestador.recarga.ruta_socket", lambda _env=None: ruta)
+        monkeypatch.setattr("orquestador.rutas.socket_recarga", lambda _env=None: ruta)
         try:
             return await asyncio.to_thread(recargar_sesiones)
         finally:
@@ -292,9 +290,6 @@ def test_cli_con_servidor(tmp_path, capsys, monkeypatch):
     assert "4 sesiones recargadas" in out and "1 se recargan cuando terminen" in out
 
 
-def test_ruta_socket():
-    assert ruta_socket({"XDG_RUNTIME_DIR": "/run/user/1000"}) == Path("/run/user/1000/colmena/recarga.sock")
-    assert ruta_socket({}) is None
 
 
 def test_al_cambio_concurrente_un_solo_envio():

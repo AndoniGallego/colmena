@@ -174,7 +174,7 @@ const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igua
   min-width: 0;
   border-radius: var(--r-lg);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .cab {
   display: flex;
@@ -227,7 +227,7 @@ ul {
   min-width: 0;
   border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .texto {
   margin: 0;
@@ -260,7 +260,7 @@ ul {
   border-radius: var(--r-pill);
   font-size: 13px;
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   touch-action: manipulation;
   transition: background 0.2s, box-shadow 0.2s, color 0.2s, scale 0.3s var(--spring);
 }
@@ -284,7 +284,7 @@ ul {
   .decision:hover:not(.marcado):not(:disabled),
   .sec-cab:hover {
     background: var(--surface-hover);
-    box-shadow: inset 0 0 0 1px var(--accent-line);
+    box-shadow: var(--sombra-aro-accent);
   }
 }
 .marca {
@@ -301,7 +301,7 @@ ul {
   min-width: 0;
   border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .sec-cab {
   display: flex;

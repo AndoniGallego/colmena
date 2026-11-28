@@ -35,7 +35,7 @@ describe('AgentRow: tokens y dólares de hoy', () => {
     expect(w.find('.head').text()).not.toContain('tok')
     await w.find('.head').trigger('click')
     const linea = w.find('.drawer .uso-line')
-    expect(linea.text()).toContain('312 k tok')
+    expect(linea.text()).toContain('312k tok')
     expect(linea.text()).toContain('4,10')
     expect(linea.text()).toContain('hoy')
   })

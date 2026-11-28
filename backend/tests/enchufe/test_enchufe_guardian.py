@@ -5,11 +5,10 @@ from pathlib import Path
 import pytest
 
 from orquestador.enchufe.guardian import ClienteGuardian
-from orquestador.enchufe.base import Evento, NoDisponible, NoExiste, NoTomado, Tiempo, TerminalesError
-from orquestador.enchufe.modelo import Tablero
+from orquestador.enchufe.base import Evento, NoDisponible, NoExiste, NoTomado, Tiempo
 from orquestador.estado_sesiones import EstadoSesiones
 from orquestador.ganchos.mensaje import Ids, MensajeGancho
-from orquestador.guardian.protocolo import MAX_LINEA, VERSION
+from orquestador.guardian.protocolo import MAX_LINEA
 from orquestador.guardian.servidor import ServidorGuardian
 from tests.guardian.test_guardian_servidor import GuardianFalso
 

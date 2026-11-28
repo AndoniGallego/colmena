@@ -9,7 +9,9 @@ import { gsap, isSoft, useGsap } from '../motion'
 import {
   accionLimpieza,
   cerrarHoja,
+  borrarCopiaHuerfana,
   confirmar,
+  copias,
   fallidas,
   lm,
   marcadas,
@@ -193,6 +195,28 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
                 </section>
                 <p class="nota stag">{{ nota }}</p>
               </div>
+              <section v-if="copias.lista.length" class="grupo copias stag" aria-labelledby="ls-copias">
+                <h3 id="ls-copias" class="g-name">Copias aparte sin sesión</h3>
+                <div v-for="c in copias.lista" :key="c.ruta" class="copia-fila">
+                  <div class="f-main">
+                    <b class="f-label mono">{{ c.rama }}</b>
+                    <p class="f-ses">{{ c.origen_rama ? `Nació de ${c.origen_rama}${c.origen_nombre ? ` (${c.origen_nombre})` : ''}` : c.ruta }}</p>
+                    <p v-if="!c.borrable" class="f-why"><Icon name="warn" :size="12" /> {{ c.motivo }}</p>
+                    <p v-if="c.estado === 'error'" class="f-why" role="alert"><Icon name="warn" :size="12" /> {{ c.error }}</p>
+                  </div>
+                  <button
+                    v-if="c.borrable || c.olvidable"
+                    type="button"
+                    class="btn ghost copia-borrar"
+                    :disabled="c.estado === 'borrando'"
+                    :aria-label="c.borrable ? `Borrar la copia ${c.rama}` : `Olvidar la copia ${c.rama}: la carpeta ya no está`"
+                    @click="borrarCopiaHuerfana(c.ruta)"
+                  >
+                    {{ c.estado === 'borrando' ? (c.borrable ? 'Borrando…' : 'Olvidando…') : c.borrable ? 'Borrar' : 'Olvidar' }}
+                  </button>
+                </div>
+                <p class="nota">Solo se borran las que no tienen cambios sin guardar y están mergeadas. La rama con commits se conserva. Si la carpeta ya no está, podés olvidarla de la lista.</p>
+              </section>
             </template>
 
             <template v-else-if="lm.paso === 'revisar'">
@@ -270,7 +294,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   background: var(--surface);
   border: 1px solid var(--line-2);
   border-bottom: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--r-hoja);
   box-shadow: var(--shadow-pop);
   outline: none;
 }
@@ -290,7 +314,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   display: block;
   width: 38px;
   height: 4px;
-  border-radius: 4px;
+  border-radius: var(--r-4);
   margin: 0 auto;
   background: var(--line-2);
 }
@@ -341,7 +365,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--bg-2);
   overflow: hidden;
 }
@@ -401,8 +425,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   margin: 8px 0 0;
   font-size: var(--t-sm);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
@@ -413,7 +436,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   align-items: flex-start;
   min-width: 0;
   padding: 6px 10px 8px 2px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--bg-2);
   border: 1px solid var(--line);
   transition: border-color 0.2s, background 0.2s;
@@ -440,7 +463,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: var(--r-7);
   border: 1.5px solid var(--line-2);
   color: transparent;
   transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.3s var(--spring);
@@ -519,6 +542,25 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
 .chip[data-r='mergeada'] {
   color: var(--accent);
 }
+.copia-fila {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--r-12);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+.copia-fila .f-main {
+  flex: 1;
+  min-width: 0;
+}
+.copia-borrar {
+  flex: none;
+  min-width: 44px;
+}
 .ver-box {
   margin-top: 4px;
   padding: 8px 10px;
@@ -585,7 +627,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   margin-right: 8px;
 }
 .res.ok .res-ico {
@@ -613,7 +655,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
 .skel i {
   display: block;
   height: 64px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   background: var(--bg-2);
   --sk-bg: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--accent) 12%, transparent) 50%, transparent 70%);
   --sk-dur: 1.1s;
@@ -624,10 +666,8 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
 .btn {
   min-height: 44px;
   padding: 0 18px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   border: 1px solid var(--line-2);
-  font-size: 14px;
-  font-weight: 600;
   cursor: pointer;
   background: var(--bg-2);
   color: var(--text);

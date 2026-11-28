@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from conftest import ORIGIN, PIN, SID
 from orquestador.dialogos import RespuestaBody
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 from permisos_support import FakeConexion, pr
 from test_dialogo_answer import PANE, Scripted, body, post
 

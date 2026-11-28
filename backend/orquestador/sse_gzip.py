@@ -1,3 +1,4 @@
+import json
 import zlib
 from typing import AsyncIterator
 
@@ -27,3 +28,7 @@ async def comprimir(stream: AsyncIterator[str]) -> AsyncIterator[bytes]:
             yield comp.compress(texto.encode("utf-8")) + comp.flush(zlib.Z_SYNC_FLUSH)
     finally:
         await stream.aclose()
+
+
+def sse(event: str, data) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"

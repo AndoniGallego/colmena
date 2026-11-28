@@ -16,7 +16,6 @@ import {
   resumenEntornos,
   serviciosConProblema,
 } from './entornos'
-import { formatSize } from './attachments'
 
 describe('entornos', () => {
   const t = (estado: 'abierto' | 'error', error: string | null = null) => ({
@@ -157,12 +156,5 @@ describe('entornos', () => {
     expect(claseCodigo(301)).toBe('aviso')
     expect(claseCodigo(404)).toBe('mal')
     expect(claseCodigo(500)).toBe('mal')
-  })
-
-  it('formatSize del helper de adjuntos', () => {
-    expect(formatSize(0)).toBe('0 B')
-    expect(formatSize(512)).toBe('512 B')
-    expect(formatSize(1536)).toBe('2 KB')
-    expect(formatSize(1048576)).toBe('1 MB')
   })
 })

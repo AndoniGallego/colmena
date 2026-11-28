@@ -8,7 +8,7 @@ import pytest
 from orquestador.avisos_origen import ORIGEN, TEXTOS, VENCE_S, AvisosOrigen
 from orquestador.enchufe import NoTomado
 from orquestador.mensaje import ORIGENES_PUBLICOS, MensajeBody
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 SID = "11111111-2222-3333-4444-555555555555"
 ORIGEN_SESION = {"pane_id": "w1:p1", "nombre": "Uno", "session_id": SID}
@@ -56,6 +56,8 @@ class Armado:
 
 
 def test_textos_fijos_por_motivo():
+    assert TEXTOS.pop("sesion_sin_rama").startswith("Colmena: tu pedido de tarea no le llegó a Ando")
+    assert TEXTOS.pop("tarea_larga").startswith("Colmena: tu pedido de tarea no le llegó a Ando")
     assert TEXTOS == {
         "fila_llena": "Colmena: tu pedido de pestaña no se abrió porque ya tenías 3 pendientes. "
                       "Esperá a que Ando los responda.",
@@ -79,8 +81,10 @@ def test_textos_fijos_por_motivo():
         "cierre_cambio": "Colmena: no cerré lo que pediste porque cambió desde que lo pediste.",
         "cierre_no_hecho": "Colmena: no se cerró lo que pediste (falló o no terminó de guardar a tiempo). Si hace "
                            "falta, Ando lo cierra desde el tablero.",
-        "carpeta_colmena": "Colmena: es el repo de Colmena y no abre pedidos ahí. Pedile a Ando que la abra "
-                           "desde el tablero, o hacé el trabajo con ayudantes (subagentes).",
+        "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta un trabajador Cursor, una tarea "
+                           "programada ni una tarea con ticket (pestañas y tareas sin ticket sí, con aviso a Ando). "
+                           "Pedile a Ando que lo abra desde el tablero, o hacé el trabajo con ayudantes "
+                           "(subagentes).",
         "carpeta_no_permitida": "Colmena: esa carpeta no está entre las que permite. No pruebes otra por tu "
                                 "cuenta: decile a Ando cuál querías o que la abra a mano desde el tablero.",
     }

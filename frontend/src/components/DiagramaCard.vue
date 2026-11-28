@@ -11,6 +11,7 @@ import { finePointer, gsap, haptic, isSoft, useGsap } from '../motion'
 import DiagramaSvg from './DiagramaSvg.vue'
 import PasosRecuadro from './PasosRecuadro.vue'
 import Icon from './Icon.vue'
+import { pathsIcono } from '../lib/diagramaIconos'
 
 const props = defineProps<{ diagrama: Diagrama; libId?: string | null; quiet?: boolean; mini?: boolean }>()
 
@@ -47,6 +48,11 @@ const escala = computed(() => {
   if (props.mini) return Math.min(1, w / e.w, (lh.value || 200) / e.h)
   return Math.min(1, w / e.w)
 })
+/** A very tall drawing (a long process) is cut in the chat: the full view shows it whole. */
+const altoCorte = computed(() => Math.round(altoChat()))
+const cortado = computed(() => !full.value && !props.mini && escena.value.h * escala.value > altoCorte.value * 1.25)
+/** Until the entrance plays the drawing is hidden: a skeleton keeps the box from looking empty. */
+const esperando = ref(false)
 const chico = computed(() => !full.value && !props.mini && escala.value < 0.72)
 
 // ---------- full screen, pan & zoom ----------
@@ -522,10 +528,14 @@ onMounted(() => {
   }
   if (props.mini) return
   const animar = !props.quiet
-  if (animar) dib.value?.ocultar()
+  if (animar) {
+    dib.value?.ocultar()
+    esperando.value = true
+  }
   const visible = (v: boolean) => {
     if (v && !entro) {
       entro = true
+      esperando.value = false
       if (animar) dib.value?.entrar(isSoft())
     }
     dib.value?.pulsar(v && !isSoft())
@@ -571,9 +581,8 @@ const lista = computed(() =>
         <header v-if="!mini" class="hd">
           <span class="badge" aria-hidden="true"><Icon name="diagrama" :size="16" /></span>
           <div class="ttl">
-            <span class="kind mono">{{ etiquetaTipo }}</span>
             <h3>{{ titulo }}</h3>
-            <p v-if="resumen">{{ resumen }}</p>
+            <p><span class="kind">{{ etiquetaTipo }}</span><template v-if="resumen"> · {{ resumen }}</template></p>
           </div>
           <div class="acc">
             <button v-if="conPasos && !andando" type="button" class="rec-b" title="Recorrer paso a paso" @click="recorrer"><Icon name="play" :size="13" /><span>Recorrer</span></button>
@@ -588,6 +597,8 @@ const lista = computed(() =>
           <div
             ref="lienzo"
             class="lienzo"
+            :class="{ cortado }"
+            :style="cortado ? { maxHeight: `${altoCorte}px` } : undefined"
             @pointerdown="onDown"
             @wheel="onWheel"
             @dblclick="full && encajar(true)"
@@ -606,6 +617,10 @@ const lista = computed(() =>
                 @sobre="(k) => finePointer() && (sobre = k)"
               />
             </div>
+            <div v-if="esperando" class="esq" data-esqueleto aria-hidden="true"><i /><i /><i /></div>
+            <button v-if="cortado" type="button" class="ver-entero" data-ver-entero @click="setFull(true)">
+              <Icon name="expand" :size="14" /> Ver entero
+            </button>
             <div v-if="full" class="zoom">
               <button type="button" class="ib" aria-label="Alejar" title="Alejar (−)" @click="zoomEn(0.8)"><Icon name="minus" :size="16" /></button>
               <button type="button" class="pct mono" title="Encajar (0)" @click="encajar(true)">{{ Math.round(vista.z * 100) }}%</button>
@@ -636,9 +651,9 @@ const lista = computed(() =>
           <div v-if="info && pop && !hoja" ref="popEl" class="pop" role="dialog" :aria-label="info.titulo" :style="{ left: `${pop.left}px`, top: `${pop.top}px`, width: `${pop.w}px` }" @pointerdown.stop>
             <div class="det">
               <div class="det-hd">
-                <span v-if="info.icono" class="det-ic">{{ info.icono }}</span>
+                <span v-if="pathsIcono(info.icono).length" class="det-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><path v-for="(dd, k) in pathsIcono(info.icono)" :key="k" :d="dd" /></svg></span>
                 <div class="det-tt">
-                  <span v-if="info.chip" class="det-chip mono">{{ info.chip }}</span>
+                  <span v-if="info.chip" class="det-chip">{{ info.chip }}</span>
                   <b>{{ info.titulo }}</b>
                 </div>
                 <button type="button" class="ib sm" aria-label="Cerrar" @click="cerrarDetalle"><Icon name="close" :size="14" /></button>
@@ -677,9 +692,9 @@ const lista = computed(() =>
             <i class="grip" aria-hidden="true" />
             <div class="det">
               <div class="det-hd">
-                <span v-if="info.icono" class="det-ic">{{ info.icono }}</span>
+                <span v-if="pathsIcono(info.icono).length" class="det-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><path v-for="(dd, k) in pathsIcono(info.icono)" :key="k" :d="dd" /></svg></span>
                 <div class="det-tt">
-                  <span v-if="info.chip" class="det-chip mono">{{ info.chip }}</span>
+                  <span v-if="info.chip" class="det-chip">{{ info.chip }}</span>
                   <b>{{ info.titulo }}</b>
                 </div>
                 <button type="button" class="ib" aria-label="Cerrar" @click="cerrarDetalle"><Icon name="close" :size="16" /></button>
@@ -718,7 +733,7 @@ const lista = computed(() =>
   gap: 12px;
   margin: 12px 0 6px;
   padding: 14px 12px 12px;
-  border-radius: 18px;
+  border-radius: var(--r-18);
   background:
     radial-gradient(120% 70% at 0% 0%, var(--accent-soft), transparent 55%),
     var(--surface);
@@ -754,18 +769,15 @@ const lista = computed(() =>
   border-radius: var(--r-md);
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .ttl {
   flex: 1;
   min-width: 0;
 }
 .kind {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--accent);
+  color: var(--text-2);
+  font-weight: 500;
 }
 .ttl h3 {
   margin: 1px 0 0;
@@ -802,7 +814,7 @@ const lista = computed(() =>
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   color: var(--text-2);
   transition: background 0.2s, color 0.2s, opacity 0.2s, scale 0.3s var(--spring);
 }
@@ -835,7 +847,7 @@ const lista = computed(() =>
   font-size: var(--t-md);
   font-weight: 600;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, color 0.2s, box-shadow 0.2s, scale 0.3s var(--spring);
 }
 .rec-b:active {
@@ -844,11 +856,26 @@ const lista = computed(() =>
 @media (hover: hover) {
   .rec-b:hover {
     color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent-line);
+    box-shadow: var(--sombra-aro-accent);
     background: var(--accent-soft);
   }
 }
 @media (max-width: 420px) {
+  .hd {
+    gap: 8px;
+  }
+  .badge {
+    width: 30px;
+    height: 30px;
+  }
+  .ttl h3 {
+    font-size: 15px;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  .ttl p {
+    font-size: var(--t-sm);
+  }
   .rec-b span {
     display: none;
   }
@@ -859,7 +886,7 @@ const lista = computed(() =>
     margin: 0;
     justify-content: center;
     box-shadow: none;
-    border-radius: 12px;
+    border-radius: var(--r-12);
   }
 }
 
@@ -885,6 +912,63 @@ const lista = computed(() =>
 }
 .mover {
   min-width: 0;
+}
+.lienzo.cortado {
+  overflow: hidden;
+  align-items: flex-start;
+}
+.lienzo.cortado::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 110px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--surface) 78%);
+}
+.ver-entero {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  background: var(--surface);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: var(--shadow-pop);
+}
+@media (hover: hover) and (pointer: fine) {
+  .ver-entero:hover { background: var(--surface-hover); }
+}
+.esq {
+  position: absolute;
+  inset: 12px 8%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-content: center;
+  gap: 14px;
+  pointer-events: none;
+}
+.esq i {
+  height: 46px;
+  border-radius: var(--r-12);
+  background: var(--surface-hover);
+  animation: esq 1.3s ease-in-out infinite alternate;
+}
+.esq i:nth-child(2) { transform: translateY(28px); }
+@keyframes esq { from { opacity: 0.45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .esq i { animation: none; }
 }
 
 .walk {
@@ -930,7 +1014,7 @@ const lista = computed(() =>
   font-size: var(--t-md);
   font-weight: 600;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   white-space: nowrap;
 }
 @media (hover: hover) {
@@ -961,7 +1045,7 @@ const lista = computed(() =>
   top: 0.62em;
   width: 5px;
   height: 5px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
   opacity: 0.7;
 }
@@ -977,7 +1061,7 @@ const lista = computed(() =>
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 
 /* detail */
@@ -985,7 +1069,7 @@ const lista = computed(() =>
   position: absolute;
   z-index: 5;
   padding: 14px 14px 12px;
-  border-radius: 16px;
+  border-radius: var(--r-card);
   background: var(--surface);
   border: 1px solid var(--line-2);
   box-shadow: var(--shadow-pop), 0 24px 48px -24px rgba(0, 0, 0, 0.5);
@@ -1017,8 +1101,15 @@ const lista = computed(() =>
   width: 36px;
   height: 36px;
   border-radius: var(--r-md);
-  font-size: 19px;
+  color: var(--accent);
   background: var(--surface-2);
+}
+.det-ic svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .det-tt {
   flex: 1;
@@ -1027,9 +1118,7 @@ const lista = computed(() =>
   gap: 2px;
 }
 .det-chip {
-  font-size: var(--t-xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--t-sm);
   color: var(--accent);
   overflow-wrap: anywhere;
 }
@@ -1144,7 +1233,7 @@ const lista = computed(() =>
   width: 38px;
   height: 4px;
   margin-left: -19px;
-  border-radius: 99px;
+  border-radius: var(--r-99);
   background: var(--line-2);
 }
 .hoja .det-tt b {
@@ -1218,7 +1307,7 @@ const lista = computed(() =>
   overflow: hidden;
   touch-action: none;
   cursor: grab;
-  border-radius: 16px;
+  border-radius: var(--r-card);
   background-image: radial-gradient(circle, var(--line) 1px, transparent 1.2px);
   background-size: 22px 22px;
 }

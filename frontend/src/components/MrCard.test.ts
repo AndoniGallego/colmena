@@ -37,6 +37,15 @@ const m: Mr = {
   pausado: false,
 }
 
+describe('MrCard: pipeline vigilado', () => {
+  it('muestra el ojo solo si Colmena está mirando su pipeline', async () => {
+    const con = await renderToString(createSSRApp({ render: () => h(MrCard, { m, now: Date.now(), vigilado: true }) }))
+    expect(con).toContain('Colmena está mirando este pipeline')
+    const sin = await renderToString(createSSRApp({ render: () => h(MrCard, { m, now: Date.now() }) }))
+    expect(sin).not.toContain('mirando este pipeline')
+  })
+})
+
 const Card = MrCard as typeof MrCard & {
   setup: NonNullable<(typeof MrCard)['setup']>
   ssrRender: (...args: unknown[]) => void

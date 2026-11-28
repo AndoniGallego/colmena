@@ -11,6 +11,7 @@ const mrs = reactive({
   detError: '',
   busy: null as string | null,
   habilitado: false,
+  autoMandar: [] as string[],
 })
 const mrSel = computed(() => mrs.items.find((m) => m.ref === mrs.sel) ?? null)
 
@@ -45,6 +46,7 @@ vi.mock('../state/mrs', () => ({
   comentar: vi.fn(),
   marcarDraft: vi.fn(),
   pausar: vi.fn(),
+  ponerAutoMandar: vi.fn(),
   pedirActualizacion: vi.fn(),
   mandarASesion: vi.fn(),
   envio: reactive({ cual: '', hecho: '', error: { clave: '', msg: '' } }),
@@ -155,6 +157,24 @@ describe('MrDetail: mandar a la sesión', () => {
     mrs.detalle = null
     return html
   }
+
+  it('dice a quién se mandó el job y ofrece «Mandar solo» con sesión asociada', async () => {
+    sesion.id = 'sess-a'
+    const d = detalle()
+    d.jobs[0].mandado = { a: 'Backend', ts: 1700000000 }
+    mrs.items = [baseMr]
+    mrs.sel = baseMr.ref
+    mrs.detalle = d as never
+    mrs.autoMandar = ['7:1']
+    const html = await renderToString(createSSRApp({ render: () => h(MrDetail, { onBack: () => {} }) }))
+    mrs.detalle = null
+    mrs.autoMandar = []
+    sesion.id = null
+    expect(html).toMatch(/Mandado a Backend \d{2}:\d{2}/)
+    expect(html).toContain('Mandar solo')
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="true"/)
+    expect(await render()).not.toContain('Mandar solo')
+  })
 
   it('ofrece el botón solo en jobs fallidos y en hilos sin resolver', async () => {
     const html = await render()

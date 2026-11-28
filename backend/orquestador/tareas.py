@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-log = logging.getLogger("orquestador.tareas")
+log = logging.getLogger(__name__)
 
 
 def vigilar(task: asyncio.Task, nombre: str) -> asyncio.Task:

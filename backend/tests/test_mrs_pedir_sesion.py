@@ -1,9 +1,8 @@
 """«Pedirle a la sesión que actualice el MR»: mensaje fijo, solo si la sesión espera, sin contenido del usuario."""
 import pytest
 
-from orquestador.mrs import Gitlab, GitlabError, MrsService
+from orquestador.mrs import GitlabError
 
-from conftest import ORIGIN
 from test_mrs import (FakeGit, FakeGlab, SID_A, SID_B, _ajustes_mrs, enchufe, glab, mclient, claude, repo, run,  # noqa: F401
                       svc)
 

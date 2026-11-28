@@ -60,6 +60,7 @@ vi.mock('../../state/notch', () => ({
   cerrarReunion: vi.fn(),
   abrirNotas: vi.fn(),
   setPuente: vi.fn(),
+  puente: () => ({ enPrograma: false, ventanaEnNotch: async () => false }),
   iniciarEscuchaNotas: vi.fn(),
 }))
 vi.mock('../../state/notchAvisos', () => ({ avisoActual: ref(null), cerrarAviso: vi.fn(), iniciarAvisosNotch: vi.fn() }))
@@ -68,7 +69,7 @@ vi.mock('../../state/notchResumen', () => ({
   iniciarResumenVisible: vi.fn(),
 }))
 vi.mock('../../state/pedidosPestana', () => ({ initPedidosPestana: vi.fn() }))
-vi.mock('../../lib/notchPuente', () => ({ crearPuente: () => ({}), escuchar: async () => false }))
+vi.mock('../../lib/notchPuente', () => ({ crearPuente: () => ({}), escuchar: async () => false, escucharDato: async () => false }))
 
 const { default: NotchApp } = await import('./NotchApp.vue')
 

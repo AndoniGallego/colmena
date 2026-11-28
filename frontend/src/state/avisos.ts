@@ -9,7 +9,7 @@ import { auth, avisoEvent, avisosLeidosEvent, viewRequest, getAvisos, marcarAvis
 import { pushState } from './push'
 import { openSessionChat, sesionAtendida } from './session'
 import { openTerminal, openTerminalId } from './terminales'
-import { irAMr, mrs, mrsVisible } from './mrs'
+import { alAbrirMr, irAMr, mrs, mrsVisible } from './mrs'
 import { piezas } from '../piezas'
 const PAGE = 50
 
@@ -115,6 +115,8 @@ export async function marcarDestino(f: FiltroAvisos): Promise<void> {
     /* el contador se corrige en el próximo refresco */
   }
 }
+
+alAbrirMr((ref) => void marcarDestino({ mr: ref }))
 
 function destinosAbiertos(): FiltroAvisos[] {
   const out: FiltroAvisos[] = []

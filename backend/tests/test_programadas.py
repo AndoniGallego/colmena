@@ -7,7 +7,7 @@ import pytest
 
 from orquestador import programadas as pg
 from orquestador.programadas import Cuando, Programadas, ocurrencias, proxima
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 MAD = ZoneInfo("Europe/Madrid")
 UTC = timezone.utc
@@ -645,7 +645,7 @@ def test_m4_archivo_ilegible_se_copia_y_ultimo_chequeo_invalido_no_tira_el_arran
     (d / "programadas.json").write_text("{no es json")
     nuevo = mundo.nuevo()
     assert nuevo.listar()["programas"] == []
-    copias = list(d.glob("programadas.json.corrupto-*"))
+    copias = list(d.glob("programadas.json.roto-*"))
     assert len(copias) == 1 and copias[0].read_text() == "{no es json"
     (d / "programadas.json").write_text(json.dumps({"habilitado": True, "ultimo_chequeo": "ayer", "programas": []}))
     assert mundo.nuevo()._estado["ultimo_chequeo"] == 0.0

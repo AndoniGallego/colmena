@@ -20,18 +20,28 @@ import {
   rectDestinoCentrado,
   rectFormaDesdeCaja,
 } from '../../lib/notchFormaPastilla'
-import { formaPara, type RectPastillaForma, pasosVentana, ventanaPara } from '../../lib/notchPuente'
+import { formaPara, type RectPastillaForma, pasosFinMorph, pasosVentana, ventanaPara } from '../../lib/notchPuente'
 import { esCampoTextoNotch } from '../../lib/notchTeclado'
 import { puente } from '../../state/notch'
 import { gsap, isSoft } from '../../motion'
 
-const props = defineProps<{ modo: ModoNotch; foco: boolean; brillo?: string | null; pendientes?: number; escuchando?: boolean }>()
+const props = defineProps<{
+  modo: ModoNotch
+  foco: boolean
+  brillo?: string | null
+  pendientes?: number
+  escuchando?: boolean
+  /** Con la ventana Reunión guardada en el notch, el puntito vive en su pastilla y no se repite en la cara. */
+  ocultarEscucha?: boolean
+}>()
 const emit = defineEmits<{ alternar: [] }>()
 
 const pill = ref<HTMLElement | null>(null)
 const cara = ref<HTMLElement | null>(null)
 const cuerpo = ref<HTMLElement | null>(null)
 const caraInner = ref<HTMLElement | null>(null)
+/** El botón de la cara más lo que se le sume al lado (la pastilla de reunión): da el ancho cerrado. */
+const caraFila = ref<HTMLElement | null>(null)
 const cerrando = ref(false)
 
 let ro: ResizeObserver | undefined
@@ -79,7 +89,7 @@ function medidas() {
   if (!caraEl || !inner) return null
   const pantallaW = window.screen.availWidth
   const pantallaH = window.screen.availHeight
-  const caraW = inner.offsetWidth
+  const caraW = (caraFila.value ?? inner).offsetWidth
   const caraH = inner.offsetHeight
   const abierto = props.modo !== 'cerrado'
   const cuerpoH = abierto && cuerpoEl ? cuerpoEl.scrollHeight : 0
@@ -181,8 +191,10 @@ function aplicar(animarRenglones: boolean) {
   if (isSoft()) {
     if (antes) pedirTamano(antes)
     gsap.set(pill.value, { width: ancho, height: alto, borderRadius: radio })
-    if (despues) pedirTamano(despues)
-    informarForma(destRect)
+    for (const paso of pasosFinMorph(despues)) {
+      if (paso === 'forma') informarForma(destRect)
+      else if (despues) pedirTamano(despues)
+    }
     if (animarRenglones) cascada()
     return
   }
@@ -204,8 +216,12 @@ function aplicar(animarRenglones: boolean) {
     ease,
     overwrite: 'auto',
     onComplete: () => {
-      if (despues) pedirTamano(despues)
-      void nextTick(() => informarForma(rectPastillaEnVentana(el, ancho, alto, radio)))
+      void nextTick(() => {
+        for (const paso of pasosFinMorph(despues)) {
+          if (paso === 'forma') informarForma(rectPastillaEnVentana(el, ancho, alto, radio))
+          else if (despues) pedirTamano(despues)
+        }
+      })
     },
   })
 }
@@ -241,8 +257,10 @@ function aplicarCierre() {
   if (isSoft()) {
     if (antes) pedirTamano(antes)
     gsap.set(pill.value, { width: ancho, height: alto, borderRadius: radio })
-    if (despues) pedirTamano(despues)
-    informarForma(destRect)
+    for (const paso of pasosFinMorph(despues)) {
+      if (paso === 'forma') informarForma(destRect)
+      else if (despues) pedirTamano(despues)
+    }
     cerrando.value = false
     limpiarRenglones()
     return
@@ -260,9 +278,11 @@ function aplicarCierre() {
     ease,
     overwrite: 'auto',
     onComplete: () => {
-      if (despues) pedirTamano(despues)
       void nextTick(() => {
-        informarForma(rectPastillaEnVentana(el, ancho, alto, radio))
+        for (const paso of pasosFinMorph(despues)) {
+          if (paso === 'forma') informarForma(rectPastillaEnVentana(el, ancho, alto, radio))
+          else if (despues) pedirTamano(despues)
+        }
         cerrando.value = false
         limpiarRenglones()
       })
@@ -299,6 +319,7 @@ onMounted(() => {
   window.addEventListener('resize', ajustarTamano)
   ro = new ResizeObserver(() => ajustarTamano())
   if (caraInner.value) ro.observe(caraInner.value)
+  if (caraFila.value) ro.observe(caraFila.value)
   if (cuerpo.value) ro.observe(cuerpo.value)
 })
 
@@ -386,25 +407,30 @@ function onHoverOut() {
       />
     </Transition>
     <div ref="cara" class="cara">
-      <button
-        ref="caraInner"
-        type="button"
-        class="face"
-        :aria-expanded="modo === 'panel'"
-        aria-label="Colmena"
-        @click="onAlternar"
-        @pointerdown="onFacePointerDown"
-        @pointermove="onFacePointerMove"
-        @pointerup="onFacePointerUp"
-        @pointercancel="onFacePointerCancel"
-        @keydown="onEnter"
-        @mouseenter="onHoverIn"
-        @mouseleave="onHoverOut"
-      >
-        <slot name="cara" />
-        <span v-if="escuchando" class="escucha loop" role="img" aria-label="Escuchando una reunión" />
-        <span v-if="(pendientes ?? 0) > 0" class="insignia" :aria-label="`${pendientes} para hacer`">{{ pendientes }}</span>
-      </button>
+      <span ref="caraFila" class="cara-fila">
+        <button
+          ref="caraInner"
+          type="button"
+          class="face"
+          :aria-expanded="modo === 'panel'"
+          aria-label="Colmena"
+          @click="onAlternar"
+          @pointerdown="onFacePointerDown"
+          @pointermove="onFacePointerMove"
+          @pointerup="onFacePointerUp"
+          @pointercancel="onFacePointerCancel"
+          @keydown="onEnter"
+          @mouseenter="onHoverIn"
+          @mouseleave="onHoverOut"
+        >
+          <slot name="cara" />
+          <span v-if="escuchando && !ocultarEscucha" class="escucha loop" role="img" aria-label="Escuchando una reunión" />
+          <span v-if="(pendientes ?? 0) > 0" class="insignia" :aria-label="`${pendientes} para hacer`">{{ pendientes }}</span>
+        </button>
+        <Transition name="chip-reunion">
+          <slot name="extra" />
+        </Transition>
+      </span>
     </div>
     <div v-show="cuerpoVisible(modo, cerrando)" ref="cuerpo" class="cuerpo">
       <slot name="cuerpo" />
@@ -458,6 +484,28 @@ function onHoverOut() {
   justify-content: center;
   box-sizing: border-box;
 }
+.cara-fila {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chip-reunion-enter-active,
+.chip-reunion-leave-active {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+.chip-reunion-enter-from,
+.chip-reunion-leave-to {
+  opacity: 0;
+  transform: scale(0.8);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chip-reunion-enter-active,
+  .chip-reunion-leave-active {
+    transition: none;
+  }
+}
 .face {
   display: flex;
   align-items: center;
@@ -475,9 +523,9 @@ function onHoverOut() {
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--miel);
-  box-shadow: 0 0 0 3px var(--miel-soft);
+  box-shadow: var(--sombra-foco-miel);
   animation: escucha-late 1.8s ease-in-out infinite;
 }
 @keyframes escucha-late {
@@ -504,8 +552,8 @@ function onHoverOut() {
 .face:focus-visible {
   outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
   outline-offset: -1px;
-  border-radius: 20px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sombra-borde-accent-18);
 }
 .cuerpo {
   position: relative;

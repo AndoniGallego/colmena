@@ -10,7 +10,7 @@ from orquestador.enchufe.modelo import InfoProceso
 from orquestador.guardado import MENSAJE, GuardadoService
 from orquestador.locks import PaneLocks
 from orquestador.state import StateStore
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 from terminales_support import aplicar_snapshot, info_proceso, snap_de
 
 

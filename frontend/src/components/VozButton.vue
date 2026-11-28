@@ -107,7 +107,7 @@ function press() {
 .spin {
   width: 15px;
   height: 15px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid currentColor;
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;

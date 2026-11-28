@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Entorno, MetodoPrueba, PedidoPrueba, ResultadoPrueba } from '../api/entornosApi'
 import { probarEntorno } from '../api/entornosApi'
 import { ApiError } from '../api/types'
-import { formatSize } from '../lib/attachments'
+import { formatSize } from '../lib/formato'
 import { claseCodigo, cuerpoLegible, esMetodoQueCambia } from '../lib/entornos'
 
 const props = defineProps<{
@@ -192,9 +192,9 @@ async function enviar() {
   font: inherit;
   font-size: 13px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   border: none;
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   background: var(--surface-2);
   color: var(--text);
 }
@@ -219,7 +219,7 @@ async function enviar() {
   font-size: 13px;
   color: var(--danger);
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--danger) 8%, var(--surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 22%, var(--line));
 }
@@ -251,9 +251,9 @@ async function enviar() {
 .pr-cuerpo {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   font-size: 12px;
   line-height: 1.4;
   white-space: pre-wrap;

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, type LimpiezaItem, type LimpiezaPreviewItem } from '../api/types'
 
-const api = vi.hoisted(() => ({ getLimpieza: vi.fn(), previewLimpieza: vi.fn(), ejecutarLimpieza: vi.fn(), accionGuardado: vi.fn() }))
+const api = vi.hoisted(() => ({ getLimpieza: vi.fn(), previewLimpieza: vi.fn(), ejecutarLimpieza: vi.fn(), accionGuardado: vi.fn(), getLimpiezaCopias: vi.fn(), postBorrarCopia: vi.fn() }))
 vi.mock('./app', () => ({ boardState: { value: { board: null } }, ...api }))
 vi.mock('../motion', () => ({ haptic: vi.fn() }))
 vi.mock('../lib/storage', () => ({ loadLimpiezaDias: () => null, saveLimpiezaDias: vi.fn() }))
 
-import { abrirLimpieza, accionLimpieza, cerrarHoja, confirmar, lm, marcadas, reintentar, revisar, toggleMarca, volverAElegir } from './limpieza'
+import { abrirLimpieza, accionLimpieza, borrarCopiaHuerfana, cerrarHoja, confirmar, copias, lm, marcadas, reintentar, revisar, toggleMarca, volverAElegir } from './limpieza'
 
 const item = (id: string, over: Partial<LimpiezaItem> = {}): LimpiezaItem => ({
   tipo: 'tab', target_id: id, workspace: 'ws', label: id, razones: [{ tipo: 'quieto', dias: 8 }], sesiones: [], terminales: 1, marcado: true, bloqueado: null, ...over,
@@ -26,6 +26,8 @@ async function opened(items: LimpiezaItem[]) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.getLimpiezaCopias.mockResolvedValue([])
+  copias.lista = []
   lm.paso = 'elegir'
   cerrarHoja()
   lm.items = []
@@ -180,5 +182,50 @@ describe('limpieza con guardado', () => {
     expect(lm.lote).toEqual(nuevo)
     fin()
     await p
+  })
+})
+
+describe('copias aparte sin sesión', () => {
+  const copia = (ruta: string, over = {}) => ({ ruta, rama: `copia/${ruta}-1abc`, repo: '/r', origen_rama: 'feature/o', origen_nombre: 'Uno', borrable: true, motivo: '', ...over })
+
+  it('al abrir la hoja pide las copias', async () => {
+    api.getLimpiezaCopias.mockResolvedValue([copia('/r-a'), copia('/r-b', { borrable: false, motivo: 'Tiene cambios sin guardar' })])
+    await opened([])
+    expect(copias.lista.map((c) => c.ruta)).toEqual(['/r-a', '/r-b'])
+  })
+
+  it('si el servidor falla, la sección queda vacía', async () => {
+    api.getLimpiezaCopias.mockRejectedValue(new ApiError(500, 'boom'))
+    await opened([])
+    expect(copias.lista).toEqual([])
+  })
+
+  it('borra solo las borrables y la saca de la lista', async () => {
+    api.getLimpiezaCopias.mockResolvedValue([copia('/r-a'), copia('/r-b', { borrable: false, motivo: 'La rama no está mergeada' })])
+    api.postBorrarCopia.mockResolvedValue({ ok: true })
+    await opened([])
+    await borrarCopiaHuerfana('/r-b')
+    expect(api.postBorrarCopia).not.toHaveBeenCalled()
+    await borrarCopiaHuerfana('/r-a')
+    expect(api.postBorrarCopia).toHaveBeenCalledWith('/r-a')
+    expect(copias.lista.map((c) => c.ruta)).toEqual(['/r-b'])
+  })
+
+  it('una copia que ya no está se puede olvidar (mismo pedido, sin tocar la rama)', async () => {
+    api.getLimpiezaCopias.mockResolvedValue([copia('/r-a', { borrable: false, olvidable: true, motivo: 'La copia ya no está' })])
+    api.postBorrarCopia.mockResolvedValue({ ok: true })
+    await opened([])
+    expect(copias.lista[0].olvidable).toBe(true)
+    await borrarCopiaHuerfana('/r-a')
+    expect(api.postBorrarCopia).toHaveBeenCalledWith('/r-a')
+    expect(copias.lista).toEqual([])
+  })
+
+  it('si el servidor se niega, la deja con el motivo', async () => {
+    api.getLimpiezaCopias.mockResolvedValue([copia('/r-a')])
+    api.postBorrarCopia.mockRejectedValue(new ApiError(409, 'Tiene cambios sin guardar'))
+    await opened([])
+    await borrarCopiaHuerfana('/r-a')
+    expect(copias.lista[0]).toMatchObject({ estado: 'error', error: 'Tiene cambios sin guardar' })
   })
 })

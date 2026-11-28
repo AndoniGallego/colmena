@@ -1,3 +1,5 @@
+import { pedirCrudo } from '../api/cliente'
+
 export type OpNudo = 'controles' | 'senalar' | 'marcar' | 'limpiar' | 'estado' | 'senalar_zona' | 'marcar_zonas'
 
 export interface OrdenNudo {
@@ -86,11 +88,5 @@ export async function escucharSalirNudo(device: string, deps: { listen?: (e: str
 }
 
 export async function postJson(url: string, body: unknown): Promise<void> {
-  const res = await fetch(url, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) throw new Error(String(res.status))
+  await pedirCrudo(url, { method: 'POST', body: JSON.stringify(body) })
 }

@@ -7,8 +7,9 @@ import { newId } from '../lib/reply'
 import type { SesionNotch } from '../lib/notchCeldas'
 import { getPregunta, responderPregunta } from './app'
 import { answerPermiso, answerPregunta, decidirPedido, dlg, loadDialog } from './dialogo'
-import { enviadas, sesiones } from './notch'
+import { enviadas, sesiones } from './notchEstado'
 import { abrirPedidoPestana, pedidosDeSesion, pedidosPestana, rechazarPedidoPestana } from './pedidosPestana'
+import { detalleApi } from '../lib/errores'
 
 export const MENSAJE_CAMBIO = 'La sesión cambió, abrila en Colmena'
 export const MENSAJE_ENVIADO = '✓ Enviado a la sesión'
@@ -208,7 +209,7 @@ async function enviar(sid: string, fn: () => Promise<unknown>, sesion = false): 
         void cargarPregunta(sid)
       } else if (YA_MANDADO.test(e.detail)) marcarCambio(sid, MENSAJE_YA_MANDADO)
       else marcarError(sid, e.detail)
-    } else marcarError(sid, e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor')
+    } else marcarError(sid, detalleApi(e))
   } finally {
     enVuelo.delete(sid)
   }

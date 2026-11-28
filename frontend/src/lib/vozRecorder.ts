@@ -226,5 +226,3 @@ export function createVozRecorder(deps: VozDeps, hooks: VozHooks) {
 
   return { start, stop, cancel, dismiss, get phase() { return phase } }
 }
-
-export type VozRecorder = ReturnType<typeof createVozRecorder>

@@ -1,11 +1,4 @@
-import type { DiosDia, DiosTokens } from '../api/types'
-
-export function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1).replace(/\.0$/, '')} M`
-  if (n >= 10_000) return `${Math.round(n / 1000)} k`
-  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')} k`
-  return String(Math.round(n))
-}
+import type { DiosDia, DiosTokens } from './usoClaude'
 
 export type DesgloseKey = 'input' | 'cache_write' | 'cache_read' | 'output'
 export const DESGLOSE: { key: DesgloseKey; label: string }[] = [

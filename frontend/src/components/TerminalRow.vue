@@ -71,7 +71,7 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
 }
 .trow:hover { background: var(--surface-hover); }
 .trow:active { scale: 0.985; }
-.trow.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.trow.selected { background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .ico {
   flex: none;
   display: grid;
@@ -81,7 +81,7 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
   border-radius: var(--r-md);
   color: var(--text-2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ttl { font-size: 14px; font-weight: 540; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -103,7 +103,7 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.chip .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--st-idle); }
+.chip .dot { flex: none; width: 6px; height: 6px; border-radius: var(--r-circulo); background: var(--st-idle); }
 .chip.corriendo { color: var(--st-working); background: var(--st-working-soft); }
 .chip.corriendo .dot { background: var(--st-working); animation: tpulse 1.6s var(--ease-in-out) infinite; }
 .chip.prompt .dot { background: var(--st-done); }

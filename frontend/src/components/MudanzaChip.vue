@@ -83,7 +83,7 @@ onMounted(() => (shown.value = false))
   font-size: var(--t-md);
   font-weight: 560;
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: opacity 0.2s;
 }
 .aviso-btn:disabled {

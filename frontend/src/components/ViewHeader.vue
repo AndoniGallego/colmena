@@ -44,7 +44,7 @@ const emit = defineEmits<{ back: [] }>()
           <h1 v-if="title" class="vh-title">{{ title }}</h1>
         </slot>
         <slot name="meta">
-          <p v-if="subtitle" class="vh-sub mono">{{ subtitle }}</p>
+          <p v-if="subtitle" class="vh-sub num">{{ subtitle }}</p>
         </slot>
       </div>
     </div>
@@ -92,9 +92,8 @@ const emit = defineEmits<{ back: [] }>()
   font-family: var(--font-display);
   font-size: var(--t-view-size);
   font-weight: var(--t-view-weight);
-  letter-spacing: var(--t-view-track);
+  letter-spacing: 0.01em;
   line-height: 1.15;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 
@@ -152,9 +151,8 @@ const emit = defineEmits<{ back: [] }>()
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--t-view-size);
-  letter-spacing: var(--t-view-track);
+  letter-spacing: 0.01em;
   line-height: 1.15;
-  text-transform: uppercase;
   color: var(--text-2);
 }
 

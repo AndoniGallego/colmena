@@ -158,14 +158,14 @@ function onKey(e: KeyboardEvent) {
   align-items: stretch;
   gap: 4px;
   padding: 5px 5px 2px 5px;
-  border-radius: 16px;
+  border-radius: var(--r-card);
   background: var(--surface);
   border: 1px solid var(--line-2);
   transition: border-color 0.25s, box-shadow 0.35s var(--ease-out), opacity 0.2s;
 }
 .field:focus-within {
   border-color: var(--accent-line);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: var(--sombra-foco-suave);
 }
 .field :deep(.clip) {
   margin-bottom: 3px;

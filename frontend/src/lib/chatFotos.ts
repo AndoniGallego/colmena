@@ -1,5 +1,3 @@
-export type FotoRef = { id: string }
-
 export type GridCell = { index: number; span?: 'large' }
 
 /** Celdas visibles en la miniatura (máx 4), estilo WhatsApp. */

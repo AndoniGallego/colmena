@@ -487,3 +487,18 @@ def test_redaccion_de_secretos():
     limpio = json.dumps(mensaje.redactar_entrada(sucio))
     for secreto in ("abcdef0123456789abcdef", "hunter2xyz", "ghp_" + "a" * 36):
         assert secreto not in limpio
+
+
+def test_subagent_stop_se_parsea():
+    m = mensaje.parsear(linea(evento="SubagentStop", datos={"agent_id": "ag1"}))
+    assert m is not None and m.evento == "SubagentStop" and m.agent_id == "ag1"
+
+
+@pytest.mark.parametrize("agente", ["a b", "ag/1", "", 7, "a" * 129])
+def test_agent_id_invalido_descarta_la_linea(agente):
+    assert mensaje.parsear(linea(datos={"tool_use_id": "t1", "agent_id": agente})) is None
+
+
+def test_agent_id_de_128_se_acepta():
+    m = mensaje.parsear(linea(datos={"agent_id": "a" * 128}))
+    assert m is not None and m.agent_id == "a" * 128

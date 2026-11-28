@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from orquestador.guardian.lanzador import AjustesGuardian
 from orquestador.guardian.proceso import ProcesoPty
 
 pytestmark = pytest.mark.pty

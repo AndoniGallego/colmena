@@ -6,9 +6,9 @@ from typing import Callable, Optional
 from . import silencio
 from .cierre import CierreBody, CierreService, PreviewBody
 from .enchufe import TerminalesError
-from .traspaso import FALLO_TERMINAL, TraspasoError
+from .dominio import FALLO_TERMINAL, TraspasoError
 
-log = logging.getLogger("orquestador.guardado")
+log = logging.getLogger(__name__)
 
 # Constante del servidor: nunca lleva contenido del usuario ni de transcripts.
 MENSAJE = ("Antes de cerrar esta sesión: guardá en Engram lo que haga falta (mem_save y mem_session_summary) "

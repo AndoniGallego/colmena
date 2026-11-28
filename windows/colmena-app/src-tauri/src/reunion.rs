@@ -10,7 +10,7 @@ use colmena_nucleo::registro::{Nivel, Origen};
 use colmena_nucleo::reunion::ESTADO_APAGADO;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::{exige_notch_o_reunion, exige_ventana, ventanas, Estado};
+use crate::{exige_notch, exige_notch_o_reunion, exige_ventana, ventanas, Estado};
 
 #[cfg(windows)]
 mod win;
@@ -128,12 +128,19 @@ fn se_ve_al_compartir(estado: &Estado) -> bool {
 }
 
 /// Cambia `escuchando` y deja ocultas o visibles las ventanas; si falla, revierte el valor.
+/// Con el candado de la visibilidad (un "Mostrame" en curso restaura después, ya con este valor): nunca
+/// desde el hilo principal.
 fn poner_escuchando(app: &AppHandle, estado: &Estado, valor: bool) -> Result<(), String> {
-    let antes = estado.reunion.escuchando.swap(valor, Ordering::SeqCst);
-    let r = ventanas::aplicar_visibilidad(app, se_ve_al_compartir(estado), valor);
-    if r.is_err() {
-        estado.reunion.escuchando.store(antes, Ordering::SeqCst);
-    }
+    let r = {
+        let _candado = ventanas::candado_visibilidad(estado);
+        let antes = estado.reunion.escuchando.swap(valor, Ordering::SeqCst);
+        let r = ventanas::aplicar_visibilidad(app, se_ve_al_compartir(estado), valor);
+        if r.is_err() {
+            estado.reunion.escuchando.store(antes, Ordering::SeqCst);
+            let _ = ventanas::aplicar_visibilidad(app, se_ve_al_compartir(estado), antes);
+        }
+        r
+    };
     crate::bandeja::sincronizar_reunion(app);
     r
 }
@@ -177,7 +184,7 @@ pub async fn reunion_escuchar(
     })
     .await??;
     // La reunión se sigue en su propia ventana; si no abre, la reunión igual escucha.
-    if let Err(e) = ventanas::mostrar_reunion(&app_ventana) {
+    if let Err(e) = ventanas::mostrar_reunion(&app_ventana, true, None) {
         crate::registro::anotar(
             Nivel::Aviso,
             Origen::Reunion,
@@ -193,9 +200,47 @@ pub async fn reunion_mostrar_ventana(
     window: WebviewWindow,
     app: AppHandle,
     estado: State<'_, Estado>,
+    animar: Option<bool>,
+    punto: Option<(f64, f64)>,
 ) -> Result<(), String> {
     exige_ventana(&window, &estado, "notch")?;
-    ventanas::mostrar_reunion(&app)
+    ventanas::mostrar_reunion(&app, animar.unwrap_or(true), punto)
+}
+
+/// Guarda la ventana "Reunión" en el notch (con la abejita si `animar`); la pide la propia ventana.
+/// Devuelve "abeja" o "directo", así la página sabe si cerrar la tarjeta en el punto de miel.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn reunion_al_notch(
+    window: WebviewWindow,
+    app: AppHandle,
+    estado: State<'_, Estado>,
+    animar: bool,
+) -> Result<String, String> {
+    exige_ventana(&window, &estado, "reunion")?;
+    ventanas::reunion_al_notch(&app, animar).map(str::to_string)
+}
+
+/// Achica la ventana "Reunión" a la barra y una línea (`alto` en px lógicos) o la vuelve a abrir al alto que tenía.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn reunion_achicar(
+    window: WebviewWindow,
+    estado: State<'_, Estado>,
+    achicada: bool,
+    alto: Option<f64>,
+) -> Result<(), String> {
+    exige_ventana(&window, &estado, "reunion")?;
+    let lugar = *estado.reunion_lugar.lock().unwrap();
+    if !colmena_nucleo::reunion::ventana::puede_achicar(lugar, achicada) {
+        return Err("la ventana está yendo o volviendo del notch".into());
+    }
+    ventanas::achicar_reunion(&window, &estado, achicada, alto)
+}
+
+/// Si la ventana "Reunión" está guardada en el notch (el notch lo pregunta al recargarse).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn reunion_ventana_en_notch(window: WebviewWindow, estado: State<'_, Estado>) -> Result<bool, String> {
+    exige_notch(&window, &estado)?;
+    Ok(*estado.reunion_lugar.lock().unwrap() == colmena_nucleo::reunion::vuelo::Lugar::EnNotch)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -232,4 +277,11 @@ pub async fn reunion_terminar(
 pub async fn reunion_estado(window: WebviewWindow, estado: State<'_, Estado>) -> Result<String, String> {
     exige_notch_o_reunion(&window, &estado)?;
     Ok(estado_lector(&estado).to_string())
+}
+
+/// Arrastra la ventana "Reunión" (sin marco) desde su encabezado.
+#[tauri::command(rename_all = "snake_case")]
+pub fn reunion_arrastrar(window: WebviewWindow, estado: State<'_, Estado>) -> Result<(), String> {
+    exige_ventana(&window, &estado, "reunion")?;
+    window.start_dragging().map_err(|e| e.to_string())
 }

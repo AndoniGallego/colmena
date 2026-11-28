@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from typing import Any, Awaitable, Callable, Optional
 
 from .copiloto import borrar_archivos
@@ -87,10 +88,15 @@ class GuiaStore:
         reunion_activa: Callable[[], bool],
         registrar_foto: Callable[[str, int, int, int], None],
         soltar_nudo: Callable[[str], None],
+        reloj: Callable[[], float] = time.monotonic,
+        anotar: Callable[..., Any] = lambda ev, **campos: None,
     ):
         self._puente, self._ofrecer, self._programar, self._lanzar = puente, ofrecer, programar, lanzar
         self._pc_objetivo, self._reunion_activa = pc_objetivo, reunion_activa
         self._registrar_foto, self._soltar_nudo = registrar_foto, soltar_nudo
+        self._reloj, self._anotar = reloj, anotar
+        # Tiempos del turno en curso, para la telemetría por tramo (sin contenido).
+        self._medida: Optional[dict] = None
         self._colas: list[tuple[str, object]] = []
         # Ayudante
         self._ayudante = "apagado"  # apagado | arrancando | listo
@@ -148,6 +154,44 @@ class GuiaStore:
         return {"ayudante": self._ayudante, "pane": self._pane, "dueno": self._dueno, "guia": self._guia,
                 "turno": self._turno, "mirando": self._mirando, "paso": self._paso, "total": self._total}
 
+    # ---- telemetría por tramo
+
+    def _medir(self, turno: str, pc_ms: Optional[int], recibido: Optional[float], controles: int) -> None:
+        self._medida = {"turno": turno, "pc_ms": pc_ms, "controles": controles, "arranque": False,
+                        "recibido": self._reloj() if recibido is None else recibido, "pegado": None,
+                        "senalar": None}
+
+    def _marcar_pegado(self, turno: Optional[str], arranque: bool = False) -> None:
+        m = self._medida
+        if m is not None and m["turno"] == turno and m["pegado"] is None:
+            m["pegado"] = self._reloj()
+            m["arranque"] = m["arranque"] or arranque
+
+    def al_senalar(self, sesion: str) -> None:
+        """El ayudante mandó su primer dibujo del turno (lo avisa el nudo)."""
+        m = self._medida
+        if m is None or not self._mirando or sesion != self._pane or m["turno"] != self._turno:
+            return
+        if m["senalar"] is None:
+            m["senalar"] = self._reloj()
+
+    def _cerrar_medida(self, estado: str, con_stop: bool) -> None:
+        m, self._medida = self._medida, None
+        if m is None or m["turno"] != self._turno:
+            return
+        fin = self._reloj()
+
+        def ms(desde: Optional[float], hasta: Optional[float]) -> Optional[int]:
+            return None if desde is None or hasta is None else max(int(round((hasta - desde) * 1000)), 0)
+
+        desde_stop = m["senalar"] if m["senalar"] is not None else m["pegado"]
+        try:
+            self._anotar("guia_paso", turno=self._t, arranque=m["arranque"], controles=m["controles"],
+                         estado=estado, captura_ms=m["pc_ms"], pegar_ms=ms(m["recibido"], m["pegado"]),
+                         senalar_ms=ms(m["pegado"], m["senalar"]), stop_ms=ms(desde_stop, fin) if con_stop else None)
+        except Exception:
+            log.warning("guía: no pude anotar la telemetría del paso", exc_info=True)
+
     # ---- timers
 
     @staticmethod
@@ -181,6 +225,7 @@ class GuiaStore:
         if turno is None or turno != self._turno or not self._mirando:
             return
         self._t_paso = None
+        self._cerrar_medida("sin_respuesta", con_stop=False)
         self._mirando = False
         self._emitir("error", texto=SIN_RESPUESTA, sigue=True)
 
@@ -197,6 +242,7 @@ class GuiaStore:
         except Exception:
             log.exception("no pude borrar las capturas de la guía")
         self._guia = self._turno = self._dueno = None
+        self._medida = None
         self._pregunta = ""
         self._t = self._paso = self._total = 0
         self._mirando = self._fin = False
@@ -205,9 +251,10 @@ class GuiaStore:
         lista = foto["controles"]
         captura, ctl = await self._puente.guardar_captura(
             imagen.datos, imagen.extension, self._puente.texto_controles(lista))
-        return captura, ctl, len(lista)
+        return captura, ctl, lista
 
-    async def pedir(self, device: str, pregunta: str, foto: dict, imagen: Imagen) -> dict:
+    async def pedir(self, device: str, pregunta: str, foto: dict, imagen: Imagen, *,
+                    pc_ms: Optional[int] = None, recibido: Optional[float] = None) -> dict:
         if self._reunion_activa():
             raise GuiaError(409, "reunion", REUNION)
         if device != self._pc_objetivo() or (self._guia is not None and self._dueno != device):
@@ -223,9 +270,10 @@ class GuiaStore:
         self._dueno = device
         self._pregunta = texto
         self._mirando = True
+        self._medir(turno, pc_ms, recibido, len(foto["controles"]))
         self._reprogramar_apagado()
         try:
-            captura, ctl, cantidad = await self._captura(foto, imagen)
+            captura, ctl, lista = await self._captura(foto, imagen)
         except Exception:
             if self._guia == n:
                 self._terminar_guia()
@@ -235,7 +283,7 @@ class GuiaStore:
             raise GuiaError(409, "sin_guia", SIN_GUIA)
 
         def mensaje(nueva: bool) -> str:
-            return self._puente.armar_pedido(turno, texto, foto["ventana"], captura, ctl, cantidad,
+            return self._puente.armar_pedido(turno, texto, foto["ventana"], captura, ctl, lista,
                                              imagen.ancho, imagen.alto, nueva)
 
         pedido = {"turno": turno, "mensaje": mensaje, "foto": (foto["foto"], imagen.ancho, imagen.alto),
@@ -244,7 +292,8 @@ class GuiaStore:
         self._hubo_guia = True
         return await self._mandar(n, pedido, mensaje(nueva))
 
-    async def siguiente(self, device: str, foto: dict, imagen: Imagen) -> dict:
+    async def siguiente(self, device: str, foto: dict, imagen: Imagen, *,
+                        pc_ms: Optional[int] = None, recibido: Optional[float] = None) -> dict:
         if self._guia is None or self._fin:
             raise GuiaError(409, "sin_guia", SIN_GUIA)
         if device != self._dueno:
@@ -256,9 +305,10 @@ class GuiaStore:
         turno = self._turno = f"{n}.{self._t}"
         paso_hecho = self._paso
         self._mirando = True
+        self._medir(turno, pc_ms, recibido, len(foto["controles"]))
         self._reprogramar_apagado()
         try:
-            captura, ctl, cantidad = await self._captura(foto, imagen)
+            captura, ctl, lista = await self._captura(foto, imagen)
         except Exception:
             if self._turno == turno:
                 self._mirando = False
@@ -266,13 +316,13 @@ class GuiaStore:
         if self._turno != turno:
             borrar_archivos(captura, ctl)
             raise GuiaError(409, "sin_guia", SIN_GUIA)
-        msg = self._puente.armar_siguiente(turno, paso_hecho, foto["ventana"], captura, ctl, cantidad,
+        msg = self._puente.armar_siguiente(turno, paso_hecho, foto["ventana"], captura, ctl, lista,
                                            imagen.ancho, imagen.alto)
         pregunta = con_pasos_hechos(self._pregunta, paso_hecho)
 
         def mensaje(nueva: bool) -> str:
             # Para un ayudante nuevo: no sabe de la guía, así que va la pregunta original y los pasos hechos.
-            return self._puente.armar_pedido(turno, pregunta, foto["ventana"], captura, ctl, cantidad,
+            return self._puente.armar_pedido(turno, pregunta, foto["ventana"], captura, ctl, lista,
                                              imagen.ancho, imagen.alto, nueva)
 
         pedido = {"turno": turno, "mensaje": mensaje, "inicial": mensaje(False),
@@ -300,6 +350,7 @@ class GuiaStore:
                     self._ayudante = "apagado"
             else:
                 if self._turno == pedido["turno"]:
+                    self._marcar_pegado(pedido["turno"])
                     self._emitir("mirando")
                     self._armar_paso()
                 return {"guia": n, "estado": "mirando"}
@@ -405,6 +456,7 @@ class GuiaStore:
                 return
             if self._turno != pendiente["turno"]:
                 return
+        self._marcar_pegado(pendiente["turno"], arranque=True)
         self._emitir("mirando")
         self._armar_paso()
 
@@ -416,11 +468,13 @@ class GuiaStore:
         try:
             bloque = self._puente.leer_bloque(texto)
         except Exception:
+            log.debug("al_stop: falló (se sigue)", exc_info=True)
             bloque = None
         # Sin bloque no se sabe de qué turno era: decide el timer del paso.
         if not isinstance(bloque, dict) or bloque.get("guia") != self._turno:
             return
         a = acotar(bloque)
+        self._cerrar_medida(a["estado"], con_stop=True)
         self._paso, self._total = a["paso"], a["total"]
         self._fin = a["estado"] == "fin"
         self._mirando = False

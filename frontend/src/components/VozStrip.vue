@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Voz } from '../state/voz'
 import type { VozSnapshot } from '../lib/vozRecorder'
-import { MAX_SECONDS, formatClock } from '../lib/voz'
+import { formatClock } from '../lib/formato'
+import { MAX_SECONDS } from '../lib/voz'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ voz: Voz }>()
@@ -181,7 +182,7 @@ onBeforeUnmount(stopLoop)
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--danger);
   animation: blink 1.2s ease-in-out infinite;
 }
@@ -257,7 +258,7 @@ onBeforeUnmount(stopLoop)
   flex: none;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid var(--accent);
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;
@@ -270,7 +271,7 @@ onBeforeUnmount(stopLoop)
 .dots i {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
   animation: bounce 1.1s ease-in-out infinite;
 }

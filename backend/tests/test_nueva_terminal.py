@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 
 import pytest
 
@@ -59,6 +58,7 @@ def test_enumerar_glob_sin_ocultas_ni_symlinks(tmp_path, monkeypatch):
     assert {c["nombre"] for c in out} == {"real"}
     assert len(out) == 1
     assert os.path.realpath(os.path.expanduser(out[0]["ruta"])) in reals
+    assert out[0]["real"] in reals and out[0]["real"].startswith("/")
 
 
 def test_carpeta_fuera_lista_400(authed_mux, tmp_path, cfg):

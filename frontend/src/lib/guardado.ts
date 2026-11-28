@@ -19,9 +19,6 @@ const TARGET: Record<GuardadoTarget['estado'], string> = {
 
 export const targetEstadoLabel = (e: GuardadoTarget['estado']): string => TARGET[e] ?? e
 
-const AUDITORIA: Record<string, string> = { ok: 'guardó', saltado: 'sin guardar', vencido: 'cerrado sin esperar' }
-export const guardadoLabel = (g: string): string => AUDITORIA[g] ?? ''
-
 /** Lo que la barra de espera le dice al usuario según el estado del lote. */
 export function leyenda(g: Guardado): string {
   if (g.terminado) return 'Listo'

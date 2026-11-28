@@ -6,7 +6,8 @@ import { cuandoTexto, estadoCorrida, proximaTexto } from '../lib/tareas'
 import { desktop } from '../lib/viewport'
 import { alternarPausa, borrar, cargarTareas, closeTareas, correr, interruptor, soltarTareas, tareas } from '../state/tareas'
 import { openTerminal } from '../state/terminales'
-import ConfirmSheet from './ConfirmSheet.vue'
+import { borrarConDeshacer } from '../state/avisoAccion'
+import { estaOculto, mostrar, ocultar } from '../state/ocultos'
 import Icon from './Icon.vue'
 import InlineAlert from './InlineAlert.vue'
 import TareaForm from './TareaForm.vue'
@@ -20,12 +21,11 @@ const backBtn = ref<HTMLButtonElement | null>(null)
 const formAbierto = ref(false)
 const editando = ref<Programa | null>(null)
 const pinAbierto = ref(false)
-const porBorrar = ref<Programa | null>(null)
 
-const { onKeydown } = useFocusTrap(panel, () => !formAbierto.value && !pinAbierto.value && !porBorrar.value, { onEscape: closeTareas, initial: () => backBtn.value })
+const { onKeydown } = useFocusTrap(panel, () => !formAbierto.value && !pinAbierto.value, { onEscape: closeTareas, initial: () => backBtn.value })
 
 const habilitado = computed(() => tareas.data?.habilitado === true)
-const programas = computed(() => tareas.data?.programas ?? [])
+const programas = computed(() => (tareas.data?.programas ?? []).filter((p) => !estaOculto('tarea', p.id)))
 const cursorOk = computed(() => tareas.data?.cursor_disponible === true)
 const hayCursor = computed(() => programas.value.some((p) => p.agente === 'cursor'))
 const bloqueadoHasta = computed(() => (tareas.pinBloqueadoHasta > Date.now() ? tareas.pinBloqueadoHasta : null))
@@ -49,10 +49,15 @@ function tocarInterruptor() {
 async function confirmarPin(pin: string) {
   if (await interruptor(true, pin)) pinAbierto.value = false
 }
-async function confirmarBorrar() {
-  const p = porBorrar.value
-  porBorrar.value = null
-  if (p) await borrar(p)
+function pedirBorrar(p: Programa) {
+  borrarConDeshacer({
+    texto: 'Tarea borrada',
+    ocultar: () => ocultar('tarea', p.id),
+    mostrar: () => mostrar('tarea', p.id),
+    borrar: () => borrar(p),
+    enfocar: true,
+    devolverFoco: () => (backBtn.value ?? panel.value)?.focus(),
+  })
 }
 function irASesion(pane: string) {
   soltarTareas()
@@ -135,7 +140,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', alVolver)
                 <button type="button" class="btn btn-ghost hit" data-test="correr" :disabled="tareas.ocupados[p.id]" @click="correr(p)"><Icon name="play" :size="13" /> Correr ahora</button>
                 <button type="button" class="btn btn-ghost hit" data-test="pausa" :disabled="tareas.ocupados[p.id]" @click="alternarPausa(p)"><Icon :name="p.pausada ? 'play' : 'pause'" :size="13" /> {{ p.pausada ? 'Reanudar' : 'Pausar' }}</button>
                 <button type="button" class="btn btn-ghost hit" data-test="editar" @click="editar(p)"><Icon name="pen" :size="13" /> Editar</button>
-                <button type="button" class="btn btn-ghost hit" data-test="borrar" :disabled="tareas.ocupados[p.id]" @click="porBorrar = p"><Icon name="trash" :size="13" /> Borrar</button>
+                <button type="button" class="btn btn-ghost hit" data-test="borrar" :disabled="tareas.ocupados[p.id]" @click="pedirBorrar(p)"><Icon name="trash" :size="13" /> Borrar</button>
               </div>
             </li>
           </ul>
@@ -178,7 +183,6 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', alVolver)
     @submit="confirmarPin"
     @close="pinAbierto = false"
   />
-  <ConfirmSheet :open="!!porBorrar" :title="`¿Borrar «${porBorrar?.nombre ?? ''}»?`" confirm-label="Borrar" @confirm="confirmarBorrar" @cancel="porBorrar = null" />
 </template>
 
 <style scoped>
@@ -203,9 +207,9 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', alVolver)
 .tv-mudo { margin: 0; color: var(--text-3, var(--text-2)); font-size: 13px; overflow-wrap: anywhere; }
 .tv-global { padding: 14px; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .tv-global-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.tv-switch { position: relative; flex: none; width: 46px; height: 28px; border: 0; padding: 0; border-radius: var(--r-pill); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-2); cursor: pointer; transition: background 0.2s; }
-.tv-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text-3); transition: transform 0.2s var(--ease-sheet, ease), background 0.2s; }
-.tv-switch.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tv-switch { position: relative; flex: none; width: 46px; height: 28px; border: 0; padding: 0; border-radius: var(--r-pill); background: var(--bg-2); box-shadow: var(--sombra-aro-2); cursor: pointer; transition: background 0.2s; }
+.tv-switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: var(--r-circulo); background: var(--text-3); transition: transform 0.2s var(--ease-sheet, ease), background 0.2s; }
+.tv-switch.on { background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .tv-switch.on i { transform: translateX(18px); background: var(--accent); }
 .tv-sec { display: grid; gap: 8px; min-width: 0; }
 .tv-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -224,7 +228,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', alVolver)
 .tv-corrida { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; min-width: 0; }
 .tv-corrida + .tv-corrida { border-top: 1px solid var(--line); }
 .tv-corrida-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.tv-estado { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-2); color: var(--text-3); }
+.tv-estado { flex: none; width: 24px; height: 24px; border-radius: var(--r-circulo); display: grid; place-items: center; background: var(--bg-2); color: var(--text-3); }
 .tv-estado.ok { background: var(--st-done-soft); color: var(--st-done); }
 .tv-estado.fallo { background: var(--danger-soft); color: var(--danger); }
 .tv-estado.en_curso { color: var(--accent); }

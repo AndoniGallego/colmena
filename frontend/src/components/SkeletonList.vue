@@ -27,7 +27,7 @@ withDefaults(
   display: block;
   height: 12px;
   width: 35%;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--surface-2);
   animation: ui-pulse 1.4s ease-in-out infinite;
 }
@@ -45,7 +45,7 @@ withDefaults(
   display: block;
   height: 14px;
   width: 40%;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   background: var(--surface-2);
   animation: ui-pulse 1.4s ease-in-out infinite;
 }

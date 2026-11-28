@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from orquestador import cli
+from orquestador import cli, instalador
 from orquestador.config import Config, load_config, save_config
 
 
@@ -18,21 +18,21 @@ def data(tmp_path, monkeypatch):
 def test_sin_si_no_toca(tmp_path, data, capsys):
     s = tmp_path / "settings.json"
     s.write_text("{}")
-    assert cli.ganchos("instalar", s, si=False) == 1
+    assert instalador.ganchos("instalar", s, si=False) == 1
     assert s.read_text() == "{}" and "--si" in capsys.readouterr().out
 
 
 def test_desinstalar_sin_si_no_toca(tmp_path, data, capsys):
     s = tmp_path / "settings.json"
     s.write_text('{"hooks": {}}')
-    assert cli.ganchos("desinstalar", s, si=False) == 1
+    assert instalador.ganchos("desinstalar", s, si=False) == 1
     assert s.read_text() == '{"hooks": {}}' and "--si" in capsys.readouterr().out
 
 
 def test_accion_ausente_devuelve_1(tmp_path, capsys):
     s = tmp_path / "settings.json"
     s.write_text("{}")
-    assert cli.ganchos(None, s, si=False) == 1
+    assert instalador.ganchos(None, s, si=False) == 1
     assert "instalar" in capsys.readouterr().err.lower()
 
 
@@ -42,7 +42,7 @@ def test_dry_run_no_crea_data_dir(tmp_path, monkeypatch):
     s = tmp_path / "settings.json"
     s.write_text("{}")
     assert not inexistente.exists()
-    assert cli.ganchos("instalar", s, si=False) == 1
+    assert instalador.ganchos("instalar", s, si=False) == 1
     assert not inexistente.exists()
 
 
@@ -51,7 +51,7 @@ def test_config_toml_invalido_con_si(tmp_path, data, capsys):
     (data / "config.toml").write_text("pin = \n")
     s = tmp_path / "settings.json"
     s.write_text("{}")
-    assert cli.ganchos("instalar", s, si=True) == 2
+    assert instalador.ganchos("instalar", s, si=True) == 2
     assert s.read_text() == "{}"
     err = capsys.readouterr().err
     assert err.strip()
@@ -92,24 +92,24 @@ def test_main_con_settings(tmp_path, data, monkeypatch):
 def test_instalar_y_desinstalar_por_cli(tmp_path, data, capsys):
     s = tmp_path / "settings.json"
     s.write_text("{}")
-    assert cli.ganchos("instalar", s, si=True) == 0
+    assert instalador.ganchos("instalar", s, si=True) == 0
     out = capsys.readouterr().out
     assert str(s) in out and "respaldo" in out.lower()
     assert "PermissionRequest" in json.loads(s.read_text())["hooks"]
-    assert cli.ganchos("desinstalar", s, si=True) == 0 and s.read_text() == "{}"
+    assert instalador.ganchos("desinstalar", s, si=True) == 0 and s.read_text() == "{}"
 
 
 def test_settings_invalido_sale_2(tmp_path, data, capsys):
     s = tmp_path / "settings.json"
     s.write_text("{roto")
-    assert cli.ganchos("instalar", s, si=True) == 2 and s.read_text() == "{roto"
+    assert instalador.ganchos("instalar", s, si=True) == 2 and s.read_text() == "{roto"
 
 
 def test_usa_espera_de_config(tmp_path, data):
     data.mkdir(parents=True)
     save_config(Config(permisos={"espera": 200}), data)
     s = tmp_path / "settings.json"
-    cli.ganchos("instalar", s, si=True)
+    instalador.ganchos("instalar", s, si=True)
     (pr,) = json.loads(s.read_text())["hooks"]["PermissionRequest"]
     assert pr["hooks"][0]["timeout"] == 210
 
@@ -125,8 +125,8 @@ def test_no_abre_nada_fuera_de_tmp(tmp_path, data, monkeypatch):
 
     monkeypatch.setattr(builtins, "open", guardia)
     s = tmp_path / "settings.json"
-    cli.ganchos("instalar", s, si=True)
-    cli.ganchos("desinstalar", s, si=True)
+    instalador.ganchos("instalar", s, si=True)
+    instalador.ganchos("desinstalar", s, si=True)
     home = Path(os.environ["HOME"])
     assert not (home / ".claude").exists()
 

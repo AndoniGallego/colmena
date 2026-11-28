@@ -4,11 +4,11 @@ import json
 import pytest
 
 from orquestador.cierre import CierreBody
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 from conftest import ORIGIN, SID, make_snapshot
 from orquestador.enchufe import FakeTerminales, GrupoRequerido, NoDisponible
 from orquestador.enchufe.herdr import info_de_process_json
-from terminales_support import aplicar_snapshot, proceso_argv_json, proceso_json, set_proceso_todos, snap_de
+from terminales_support import aplicar_snapshot, proceso_argv_json, proceso_json, set_proceso_todos
 
 ID = "6f1c1e0b-4a55-4e1d-9d33-1f3c2a7d9e10"
 

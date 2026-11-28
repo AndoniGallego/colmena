@@ -2,7 +2,6 @@ import asyncio
 import gc
 import logging
 import os
-import secrets
 import threading
 import time
 from pathlib import Path
@@ -11,10 +10,10 @@ from typing import Callable, Optional
 import numpy as np
 
 from .heap import trim_heap
-from .traspaso import TraspasoError
+from .dominio import TraspasoError
 from .uploads import _Part, read_multipart
 
-log = logging.getLogger("orquestador.voz")
+log = logging.getLogger(__name__)
 
 MAX_AUDIO = 10 * 1024 * 1024
 MAX_BODY_OVERHEAD = 64 * 1024

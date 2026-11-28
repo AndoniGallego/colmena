@@ -4,6 +4,7 @@ import { freezeSent, huellaOf, needsPin, outcomeFor, permisoBody, preguntaBody, 
 import { newId } from '../lib/reply'
 import { haptic } from '../motion'
 import { answerDialog, decidirPermiso, getDialog } from './app'
+import { detalleApi } from '../lib/errores'
 
 type Phase = 'idle' | 'sending' | 'verifying' | 'done'
 
@@ -110,7 +111,7 @@ export async function loadDialog(sessionId: string, opts: { keepNotice?: boolean
   } catch (e) {
     if (mine !== token) return
     if (e instanceof ApiError && e.status === 401) return
-    dlg.loadError = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    dlg.loadError = detalleApi(e)
   } finally {
     if (mine === token) dlg.loading = false
   }

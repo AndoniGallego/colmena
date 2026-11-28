@@ -119,7 +119,7 @@ onBeforeUnmount(() => {
   padding: 10px;
   background: var(--surface);
   border-radius: var(--r-lg);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   animation: campo-entra 180ms var(--ease-out) both;
 }
 @keyframes campo-entra {
@@ -215,7 +215,7 @@ textarea::placeholder {
 kbd {
   padding: 1px 5px;
   border-radius: var(--r-xs);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   color: var(--text-3);
   font: 500 var(--t-2xs) var(--font-mono);
 }

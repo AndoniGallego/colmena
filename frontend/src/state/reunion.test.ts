@@ -626,3 +626,35 @@ describe('errores de Mostrame y de la reunión en el registro', () => {
     expect(JSON.stringify(anotarNotch.mock.calls)).not.toContain('texto del back')
   })
 })
+
+describe('inicio de la reunión y hora de cada nota', () => {
+  it('el snapshot trae el inicio y la hora de las líneas', () => {
+    const e = desdeSnapshot(
+      { reunion: 'r1', estado: 'escuchando', inicio: 1700000000.5, lineas: [{ id: 'l1', texto: 'a', tipo: 'clave', ts: 1700000060 }] },
+      'escuchando',
+    )
+    expect(e.inicio).toBe(1700000000.5)
+    expect(e.lineas[0].ts).toBe(1700000060)
+  })
+
+  it('un back viejo sin inicio ni ts deja todo en null / sin hora', () => {
+    const e = desdeSnapshot({ reunion: 'r1', estado: 'escuchando', lineas: [{ id: 'l1', texto: 'a', tipo: 'clave' }] }, 'escuchando')
+    expect(e.inicio).toBeNull()
+    expect(e.lineas[0].ts).toBeUndefined()
+  })
+
+  it('valores rotos no se toman', () => {
+    const e = desdeSnapshot({ reunion: 'r1', estado: 'escuchando', inicio: 'ayer', lineas: [{ id: 'l1', texto: 'a', tipo: 'clave', ts: -3 }] }, 'escuchando')
+    expect(e.inicio).toBeNull()
+    expect(e.lineas[0].ts).toBeUndefined()
+  })
+
+  it('el evento de estado trae el inicio y el de línea su hora', () => {
+    let e = aplicarEvento(activa(), 'reunion-estado', { reunion: 'r1', estado: 'escuchando', inicio: 1700000000 })
+    expect(e.inicio).toBe(1700000000)
+    e = aplicarEvento(e, 'reunion-estado', { reunion: 'r1', estado: 'pausada' })
+    expect(e.inicio).toBe(1700000000)
+    e = aplicarEvento(e, 'reunion-linea', { ...linea('l1'), ts: 1700000030 })
+    expect(e.lineas[0].ts).toBe(1700000030)
+  })
+})

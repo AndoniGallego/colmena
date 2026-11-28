@@ -6,12 +6,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from .config import private_write
+from .almacen import leer_json, private_write
 from .agenda import parse_dias, parse_hora, seconds_until_next
 from .limpieza import GitNoData, run_git
 from .redaccion import redactar
 
-log = logging.getLogger("orquestador.cierre_dia")
+log = logging.getLogger(__name__)
 STATE_FILE = "cierre-dia.json"
 _PANE_ID = re.compile(r"^[gw]\d+:p\d+$", re.I)
 _GIT_PARALLEL = 4
@@ -277,10 +277,7 @@ class CierreDiaAviso:
         self._sleep = sleep
 
     def _ultimo(self) -> str:
-        try:
-            value = json.loads(self.path.read_text(encoding="utf-8")).get("ultimo")
-        except (OSError, ValueError, AttributeError):
-            return ""
+        value = (leer_json(self.path, dict, tragar_oserror=True) or {}).get("ultimo")
         return value if isinstance(value, str) else ""
 
     def _marcar(self, day) -> None:

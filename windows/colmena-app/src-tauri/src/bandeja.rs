@@ -97,17 +97,17 @@ fn alternar_prendido(app: &AppHandle) {
     sincronizar_nudo(app);
 }
 
+/// Corre fuera del hilo principal (el evento de la bandeja llega ahí): toma el candado de la visibilidad.
 fn alternar_se_ve(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || alternar_se_ve_en_hilo(&app));
+}
+
+fn alternar_se_ve_en_hilo(app: &AppHandle) {
     let estado = app.state::<Estado>();
-    let mut nudo = leer_cfg(&estado).nudo;
-    let antes = nudo.se_ve_al_compartir;
+    let antes = leer_cfg(&estado).nudo.se_ve_al_compartir;
     let nuevo = !antes;
-    let valor = if crate::nudo::cambiar_visibilidad(app, &estado, &mut nudo, nuevo).is_ok() {
-        nuevo
-    } else {
-        let _ = ventanas::aplicar_visibilidad(app, antes, crate::reunion::escuchando(app));
-        antes
-    };
+    let valor = if crate::nudo::cambiar_visibilidad(app, &estado, nuevo).is_ok() { nuevo } else { antes };
     crate::nudo::actualizar_se_ve(app, valor);
     registro::anotar(
         Nivel::Info,

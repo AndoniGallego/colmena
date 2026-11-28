@@ -11,7 +11,7 @@ from typing import Any, Awaitable, Callable
 
 import httpx
 
-from .entornos import NOMBRE_RE
+from .dominio import NOMBRE_RE
 
 log = logging.getLogger(__name__)
 

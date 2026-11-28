@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import Icon from './Icon.vue'
 import { conteo, type CasoPrueba, type Pruebas } from '../lib/pruebas'
 import { cachedLibItem, fresh } from '../state/biblioteca'
 const FotoCarrusel = defineAsyncComponent(() => import('./FotoCarrusel.vue'))
@@ -47,7 +48,7 @@ function abrir(id: string, el: HTMLElement) {
 <template>
   <section class="pruebas ui-card" :aria-label="`Pruebas: ${data.titulo}`">
     <header class="cab">
-      <span class="ico" aria-hidden="true">🧪</span>
+      <span class="ico" aria-hidden="true"><Icon name="check" :size="15" /></span>
       <h3 class="tit">{{ data.titulo }}</h3>
       <span v-if="cuenta.length" class="cuenta mono">{{ cuenta.join(' · ') }}</span>
     </header>
@@ -79,6 +80,17 @@ function abrir(id: string, el: HTMLElement) {
 </template>
 
 <style scoped>
+.ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-md);
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: var(--sombra-aro-accent);
+}
 .pruebas {
   padding: 10px 12px;
   min-width: 0;
@@ -158,7 +170,7 @@ function abrir(id: string, el: HTMLElement) {
   margin-top: 4px;
   padding: 2px 8px 2px 2px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-2);
   font-size: 12px;
@@ -168,7 +180,7 @@ function abrir(id: string, el: HTMLElement) {
   width: 44px;
   height: 32px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
 }
 .ruta {
   display: block;

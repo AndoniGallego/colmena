@@ -6,13 +6,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .estado_sesiones import EstadoSesiones
+from .estado_sesiones import agentes_del_tablero
 from .jsonl import append_privado
-
-
-def _agentes(board: dict):
-    for ws in board.get("workspaces", []):
-        for tab in ws.get("tabs", []):
-            yield from tab.get("agents", [])
 
 
 def _duracion_valida(valor) -> bool:
@@ -101,7 +96,7 @@ class Sombra:
             return
         self._consumir_ignorados(estados)
         panes_board: set[str] = set()
-        for agent in _agentes(board_herdr):
+        for agent in agentes_del_tablero(board_herdr):
             pane = agent.get("pane_id")
             if not pane:
                 continue

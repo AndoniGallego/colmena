@@ -1,4 +1,4 @@
-import { ApiError } from './types'
+import { pedir } from './cliente'
 import { normalizeClaudeUso } from '../lib/usoClaude'
 import type { UsoPlan } from '../lib/usoPlan'
 
@@ -13,12 +13,6 @@ export function normalizarUsoPlan(raw: any): UsoPlan | null {
 }
 
 export async function getUsoLimites(f: typeof fetch = fetch): Promise<UsoPlan | null> {
-  let res: Response
-  try {
-    res = await f('/api/uso/limites', { credentials: 'same-origin' })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) throw new ApiError(res.status, res.status === 401 ? 'La sesión venció, volvé a entrar' : 'No pude leer el uso del plan')
+  const res = await pedir('/api/uso/limites', {}, { f, fallo: 'No pude leer el uso del plan' })
   return normalizarUsoPlan(await res.json())
 }

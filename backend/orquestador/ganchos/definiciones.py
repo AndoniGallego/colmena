@@ -13,6 +13,7 @@ EVENTOS_ASYNC = (
     "PostToolUseFailure",
     "Notification",
     "Stop",
+    "SubagentStop",
 )
 TIMEOUT_ASYNC = 10
 SCRIPT = Path(__file__).with_name("colmena_gancho.py").resolve()

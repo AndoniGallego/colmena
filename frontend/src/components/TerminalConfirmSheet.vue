@@ -108,24 +108,24 @@ function onLeave(el: Element, done: () => void) {
 .ts { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 @media (min-width: 640px) {
   .ts { align-items: center; }
-  .ts-panel { position: relative; border-radius: 20px; border-bottom: 1px solid var(--line-2); padding-bottom: 18px; }
+  .ts-panel { position: relative; border-radius: var(--r-xl); border-bottom: 1px solid var(--line-2); padding-bottom: 18px; }
   .grip { display: none; }
 }
-.grip { display: block; width: 38px; height: 4px; border-radius: 4px; margin: 0 auto 12px; background: var(--line-2); }
+.grip { display: block; width: 38px; height: 4px; border-radius: var(--r-4); margin: 0 auto 12px; background: var(--line-2); }
 .ts-stagger { display: grid; gap: 12px; }
 .title { margin: 0; font-family: var(--font-display); font-size: 19px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
-.target { display: grid; gap: 3px; padding: 11px 13px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); min-width: 0; }
+.target { display: grid; gap: 3px; padding: 11px 13px; border-radius: var(--r-12); background: var(--bg-2); border: 1px solid var(--line); min-width: 0; }
 .target p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .where { font-size: 11px; color: var(--text-4); }
 .name { font-size: 14.5px; font-weight: 600; }
 .cwd { font-size: var(--t-sm); color: var(--text-3); }
 .chip { justify-self: start; margin-top: 5px; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-size: 11px; color: var(--text-2); background: var(--st-idle-soft); }
-.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--st-idle); }
+.chip .dot { width: 6px; height: 6px; border-radius: var(--r-circulo); background: var(--st-idle); }
 .chip.corriendo { color: var(--st-working); background: var(--st-working-soft); }
 .chip.corriendo .dot { background: var(--st-working); }
 .chip.prompt .dot { background: var(--st-done); }
-.line { display: grid; gap: 6px; padding: 11px 13px; border-radius: 12px; background: var(--term-bg); box-shadow: inset 0 0 0 1px var(--line-2); }
-.label { font-size: var(--t-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-4); }
+.line { display: grid; gap: 6px; padding: 11px 13px; border-radius: var(--r-12); background: var(--term-bg); box-shadow: var(--sombra-aro-2); }
+.label { font-size: var(--t-xs); letter-spacing: 0.01em; color: var(--text-4); }
 .line code { font-family: var(--font-mono); font-size: 13px; color: var(--term-fg); overflow-wrap: anywhere; white-space: pre-wrap; }
 .note { margin: 0; font-size: var(--t-md); line-height: 1.5; color: var(--text-3); overflow-wrap: anywhere; }
 .note strong { color: var(--text); font-weight: 600; }
@@ -136,16 +136,14 @@ function onLeave(el: Element, done: () => void) {
 .skeleton i { height: 40px; border-radius: var(--r-md); --sk-bg: linear-gradient(90deg, var(--bg-2), var(--surface-hover), var(--bg-2)); }
 .actions { display: flex; flex-direction: column-reverse; gap: 8px; margin-top: 4px; }
 @media (min-width: 640px) { .actions { flex-direction: row-reverse; } .actions .btn { flex: 1; } }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 12px; font-size: 14px; font-weight: 600; transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s; }
-.btn:active:not(:disabled) { scale: var(--press-scale); }
-.btn:disabled { cursor: not-allowed; }
+.btn { gap: 8px; height: 44px; padding: 0 16px; border-radius: var(--r-12); transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s; }
 .go { background: var(--accent); color: var(--accent-ink); }
-.go:hover:not(:disabled) { box-shadow: 0 0 0 4px var(--accent-soft), 0 8px 26px -10px var(--accent); }
-.go:disabled { background: var(--surface-2); color: var(--text-4); box-shadow: inset 0 0 0 1px var(--line-2); }
+.go:hover:not(:disabled) { box-shadow: var(--sombra-resalte); }
+.go:disabled { background: var(--surface-2); color: var(--text-4); box-shadow: var(--sombra-aro-2); }
 .go.busy:disabled { background: var(--accent); color: var(--accent-ink); box-shadow: none; opacity: 0.85; }
-.ghost { color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.ghost { color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); }
 .ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); }
-.spin { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+.spin { width: 14px; height: 14px; border-radius: var(--r-circulo); border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin, .skeleton i::after { animation-duration: 3s; } }
 :root[data-motion='soft'] .skeleton i::after {

@@ -1,53 +1,96 @@
-import type { TraspasoChoice } from './traspaso'
 import type { Drafts } from './drafts'
 import { DEFAULT_LOGO, isLogoVariant, type LogoVariant } from './colmena'
 
-const RESOLVED_KEY = 'orq.traspasos.resueltos'
-const THEME_KEY = 'orq.theme'
+/**
+ * Registro único de las claves de localStorage. Agregar una clave nueva es agregar una fila acá;
+ * el test de arquitectura impide tocar localStorage desde cualquier otro archivo.
+ * Los nombres de clave no se cambian: son las preferencias que ya tienen guardadas los usuarios.
+ */
+export const CLAVES = {
+  tema: 'orq.theme',
+  movimiento: 'orq.motion',
+  borradores: 'orq.borradores',
+  biblioteca: 'orq.biblioteca',
+  limpiezaDias: 'orq.limpieza.dias',
+  buscadorRecientes: 'orq.buscador.recientes',
+  logo: 'orq.logo',
+  notasCola: 'colmena.notas.cola',
+  preguntas: 'orq.preguntas',
+  horasProyecto: 'orq.horas.proyecto',
+  terminalesHistorial: 'orq.terminales.historial',
+  pushPrefs: 'orq.push.prefs',
+  comentariosDiff: 'orq.comentariosDiff',
+  nuevaModo: 'orq.nuevaModo',
+  nuevaRepo: 'orq.nuevaRepo',
+  ajustesPestana: 'colmena.ajustes.pestana',
+  terminalVivoLetra: 'colmena.vivo.letra',
+  terminalWrap: 'orq.terminal.wrap',
+  anchoTablero: 'orq.anchoTablero',
+} as const
 
-export interface Resolution {
-  choice: TraspasoChoice
-  at: string
+/** Texto crudo guardado, o null si no hay nada o el almacenamiento no anda. */
+export function leerTexto(clave: string): string | null {
+  try {
+    return localStorage.getItem(clave)
+  } catch {
+    return null
+  }
 }
 
-function read<T>(key: string, fallback: T): T {
+/** Devuelve false si no se pudo guardar (almacenamiento bloqueado o lleno): el estado queda solo en memoria. */
+export function guardarTexto(clave: string, valor: string): boolean {
   try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : fallback
+    localStorage.setItem(clave, valor)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function borrarClave(clave: string): void {
+  try {
+    localStorage.removeItem(clave)
+  } catch {
+    /* nada que borrar */
+  }
+}
+
+/** JSON guardado, o undefined si falta, está roto o el almacenamiento no anda. */
+export function leerJson(clave: string): unknown {
+  const raw = leerTexto(clave)
+  if (raw === null) return undefined
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+}
+
+export const guardarJson = (clave: string, valor: unknown): boolean => guardarTexto(clave, JSON.stringify(valor))
+
+function read<T>(key: string, fallback: T): T {
+  const raw = leerTexto(key)
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw) as T
   } catch {
     return fallback
   }
 }
 
-function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    /* storage unavailable: state lives only in memory */
-  }
-}
-
-export const loadResolutions = () => read<Record<string, Resolution>>(RESOLVED_KEY, {})
-
-export function saveResolution(all: Record<string, Resolution>) {
-  const entries = Object.entries(all).sort((a, b) => (a[1].at < b[1].at ? 1 : -1)).slice(0, 200)
-  write(RESOLVED_KEY, Object.fromEntries(entries))
-}
+const write = guardarJson
 
 export type Theme = 'dark' | 'light'
-export const loadTheme = (): Theme => (read<string>(THEME_KEY, 'dark') === 'light' ? 'light' : 'dark')
-export const saveTheme = (t: Theme) => write(THEME_KEY, t)
+export const loadTheme = (): Theme => (read<string>(CLAVES.tema, 'dark') === 'light' ? 'light' : 'dark')
+export const saveTheme = (t: Theme) => write(CLAVES.tema, t)
 
-const MOTION_KEY = 'orq.motion'
 export type MotionPref = 'full' | 'soft'
-export const loadMotion = (): MotionPref => (read<string>(MOTION_KEY, 'full') === 'soft' ? 'soft' : 'full')
-export const saveMotion = (m: MotionPref) => write(MOTION_KEY, m)
+export const loadMotion = (): MotionPref => (read<string>(CLAVES.movimiento, 'full') === 'soft' ? 'soft' : 'full')
+export const saveMotion = (m: MotionPref) => write(CLAVES.movimiento, m)
 
-const DRAFTS_KEY = 'orq.borradores'
-export const loadDrafts = () => read<Drafts>(DRAFTS_KEY, {})
-export const saveDrafts = (d: Drafts) => write(DRAFTS_KEY, d)
+export const loadDrafts = () => read<Drafts>(CLAVES.borradores, {})
+export const saveDrafts = (d: Drafts) => write(CLAVES.borradores, d)
 
-const BIB_KEY = 'orq.biblioteca'
 export interface BibPrefs {
   layout: 'grid' | 'list'
   /** Ancho del visor como porcentaje del área, entre 40 y 65. */
@@ -56,7 +99,7 @@ export interface BibPrefs {
   visit: string
 }
 export const loadBibPrefs = (): BibPrefs => {
-  const raw = read<Partial<BibPrefs>>(BIB_KEY, {})
+  const raw = read<Partial<BibPrefs>>(CLAVES.biblioteca, {})
   const panel = Number(raw.panel)
   return {
     layout: raw.layout === 'list' ? 'list' : 'grid',
@@ -64,25 +107,22 @@ export const loadBibPrefs = (): BibPrefs => {
     visit: typeof raw.visit === 'string' ? raw.visit : '',
   }
 }
-export const saveBibPrefs = (p: BibPrefs) => write(BIB_KEY, p)
+export const saveBibPrefs = (p: BibPrefs) => write(CLAVES.biblioteca, p)
 
-const LIMPIEZA_KEY = 'orq.limpieza.dias'
 export const loadLimpiezaDias = (): number | null => {
-  const n = read<number | null>(LIMPIEZA_KEY, null)
+  const n = read<number | null>(CLAVES.limpiezaDias, null)
   return typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 30 ? n : null
 }
-export const saveLimpiezaDias = (n: number) => write(LIMPIEZA_KEY, n)
+export const saveLimpiezaDias = (n: number) => write(CLAVES.limpiezaDias, n)
 
-const BUSCADOR_KEY = 'orq.buscador.recientes'
 export const loadRecientes = (): string[] => {
-  const raw = read<unknown>(BUSCADOR_KEY, [])
+  const raw = read<unknown>(CLAVES.buscadorRecientes, [])
   return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, 6) : []
 }
-export const saveRecientes = (ids: string[]) => write(BUSCADOR_KEY, ids)
+export const saveRecientes = (ids: string[]) => write(CLAVES.buscadorRecientes, ids)
 
-const LOGO_KEY = 'orq.logo'
 export const loadLogo = (): LogoVariant => {
-  const v = read<unknown>(LOGO_KEY, DEFAULT_LOGO)
+  const v = read<unknown>(CLAVES.logo, DEFAULT_LOGO)
   return isLogoVariant(v) ? v : DEFAULT_LOGO
 }
-export const saveLogo = (v: LogoVariant) => write(LOGO_KEY, v)
+export const saveLogo = (v: LogoVariant) => write(CLAVES.logo, v)

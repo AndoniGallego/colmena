@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { desktop } from '../lib/viewport'
+import { CLAVES, guardarTexto, leerTexto } from '../lib/storage'
 import {
   ConexionVivo,
   MSG_SESION_VENCIDA,
@@ -10,10 +11,10 @@ import {
   type EstadoVivo,
   type FotoVivo,
 } from '../lib/vivo'
+import { formatClock } from '../lib/formato'
 import { gsap, isSoft, useGsap } from '../motion'
 import {
   debeAbrirPin,
-  formatoVentana,
   agrupadorEntrada,
   manejarErrorEscritura,
   mensajeEntrada,
@@ -31,7 +32,6 @@ import Icon from './Icon.vue'
 import LogoLoader from './LogoLoader.vue'
 import TerminalPinSheet from './TerminalPinSheet.vue'
 
-const LETRA_KEY = 'colmena.vivo.letra'
 const LETRA_MIN = 8
 const LETRA_MAX = 20
 
@@ -75,26 +75,18 @@ let themeObs: MutationObserver | null = null
 const letraDefault = () => (desktop.value ? 13 : 11)
 
 function leerLetra(): number {
-  try {
-    const raw = localStorage.getItem(LETRA_KEY)
-    if (raw === null) return letraDefault()
-    const n = Number(raw)
-    if (!Number.isFinite(n)) return letraDefault()
-    return Math.min(LETRA_MAX, Math.max(LETRA_MIN, Math.round(n)))
-  } catch {
-    return letraDefault()
-  }
+  const raw = leerTexto(CLAVES.terminalVivoLetra)
+  if (raw === null) return letraDefault()
+  const n = Number(raw)
+  if (!Number.isFinite(n)) return letraDefault()
+  return Math.min(LETRA_MAX, Math.max(LETRA_MIN, Math.round(n)))
 }
 
 const letra = ref(leerLetra())
 
 function guardarLetra(n: number): void {
   letra.value = n
-  try {
-    localStorage.setItem(LETRA_KEY, String(n))
-  } catch {
-    /* noop */
-  }
+  guardarTexto(CLAVES.terminalVivoLetra, String(n))
   if (term) term.options.fontSize = n
   if (ajustarAncho.value) void nextTick(recalcularAjuste)
 }
@@ -363,7 +355,7 @@ const titulo = computed(() => vivoAbierto.value?.titulo ?? '')
 const chipClase = computed(() => estado.value)
 const rotuloChip = computed(() => textoEstado(estado.value))
 const escrituraRemota = computed(() => tconfig.value?.escritura === true)
-const relojVentana = computed(() => formatoVentana(countdown.value))
+const relojVentana = computed(() => formatClock(countdown.value))
 
 watch(countdown, (n) => {
   if (escribiendo.value && n <= 0) {
@@ -604,7 +596,7 @@ onBeforeUnmount(() => {
   font-weight: 560;
   color: var(--text-2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
 }
 .chip.en_vivo {
   color: var(--st-working);
@@ -628,7 +620,7 @@ onBeforeUnmount(() => {
 .dot {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: currentColor;
 }
 .chip.en_vivo .dot {
@@ -669,12 +661,12 @@ onBeforeUnmount(() => {
   font-size: 12px;
   font-weight: 560;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .kbd-btn[aria-pressed='true'] {
   color: var(--accent-ink);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .banda.aviso {
   color: var(--text-2);
@@ -695,13 +687,13 @@ onBeforeUnmount(() => {
 .tkey {
   height: 34px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 11px;
   font-family: var(--font-mono);
   text-transform: uppercase;
   color: var(--text-2);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .enviar-fila {
   display: flex;
@@ -717,7 +709,7 @@ onBeforeUnmount(() => {
   font-size: 14px;
   color: var(--text);
   background: var(--term-bg);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .enviar-btn {
   display: grid;
@@ -743,7 +735,7 @@ onBeforeUnmount(() => {
   border-radius: var(--r-md);
   font-size: 12px;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .zbtn {
   width: 32px;
@@ -810,7 +802,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   height: 40px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-weight: 560;
   color: var(--accent-ink);
   background: var(--accent);

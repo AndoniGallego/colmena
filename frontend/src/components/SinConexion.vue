@@ -61,7 +61,7 @@ onBeforeUnmount(() => clearInterval(tick))
   .dot i {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
+    border-radius: var(--r-circulo);
     background: var(--st-blocked);
     animation: blink 1s steps(2, jump-none) infinite;
   }

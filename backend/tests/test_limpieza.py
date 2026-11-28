@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from conftest import ORIGIN
 from orquestador import limpieza as limpieza_mod
 from orquestador.enchufe import FakeTerminales
 from orquestador.limpieza import GitNoData, LimpiezaService, run_git

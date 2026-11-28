@@ -1,16 +1,14 @@
 from __future__ import annotations
 
 import asyncio
-import errno
 import logging
 import os
-import socket
 import stat
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from orquestador.ganchos.canal import mismo_uid, preparar_directorio
+from orquestador.ganchos.canal import abrir_servidor_unix, mismo_uid
 from orquestador.guardian.lanzador import MODOS_INTERNOS, MODOS_POR_LANZAMIENTO
 from orquestador.guardian.nucleo import Escucha, Guardian
 from orquestador.guardian.protocolo import (
@@ -357,41 +355,8 @@ class ServidorGuardian:
                 pass
 
     async def abrir(self, ruta: Path) -> None:
-        preparar_directorio(ruta.parent)
-        try:
-            st = os.lstat(ruta)
-        except FileNotFoundError:
-            pass
-        else:
-            if stat.S_ISSOCK(st.st_mode):
-                ruta.unlink()
-            else:
-                raise OSError(
-                    errno.EEXIST, "La ruta del socket no es un socket unix", str(ruta)
-                )
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        umask_prev = os.umask(0o177)
-        try:
-            sock.bind(str(ruta))
-        except Exception:
-            sock.close()
-            raise
-        finally:
-            os.umask(umask_prev)
-        try:
-            os.chmod(ruta, 0o600)
-            sock.listen()
-            self._server = await asyncio.start_unix_server(
-                self._aceptar, sock=sock, limit=MAX_LINEA + 1
-            )
-            self._ruta = ruta
-        except Exception:
-            sock.close()
-            try:
-                ruta.unlink()
-            except OSError:
-                pass
-            raise
+        self._server = await abrir_servidor_unix(ruta, self._aceptar, MAX_LINEA + 1)
+        self._ruta = ruta
 
     async def cerrar(self) -> None:
         for conn in list(self._conexiones):

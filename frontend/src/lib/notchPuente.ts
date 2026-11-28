@@ -28,8 +28,11 @@ export interface Puente {
   /** Abre Colmena directo en un ítem de la Biblioteca (id de 32 hex); con otro id abre Colmena sin ítem. */
   abrirBiblioteca(item: string): void
   aviso(tipo: TipoAvisoPuente): void
-  /** Trae al frente la ventana "Reunión" (la abre si hace falta). */
-  mostrarReunion(): void
+  /** Trae al frente la ventana "Reunión" (la abre si hace falta); si estaba en el notch, sale con vuelo si `animar`. */
+  /** `punto`: centro de la pastilla tocada (px CSS de la ventana del notch), de donde sale la abejita. */
+  mostrarReunion(animar?: boolean, punto?: [number, number]): void
+  /** Si la ventana "Reunión" está guardada en el notch. */
+  ventanaEnNotch(): Promise<boolean>
 }
 
 const ITEM_BIBLIOTECA = /^[0-9a-f]{32}$/
@@ -40,6 +43,15 @@ export const MARGEN_Y = 16
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
 export type RectPastillaForma = { x: number; y: number; ancho: number; alto: number; radio: number }
+
+/**
+ * Qué pedirle a la app al terminar el morph de la pastilla, en orden. Al encoger, la región nueva va
+ * antes que el tamaño: con el orden al revés hay un cuadro en que la ventana ya cambió y la región
+ * vieja deja ver más de lo pintado (el destello blanco alrededor de la pastilla).
+ */
+export function pasosFinMorph(despues: { ancho: number; alto: number } | null): Array<'forma' | 'tamano'> {
+  return despues ? ['forma', 'tamano'] : ['forma']
+}
 
 /** Unión de dos rectángulos lógicos; el radio es el mayor de los dos. */
 export function formaPara(a: RectPastillaForma, b?: RectPastillaForma): RectPastillaForma {
@@ -107,6 +119,16 @@ export function escuchar(evento: string, cb: () => void, w: Window = window): Pr
   )
 }
 
+/** Como `escuchar`, pero entrega el `payload` del evento. */
+export function escucharDato(evento: string, cb: (payload: unknown) => void, w: Window = window): Promise<boolean> {
+  const listen = w.__TAURI__?.event?.listen
+  if (typeof listen !== 'function') return Promise.resolve(false)
+  return listen(evento, (e) => cb((e as { payload?: unknown } | null)?.payload)).then(
+    () => true,
+    () => false,
+  )
+}
+
 /** Avisa a la app de Windows; no hace nada fuera del programa. */
 export function emitir(evento: string, w: Window = window): void {
   const emit = w.__TAURI__?.event?.emit
@@ -155,9 +177,18 @@ export function crearPuente(w: Window = window): Puente {
       if (!enPrograma) return
       invoke!('mostrar_aviso', { tipo }).catch(() => undefined)
     },
-    mostrarReunion() {
+    mostrarReunion(animar, punto) {
       if (!enPrograma) return
-      invoke!('reunion_mostrar_ventana').catch(() => undefined)
+      const args = punto ? { animar: animar ?? true, punto } : { animar: animar ?? true }
+      invoke!('reunion_mostrar_ventana', args).catch(() => undefined)
+    },
+    async ventanaEnNotch() {
+      if (!enPrograma) return false
+      try {
+        return (await invoke!('reunion_ventana_en_notch')) === true
+      } catch {
+        return false
+      }
     },
   }
 }

@@ -13,7 +13,7 @@ from .enchufe import GrupoRequerido, Ilegible, InfoProceso, TerminalesError, com
 from .locks import PaneLocks
 from .nueva_tarea import estado_copia
 from .terminales import AGENT_PROCS, parse_process
-from .traspaso import CONTROL_RE, FALLO_TERMINAL, ID_RE, TraspasoError, _need_id, _now
+from .dominio import ahora_iso, CONTROL_RE, exigir_id, FALLO_TERMINAL, TraspasoError
 
 MAX_PANES = 12
 BLOCKING = {"working", "blocked", "unknown", "fondo"}
@@ -111,7 +111,7 @@ class CierreService:
             raise TraspasoError(403, "Ese tab del workspace protegido tiene una sesión de Claude")
 
     def _view(self, snapshot: dict, body: PreviewBody) -> dict:
-        target_id = _need_id(body.target_id, "target_id")
+        target_id = exigir_id(body.target_id, "target_id")
         target = self._target(snapshot, body.tipo, target_id)
         if target is None:
             raise TraspasoError(404, "Ya no está abierto")
@@ -236,7 +236,7 @@ class CierreService:
     async def execute(self, body: CierreBody, guardado: str = "saltado", forzar: bool = False, solo_unknown: bool = False) -> dict:
         if body.id in self._inflight or self._already_done(body.id):
             raise TraspasoError(409, "Ya se cerró")
-        _need_id(body.target_id, "target_id")
+        exigir_id(body.target_id, "target_id")
         self._inflight.add(body.id)
         try:
             async with self.locks.structure:
@@ -314,7 +314,7 @@ class CierreService:
         else:
             result["closed_workspace_id"] = body.target_id
         if body.origen == "jefe":
-            event = {"id": uuid.uuid4().hex, "role": "event", "ts": _now(),
+            event = {"id": uuid.uuid4().hex, "role": "event", "ts": ahora_iso(),
                      "text": f"Cerré {body.tipo} {CONTROL_RE.sub(' ', label)[:200]}"}
             result["event"] = event
         return result
@@ -342,7 +342,7 @@ class CierreService:
     def _record(self, body: CierreBody, label: str, sesiones: list, ok: bool, error: str = "",
                 guardado: str = "saltado") -> None:
         entry = {"id": body.id, "tipo": body.tipo, "target_id": body.target_id,
-                 "label": CONTROL_RE.sub(" ", label)[:200], "origen": body.origen, "ts": _now(), "ok": ok,
+                 "label": CONTROL_RE.sub(" ", label)[:200], "origen": body.origen, "ts": ahora_iso(), "ok": ok,
                  "sesiones": sesiones, "guardado": guardado}
         if body.lote_id:
             entry["lote_id"] = body.lote_id

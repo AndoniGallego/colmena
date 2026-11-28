@@ -14,6 +14,7 @@ from typing import Any, Awaitable, Callable
 
 from .mensaje import MensajeBody
 from .mostrar import PREGUNTA_MOSTRAR_MAX
+from .bloques import LIMITES, de_tipos
 
 log = logging.getLogger(__name__)
 
@@ -45,9 +46,10 @@ DENY_POR_REPO = ("/**/.env*", "/**/secret*", "/**/*credentials*")
 
 PREGUNTA_MAX = 3900
 CAPTURAS = "capturas"
-TEXTO_MAX = 1200
-ARCHIVOS_MAX = 8
-ARCHIVO_MAX = 200
+_L = LIMITES["copiloto"]
+TEXTO_MAX = _L["texto"]
+ARCHIVOS_MAX = _L["archivos"]
+ARCHIVO_MAX = _L["archivo"]
 LINEA_MAX = 400
 ID_MAX = 64
 MARCA_ID = "{{linea-id}}"
@@ -69,7 +71,6 @@ REGLA = (
 TEMA_MAX = 200  # igual que reunion.TEMA_MAX (importarlo sería circular)
 _CONTROL_RE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f  ‎‏‪-‮⁦-⁩]")
 _TAG_RE = re.compile(r"<\s*(/?)\s*charla\s*>", re.IGNORECASE)
-_BLOQUE_RE = re.compile(r"```copiloto[ \t]*\r?\n(.*?)\r?\n?```", re.DOTALL)
 _ID_RE = re.compile(r"[^A-Za-z0-9_-]")
 
 
@@ -340,9 +341,9 @@ def leer_respuesta(texto: str, linea_id: str) -> dict | None:
     if not isinstance(texto, str):
         return None
     elegido: dict | None = None
-    for m in _BLOQUE_RE.finditer(texto):
+    for b in de_tipos(texto.replace("\r\n", "\n"), ("copiloto",), permisivo=True):
         try:
-            datos = json.loads(m.group(1))
+            datos = json.loads(b.cuerpo)
         except ValueError:
             continue
         if isinstance(datos, dict) and datos.get("linea") == linea_id:

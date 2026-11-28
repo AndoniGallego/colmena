@@ -9,10 +9,12 @@ const h = vi.hoisted(() => ({
 }))
 
 vi.mock('../../state/guia', async () => {
-  const { ref } = await import('vue')
+  const { computed, ref } = await import('vue')
   const real = await vi.importActual<typeof import('../../state/guia')>('../../state/guia').catch(() => null)
+  const guia = ref({ estado: 'vacia', guia: null, paso: 0, total: 0, texto: '', sigue: false })
   return {
-    guia: ref({ estado: 'vacia', guia: null, paso: 0, total: 0, texto: '', sigue: false }),
+    guia,
+    mirando: computed(() => guia.value.estado === 'mirando' || guia.value.estado === 'preparando'),
     preguntaGuia: ref(''),
     guiaActiva: real?.guiaActiva,
     seguirViva: real?.seguirViva,
@@ -23,7 +25,7 @@ vi.mock('../../state/guia', async () => {
     terminar: h.terminar,
   }
 })
-vi.mock('../../state/notch', () => ({ modo: { value: 'cerrado' } }))
+vi.mock('../../state/notchEstado', () => ({ modo: { value: 'cerrado' } }))
 vi.mock('../../state/reunion', () => ({ reunion: { value: {} }, enCurso: () => false }))
 
 const { guia, preguntaGuia } = await import('../../state/guia')
@@ -33,7 +35,8 @@ const fuente = (await import('./NotchGuia.vue?raw')).default as string
 const poner = (p: Partial<{ estado: string; guia: number | null; paso: number; total: number; texto: string; sigue: boolean }>) => {
   guia.value = { estado: 'vacia', guia: null, paso: 0, total: 0, texto: '', sigue: false, ...p } as never
 }
-const botones = (w: ReturnType<typeof mount>) => w.findAll('button').map((b) => b.text())
+const botones = (w: ReturnType<typeof mount>) => w.findAll('button').map((b) => b.attributes('aria-label') ?? b.text())
+const estilos = () => fuente.slice(fuente.indexOf('<style'))
 
 describe('NotchGuia', () => {
   beforeEach(() => {
@@ -91,6 +94,17 @@ describe('NotchGuia', () => {
     w.unmount()
   })
 
+  it('cuando termina de mirar, el foco vuelve al campo', async () => {
+    poner({ estado: 'mirando', guia: 1 })
+    const w = mount(NotchGuia, { attachTo: document.body })
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    expect(document.activeElement).toBe(document.body)
+    poner({ estado: 'paso', guia: 1, paso: 2, total: 3, texto: 'Tocá Guardar' })
+    await w.vm.$nextTick()
+    expect(document.activeElement).toBe(w.get('input').element)
+    w.unmount()
+  })
+
   it('al desmontarse deja de escuchar el foco de la ventana', () => {
     const otro = document.createElement('button')
     document.body.appendChild(otro)
@@ -113,8 +127,51 @@ describe('NotchGuia', () => {
     poner({ estado: 'mirando', guia: 1 })
     const w = mount(NotchGuia)
     expect(w.get('input').attributes('disabled')).toBeDefined()
-    expect(w.get('[role=status]').text()).toBe('Mirando la ventana…')
+    expect(w.get('[role=status]').text()).toBe('Mirando la pantalla…')
     expect(botones(w)).toEqual(['Salir'])
+  })
+
+  it('mirando: la barra dice que mira la pantalla, el punto late y el anuncio no se duplica', () => {
+    poner({ estado: 'mirando', guia: 1 })
+    const w = mount(NotchGuia)
+    expect(w.get('.campo').classes()).toContain('mirando')
+    expect(w.get('.punto').classes()).toContain('late')
+    expect(w.get('.cabeza .titulo').text()).toBe('Mirando la pantalla…')
+    expect(w.get('.cabeza .titulo').attributes('aria-hidden')).toBe('true')
+    expect(w.findAll('[role=status]')).toHaveLength(1)
+  })
+
+  it('en reposo el punto no late y la barra dice Guía', () => {
+    poner({ estado: 'vacia' })
+    const w = mount(NotchGuia)
+    expect(w.get('.campo').classes()).not.toContain('mirando')
+    expect(w.get('.punto').classes()).not.toContain('late')
+    expect(w.get('.cabeza .titulo').text()).toBe('Guía')
+    expect(w.get('input').attributes('placeholder')).toBe('¿Qué querés hacer?')
+  })
+
+  it('con un paso la barra muestra Guía · Paso n/total', () => {
+    poner({ estado: 'paso', guia: 1, paso: 2, total: 5, texto: 'Tocá Configuración' })
+    const w = mount(NotchGuia)
+    expect(w.get('.cabeza .titulo').text().replace(/\s+/g, ' ')).toBe('Guía · Paso 2/5')
+    expect(w.get('.cabeza .num').text()).toBe('2/5')
+    expect(w.get('.estado .cuerpo').text()).toBe('Tocá Configuración')
+    expect(w.get('.punto').classes()).not.toContain('late')
+  })
+
+  it('durante la guía el campo invita a otra cosa', () => {
+    poner({ estado: 'paso', guia: 1, paso: 1, total: 2, texto: 'Tocá Archivo' })
+    const w = mount(NotchGuia)
+    expect(w.get('input').attributes('placeholder')).toBe('¿Otra cosa?')
+    expect(w.get('input').attributes('aria-label')).toBe('¿Otra cosa?')
+  })
+
+  it('Salir es un ícono en la barra con nombre accesible', () => {
+    poner({ estado: 'paso', guia: 1, paso: 1, total: 2, texto: 'Tocá Archivo' })
+    const w = mount(NotchGuia)
+    const salir = w.get('.cabeza button.salir')
+    expect(salir.attributes('aria-label')).toBe('Salir')
+    expect(salir.find('svg').exists()).toBe(true)
   })
 
   it('preparando: campo deshabilitado', () => {
@@ -128,11 +185,11 @@ describe('NotchGuia', () => {
     poner({ estado: 'paso', guia: 1, paso: 1, total: 3, texto: 'Tocá Archivo' })
     const w = mount(NotchGuia)
     expect(w.get('[role=status]').text()).toBe('Paso 1 de 3: Tocá Archivo')
-    expect(botones(w)).toEqual(['Hecho, siguiente', 'Salir'])
+    expect(botones(w)).toEqual(['Salir', 'Hecho, siguiente'])
     expect(w.get('input').attributes('disabled')).toBeUndefined()
-    await w.findAll('button')[0].trigger('click')
+    await w.get('button.sig').trigger('click')
     expect(h.siguiente).toHaveBeenCalledTimes(1)
-    await w.findAll('button')[1].trigger('click')
+    await w.get('button.salir').trigger('click')
     expect(h.terminar).toHaveBeenCalledTimes(1)
   })
 
@@ -155,7 +212,7 @@ describe('NotchGuia', () => {
   it('con error que deja seguir se puede reintentar y salir', () => {
     poner({ estado: 'error', guia: 2, sigue: true, texto: 'No me respondió: tocá Hecho, siguiente de nuevo' })
     const w = mount(NotchGuia)
-    expect(botones(w)).toEqual(['Hecho, siguiente', 'Salir'])
+    expect(botones(w)).toEqual(['Salir', 'Hecho, siguiente'])
   })
 
   it('con error que terminó la guía no hay botones de paso', () => {
@@ -164,11 +221,11 @@ describe('NotchGuia', () => {
     expect(botones(w)).toEqual([])
   })
 
-  it('mirando respeta movimiento reducido y las zonas táctiles no se pisan', () => {
-    const css = fuente.slice(fuente.indexOf('<style'))
-    expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.estado\.loop\s*\{[^}]*animation:\s*none/)
-    expect(fuente).toMatch(/class="estado"|:class="\{[^}]*loop: ocupada/)
-    expect(css).toMatch(/button:active\s*\{[^}]*scale/)
+  it('mirando respeta movimiento reducido: el punto no late', () => {
+    const css = estilos()
+    expect(css).toMatch(/\.punto\.late\s*\{[^}]*animation:\s*latido 1\.8s/)
+    expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.punto\.late\s*\{[^}]*animation:\s*none/)
+    expect(css).toMatch(/button:active[^{]*\{[^}]*scale/)
   })
 
   it('saliendo: la cajita anima su salida y no toma el teclado', () => {
@@ -192,8 +249,23 @@ describe('NotchGuia', () => {
     expect(css).not.toMatch(/transition:\s*all/)
   })
 
-  it('el botón principal combina con la abejita (lima)', () => {
-    const css = fuente.slice(fuente.indexOf('<style'))
-    expect(css).toMatch(/\.primaria\s*\{[^}]*background:\s*var\(--accent\)/)
+  it('una sola superficie: sin degradé, sin borde lima y sin botones rellenos', () => {
+    const css = estilos()
+    expect(css).not.toMatch(/--accent-soft|--accent-line|linear-gradient|\.primaria/)
+    expect(css).toMatch(/\.cabeza\s*\{[^}]*border-bottom:\s*1px solid var\(--line\)/)
+  })
+
+  it('el lima queda solo para el foco de teclado, y con mouse no hay anillo', () => {
+    const css = estilos()
+    const bloques = css.split('}').filter((x) => x.includes('var(--accent)'))
+    expect(bloques.length).toBeGreaterThan(0)
+    for (const x of bloques) expect(x.slice(0, x.indexOf('{'))).toContain(':focus-visible')
+    expect(css).toMatch(/:focus:not\(:focus-visible\)\s*\{[^}]*outline:\s*none/)
+  })
+
+  it('Salir pasa a rojo solo con hover', () => {
+    const css = estilos()
+    expect(css).toMatch(/\.salir\s*\{[^}]*color:\s*var\(--text-3\)/)
+    expect(css).toMatch(/hover: hover[\s\S]*\.salir:hover[^{]*\{[^}]*color:\s*var\(--danger\)[^}]*background:\s*var\(--danger-soft\)/)
   })
 })

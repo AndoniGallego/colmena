@@ -11,15 +11,18 @@ from pathlib import Path
 from typing import Awaitable, Callable, Optional
 from urllib.parse import quote
 
+from . import git_seguro
 from . import kit_trabajo
 from . import envio_sesion
+from .estado_sesiones import agentes_del_tablero
 from .avisos import SESSION_RE
-from .config import Config, private_write
+from .almacen import leer_json, private_write
+from .config import Config
 from .mensaje import MAX_TEXT
 from .redaccion import redactar_basico
 from .transcript import mr_creados_glab_en_transcript
 
-log = logging.getLogger("orquestador.mrs")
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -92,6 +95,8 @@ API_PATH_RE = re.compile(r"^(?:merge_requests|projects/[A-Za-z0-9_.-]{1,100}(?:%
                          r"projects/\d{1,12}(?:/[A-Za-z0-9_.%-]{1,300}){0,6})(?:\?[A-Za-z0-9_=&%.-]{0,300})?$")
 REF_RE = re.compile(r"^(\d{1,12}):(\d{1,9})$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+MANDADO_RE = re.compile(r"^\d{1,12}:\d{1,9}:\d{1,15}$")
+MAX_MANDADOS = 200
 HILO_RE = re.compile(r"^[0-9a-f]{8,64}$")
 STATUS_RE = re.compile(r"\b([45]\d\d)\b")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -224,7 +229,19 @@ async def real_runner(args: list, stdin: Optional[bytes] = None, cwd: Optional[s
 
 
 async def real_local(args: list, cwd: Optional[str] = None) -> tuple:
+    if args and args[0] == "git":
+        # El cwd es el de una sesión: nada de su config de git puede ejecutar programas (mismo blindaje que Cambios).
+        try:
+            extra = tuple(await git_seguro.filtros(cwd, GIT_TIMEOUT))
+        except git_seguro.ConfigRara:
+            return 128, b"", b"config de git rara: no se lee"
+        return await _exec(git_seguro.comando(args[1:], extra), None, cwd, git_seguro.entorno(), GIT_TIMEOUT)
     return await _exec(args, None, cwd, git_env(), GIT_TIMEOUT)
+
+
+async def real_script_repo(args: list, cwd: Optional[str] = None) -> tuple:
+    """Un script (el del kit) que corre git sobre el repo de una sesión: con el entorno fijo de git_seguro."""
+    return await _exec(args, None, cwd, git_seguro.entorno(), GIT_TIMEOUT)
 
 
 def _error_from(rc: int, out: bytes, err: bytes) -> GitlabError:
@@ -419,6 +436,7 @@ class MrsService:
         self.enviar_origen: Optional[Callable[[str, str, str, str], Awaitable]] = None
         self._pedidos: dict = {}
         self._transcript_scan_cache: dict = {}
+        self.vigilancia = None
 
     @property
     def habilitado(self) -> bool:
@@ -440,12 +458,10 @@ class MrsService:
     # ---------- estado persistido ----------
     def _load(self) -> dict:
         base = {"sembrado": False, "fallados": [], "aprobadores": {}, "avisado_nota": {}, "visto": {}, "revisiones": [],
-                "pausas": {}, "creados": {}, "creados_v": CREADOS_V}
-        try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return base
-        if not isinstance(raw, dict):
+                "pausas": {}, "creados": {}, "creados_v": CREADOS_V, "vigilar": True, "auto_mandar": {},
+                "fallo_avisado": [], "mandados": {}}
+        raw = leer_json(self.path, dict, tragar_oserror=True)
+        if raw is None:
             return base
         out = dict(base)
         out["sembrado"] = raw.get("sembrado") is True
@@ -476,6 +492,18 @@ class MrsService:
                     continue
                 creados.append((k, v))
         out["creados"] = dict(creados[-300:]) if raw.get("creados_v") == CREADOS_V else {}
+        out["vigilar"] = raw.get("vigilar") is not False
+        src = raw.get("auto_mandar")
+        out["auto_mandar"] = {k: True for k, v in src.items() if parse_ref(k) and v is True} if isinstance(src, dict) else {}
+        src = raw.get("fallo_avisado")
+        out["fallo_avisado"] = [x for x in src if isinstance(x, int) and _int(x)][-300:] if isinstance(src, list) else []
+        mandados: list = []
+        src = raw.get("mandados")
+        if isinstance(src, dict):
+            for k, v in src.items():
+                if isinstance(k, str) and MANDADO_RE.match(k) and isinstance(v, dict):
+                    mandados.append((k, {"a": _str(v.get("a"), 120), "ts": _int(v.get("ts"))}))
+        out["mandados"] = dict(mandados[-MAX_MANDADOS:])
         return out
 
     def _save(self) -> None:
@@ -509,13 +537,20 @@ class MrsService:
             return
         self._wake = asyncio.Event()
         while True:
+            normal = INTERVALO_PRESENTE if self.presente() else INTERVALO_AUSENTE
             try:
-                await self.refresh()
+                # Con pipelines vigilados, las vueltas entre refrescos completos piden solo esos MRs.
+                if self.vigilancia is not None and self.actualizado and self.clock() - self.actualizado < normal \
+                        and self.vigilancia.rapido():
+                    await self.vigilancia.vuelta_rapida()
+                else:
+                    await self.refresh()
             except Exception as exc:
                 log.warning("refresco de MRs falló: %s", type(exc).__name__)
             self._wake.clear()
+            espera = self.vigilancia.intervalo(normal) if self.vigilancia is not None else normal
             try:
-                await asyncio.wait_for(self._wake.wait(), INTERVALO_PRESENTE if self.presente() else INTERVALO_AUSENTE)
+                await asyncio.wait_for(self._wake.wait(), espera)
             except asyncio.TimeoutError:
                 pass
 
@@ -547,6 +582,11 @@ class MrsService:
             await self._eventos(items, listados)
             self.items = items
             self.actualizado_wall = int(time.time())
+            if self.vigilancia is not None:
+                try:
+                    await self.vigilancia.tras_refresh()
+                except Exception as exc:
+                    log.warning("vigilancia de pipelines falló: %s", type(exc).__name__)
         self.actualizado = self.clock()
         self._notificar()
 
@@ -694,7 +734,10 @@ class MrsService:
         sesiones = await self.sesiones() if self.habilitado else {}
         return {"items": self.items, "error": self.error, "actualizado": self.actualizado_wall,
                 "refrescando": self.refrescando, "disponible": self.disponible(), "habilitado": self.habilitado,
-                "sesiones": sesiones, "version": self.version}
+                "sesiones": sesiones, "version": self.version,
+                "vigilar": self.estado.get("vigilar") is not False,
+                "vigilados": self.vigilancia.vigilados() if self.vigilancia is not None else [],
+                "auto_mandar": sorted(self.estado.get("auto_mandar") or {})}
 
     async def detalle(self, pid: int, iid: int) -> dict:
         item = await self._exigir(pid, iid)
@@ -721,7 +764,8 @@ class MrsService:
                              "etapa": _str(j.get("stage"), 80), "estado": PIPE_ESTADOS.get(status, "sin"),
                              "status": _str(status, 30), "url": _url(j.get("web_url"), self.gitlab.url_prefix),
                              "duracion": round(j["duration"]) if isinstance(j.get("duration"), (int, float)) else 0,
-                             "reintentable": status in ("failed", "canceled"), "permitido_fallar": j.get("allow_failure") is True})
+                             "reintentable": status in ("failed", "canceled"), "permitido_fallar": j.get("allow_failure") is True,
+                             "mandado": (self.estado.get("mandados") or {}).get(f"{ref_de(pid, iid)}:{_int(j.get('id'))}")})
         hilos = []
         actividad = []
         resumen = _notas_resumen(disc, self._yo())
@@ -865,7 +909,7 @@ class MrsService:
         if self.enviar is None:
             raise GitlabError(503, "No puedo hablarle a las sesiones")
         key = ref_de(pid, iid)
-        agentes = {a.get("session_id"): a for a in self._agentes() if a.get("session_id") and a.get("pane_id")}
+        agentes = {a.get("session_id"): a for a in agentes_del_tablero(self.board()) if a.get("session_id") and a.get("pane_id")}
         asociadas = await self.sesiones()
         sids = [sid for sid, ref in asociadas.items() if ref == key and sid in agentes]
         if not sids:
@@ -900,7 +944,7 @@ class MrsService:
         """Sesiones de Claude abiertas a las que se puede mandar algo de este MR; la sugerida es la asociada a su rama."""
         await self._exigir(pid, iid)
         key = ref_de(pid, iid)
-        agentes = {a["session_id"]: a for a in self._agentes()
+        agentes = {a["session_id"]: a for a in agentes_del_tablero(self.board())
                    if a.get("session_id") and a.get("pane_id") and a.get("kind", "claude") == "claude"}
         asociadas = await self.sesiones()
         sids_asoc = [sid for sid, ref in asociadas.items() if ref == key and sid in agentes]
@@ -976,8 +1020,17 @@ class MrsService:
         if len(texto) > MAX_TEXT:
             tope = max(0, tope - (len(texto) - MAX_TEXT) - 1)
             texto = armar(tope)
-        return await self._enviar_unico((ref_de(pid, iid), f"job:{job_id}", session_id), agente, texto,
-                                        f"mrj-{pid}-{iid}-{job_id}-{uuid.uuid4().hex[:8]}", "mr-job")
+        out = await self._enviar_unico((ref_de(pid, iid), f"job:{job_id}", session_id), agente, texto,
+                                       f"mrj-{pid}-{iid}-{job_id}-{uuid.uuid4().hex[:8]}", "mr-job")
+        mandados = self.estado.setdefault("mandados", {})
+        clave = f"{ref_de(pid, iid)}:{job_id}"
+        mandados.pop(clave, None)
+        mandados[clave] = {"a": envio_sesion.linea_unica(agente.get("title") or "", 120) or "la sesión",
+                           "ts": int(time.time())}
+        while len(mandados) > MAX_MANDADOS:
+            mandados.pop(next(iter(mandados)))
+        self._save()
+        return out
 
     async def mandar_hilo(self, pid: int, iid: int, hilo_id: str, session_id: str) -> dict:
         """Le manda a una sesión los últimos comentarios de un hilo del MR. Solo recibe ids."""
@@ -1040,12 +1093,6 @@ class MrsService:
             self._cwd_cache.pop(next(iter(self._cwd_cache)))
         return info
 
-    def _agentes(self):
-        for ws in (self.board() or {}).get("workspaces", []):
-            for tab in ws.get("tabs", []):
-                for agent in tab.get("agents", []):
-                    yield agent
-
     def _registrar_creador(self, ref: str, session_id: str) -> None:
         if not parse_ref(ref) or not SESSION_RE.match(session_id or ""):
             return
@@ -1083,7 +1130,7 @@ class MrsService:
             return
         by_repo_iid = {(i["repo"].lower(), i["iid"]): i["ref"] for i in self.items if i["ref"] in pending}
         changed = False
-        for agent in self._agentes():
+        for agent in agentes_del_tablero(self.board()):
             if not pending:
                 break
             sid = agent.get("session_id")
@@ -1109,10 +1156,10 @@ class MrsService:
         for i in self.items:
             por_rama.setdefault((i["repo"].lower(), i["rama"]), i["ref"])
         creados = self.estado.get("creados") or {}
-        board_sids = {a.get("session_id") for a in self._agentes() if a.get("session_id")}
+        board_sids = {a.get("session_id") for a in agentes_del_tablero(self.board()) if a.get("session_id")}
         out = {}
         sids = []
-        con_sid = [(a.get("session_id"), a.get("cwd")) for a in self._agentes() if a.get("session_id")]
+        con_sid = [(a.get("session_id"), a.get("cwd")) for a in agentes_del_tablero(self.board()) if a.get("session_id")]
         cwds = list(dict.fromkeys(c for _s, c in con_sid if isinstance(c, str) and c))
         infos = dict(zip(cwds, await asyncio.gather(*(self._repo_de(c) for c in cwds))))
         for sid, cwd in con_sid:
@@ -1152,7 +1199,7 @@ class MrsService:
 
     async def repos(self) -> list:
         vistos: dict = {}
-        cwds = [a.get("cwd") for a in self._agentes() if isinstance(a.get("cwd"), str)]
+        cwds = [a.get("cwd") for a in agentes_del_tablero(self.board()) if isinstance(a.get("cwd"), str)]
         for cwd in [*cwds, *(str(p) for p in self.repos_fijos())]:
             info = await self._repo_de(cwd)
             if info and info["path"] not in vistos:
@@ -1188,7 +1235,7 @@ class MrsService:
         script = self.flow_bin or script_flujo_git()
         if self.flow_bin is None and not Path(script).is_file():
             return ""
-        runner = self.local or real_local
+        runner = self.local or real_script_repo
         try:
             rc, out, _err = await runner([script, "--dir", repo, "target", rama], repo)
             data = json.loads(out or b"null") if rc == 0 else None
@@ -1201,7 +1248,7 @@ class MrsService:
         repos = await self.repos()
         sugerido = {"repo": "", "rama": ""}
         if session_id:
-            agent = next((a for a in self._agentes() if a.get("session_id") == session_id), None)
+            agent = next((a for a in agentes_del_tablero(self.board()) if a.get("session_id") == session_id), None)
             info = await self._repo_de(agent.get("cwd") or "") if agent else None
             if info:
                 sugerido = {"repo": info["path"], "rama": info["rama"]}

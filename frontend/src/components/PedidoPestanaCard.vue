@@ -7,6 +7,7 @@ import {
   botonPedidoPestana,
   conteoCierre,
   dondeCierre,
+  esCopiaAparte,
   hayMensajeParaClaude,
   mensajeLargo,
   nombreSesionPedidoPestana,
@@ -16,6 +17,7 @@ import {
   tituloPedidoPestana,
 } from '../lib/pedidosPestana'
 import { useNow } from '../lib/time'
+import { httpMrsApi, type MrDestino } from '../api/mrsApi'
 import Icon from './Icon.vue'
 
 const props = defineProps<{
@@ -30,7 +32,10 @@ const props = defineProps<{
   vista?: VistaCierrePedido
 }>()
 
-const emit = defineEmits<{ abrir: [id: string]; rechazar: [id: string] }>()
+const emit = defineEmits<{
+  abrir: [id: string, opciones?: { session_id: string } | { confirmo_colmena: true }]
+  rechazar: [id: string]
+}>()
 
 const now = useNow()
 const sesion = computed(() => nombreSesionPedidoPestana(props.pedido))
@@ -43,19 +48,41 @@ const trabajando = computed(() => esCierre.value && !!props.vista?.trabajando)
 const avisoTrabajo = computed(() => `${textoTrabajando(props.vista?.estados ?? [])}. Si cerrás igual, no se le pide que guarde.`)
 const conteo = computed(() => (cierre.value && cierre.value.objetivo !== 'sesion' ? conteoCierre(cierre.value) : ''))
 const nota = computed(() => !trabajando.value && esCierre.value && (cierre.value?.sesiones ?? 0) > 0)
-const botonTxt = computed(() => botonPedidoPestana(props.pedido, props.vista))
-const botonAria = computed(() => ariaAceptarPedidoPestana(props.pedido, trabajando.value ? props.vista : undefined))
+/** Pestaña, tarjeta o tarea sin ticket en el repo de Colmena: franja roja y confirmación explícita. */
+const enColmena = computed(() => props.pedido.colmena === true)
+const botonTxt = computed(() =>
+  enColmena.value ? (props.pedido.accion === 'tarea' ? 'Crear igual' : 'Abrir igual') : botonPedidoPestana(props.pedido, props.vista),
+)
+const botonAria = computed(() => {
+  const aria = ariaAceptarPedidoPestana(props.pedido, trabajando.value ? props.vista : undefined)
+  return enColmena.value ? `${aria} igual, en el repo de Colmena` : aria
+})
 const noAria = computed(() => ariaRechazarPedidoPestana(props.pedido))
 const donde = computed(() => (cierre.value ? dondeCierre(cierre.value) : ''))
 const esCursor = computed(() => props.pedido.accion === 'cursor')
 const esMensaje = computed(() => props.pedido.accion === 'mensaje')
 const esProgramada = computed(() => props.pedido.accion === 'programada')
 const esTarea = computed(() => props.pedido.accion === 'tarea')
+const mrError = computed(() => (props.pedido.accion === 'mr_error' ? props.pedido.mr_error : undefined))
+const esCopia = computed(() => esCopiaAparte(props.pedido))
+const partePedido = computed(() => {
+  const t = props.pedido.tarea
+  if (t?.base !== 'mi_rama') return 'la rama por defecto del repo'
+  const quien = t.origen_nombre?.trim()
+  return `${t.origen_rama || 'la rama de la sesión'}${quien ? ` (sesión «${quien}», solo lo commiteado)` : ''}`
+})
 const esMcp = computed(() => esMensaje.value || esProgramada.value || esTarea.value)
 const esMulti = computed(
-  () => !cualquierCierre.value && !esCursor.value && !esMcp.value && (props.pedido.pestanas?.length ?? 0) > 0,
+  () => !cualquierCierre.value && !esCursor.value && !esMcp.value && !mrError.value && (props.pedido.pestanas?.length ?? 0) > 0,
 )
-const esAbrir1 = computed(() => !cualquierCierre.value && !esCursor.value && !esMcp.value && !esMulti.value)
+const esAbrir1 = computed(
+  () => !cualquierCierre.value && !esCursor.value && !esMcp.value && !esMulti.value && !mrError.value,
+)
+const cuandoProgramada = computed(() => {
+  const p = props.pedido.programada
+  if (!p) return ''
+  return p.cuando ? `para las ${p.cuando}` : p.cuando_texto || ''
+})
 const leyo = computed(() => props.pedido.leyo_otra_sesion?.nombre?.trim() ?? '')
 const modeloCursor = computed(() => props.pedido.cursor?.modelo?.trim() ?? '')
 const cursorLargo = computed(() => mensajeLargo(props.pedido.mensaje, 6, 360))
@@ -82,7 +109,9 @@ const msgCorto = computed(() => {
 })
 
 const avisoSeguro = computed(
-  () => !cualquierCierre.value && !esCursor.value && !esMensaje.value && !esProgramada.value && hayMensajeParaClaude(props.pedido),
+  () =>
+    !cualquierCierre.value && !esCursor.value && !esMensaje.value && !esProgramada.value && !mrError.value &&
+    hayMensajeParaClaude(props.pedido),
 )
 const abiertos = ref<number[]>([])
 function tabAbierta(i: number) {
@@ -106,40 +135,122 @@ function iconoTipo(tipo: 'claude' | 'terminal') {
 
 function onAbrir() {
   if (props.busy) return
-  emit('abrir', props.pedido.id)
+  if (enColmena.value) emit('abrir', props.pedido.id, { confirmo_colmena: true })
+  else emit('abrir', props.pedido.id)
 }
 
 function onRechazar() {
   if (props.busy) return
   emit('rechazar', props.pedido.id)
 }
+
+// Pipeline fallido: mandárselo a otra sesión (las mismas que ofrece el MR) o abrir el MR en GitLab.
+const sinDuena = computed(() => !!mrError.value && !mrError.value.pane_id)
+const mrUrl = computed(() => (mrError.value?.url.startsWith('https://') ? mrError.value.url : ''))
+const otras = ref<MrDestino[]>([])
+const otrasAbierto = ref(false)
+const otrasCargando = ref(false)
+const otrasError = ref('')
+const ESTADO_SESION: Record<string, string> = { idle: 'Esperando', done: 'Terminó', working: 'Trabajando', blocked: 'Bloqueada' }
+
+async function verOtras() {
+  const m = mrError.value
+  if (!m || otrasCargando.value) return
+  if (otrasAbierto.value) {
+    otrasAbierto.value = false
+    return
+  }
+  otrasCargando.value = true
+  otrasError.value = ''
+  try {
+    const d = await httpMrsApi.destinos(`${m.project_id}:${m.iid}`)
+    otras.value = [...d.sesiones].sort((a, b) => Number(b.session_id === d.sugerida) - Number(a.session_id === d.sugerida))
+    if (!otras.value.length) otrasError.value = 'No hay una sesión de Claude abierta para mandárselo.'
+    otrasAbierto.value = otras.value.length > 0
+  } catch {
+    otrasError.value = 'No pude traer las sesiones'
+  } finally {
+    otrasCargando.value = false
+  }
+}
+
+function elegirOtra(sessionId: string) {
+  if (props.busy) return
+  emit('abrir', props.pedido.id, { session_id: sessionId })
+}
 </script>
 
 <template>
   <article class="ppc" :class="{ compact, notch, multi: esMulti }">
     <header v-if="!notch" class="top">
-      <span class="kicker"><Icon :name="cualquierCierre ? 'close' : esCursor ? 'sparkle' : 'terminal'" :size="13" /> {{ esCierre || esMcp ? tituloPedidoPestana(pedido) : esCerrar ? 'Cerrar terminal' : esCursor ? 'Trabajador Cursor' : 'Pedido de pestaña' }}</span>
+      <span class="kicker" :class="{ falla: mrError }"><Icon :name="cualquierCierre || mrError ? 'close' : esCursor ? 'sparkle' : 'terminal'" :size="13" /> {{ esCierre || esMcp || mrError ? tituloPedidoPestana(pedido) : esCerrar ? 'Cerrar terminal' : esCursor ? 'Trabajador Cursor' : 'Pedido de pestaña' }}</span>
       <span class="vence mono">{{ vence }}</span>
     </header>
-    <p class="sesion">
+    <div v-if="mrError" class="mre">
+      <p class="mre-mr">
+        <span class="mono">{{ mrError.repo_corto }} !{{ mrError.iid }}</span>
+        <span class="mre-tit">{{ mrError.titulo }}</span>
+      </p>
+      <p class="mre-job">
+        <span class="term-chip mono falla"><i class="dot" />{{ mrError.job.nombre || 'job' }}</span>
+        <span v-if="mrError.job.etapa" class="mre-etapa mono">{{ mrError.job.etapa }}</span>
+        <span v-if="mrError.mas > 0" class="mre-mas">y {{ mrError.mas }} más</span>
+        <span v-if="notch" class="vence mono sesion-vence">{{ vence }}</span>
+      </p>
+      <pre v-if="mrError.log" class="mre-log mono" tabindex="0" aria-label="Final del log del job">{{ mrError.log }}</pre>
+      <p v-if="sinDuena" class="mre-dest">La sesión que hizo el push ya no está abierta. Elegí otra o abrí el MR.</p>
+      <p v-else class="mre-dest">¿Mandarle el error a «{{ mrError.nombre_sesion }}»?</p>
+      <p class="mre-alt">
+        <button
+          type="button"
+          class="otra hit"
+          :class="{ destacada: sinDuena }"
+          :aria-expanded="otrasAbierto"
+          :disabled="busy || otrasCargando"
+          @click="verOtras"
+        >
+          {{ otrasCargando ? 'Buscando sesiones…' : 'Elegir otra sesión' }}
+        </button>
+        <a v-if="mrUrl" class="mr-link hit" :href="mrUrl" target="_blank" rel="noopener noreferrer">Abrir el MR</a>
+      </p>
+      <div v-if="otrasAbierto" class="mre-otras">
+        <p class="mre-otras-tit">¿A qué sesión se lo mando?</p>
+        <ul class="mre-lista">
+          <li v-for="s in otras" :key="s.session_id">
+            <button type="button" class="fila hit" :disabled="busy" @click="elegirOtra(s.session_id)">
+              <span class="nom">{{ s.nombre }}</span>
+              <span v-if="s.carpeta_corta" class="car mono">{{ s.carpeta_corta }}</span>
+              <i class="tag">{{ s.asociada ? 'Del MR · ' : '' }}{{ ESTADO_SESION[s.status] ?? 'Sin estado' }}</i>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <p v-if="otrasError" class="err" role="alert">{{ otrasError }}</p>
+    </div>
+    <p v-else class="sesion">
       <b>{{ sesion }}</b>
       <template v-if="esCierre"> pide cerrar una {{ objetivoTxt }}</template>
       <template v-else-if="esCerrar"> pide cerrar una terminal</template>
       <template v-else-if="esCursor"> pide un trabajador Cursor</template>
-      <template v-else-if="esMensaje"> pide mandarle un mensaje a «{{ pedido.envio?.nombre || pedido.envio?.pane_id }}»</template>
+      <template v-else-if="esMensaje"> pide mandarle un mensaje a «{{ pedido.envio?.nombre || 'otra sesión' }}»</template>
       <template v-else-if="esProgramada">
-        pide programar un mensaje para las {{ pedido.programada?.cuando }} a «{{ pedido.programada?.nombre || pedido.programada?.pane_id }}»
+        pide programar un mensaje {{ cuandoProgramada }} a «{{ pedido.programada?.nombre || 'otra sesión' }}»
       </template>
+      <template v-else-if="esCopia"> pide una sesión en una copia aparte del repo</template>
       <template v-else-if="esTarea"> pide una tarea para {{ pedido.tarea?.ticket }}</template>
       <template v-else-if="esMulti"> pide {{ pedido.pestanas!.length }} pestañas</template>
       <template v-else> pide abrir una pestaña</template>
       <span v-if="notch" class="vence mono sesion-vence">{{ vence }}</span>
     </p>
+    <p v-if="enColmena" class="colmena-aviso">
+      <Icon name="warn" :size="14" class="colmena-ico" />
+      <span>Esto es el repo de Colmena: la sesión nueva va a poder cambiar Colmena.</span>
+    </p>
     <p v-if="leyo" class="leyo">Antes de pedir esto, leyó la sesión «{{ leyo }}»</p>
     <p v-if="esMulti && resumen" class="tarjeta-nom">{{ resumen }}</p>
     <div v-if="cierre" class="term">
-      <p v-if="donde" class="term-donde mono">{{ donde }}</p>
-      <p class="term-nom">{{ cierre.label }}</p>
+      <p v-if="donde" class="term-donde">{{ donde }}</p>
+      <p class="term-nom" :title="cierre.target_id">{{ cierre.label || 'Sin nombre' }}</p>
       <p v-if="cierre.carpeta" class="term-cwd mono" :title="cierre.carpeta">{{ recortarCarpeta(cierre.carpeta, compact ? 36 : 56) }}</p>
       <span v-if="conteo" class="term-chip mono">{{ conteo }}</span>
     </div>
@@ -185,8 +296,18 @@ function onRechazar() {
         </blockquote>
       </li>
     </ul>
+    <dl v-if="esCopia" class="copia">
+      <div>
+        <dt>Rama nueva</dt>
+        <dd class="mono">{{ pedido.tarea?.rama }}</dd>
+      </div>
+      <div>
+        <dt>Parte de</dt>
+        <dd>{{ partePedido }}</dd>
+      </div>
+    </dl>
     <blockquote v-if="esMcp && pedido.mensaje.trim()" class="tab-quote cursor-quote">
-      <span class="tab-quote-et">{{ esTarea ? 'Nota para la tarea' : 'Mensaje' }} (lo escribió otra sesión)</span>
+      <span class="tab-quote-et">{{ esCopia ? 'Pedido para la copia' : esTarea ? 'Nota para la tarea' : 'Mensaje' }} (lo escribió otra sesión)</span>
       <span class="cursor-msg" :class="{ recortado: cursorLargo && !cursorAbierto }">{{ pedido.mensaje }}</span>
       <button v-if="cursorLargo" type="button" class="ver hit" @click="cursorAbierto = !cursorAbierto">
         {{ cursorAbierto ? 'Ver menos' : 'Ver todo' }}
@@ -210,7 +331,7 @@ function onRechazar() {
         type="button"
         class="btn primary hit"
         :disabled="busy"
-        :class="{ peligro: cualquierCierre }"
+        :class="{ peligro: cualquierCierre || enColmena }"
         :aria-label="botonAria"
         @click="onAbrir"
       >
@@ -250,10 +371,8 @@ function onRechazar() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: var(--t-xs);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: var(--t-sm);
+  font-weight: 500;
   color: var(--text-3);
 }
 .vence {
@@ -312,7 +431,84 @@ function onRechazar() {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.term-chip .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--st-idle); }
+.term-chip .dot { flex: none; width: 6px; height: 6px; border-radius: var(--r-circulo); background: var(--st-idle); }
+.term-chip.falla { margin-top: 0; color: var(--danger); background: var(--danger-soft); }
+.term-chip.falla .dot { background: var(--danger); }
+.kicker.falla { color: var(--danger); }
+.mre { display: grid; gap: 6px; min-width: 0; }
+.mre p { margin: 0; }
+.mre-mr { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 13px; }
+.mre-mr .mono { flex: none; color: var(--text-2); }
+.mre-tit { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.mre-job { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-3); }
+.mre-log {
+  margin: 0;
+  max-height: 9.5em;
+  padding: 8px 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+.mre-log:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mre-dest { font-size: 13px; color: var(--text-2); }
+.mre-alt { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.otra,
+.mr-link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.otra.destacada { font-weight: 600; }
+.otra:disabled { color: var(--text-4); cursor: default; }
+.otra:focus-visible,
+.mr-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-4); }
+/* En el celu, 44px de zona táctil; el margen negativo devuelve los 12px extra para no mover el diseño. */
+@media (pointer: coarse) {
+  .otra {
+    min-height: 44px;
+    margin: -6px 0;
+  }
+  .mr-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -6px 0;
+  }
+}
+.mre-otras { display: grid; gap: 6px; }
+.mre-otras-tit { font-size: 12px; color: var(--text-3); }
+.mre-lista { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.mre-lista .fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.mre-lista .fila:disabled { opacity: 0.6; cursor: default; }
+.mre-lista .nom { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.mre-lista .car { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); font-size: 12px; }
+.mre-lista .tag { margin-left: auto; flex: none; font-style: normal; font-size: 11px; color: var(--text-3); }
 .term-chip.corriendo { color: var(--st-working); background: var(--st-working-soft); }
 .term-chip.corriendo .dot { background: var(--st-working); }
 .term-chip.prompt .dot { background: var(--st-done); }
@@ -472,12 +668,51 @@ function onRechazar() {
 .aviso-trabajo-enter-from {
   opacity: 0;
 }
+.copia {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.copia div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.copia dt {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.copia dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
 .leyo {
   margin: 0;
   font-size: 12px;
   line-height: 1.35;
   color: var(--text-2);
   overflow-wrap: anywhere;
+}
+.colmena-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: var(--r-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.colmena-ico {
+  flex: none;
+  margin-top: 1px;
 }
 .seguro {
   margin: 0;
@@ -526,17 +761,9 @@ function onRechazar() {
 }
 .btn {
   min-height: 36px;
-  padding: 0 14px;
   border-radius: var(--r-pill);
   font-size: 13px;
-  font-weight: 600;
   transition: filter 0.2s, scale 0.25s var(--spring);
-}
-.btn:disabled {
-  opacity: 0.55;
-}
-.btn:active:not(:disabled) {
-  scale: var(--press-scale);
 }
 .primary {
   background: var(--accent);

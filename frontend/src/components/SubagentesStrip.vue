@@ -63,7 +63,7 @@ const now = computed(() => {
 <style scoped>
 .subs {
   margin: 0 0 6px;
-  border-radius: 16px;
+  border-radius: var(--r-card);
   background: var(--surface);
   border: 1px solid var(--line-2);
   overflow: hidden;
@@ -166,14 +166,14 @@ const now = computed(() => {
   position: relative;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--st-working);
 }
 .orb::after {
   content: '';
   position: absolute;
   inset: -4px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--st-working-soft);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--st-working) 30%, transparent);
   animation: ping 1.8s var(--ease-out) infinite;
@@ -185,7 +185,7 @@ const now = computed(() => {
 .idle {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--st-idle);
 }
 
@@ -237,7 +237,7 @@ const now = computed(() => {
   border-radius: var(--r-pill);
   font-size: var(--t-xs);
   color: var(--text-3);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .time {
   flex: none;

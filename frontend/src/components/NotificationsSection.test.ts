@@ -83,9 +83,9 @@ describe('NotificationsSection', () => {
   it('en programa de Windows muestra Probar avisos y En el notch en asks/blocked/done', async () => {
     const out = await html()
     expect(out).toContain('Probar avisos')
-    const rowAsks = out.match(/data-kind="asks"[\s\S]*?<\/div>\s*<\/div>/i)?.[0] ?? ''
-    expect(rowAsks).toContain('En el notch')
-    expect(rowAsks).toContain('Al celu')
+    expect(out).toContain('En el notch')
+    expect(out).toContain('Al celu')
+    expect(out.match(/Al celu/g)).toHaveLength(1)
   })
 
   it('muestra el interruptor Entornos con su descripción', async () => {
@@ -111,7 +111,7 @@ describe('NotificationsSection', () => {
     expect(out).toContain('aria-label="Probar el cierre del día"')
   })
 
-  it('la fila de prueba de una pieza va después de Terminal', async () => {
+  it('la opción de prueba de una pieza va después de Terminal', async () => {
     const out = await html()
     const kinds = [...out.matchAll(/data-kind="([a-z]+)"/g)].map((m) => m[1])
     expect(kinds.indexOf('demo')).toBe(kinds.indexOf('terminal') + 1)

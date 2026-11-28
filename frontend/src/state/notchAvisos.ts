@@ -12,7 +12,7 @@ import { pedidoPestanaPendiente } from './pedidosPestana'
 import { sonarTeToca } from '../lib/notchSonido'
 import { isSoft } from '../motion'
 import { auth, avisoEvent, boardState, getAvisos, pedidoPestanaEvent } from './app'
-import { modo, puente, sesiones } from './notch'
+import { modo, puente, sesiones } from './notchEstado'
 import { alSoltarRetencionAviso, filas, retenerRespuestaAviso } from './notchRespuesta'
 
 export { marcarRetenerRespuestaAviso, retenerRespuestaAviso } from './notchRespuesta'

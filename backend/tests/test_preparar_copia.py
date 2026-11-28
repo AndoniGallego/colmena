@@ -5,7 +5,7 @@ import os
 import pytest
 
 from orquestador.preparar_copia import leer_setup
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 from test_nueva_tarea import _git, repo  # noqa: F401  (fixture de repo temporal)
 

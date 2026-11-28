@@ -78,6 +78,13 @@ class _RuntimeSesion:
     titulo_anterior: str = ""
 
 
+def _como_pegado(texto: str) -> str:
+    """Con saltos de línea va como pegado (bracketed paste) para que la terminal no los tome por Enter."""
+    if "\n" not in texto:
+        return texto
+    return f"\x1b[200~{texto.replace(chr(27), '')}\x1b[201~"
+
+
 class Guardian:
     def __init__(
         self,
@@ -542,7 +549,7 @@ class Guardian:
     async def mandar_prompt(self, sesion_id: str, texto: str) -> None:
         self._exigir_texto(texto)
         proc = self._exigir_vivo(self._runtime(sesion_id))
-        proc.escribir(texto.encode("utf-8"))
+        proc.escribir(_como_pegado(texto).encode("utf-8"))
         await asyncio.sleep(0.5)
         proc.escribir(b"\r")
 

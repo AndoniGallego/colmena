@@ -7,6 +7,7 @@ vi.hoisted(() => {
 })
 
 const { init, auth, boot } = await import('./app')
+await import('./enganches')
 
 const boardVacio: Board = {
   updated_at: '',

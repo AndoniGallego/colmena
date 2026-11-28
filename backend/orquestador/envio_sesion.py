@@ -1,10 +1,10 @@
 """Armado y envío de mensajes de Colmena a una sesión. Una sola línea, ≤ MAX_TEXT, datos externos marcados."""
 import re
 
-from .board import _agents
+from .estado_sesiones import agentes_del_tablero
 from .mensaje import MAX_TEXT, MensajeBody, MensajeService
 from .redaccion import redactar_basico
-from .traspaso import CONTROL_RE, TraspasoError
+from .dominio import CONTROL_RE, TraspasoError
 
 SEP = " ⏎ "
 ABRE = "<<<DATOS EXTERNOS"
@@ -50,4 +50,4 @@ async def mandar(mensajes: MensajeService, *, pane_id: str, texto: str, origen: 
 
 
 def agente_por_sesion(board: dict | None, session_id: str) -> dict | None:
-    return next((a for a in _agents(board or {}) if a.get("session_id") == session_id), None)
+    return next((a for a in agentes_del_tablero(board or {}) if a.get("session_id") == session_id), None)

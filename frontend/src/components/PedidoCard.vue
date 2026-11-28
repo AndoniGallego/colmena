@@ -37,9 +37,9 @@ function onSiempre() {
 <template>
   <div class="pc stagger">
     <div class="top">
-      <span class="kicker mono">permiso</span>
+      <span class="kicker">Permiso</span>
       <span class="tool mono">{{ pedido.herramienta }}</span>
-      <span v-if="done" class="stamp mono"><Icon name="check" :size="12" /> Respondido</span>
+      <span v-if="done" class="stamp"><Icon name="check" :size="12" /> Respondido</span>
     </div>
     <h2 class="title">Quiere usar {{ pedido.herramienta }}</h2>
     <pre v-if="detalle" class="code mono">{{ detalle }}</pre>
@@ -82,15 +82,14 @@ function onSiempre() {
 }
 .kicker {
   font-size: var(--t-xs);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   font-weight: 600;
   color: var(--st-blocked);
 }
 .tool {
   font-size: 11px;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   color: var(--text-3);
   background: var(--bg-2);
   border: 1px solid var(--line);
@@ -101,11 +100,10 @@ function onSiempre() {
   align-items: center;
   gap: 5px;
   font-size: var(--t-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--st-done);
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   border: 1px solid color-mix(in srgb, var(--st-done) 45%, transparent);
 }
 .title {
@@ -151,7 +149,7 @@ function onSiempre() {
   width: 100%;
   resize: none;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font: inherit;
   font-size: 16px;
   line-height: 1.45;
@@ -189,19 +187,15 @@ function onSiempre() {
   gap: 8px;
 }
 .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
   height: 46px;
   padding: 0 16px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 15px;
   font-weight: 620;
 }
 .btn:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
 }
 .primary {
   background: var(--accent);
@@ -210,14 +204,14 @@ function onSiempre() {
 .ghost {
   color: var(--text-2);
   background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
 }
 .always {
   height: 40px;
   font-size: var(--t-lg);
   color: var(--st-blocked);
   background: transparent;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-blocked) 40%, transparent);
+  box-shadow: var(--sombra-aro-bloqueado);
 }
 @media (min-width: 640px) {
   .actions {

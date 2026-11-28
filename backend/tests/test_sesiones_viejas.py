@@ -1,14 +1,12 @@
 import json
 import time
-import uuid
 from pathlib import Path
 
 import pytest
 from conftest import ORIGIN, PIN, make_snapshot
 from orquestador.enchufe.fake import FakeTerminales
-from orquestador.enchufe.modelo import Espacio, Linea, Lanzamiento, Sesion, Tablero
+from orquestador.enchufe.modelo import Espacio, Linea, Sesion, Tablero
 from orquestador.enchufe.mux import Mux
-from orquestador.nueva_terminal import validar_carpeta
 from orquestador.sesiones_viejas import SesionesViejas
 from orquestador.uso_claude import project_key
 

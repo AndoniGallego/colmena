@@ -302,6 +302,23 @@ def test_glab_mr_create_en_busqueda_no_cuenta(tmp_path, cmd):
     assert mr_creados_glab_en_transcript(p) == []
 
 
+def test_items_de_usuario_y_claude_llevan_uuid_y_las_herramientas_no(tmp_path):
+    p = tmp_path / f"{SID}.jsonl"
+    lines = [
+        {"type": "user", "uuid": "u-1", "message": {"content": "hola"}},
+        {"type": "assistant", "uuid": "a-1", "message": {"content": [{"type": "text", "text": "uno"}]}},
+        {"type": "assistant", "uuid": "a-2", "message": {"content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/a"}}]}},
+        {"type": "attachment", "uuid": "q-1", "timestamp": "t", "attachment": {
+            "type": "queued_command", "prompt": "en cola", "commandMode": "prompt", "humanTurn": True}},
+        {"type": "user", "message": {"content": "sin uuid"}},
+    ]
+    p.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    items = parse_items(p)
+    assert [(i["kind"], i.get("uuid")) for i in items] == [
+        ("user", "u-1"), ("claude", "a-1"), ("tool", None), ("user", "q-1"), ("user", None)]
+
+
 def test_pending_con_un_resultado_grande_en_paralelo(tmp_path):
     from orquestador.transcript import parse_pending
     p = tmp_path / "s.jsonl"

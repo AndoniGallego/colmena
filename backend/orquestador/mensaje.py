@@ -9,10 +9,11 @@ from pydantic import BaseModel, Field
 
 from .enchufe import TerminalesError, como_snapshot
 from .locks import PaneLocks
-from .traspaso import CONTROL_RE, FALLO_TERMINAL, ID_RE, TraspasoError, _need_id, _now
+from .dominio import ahora_iso, CONTROL_RE, exigir_id, FALLO_TERMINAL, TraspasoError
 from .uploads import con_adjuntos, resolve_adjuntos
 
 MAX_TEXT = 4000
+MAX_TEXT_ANDO = 20000
 MAX_ATTACHMENTS = 5
 TEXT_CONTROL_RE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f  ]")
 LINE_BREAK_RE = re.compile(r"\s*\n\s*")
@@ -37,13 +38,15 @@ class MensajeBody(BaseModel):
     por_que: str = Field("", max_length=2000)
 
 
-def prepare_text(raw: str) -> str:
-    text = raw.replace("\r\n", "\n").strip()
-    if not 1 <= len(text) <= MAX_TEXT:
-        raise TraspasoError(400, f"el mensaje debe tener entre 1 y {MAX_TEXT} caracteres")
+def prepare_text(raw: str, multilinea: bool = False) -> str:
+    """Ando (multilinea) manda hasta MAX_TEXT_ANDO y conserva los saltos; lo automático, una línea y MAX_TEXT."""
+    tope = MAX_TEXT_ANDO if multilinea else MAX_TEXT
+    text = raw.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not 1 <= len(text) <= tope:
+        raise TraspasoError(400, f"el mensaje debe tener entre 1 y {tope} caracteres")
     if TEXT_CONTROL_RE.search(text):
         raise TraspasoError(400, "el mensaje tiene caracteres de control")
-    flat = LINE_BREAK_RE.sub(" ", text)
+    flat = text if multilinea else LINE_BREAK_RE.sub(" ", text)
     return f" {flat}" if flat.startswith("-") else flat
 
 
@@ -53,6 +56,8 @@ class MensajeService:
                  protected_workspaces: Optional[list] = None, protected_panes: Callable[[], set] = lambda: set(),
                  al_escribir: Callable[[str], None] = lambda pane: None):
         self.al_escribir = al_escribir
+        # Tras un Esc que llegó: Claude Code corta el turno sin Stop y el estado tiene que enterarse.
+        self.al_frenar: Callable[[str], object] = lambda pane: None
         self.enchufe = enchufe
         self.protected = {w.strip().casefold() for w in (protected_workspaces or [])}
         self.protected_panes = protected_panes
@@ -73,7 +78,7 @@ class MensajeService:
             raise TraspasoError(409, "Ya se mandó ese mensaje")
         if self._uncertain(body.id):
             raise TraspasoError(409, UNCERTAIN)
-        pane = _need_id(body.pane_id, "pane_id")
+        pane = exigir_id(body.pane_id, "pane_id")
         if pane == self.self_pane():
             raise TraspasoError(400, "no se le puede mandar un mensaje al orquestador")
         text = self._compose(body)
@@ -124,7 +129,7 @@ class MensajeService:
             raise TraspasoError(502, f"{FALLO_TERMINAL}: {exc}")
 
     async def stop(self, body: StopBody) -> dict:
-        pane = _need_id(body.pane_id, "pane_id")
+        pane = exigir_id(body.pane_id, "pane_id")
         if pane == self.self_pane():
             raise TraspasoError(400, "no se puede frenar al orquestador")
         agent = await self._agent(pane)
@@ -135,18 +140,22 @@ class MensajeService:
         except TerminalesError as exc:
             raise TraspasoError(502, f"{FALLO_TERMINAL}: {exc}")
         log.info("freno enviado a %s", pane)
+        try:
+            self.al_frenar(pane)
+        except Exception:
+            log.warning("al_frenar falló", exc_info=True)
         return {"ok": True, "pane_id": pane}
 
     def _compose(self, body: MensajeBody) -> str:
         paths = resolve_adjuntos(self.uploads_dir, body.adjuntos)
         if paths and not body.texto.strip():
             return con_adjuntos("", paths)
-        return con_adjuntos(prepare_text(body.texto), paths)
+        return con_adjuntos(prepare_text(body.texto, body.origen in ORIGENES_PUBLICOS), paths)
 
     def _record(self, body: MensajeBody, text: str, ok: bool, error: str = "", incierto: bool = False,
                 auditoria: Optional[dict] = None) -> None:
         entry = {"id": body.id, "pane_id": body.pane_id, "destino": CONTROL_RE.sub(" ", body.destino)[:200],
-                 "origen": body.origen, "ts": _now(), "ok": ok, "texto": text[:200]}
+                 "origen": body.origen, "ts": ahora_iso(), "ok": ok, "texto": text[:200]}
         if error:
             entry["error"] = error
         if incierto:
@@ -159,6 +168,6 @@ class MensajeService:
         result = {"ok": True, "pane_id": body.pane_id}
         if body.origen == "jefe":
             destino = CONTROL_RE.sub(" ", body.destino or body.pane_id)[:200]
-            event = {"id": uuid.uuid4().hex, "role": "event", "text": f"Mensaje enviado a {destino}", "ts": _now()}
+            event = {"id": uuid.uuid4().hex, "role": "event", "text": f"Mensaje enviado a {destino}", "ts": ahora_iso()}
             result["event"] = event
         return result

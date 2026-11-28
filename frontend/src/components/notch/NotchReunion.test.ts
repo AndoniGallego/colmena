@@ -394,17 +394,63 @@ describe('NotchReunion', () => {
   })
 
   describe('layout de la ventana', () => {
-    it('los controles viven en el encabezado, antes de la lista', () => {
-      poner({ lineas: [linea('a')] })
+    it('una sola barra arriba con los controles de ícono, antes de la lista', () => {
+      poner({ lineas: [linea('a')], detecciones: 3, topeDetecciones: 180 })
       const w = mount(NotchReunion, { props: { ventana: true } })
       expect(w.classes()).toContain('en-ventana')
-      const cab = w.find('header.cab')
-      expect(cab.find('.controles').exists()).toBe(true)
-      expect(cab.text()).toContain('Pausar')
-      expect(cab.text()).toContain('Terminar')
-      expect(w.findAll('.controles')).toHaveLength(1)
+      const barra = w.find('header.barra')
+      expect(barra.find('button[aria-label="Pausar"]').exists()).toBe(true)
+      expect(barra.find('button[aria-label="Terminar"]').exists()).toBe(true)
+      expect(w.findAll('header')).toHaveLength(1)
+      expect(w.text()).not.toContain('3/180')
       const html = w.html()
-      expect(html.indexOf('class="controles"')).toBeLessThan(html.indexOf('class="scroll"'))
+      expect(html.indexOf('class="barra"')).toBeLessThan(html.indexOf('class="scroll"'))
+    })
+
+    it('las notas son una lista sin cajas: rayita por tipo, etiqueta y hora a la derecha', () => {
+      const ts = new Date(2026, 10, 26, 12, 31).getTime() / 1000
+      poner({ lineas: [linea('a', { tipo: 'requerimiento', ts }), linea('b', { tipo: 'clave' })] })
+      const w = mount(NotchReunion, { props: { ventana: true } })
+      const [a, b] = w.findAll('li.linea')
+      expect(a.classes()).toContain('k-requerimiento')
+      expect(a.find('.tipo').text()).toBe('Pedido')
+      expect(a.find('time.hora').text()).toBe('12:31')
+      expect(b.find('time.hora').exists()).toBe(false)
+    })
+
+    it('achicada muestra solo la barra y la última nota en una línea; tocarla la agranda', async () => {
+      poner({ lineas: [linea('nueva', { tipo: 'requerimiento' }), linea('vieja')] })
+      const w = mount(NotchReunion, { props: { ventana: true, achicable: true, achicada: true } })
+      expect(w.find('.scroll').exists()).toBe(false)
+      const ultima = w.find('button.ultima')
+      expect(ultima.text()).toContain('texto nueva')
+      expect(ultima.text()).not.toContain('texto vieja')
+      await ultima.trigger('click')
+      expect(w.emitted('achicar')).toHaveLength(1)
+    })
+
+    it('achicada con una alerta (llena) muestra el aviso en la línea corta en vez de la última nota', () => {
+      poner({ estado: 'llena', lineas: [linea('nueva')] })
+      const w = mount(NotchReunion, { props: { ventana: true, achicable: true, achicada: true } })
+      const ultima = w.find('.ultima')
+      expect(ultima.text()).toContain('largo máximo')
+      expect(ultima.text()).not.toContain('texto nueva')
+      expect(ultima.classes()).toContain('alerta')
+    })
+
+    it('achicada y sin notas lo dice en la misma línea', () => {
+      poner({})
+      const w = mount(NotchReunion, { props: { ventana: true, achicable: true, achicada: true } })
+      expect(w.find('.ultima').text()).toContain('Sin notas todavía')
+      expect(w.find('.vacio').exists()).toBe(false)
+    })
+
+    it('el botón Achicar de la barra pide achicar', async () => {
+      poner({})
+      const w = mount(NotchReunion, { props: { ventana: true, achicable: true } })
+      await w.find('button[aria-label="Achicar"]').trigger('click')
+      expect(w.emitted('achicar')).toHaveLength(1)
+      expect(mount(NotchReunion, { props: { ventana: true } }).find('button[aria-label="Achicar"]').exists()).toBe(false)
     })
 
     it('la lista de líneas es el único contenedor de scroll', () => {
@@ -420,8 +466,10 @@ describe('NotchReunion', () => {
       poner({})
       const w = mount(NotchReunion, { props: { ventana: true } })
       expect(w.find('.scroll').exists()).toBe(false)
-      expect(w.find('.vacio .onda').exists()).toBe(true)
-      expect(w.find('.vacio').text()).toContain('Las preguntas que detecte aparecen acá.')
+      expect(w.find('.vacio .onda').exists()).toBe(false)
+      expect(w.find('.vacio .latido').exists()).toBe(true)
+      expect(w.find('.vacio').text()).toContain('Escuchando…')
+      expect(w.find('.vacio').text()).toContain('Las preguntas aparecen acá.')
     })
 
     it('sin la prop (notch) no fija el alto', () => {
@@ -429,4 +477,55 @@ describe('NotchReunion', () => {
       expect(mount(NotchReunion).classes()).not.toContain('en-ventana')
     })
   })
+
+  describe('guardar en el notch', () => {
+    const conTauri = () => {
+      const invoke = vi.fn(async () => undefined)
+      ;(window as unknown as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke } }
+      return invoke
+    }
+    const sinTauri = () => delete (window as unknown as { __TAURI__?: unknown }).__TAURI__
+
+    it('en la ventana con reunión en curso hay un botón que pide guardarla', async () => {
+      poner({})
+      const w = mount(NotchReunion, { props: { ventana: true, sinMarco: true } })
+      const b = w.find('button[aria-label="Guardar en el notch"]')
+      expect(b.exists()).toBe(true)
+      await b.trigger('click')
+      expect(w.emitted('al-notch')).toHaveLength(1)
+    })
+
+    it('no aparece en el notch ni con la reunión guardada', () => {
+      poner({})
+      expect(mount(NotchReunion).find('button[aria-label="Guardar en el notch"]').exists()).toBe(false)
+      poner({ estado: 'guardada' })
+      expect(mount(NotchReunion, { props: { ventana: true, sinMarco: true } }).find('button[aria-label="Guardar en el notch"]').exists()).toBe(false)
+    })
+
+    it('en la ventana vieja (con marco de Windows) no hay botón ni arrastre', async () => {
+      const invoke = conTauri()
+      poner({})
+      const w = mount(NotchReunion, { props: { ventana: true } })
+      expect(w.find('button[aria-label="Guardar en el notch"]').exists()).toBe(false)
+      await w.find('header.barra').trigger('pointerdown')
+      expect(invoke).not.toHaveBeenCalled()
+      sinTauri()
+    })
+
+    it('apretar el encabezado arrastra la ventana, pero no sobre un botón', async () => {
+      const invoke = conTauri()
+      poner({})
+      const w = mount(NotchReunion, { props: { ventana: true, sinMarco: true } })
+      await w.find('header.barra').trigger('pointerdown')
+      expect(invoke).toHaveBeenCalledWith('reunion_arrastrar')
+      invoke.mockClear()
+      await w.find('h3').trigger('pointerdown')
+      expect(invoke).toHaveBeenCalledWith('reunion_arrastrar')
+      invoke.mockClear()
+      await w.find('button[aria-label="Pausar"]').trigger('pointerdown')
+      expect(invoke).not.toHaveBeenCalled()
+      sinTauri()
+    })
+  })
 })
+

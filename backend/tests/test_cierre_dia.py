@@ -24,7 +24,7 @@ from orquestador.enchufe import FakeTerminales
 from orquestador.agenda import seconds_until_next
 from orquestador.push import PushService
 from orquestador.state import StateStore
-from test_limpieza import agent, ago, tab, ws
+from test_limpieza import agent, tab, ws
 from test_push import APPLE, KEYS, Recorder, subscribe_body
 
 TZ = timezone.utc

@@ -7,9 +7,9 @@ import time
 from collections.abc import AsyncIterator
 from typing import Any, Awaitable, Callable, Optional, Union
 
-from .entornos import NOMBRE_RE
+from .dominio import NOMBRE_RE
 
-log = logging.getLogger("orquestador.entornos_vigia")
+log = logging.getLogger(__name__)
 BACKOFF_INICIAL = 5
 BACKOFF_TOPE = 300
 VENTANA_STOP = 30.0

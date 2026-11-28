@@ -37,6 +37,7 @@ const filasPrueba = computed((): FilaPrueba[] => {
   return base
 })
 
+const pruebaKind = ref('asks')
 const enviandoPrueba = ref<Record<string, boolean>>({})
 type FeedbackLinea = { notch?: string; celu?: string }
 const feedbackPrueba = ref<Record<string, FeedbackLinea>>({})
@@ -210,45 +211,44 @@ onMounted(() => void refreshPush())
 
         <div class="n-probar-wrap" role="region" aria-label="Probar avisos">
           <p class="n-probar-title">Probar avisos</p>
-          <div class="n-probar-list">
-            <div v-for="f in filasPrueba" :key="f.kind" class="n-probar-row" :data-kind="f.kind">
-              <span class="n-probar-label">{{ f.label }}</span>
-              <div class="n-probar-actions">
-                <button
-                  v-if="muestraNotch(f.kind)"
-                  type="button"
-                  class="n-probar-btn"
-                  :disabled="enviandoPrueba[claveEnvio(f.kind, 'notch')]"
-                  :aria-busy="enviandoPrueba[claveEnvio(f.kind, 'notch')]"
-                  @click="enviarPrueba(f.kind, 'notch')"
-                >
-                  En el notch
-                </button>
-                <button
-                  type="button"
-                  class="n-probar-btn"
-                  :disabled="enviandoPrueba[claveEnvio(f.kind, 'celu')]"
-                  :aria-busy="enviandoPrueba[claveEnvio(f.kind, 'celu')]"
-                  @click="enviarPrueba(f.kind, 'celu')"
-                >
-                  Al celu
-                </button>
-              </div>
-              <p
-                v-if="feedbackPrueba[f.kind]?.notch || feedbackPrueba[f.kind]?.celu"
-                class="n-probar-fb"
-                role="status"
+          <div class="n-probar-ctl">
+            <label class="n-probar-sel">
+              <span class="n-probar-label">Aviso</span>
+              <select v-model="pruebaKind" aria-label="Qué aviso probar">
+                <option v-for="f in filasPrueba" :key="f.kind" :value="f.kind" :data-kind="f.kind">{{ f.label }}</option>
+              </select>
+            </label>
+            <div class="n-probar-actions">
+              <button
+                v-if="muestraNotch(pruebaKind)"
+                type="button"
+                class="n-probar-btn"
+                :disabled="enviandoPrueba[claveEnvio(pruebaKind, 'notch')]"
+                :aria-busy="enviandoPrueba[claveEnvio(pruebaKind, 'notch')]"
+                @click="enviarPrueba(pruebaKind, 'notch')"
               >
-                <template v-if="feedbackPrueba[f.kind]?.notch">
-                  <span>Notch: {{ feedbackPrueba[f.kind]!.notch }}</span>
-                </template>
-                <template v-if="feedbackPrueba[f.kind]?.celu">
-                  <span v-if="feedbackPrueba[f.kind]?.notch"> · </span>
-                  <span>Celu: {{ feedbackPrueba[f.kind]!.celu }}</span>
-                </template>
-              </p>
+                En el notch
+              </button>
+              <button
+                type="button"
+                class="n-probar-btn"
+                :disabled="enviandoPrueba[claveEnvio(pruebaKind, 'celu')]"
+                :aria-busy="enviandoPrueba[claveEnvio(pruebaKind, 'celu')]"
+                @click="enviarPrueba(pruebaKind, 'celu')"
+              >
+                Al celu
+              </button>
             </div>
           </div>
+          <p v-if="feedbackPrueba[pruebaKind]?.notch || feedbackPrueba[pruebaKind]?.celu" class="n-probar-fb" role="status">
+            <template v-if="feedbackPrueba[pruebaKind]?.notch">
+              <span>Notch: {{ feedbackPrueba[pruebaKind]!.notch }}</span>
+            </template>
+            <template v-if="feedbackPrueba[pruebaKind]?.celu">
+              <span v-if="feedbackPrueba[pruebaKind]?.notch"> · </span>
+              <span>Celu: {{ feedbackPrueba[pruebaKind]!.celu }}</span>
+            </template>
+          </p>
         </div>
       </div>
     </Transition>
@@ -290,7 +290,7 @@ onMounted(() => void refreshPush())
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .n-body { display: grid; gap: 8px; padding: 0 6px; }
 .n-note, .n-hint, .n-err {
@@ -318,7 +318,7 @@ onMounted(() => void refreshPush())
   padding: 10px;
   border-radius: var(--r-md);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .n-card p { margin: 0; font-size: var(--t-md); line-height: 1.4; color: var(--text); }
 .n-card small { display: block; margin-top: 3px; font-size: var(--t-sm); color: var(--text-3); }
@@ -343,7 +343,7 @@ onMounted(() => void refreshPush())
 .n-spin {
   width: 13px;
   height: 13px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 2px solid color-mix(in srgb, var(--accent-ink) 30%, transparent);
   border-top-color: var(--accent-ink);
   animation: spin 0.7s linear infinite;
@@ -359,7 +359,7 @@ onMounted(() => void refreshPush())
   margin: 0 -6px;
   padding: 7px 6px;
   width: calc(100% + 12px);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   text-align: left;
   font-size: 13px;
   color: var(--text-2);
@@ -376,7 +376,7 @@ onMounted(() => void refreshPush())
   height: 20px;
   border-radius: var(--r-pill);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.3s, box-shadow 0.3s;
 }
 .n-sw::after {
@@ -386,7 +386,7 @@ onMounted(() => void refreshPush())
   left: 3px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--text-3);
   transition: translate 0.45s var(--spring), background 0.3s;
 }
@@ -401,12 +401,12 @@ onMounted(() => void refreshPush())
   height: 26px;
   min-width: 56px;
   padding: 0 9px;
-  border-radius: 7px;
+  border-radius: var(--r-7);
   font-size: var(--t-sm);
   font-weight: 560;
   color: var(--text-2);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), opacity 0.2s, box-shadow 0.3s;
 }
 .n-mini:hover { background: var(--surface-hover); color: var(--text); }
@@ -418,12 +418,12 @@ onMounted(() => void refreshPush())
 .n-btn {
   flex: 1;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: var(--t-md);
   font-weight: 560;
   color: var(--text);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), opacity 0.2s, box-shadow 0.3s;
 }
 .n-btn:hover { background: var(--surface-hover); }
@@ -453,13 +453,20 @@ onMounted(() => void refreshPush())
   font-weight: 600;
   color: var(--text-2);
 }
-.n-probar-list {
-  display: grid;
-  gap: 8px;
+.n-probar-ctl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
 }
-.n-probar-row {
+.n-probar-sel {
   display: grid;
   gap: 4px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.n-probar-sel select {
+  width: 100%;
 }
 .n-probar-label {
   font-size: var(--t-md);
@@ -473,14 +480,14 @@ onMounted(() => void refreshPush())
 }
 .n-probar-btn {
   flex: none;
-  min-height: 26px;
+  min-height: 44px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--r-7);
   font-size: var(--t-sm);
   font-weight: 560;
   color: var(--text-2);
   background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), opacity 0.2s;
 }
 .n-probar-btn:hover:not(:disabled) {

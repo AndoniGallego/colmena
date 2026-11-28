@@ -8,7 +8,7 @@ import { useFocusTrap } from '../lib/focusTrap'
 import { useKeyboard } from '../lib/keyboard'
 import { setTheme, theme } from '../lib/theme'
 import { motionPref, setMotion, systemReduced } from '../motion'
-import type { Theme } from '../lib/storage'
+import { CLAVES, guardarTexto, leerTexto, type Theme } from '../lib/storage'
 import { gruposDeAtajos } from '../lib/atajos'
 import { armarCombo, EDITABLES, partesCombo, validarCombo } from '../lib/teclas'
 import { atajosError, cambiarAtajo, capturandoAtajo, comboDe, efectivos, restaurarAtajo } from '../state/atajos'
@@ -27,7 +27,6 @@ const panel = ref<HTMLElement | null>(null)
 const root = computed(() => frame.value?.$el ?? null)
 const { onKeydown } = useFocusTrap(panel, () => true, { onEscape: closeAjustes })
 const tablist = ref<HTMLElement | null>(null)
-const PESTANA_KEY = 'colmena.ajustes.pestana'
 const active = ref('')
 
 const sections = computed<{ id: string; title: string; desc: string; icon: IconName }[]>(() => [
@@ -137,20 +136,8 @@ onBeforeUnmount(terminarCaptura)
 
 const current = computed(() => sections.value.find((x) => x.id === active.value) ?? sections.value[0])
 
-function recordada(): string {
-  try {
-    return localStorage.getItem(PESTANA_KEY) ?? ''
-  } catch {
-    return ''
-  }
-}
-function recordar(id: string) {
-  try {
-    localStorage.setItem(PESTANA_KEY, id)
-  } catch {
-    /* sin almacenamiento: la pestaña no se recuerda */
-  }
-}
+const recordada = (): string => leerTexto(CLAVES.ajustesPestana) ?? ''
+const recordar = (id: string) => void guardarTexto(CLAVES.ajustesPestana, id)
 active.value = sections.value.find((x) => x.id === recordada())?.id ?? sections.value[0].id
 
 function goTo(id: string, focus = false) {
@@ -206,9 +193,8 @@ onMounted(async () => {
     @keydown="onKeydown"
   >
     <template #back>
-      <button type="button" class="btn btn-back btn-icon" :class="{ 'btn-back--wide': desktop }" :aria-label="desktop ? 'Cerrar Ajustes' : 'Volver'" @click="closeAjustes">
+      <button type="button" class="btn btn-back btn-icon" :aria-label="desktop ? 'Cerrar Ajustes' : 'Volver'" :title="desktop ? 'Cerrar (Esc)' : undefined" @click="closeAjustes">
         <Icon :name="desktop ? 'close' : 'back'" :size="18" />
-        <span v-if="desktop" class="esc mono">Esc</span>
       </button>
     </template>
 
@@ -245,7 +231,6 @@ onMounted(async () => {
           <Transition name="pane" mode="out-in">
           <section :key="current.id" class="sec" :aria-labelledby="`aj-${current.id}`">
             <header class="s-head">
-              <span class="s-ico" aria-hidden="true"><Icon :name="current.icon" :size="16" /></span>
               <div>
                 <h2 :id="`aj-${current.id}`">{{ current.title }}</h2>
                 <p>{{ current.desc }}</p>
@@ -347,25 +332,15 @@ onMounted(async () => {
   gap: 0;
   overflow: hidden;
 }
-.esc {
-  height: 20px;
-  padding: 0 6px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 6px;
-  font: 600 10.5px/1 var(--font-mono);
-  color: var(--text-3);
-  background: var(--keycap);
-  box-shadow: inset 0 0 0 1px var(--keycap-rim);
-}
+.aj :deep(.vh-title) { font-size: 20px; font-weight: 620; letter-spacing: -0.02em; text-transform: none; color: var(--text); }
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
 .desk .body { flex-direction: row; }
 .tabs { flex: none; display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 8px var(--gutter); border-bottom: 1px solid var(--line); }
 .tabs::-webkit-scrollbar { display: none; }
 .tabs .tab { flex: none; height: 44px; padding: 0 16px; }
-.tabs .tab.on { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.tabs .tab.on { color: var(--accent); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
 .tabs.nav .tab { height: 40px; padding: 0 14px; }
-.tabs.nav .tab.on { color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tabs.nav .tab.on { color: var(--text); background: var(--surface-2); box-shadow: var(--sombra-aro-2); }
 .scroll {
   flex: 1;
   min-width: 0;
@@ -381,7 +356,6 @@ onMounted(async () => {
 .col { display: grid; gap: 30px; max-width: var(--read-max); margin: 0; min-width: 0; width: 100%; }
 .sec { min-width: 0; display: grid; gap: 12px; }
 .s-head { display: flex; align-items: center; gap: 12px; padding: 0 2px; }
-.s-ico { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--r-md); color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
 .s-head h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 620; letter-spacing: -0.015em; }
 .s-head p { margin: 1px 0 0; font-size: var(--t-md); color: var(--text-3); }
 .rows { padding: 4px 18px; }
@@ -399,12 +373,12 @@ onMounted(async () => {
 
 .desk .body { max-width: none; width: 100%; margin: 0; }
 .nav.tabs { flex: none; width: 220px; border-bottom: 0; overflow: visible; padding: 28px 12px 28px var(--gutter); display: flex; flex-direction: column; gap: 4px; align-self: flex-start; position: sticky; top: 0; }
-.tab { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 14px; border-radius: 12px; font-size: var(--t-lg); font-weight: 540; color: var(--text-3); text-align: left; transition: background 0.25s, color 0.25s, scale 0.3s var(--spring); }
+.tab { display: flex; align-items: center; gap: 11px; height: 40px; padding: 0 14px; border-radius: var(--r-12); font-size: var(--t-lg); font-weight: 540; color: var(--text-3); text-align: left; transition: background 0.25s, color 0.25s, scale 0.3s var(--spring); }
 @media (hover: hover) and (pointer: fine) {
   .tab:hover { color: var(--text); background: var(--surface-hover); }
 }
 .tab:active { scale: var(--press-scale); }
-.tab.on { color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tab.on { color: var(--text); background: var(--surface-2); box-shadow: var(--sombra-aro-2); }
 .tab.on :deep(svg) { color: var(--accent); }
 .pane-enter-active, .pane-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }
 .pane-enter-from { opacity: 0; transform: translateY(6px); }
@@ -413,20 +387,20 @@ onMounted(async () => {
   .pane-enter-active, .pane-leave-active { transition: none; }
 }
 .desk .scroll { padding: 28px var(--gutter) 80px; }
-.desk .col { max-width: 860px; margin: 0; gap: 40px; }
+.desk .col { max-width: 680px; margin: 0 auto; gap: 40px; }
 .desk .row { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; }
 .desk .r-seg { width: 260px; flex: none; }
 @media (max-width: 1023px) { .r-seg { width: 100%; } }
 .atajos { display: grid; gap: 14px; }
 .at-nota { margin: 0; font-size: var(--t-md); color: var(--text-3); }
 .at-grupo { padding: 14px 18px 6px; }
-.at-grupo h3 { margin: 0 0 4px; font-size: 12px; font-weight: 620; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-4); }
+.at-grupo h3 { margin: 0 0 4px; font-size: 12px; font-weight: 620; letter-spacing: 0.01em; color: var(--text-4); }
 .at-grupo ul { list-style: none; margin: 0; padding: 0; }
 .atajo { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
 .atajo + .atajo { border-top: 1px solid var(--line); }
 .at-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .at-plus, .at-o { font-size: 12px; color: var(--text-4); }
-kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 6px; font: 600 12px/1 var(--font-mono); color: var(--text-2); background: var(--keycap); box-shadow: inset 0 0 0 1px var(--line); }
+kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: var(--r-xs); font: 600 12px/1 var(--font-mono); color: var(--text-2); background: var(--keycap); box-shadow: var(--sombra-aro); }
 .at-txt { display: grid; gap: 2px; font-size: 14px; color: var(--text); }
 .at-txt small { font-size: 12px; color: var(--text-4); }
 .at-captura { font-size: 13px; color: var(--accent); }

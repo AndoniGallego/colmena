@@ -1,3 +1,4 @@
+import { bloquesDeTarjeta } from './bloques'
 import { LEGACY_FENCE } from './legado'
 
 const END_PUNCT = /[.:!?…]$/
@@ -21,14 +22,18 @@ function inline(s: string): string {
     .replace(/`/g, '')
 }
 
-const BLOQUE = new RegExp(`(^|\\n)[ \\t]*(\`\`\`|~~~)(${LEGACY_FENCE}|diagrama|opciones)[^\\n]*\\n([\\s\\S]*?)(?:\\n[ \\t]*\\2[ \\t]*(?=\\n|$)|$)`, 'g')
-const ESTADO = /(^|\n)[ \t]*(```|~~~)(?:estado|pruebas)[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g
 const CAMPO = /"(titulo|pregunta)"\s*:\s*"((?:[^"\\]|\\.)*)"/
+const EN_PREVIEW = ['estado', 'pruebas', 'opciones', 'diagrama', LEGACY_FENCE]
 
 /** Diagram and options blocks become a short phrase: their JSON never reaches a preview. */
 export function sinBloques(src: string): string {
-  return src.replace(ESTADO, '$1').replace(BLOQUE, (_, pre: string, _f: string, kind: string, body: string) => {
-    const m = CAMPO.exec(body)
+  let out = ''
+  let desde = 0
+  for (const b of bloquesDeTarjeta(src, EN_PREVIEW)) {
+    out += src.slice(desde, b.inicio)
+    desde = b.fin
+    if (b.fuente === 'estado' || b.fuente === 'pruebas') continue
+    const m = CAMPO.exec(src.slice(b.cuerpoInicio, b.cuerpoFin))
     let t = ''
     if (m) {
       try {
@@ -37,9 +42,10 @@ export function sinBloques(src: string): string {
         t = m[2].trim()
       }
     }
-    if (kind === 'opciones') return `${pre}${t || 'Opciones para elegir.'}\n`
-    return `${pre}${t ? `Diagrama: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Diagrama.'}\n`
-  })
+    if (b.fuente === 'opciones') out += `${t || 'Opciones para elegir.'}\n`
+    else out += `${t ? `Diagrama: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Diagrama.'}\n`
+  }
+  return out + src.slice(desde)
 }
 
 /** Markdown → una línea de texto plano para previews; el recorte lo hace el CSS (line-clamp). */

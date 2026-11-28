@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { h } from 'vue'
 import { mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/types'
+import { avisosAccion, enfocarAviso, reiniciarAvisosAccion } from '../state/avisoAccion'
+import { ocultos } from '../state/ocultos'
 
 const m = await vi.hoisted(async () => {
   const { reactive: rx } = await import('vue')
@@ -78,14 +81,78 @@ describe('TareasView', () => {
     expect(w.find('[data-test="pausa"]').text()).toContain('Reanudar')
   })
 
-  it('borrar pide confirmación antes de llamar', async () => {
-    m.tareas.data = datos()
-    const w = mount(TareasView)
-    await w.find('[data-test="borrar"]').trigger('click')
-    expect(m.borrar).not.toHaveBeenCalled()
-    expect(w.find('.conf').attributes('data-open')).toBe('true')
-    await w.find('.conf-ok').trigger('click')
-    expect(m.borrar).toHaveBeenCalled()
+  describe('borrar con deshacer', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      reiniciarAvisosAccion()
+      ocultos.value = new Set()
+      m.borrar.mockResolvedValue(undefined)
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      reiniciarAvisosAccion()
+      ocultos.value = new Set()
+    })
+    const montarBorrando = async () => {
+      m.tareas.data = datos()
+      const w = mount(TareasView)
+      await w.find('[data-test="borrar"]').trigger('click')
+      return w
+    }
+
+    it('un toque oculta la tarea y no llama al servidor antes de 5 s', async () => {
+      const w = await montarBorrando()
+      expect(w.findAll('[data-test="programa"]')).toHaveLength(0)
+      expect(avisosAccion[0].texto).toBe('Tarea borrada')
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(m.borrar).not.toHaveBeenCalled()
+    })
+
+    it('al vencer llama una vez a borrar', async () => {
+      await montarBorrando()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(m.borrar).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(20000)
+      expect(m.borrar).toHaveBeenCalledTimes(1)
+    })
+
+    it('Deshacer la vuelve a mostrar y nunca llama a borrar', async () => {
+      const w = await montarBorrando()
+      avisosAccion[0].tocar()
+      await w.vm.$nextTick()
+      expect(w.findAll('[data-test="programa"]')).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(m.borrar).not.toHaveBeenCalled()
+    })
+
+    it('si borrar falla al vencer, la tarea vuelve y se avisa', async () => {
+      m.borrar.mockRejectedValue(new Error('x'))
+      const w = await montarBorrando()
+      await vi.advanceTimersByTimeAsync(5000)
+      await w.vm.$nextTick()
+      expect(w.findAll('[data-test="programa"]')).toHaveLength(1)
+      expect(avisosAccion.map((a) => a.texto)).toEqual(['No pude borrarlo'])
+    })
+
+    it('con 401 no avisa ni la vuelve a mostrar', async () => {
+      m.borrar.mockRejectedValue(new ApiError(401, 'no'))
+      const w = await montarBorrando()
+      await vi.advanceTimersByTimeAsync(5000)
+      await w.vm.$nextTick()
+      expect(avisosAccion).toHaveLength(0)
+      expect(w.findAll('[data-test="programa"]')).toHaveLength(0)
+    })
+
+    it('el foco pasa a Deshacer y vuelve al panel al vencer', async () => {
+      const w = mount(TareasView, { attachTo: document.body })
+      m.tareas.data = datos()
+      await w.vm.$nextTick()
+      await w.find('[data-test="borrar"]').trigger('click')
+      expect(enfocarAviso.value).toBe(avisosAccion[0].id)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(document.activeElement).not.toBe(document.body)
+      w.unmount()
+    })
   })
 
   it('Nueva y Editar abren el formulario', async () => {

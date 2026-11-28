@@ -70,7 +70,7 @@ function cardDeAviso(a: { pedido?: string }) {
   <button ref="btn" v-cartel="ACCIONES_BARRA.avisos" class="bell hit" :aria-label="av.noLeidos ? `Avisos, ${av.noLeidos} sin leer` : 'Avisos'" aria-haspopup="dialog" :aria-expanded="av.open" @click="toggle">
     <Icon name="bell" :size="16" />
     <Transition name="pip">
-      <b v-if="av.noLeidos" class="pip mono">{{ badge }}</b>
+      <b v-if="av.noLeidos" class="pip num">{{ badge }}</b>
     </Transition>
   </button>
 
@@ -153,9 +153,9 @@ function cardDeAviso(a: { pedido?: string }) {
 .back { position: absolute; inset: 0; background: rgb(6 8 7 / 0.55); }
 :root[data-theme='light'] .back { background: rgb(30 34 30 / 0.35); }
 .wide .back { background: transparent; }
-.panel { position: relative; width: min(100%, 560px); max-height: min(82dvh, 100%); display: flex; flex-direction: column; border-radius: 20px 20px 0 0; background: var(--surface); border: 1px solid var(--line-2); border-bottom: 0; box-shadow: var(--shadow-pop); outline: none; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
-.wide .panel { position: fixed; width: 420px; max-height: min(72vh, 640px); border-radius: 16px; border-bottom: 1px solid var(--line-2); padding-bottom: 0; transform-origin: top right; }
-.grip { display: block; width: 38px; height: 4px; border-radius: 4px; margin: 10px auto 2px; background: var(--line-2); flex: none; }
+.panel { position: relative; width: min(100%, 560px); max-height: min(82dvh, 100%); display: flex; flex-direction: column; border-radius: var(--r-hoja); background: var(--surface); border: 1px solid var(--line-2); border-bottom: 0; box-shadow: var(--shadow-pop); outline: none; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
+.wide .panel { position: fixed; width: 420px; max-height: min(72vh, 640px); border-radius: var(--r-card); border-bottom: 1px solid var(--line-2); padding-bottom: 0; transform-origin: top right; }
+.grip { display: block; width: 38px; height: 4px; border-radius: var(--r-4); margin: 10px auto 2px; background: var(--line-2); flex: none; }
 .wide .grip { display: none; }
 .top { display: flex; align-items: center; gap: 8px; padding: 10px 14px 10px 18px; flex: none; border-bottom: 1px solid var(--line); }
 h2 { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; font-family: var(--font-display); font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
@@ -163,16 +163,16 @@ h2 :deep(svg) { color: var(--accent); }
 .mark { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: var(--r-pill); font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); transition: filter 0.2s, scale 0.3s var(--spring); }
 .mark:hover { filter: brightness(1.1); }
 .mark:active { scale: var(--press-scale); }
-.x { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: var(--text-3); transition: background 0.2s, color 0.2s; }
+.x { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-circulo); color: var(--text-3); transition: background 0.2s, color 0.2s; }
 .x:hover { background: var(--surface-hover); color: var(--text); }
 .scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 14px; }
-.grp h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-4); background: linear-gradient(var(--surface) 70%, transparent); }
+.grp h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.01em; color: var(--text-4); background: linear-gradient(var(--surface) 70%, transparent); }
 .item { display: flex; align-items: flex-start; gap: 11px; width: 100%; padding: 11px 10px; border-radius: var(--r-lg); text-align: left; position: relative; transition: background 0.2s, scale 0.3s var(--spring); }
 .pestana-fill { display: block; padding: 12px 12px 14px; border: 1px solid var(--line); background: var(--surface-2); }
 .item:hover { background: var(--surface-hover); }
 .item:active { scale: 0.985; }
-.ico { position: relative; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-md); color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
-.item.nuevo .ico::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface), 0 0 8px var(--accent); }
+.ico { position: relative; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-md); color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); }
+.item.nuevo .ico::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: var(--r-circulo); background: var(--accent); box-shadow: 0 0 0 2px var(--surface), 0 0 8px var(--accent); }
 .k-asks .ico { color: var(--st-working); background: var(--st-working-soft); box-shadow: none; }
 .k-blocked .ico { color: var(--st-blocked); background: var(--st-blocked-soft); box-shadow: none; }
 .k-done .ico { color: var(--st-done); background: var(--st-done-soft); box-shadow: none; }
@@ -190,7 +190,7 @@ h2 :deep(svg) { color: var(--accent); }
 .skels { display: grid; gap: 10px; padding: 12px 10px; }
 .skels i { display: block; height: 52px; border-radius: var(--r-lg); background: var(--surface-2); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.5; } }
-.more { display: block; margin: 8px auto 0; height: 36px; padding: 0 16px; border-radius: var(--r-pill); font-size: 13px; font-weight: 560; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.more { display: block; margin: 8px auto 0; height: 36px; padding: 0 16px; border-radius: var(--r-pill); font-size: 13px; font-weight: 560; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); }
 .more:disabled { opacity: 0.6; }
 .av-enter-active .panel { transition: transform 0.55s var(--spring), opacity 0.25s; }
 .av-enter-active .back, .av-leave-active .back { transition: opacity 0.25s; }

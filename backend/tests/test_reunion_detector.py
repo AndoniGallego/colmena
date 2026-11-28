@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from orquestador.reunion import SIN_TEXTO_S, AjustesReunion, ReunionStore
-from orquestador.reunion_detector import Detector
+from orquestador.reunion_detector import PROMPT_DETECTAR, Detector
 from orquestador.uso import UsoStore
 
 AJ = AjustesReunion(cada_s=20, tope_detecciones=180, modelo="haiku", modelo_resumen="sonnet")
@@ -249,6 +249,15 @@ def test_tramo_pasa_por_limpio(tmp_path):
     go(mk(tmp_path, r).detectar("uno\x00\x07 dos\n\ntres", []))
     cuerpo = _bloque(r.calls[0][1], "charla")
     assert cuerpo.strip() == "uno dos tres"
+
+
+def test_detectar_no_corta_palabras_y_pide_frases_cortas(tmp_path):
+    largo = "exponerla en un lugar visible " * 6
+    r = Runner(out=envoltorio({"items": [{"tipo": "pregunta", "texto": largo}]}))
+    d = mk(tmp_path, r)
+    out = go(d.detectar("t", []))
+    assert len(out[0]["texto"]) <= 90 and out[0]["texto"].endswith("…")
+    assert "80 caracteres" in PROMPT_DETECTAR and "otras palabras" in PROMPT_DETECTAR
 
 
 def test_detectar_con_tema_en_bloque(tmp_path):

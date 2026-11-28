@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { plainPreview } from '../lib/preview'
-import { estadoEfectivo } from '../lib/fondo'
+import { estadoEfectivo, pillSesion } from '../lib/fondo'
 import { groupThread, type IndexedItem } from '../lib/transcript'
 import { BLOCKED_REPLY } from '../lib/reply'
 import { abrirEnPc } from '../state/app'
@@ -24,6 +24,7 @@ import DialogCard from './DialogCard.vue'
 import PedidosPestanaChat from './PedidosPestanaChat.vue'
 import PinSheet from './PinSheet.vue'
 import SessionMessage from './SessionMessage.vue'
+import SeguirDesde from './SeguirDesde.vue'
 import SubagentesStrip from './SubagentesStrip.vue'
 import { nudgeSubagentes, stopSubagentes, subagentes, watchSubagentes } from '../state/subagentes'
 import StatusLine from './StatusLine.vue'
@@ -37,6 +38,7 @@ import { abrirVivo, loadTerminalConfig, vivoHabilitado } from '../state/terminal
 import { tconfig } from '../state/terminalActions'
 
 const props = defineProps<{ desktop: boolean }>()
+const seguirDesde = ref<InstanceType<typeof SeguirDesde> | null>(null)
 
 const NOSWIPE = '.md-table, .md-code, textarea, input, [data-noswipe]'
 const QUIET_TAIL = 8
@@ -54,7 +56,12 @@ const cur = computed(() => currentSession())
 const agent = computed(() => cur.value?.agent ?? null)
 const status = computed(() => (agent.value ? estadoEfectivo(agent.value) : chat.head.status))
 const title = computed(() => plainPreview(agent.value?.title ?? chat.head.title) || plainPreview(agent.value?.doing ?? '') || 'Sesión')
-const where = computed(() => (cur.value ? [cur.value.ws.label, cur.value.tab.label].filter(Boolean).join(' · ') : ''))
+/** A bare number ("1") says nothing on its own: it reads as "Pestaña 1". */
+const tabName = computed(() => {
+  const l = cur.value?.tab.label?.trim() ?? ''
+  return /^(tab\s*)?\d+$/i.test(l) ? `Pestaña ${l.replace(/\D/g, '')}` : l
+})
+const where = computed(() => (cur.value ? [cur.value.ws.label, tabName.value].filter(Boolean).join(' › ') : ''))
 const paneId = computed(() => agent.value?.pane_id || chat.head.paneId || '')
 const showIrAPc = computed(() => esSesionTerminal(paneId.value) && !!openSessionId.value)
 const avisoIrAPc = computed(() => (irAPcAviso.value && irAPcAviso.value.sid === openSessionId.value ? irAPcAviso.value : null))
@@ -62,6 +69,10 @@ const showVivo = computed(() => esTerminalPropia(paneId.value) && vivoHabilitado
 const blocked = computed(() => status.value === 'blocked')
 const answerable = computed(() => dlg.view?.tipo === 'permiso' || dlg.view?.tipo === 'pregunta')
 const working = computed(() => status.value === 'working')
+// Turno terminado con agentes de fondo: te espera; la tira de subagentes sigue como dato.
+const pill = computed(() =>
+  pillSesion(status.value, agent.value?.fondo, subagentes.value.filter((s) => s.estado === 'trabajando').length),
+)
 const label = computed(() => `${title.value.slice(0, 150)} (${paneId.value})`)
 
 const waiting = computed(() => !chat.loaded && !chat.error && !chat.missing)
@@ -120,7 +131,9 @@ const autofoco = () => {
 watch(openSessionId, () => nextTick(autofoco))
 
 const verCambios = ref(false)
-const cambiosN = computed(() => (cambios.sid === openSessionId.value && cambios.data?.repo ? cambios.data.archivos.length : null))
+/** On the phone the workspace line and the status line fold under the title, closed by default. */
+const metaOpen = ref(false)
+const cambiosN = computed(() => (cambios.sid === openSessionId.value && cambios.data?.repo ? cambios.data.archivos_total : null))
 watch(
   openSessionId,
   (id) => {
@@ -367,8 +380,9 @@ function onUp(e: PointerEvent) {
       <button type="button" class="crumb-back hit" title="Volver (Esc)" @click="closeSessionChat">
         <Icon name="back" :size="14" /><span>Volver</span>
       </button>
-      <ol class="crumb-path">
-        <li aria-current="page" class="crumb-here">{{ title }}</li>
+      <ol v-if="cur" class="crumb-path">
+        <li v-if="cur.ws.label" class="crumb-ws">{{ cur.ws.label }}</li>
+        <li v-if="tabName" class="crumb-here">{{ tabName }}</li>
       </ol>
     </nav>
     <ViewHeader compact class="head" :sticky="true">
@@ -384,13 +398,25 @@ function onUp(e: PointerEvent) {
         </button>
       </template>
       <template #title>
-        <div class="who">
+        <div v-if="desktop" class="who">
           <h1 :title="title">{{ title }}</h1>
-          <p v-if="where" class="where mono">{{ where }}</p>
         </div>
+        <button
+          v-else
+          type="button"
+          class="who who-btn"
+          data-meta-toggle
+          :aria-expanded="metaOpen"
+          :aria-label="metaOpen ? 'Ocultar detalles de la sesión' : 'Ver detalles de la sesión'"
+          @click="metaOpen = !metaOpen"
+        >
+          <h1 :title="title">{{ title }}</h1>
+          <Icon class="who-chev" name="chevron" :size="13" />
+        </button>
       </template>
       <template #actions>
-        <StatusPill v-if="status !== 'unknown'" :status="status" small />
+        <StatusPill v-if="status !== 'unknown'" :status="pill.status" :label="pill.label" class="head-pill largo" small />
+        <StatusPill v-if="status !== 'unknown'" :status="pill.status" :title="pill.label" class="head-pill corto" small />
         <button
           v-if="openSessionId"
           type="button"
@@ -438,9 +464,10 @@ function onUp(e: PointerEvent) {
     </ViewHeader>
     <p v-if="avisoIrAPc" class="pc-aviso mono" :class="{ err: !avisoIrAPc.ok }" role="status">{{ avisoIrAPc.texto }}</p>
     <p v-if="avisoPc" class="pc-aviso mono" role="status">{{ avisoPc }}</p>
-    <StatusLine v-if="chat.loaded" class="statline" :line="chat.statusLine" :ctx="agent?.ctx ?? null" />
+    <div v-if="!desktop && metaOpen && where" class="where-row">{{ where }}</div>
+    <StatusLine v-if="chat.loaded && (desktop || metaOpen)" class="statline" :line="chat.statusLine" :ctx="agent?.ctx ?? null" />
 
-    <CambiosView v-if="verCambios && openSessionId" :sid="openSessionId" :desktop="desktop" />
+    <CambiosView v-if="verCambios && openSessionId" :sid="openSessionId" :desktop="desktop" :status="status" />
 
     <div v-show="!verCambios" ref="scroller" class="scroll" @scroll.passive="onScroll">
       <div ref="content" class="thread">
@@ -449,14 +476,14 @@ function onUp(e: PointerEvent) {
         </div>
 
         <div v-if="chat.missing" class="state">
-          <p class="kicker mono">sin rastro</p>
+          <p class="kicker">Sin rastro</p>
           <h2>Esa sesión ya no está en el tablero</h2>
           <p class="sub">{{ desktop ? 'Se cerró o todavía no la veo. Elegí otra en el tablero.' : 'Se cerró o todavía no la veo. Volvé al tablero y abrí otra.' }}</p>
           <button class="btn" @click="closeSessionChat"><Icon name="back" :size="14" /> Volver</button>
         </div>
 
         <div v-else-if="chat.error" class="state">
-          <p class="kicker mono err">no pude leerla</p>
+          <p class="kicker err">No pude leerla</p>
           <h2>{{ chat.error }}</h2>
           <button class="btn hit" @click="retryLoad"><Icon name="refresh" :size="14" /> Reintentar</button>
         </div>
@@ -475,8 +502,10 @@ function onUp(e: PointerEvent) {
               :session-id="openSessionId ?? undefined"
               :session-nombre="title"
               :locked="blocked"
+              :abriendo-copia="seguirDesde?.abriendo"
               @pick="pickOption"
               @other="focusComposer"
+              @seguir="(uuid, boton) => seguirDesde?.pedir(uuid, boton)"
             />
           </template>
           <div v-for="{ p, item } in pendingItems" :key="p.key" class="pend" :class="p.phase">
@@ -525,6 +554,7 @@ function onUp(e: PointerEvent) {
         <SessionComposer :pane-id="paneId" :label="label" :name="title" :blocked="blocked" :working="working" />
       </PreguntasDock>
     </div>
+    <SeguirDesde ref="seguirDesde" :session-id="openSessionId ?? undefined" @sin-foco="focusComposer" />
   </section>
 </template>
 
@@ -564,10 +594,10 @@ function onUp(e: PointerEvent) {
   gap: 5px;
   height: 28px;
   padding: 0 10px 0 7px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   color: var(--text-2);
   font-weight: 550;
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: background 0.2s, color 0.2s, translate 0.35s var(--spring);
 }
 .crumb-back:hover {
@@ -621,10 +651,39 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.where {
-  margin: 1px 0 0;
-  font-size: 11px;
+.crumb-ws {
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  touch-action: manipulation;
+}
+.who-btn h1 {
+  min-width: 0;
+}
+.who-chev {
+  flex: none;
   color: var(--text-4);
+  rotate: 90deg;
+  transition: rotate 0.25s var(--ease-out);
+}
+.who-btn[aria-expanded='true'] .who-chev {
+  rotate: -90deg;
+}
+.where-row {
+  padding: 6px 14px 0;
+  font-size: var(--t-sm);
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -640,18 +699,18 @@ h1 {
   font-size: var(--t-md);
   font-weight: 600;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: color 0.2s, background 0.2s, box-shadow 0.2s, opacity 0.2s, scale 0.35s var(--spring);
 }
 .term-act:hover:not(:disabled) {
   color: var(--text);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .term-act.on {
   color: var(--text);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .term-act .cnt {
   font-size: 11px;
@@ -667,7 +726,7 @@ h1 {
 .term-act.vivo {
   color: var(--text);
   background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .pc-aviso.err {
   color: var(--danger);
@@ -683,30 +742,25 @@ h1 {
 }
 @media (max-width: 1023px) {
   .head {
-    flex-wrap: wrap;
-    row-gap: 6px;
+    flex-wrap: nowrap;
+    padding-block: 4px;
+    padding-top: max(4px, env(safe-area-inset-top));
   }
   .head :deep(.vh-start) {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+    gap: 6px;
   }
   .head :deep(.vh-actions) {
-    flex: 1 1 100%;
+    flex: 0 1 auto;
     min-width: 0;
-    justify-content: flex-start;
+    max-width: 55%;
+    gap: 6px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
   .head :deep(.vh-actions)::-webkit-scrollbar {
     display: none;
-  }
-  .who h1 {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   .term-act span {
     display: none;
@@ -760,7 +814,7 @@ h1 {
 .spin {
   width: 11px;
   height: 11px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   border: 1.5px solid var(--accent);
   border-right-color: transparent;
   animation: spin 0.8s linear infinite;
@@ -774,9 +828,8 @@ h1 {
 }
 .kicker {
   margin: 0 0 10px;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: var(--t-sm);
+  font-weight: 600;
   color: var(--accent);
 }
 .kicker.err {
@@ -796,15 +849,11 @@ h1 {
   max-width: 380px;
 }
 .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
   height: 34px;
-  padding: 0 14px;
   border-radius: var(--r-md);
   font-size: 13px;
   color: var(--text-2);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: color 0.2s, background 0.2s, scale 0.35s var(--spring);
 }
 .btn:hover {
@@ -844,7 +893,7 @@ h1 {
 .pend-err button {
   flex: none;
   padding: 2px 4px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   color: var(--text-2);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -854,6 +903,17 @@ h1 {
   text-align: right;
   font-size: var(--t-sm);
   color: var(--text-4);
+}
+/* "Esperándote · 2 agentes de fondo" no empuja los botones a 390 px: se recorta con puntos. */
+.head-pill {
+  max-width: min(52vw, 280px);
+  min-width: 0;
+}
+/* En el celu va solo la palabra del estado, entera; el detalle queda en el title. */
+.head-pill.corto { display: none; flex: none; max-width: none; }
+@media (max-width: 640px) {
+  .head-pill.largo { display: none; }
+  .head-pill.corto { display: inline-flex; }
 }
 .working {
   display: flex;
@@ -933,7 +993,7 @@ h1 {
   gap: 8px;
   margin: 0 0 8px;
   padding: 9px 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 13px;
   color: var(--st-blocked);
   background: var(--st-blocked-soft);

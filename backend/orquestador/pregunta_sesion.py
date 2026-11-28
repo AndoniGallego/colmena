@@ -10,7 +10,7 @@ from .mensaje import MensajeBody
 from .opciones import preguntas_de, signature
 from .redaccion import redactar
 from .enchufe import TerminalesError
-from .traspaso import TraspasoError
+from .dominio import TraspasoError
 
 SIN_PREGUNTA = "SIN_PREGUNTA"
 YA_CONTESTADA = "YA_CONTESTADA"

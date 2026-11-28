@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 
 from orquestador.config import Config
+from orquestador.rutas import socket_guardian
 
 from .base import (
     Evento,
@@ -382,6 +383,7 @@ class _SuscripcionMux:
                 if aclose is not None:
                     await aclose()
         except BaseException as exc:
+            log.debug("aclose: falló (se sigue)", exc_info=True)
             err = exc
         finally:
             await asyncio.gather(*self._tareas, return_exceptions=True)
@@ -468,12 +470,7 @@ def crear_terminales(
             if ruta_raw:
                 ruta = Path(str(ruta_raw))
             else:
-                runtime = os.environ.get("XDG_RUNTIME_DIR")
-                ruta = (
-                    Path(runtime) / "colmena-guardian" / "guardian.sock"
-                    if runtime
-                    else None
-                )
+                ruta = socket_guardian()
             if ruta is not None:
                 backends.append(ClienteGuardian(ruta))
             else:

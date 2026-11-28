@@ -3,7 +3,7 @@ import type { LibItem } from '../api/types'
 import { normalizeLibItem } from '../api/normalize'
 import {
   reunionOf, resumenOf, groupIndex,
-  cardVariant, dayLabel, emptyFilters, diagramaOf, formatSize, groupByDay, insertNuevos, isFiltering, libQuery,
+  cardVariant, dayLabel, emptyFilters, diagramaOf, groupByDay, insertNuevos, isFiltering, libQuery,
   matchesFilters, mergePage, pruebasOf, TYPE_GROUPS, KIND_LABEL, needsRenewal, neighbours, parseLibLink, pathLabel, safeClaudeUrl, shortcutFor,
   TOKEN_RENEW_MS, viewerKind, libIdsPorDiagrama, chunkIds, pickIds, quitadoToast, removeIds,
 } from './biblioteca'
@@ -120,7 +120,11 @@ describe('cardVariant y viewerKind', () => {
   it('viewerKind', () => {
     expect(viewerKind(item({ kind: 'svg' }))).toBe('frame')
     expect(viewerKind(item({ kind: 'text' }))).toBe('text')
+    expect(viewerKind(item({ kind: 'markdown' }))).toBe('frame')
+    expect(viewerKind(item({ kind: 'markdown', servible: false }))).toBe('gone')
     expect(viewerKind(item({ kind: 'pdf' }))).toBe('pdf')
+    expect(viewerKind(item({ kind: 'office' }))).toBe('pdf')
+    expect(viewerKind(item({ kind: 'office', servible: false }))).toBe('gone')
     expect(viewerKind(item({ kind: 'otro' }))).toBe('gone')
     expect(viewerKind(item({ servible: false }))).toBe('gone')
     expect(viewerKind(item({ kind: 'diagrama', servible: false }))).toBe('diagrama')
@@ -152,6 +156,17 @@ describe('días', () => {
     expect(dayLabel('2026-10-20', now)).toMatch(/^[A-ZÁÉÍÓÚ]/)
   })
 
+  it('groupByDay no repite el día aunque lleguen desordenados', () => {
+    const groups = groupByDay([
+      item({ id: '1'.repeat(32), ts: at(1, 15) }),
+      item({ id: '2'.repeat(32), ts: at(0, 10) }),
+      item({ id: '3'.repeat(32), ts: at(1, 9) }),
+      item({ id: '4'.repeat(32), ts: 'basura' }),
+      item({ id: '5'.repeat(32), ts: at(1, 17) }),
+    ], now)
+    expect(groups.map((g) => [g.label, g.items.map((i) => i.id[0])])).toEqual([['Hoy', ['5', '1', '3']], ['Ayer', ['2']], ['Sin fecha', ['4']]])
+  })
+
   it('groupByDay junta días consecutivos', () => {
     const groups = groupByDay([item({ id: '1'.repeat(32), ts: at(1, 15) }), item({ id: '2'.repeat(32), ts: at(1, 9) }), item({ id: '3'.repeat(32), ts: new Date(2026, 9, 20, 10).toISOString() }), item({ id: '4'.repeat(32), ts: 'basura' })], now)
     expect(groups.map((g) => [g.label, g.items.length])).toEqual([['Hoy', 2], [groups[1].label, 1], ['Sin fecha', 1]])
@@ -166,10 +181,7 @@ describe('texto', () => {
     expect(safeClaudeUrl('http://claude.ai/artifact/AbCdEf123456')).toBe('')
   })
 
-  it('formatSize y pathLabel', () => {
-    expect(formatSize(500)).toBe('500 B')
-    expect(formatSize(2048)).toBe('2 KB')
-    expect(formatSize(3 * 1024 * 1024)).toBe('3.0 MB')
+  it('pathLabel', () => {
     expect(pathLabel(item({ donde: '~/x', nombre: 'a.html' }))).toBe('~/x')
     expect(pathLabel(item({ donde: '/tmp/s', nombre: 'a.html' }))).toBe('/tmp/s/a.html')
     expect(pathLabel(item({ donde: '', nombre: 'a.html' }))).toBe('a.html')

@@ -31,6 +31,8 @@ export interface Agent {
   kind: string
   status: AgentStatus
   session_id: string | null
+  /** Carpeta de la sesión (el servidor la manda; falta en tableros viejos). */
+  cwd?: string
   title: string
   doing: string
   pending: string
@@ -210,6 +212,8 @@ export interface TranscriptItem {
   ccwd?: string
   /** Grupo de capturas embebidas en resultados de herramientas. */
   fotos?: TranscriptFoto[]
+  /** uuid de la línea del transcript: permite seguir la sesión desde este mensaje. */
+  uuid?: string
 }
 
 export type CtxLevel = 'ok' | 'caution' | 'warn' | 'unknown'
@@ -317,22 +321,6 @@ export type MemoriaCita =
 
 export type MemoriaCitaRef = { tipo: 'sesion'; session_id: string; turno: number } | { tipo: 'engram'; id: number }
 
-export interface DiosTokens {
-  input: number
-  cache_write: number
-  cache_read: number
-  output: number
-  mensajes: number
-  total: number
-}
-
-export interface DiosDia extends DiosTokens {
-  fecha: string
-}
-
-/** `escrito`: typed in the composer; `opcion`: a button, option or suggestion picked. */
-export type ChatOrigen = 'escrito' | 'opcion'
-
 export interface MensajeRequest {
   id: string
   pane_id: string
@@ -435,6 +423,8 @@ export interface BoardHandlers {
   onAvisosLeidos?: (tags: string[]) => void
   onMrs?: (version: number) => void
   onNotas?: (d: { version: number; pendientes: number }) => void
+  /** Cambió algún despertador: la app vuelve a pedir la lista. */
+  onDespertadores?: () => void
   onPermisos?: (pedidos: PedidoPermiso[]) => void
   onGuardado?: (g: Guardado) => void
   onAbrirTerminal?: (e: { pane_id: string; titulo: string }) => void
@@ -503,6 +493,25 @@ export interface VistaCierrePedido {
   huella: string
 }
 
+export interface PedidoMrError {
+  ref: string
+  project_id: number
+  iid: number
+  titulo: string
+  repo_corto: string
+  url: string
+  pipeline_id: number
+  job: { id: number; nombre: string; etapa: string; url: string }
+  /** Otros jobs que fallaron sin permiso para fallar. */
+  mas: number
+  /** Cola del log, ya redactada en el backend. */
+  log: string
+  session_id: string
+  pane_id: string
+  nombre_sesion: string
+  auto: boolean
+}
+
 export interface PedidoPestana {
   id: string
   carpeta: string
@@ -512,7 +521,7 @@ export interface PedidoPestana {
   pestanas?: PedidoPestanaTab[]
   /** Sin acción, el pedido abre pestañas; 'cerrar' pide cerrar `terminal`; 'cursor' pide un trabajador Cursor.
    *  'mensaje', 'programada' y 'tarea' los pide una sesión por el MCP de Colmena. */
-  accion?: 'cerrar' | 'cursor' | 'mensaje' | 'programada' | 'tarea'
+  accion?: 'cerrar' | 'cursor' | 'mensaje' | 'programada' | 'tarea' | 'mr_error'
   terminal?: PedidoPestanaTerminal
   /** Con accion 'cerrar' de sesión, pestaña o tarjeta (sin `terminal`). */
   cierre?: PedidoPestanaCierre
@@ -520,12 +529,18 @@ export interface PedidoPestana {
   cursor?: { modelo?: string }
   /** accion 'mensaje': sesión destino; `mensaje` es el texto. */
   envio?: { pane_id: string; nombre: string }
-  /** accion 'programada': hora HH:MM y sesión destino; `mensaje` es el texto. */
-  programada?: { cuando: string; pane_id: string; nombre: string }
-  /** accion 'tarea': ticket; `carpeta` es el repo y `mensaje` la nota. */
-  tarea?: { ticket: string }
+  /** accion 'programada': hora HH:MM (vacía si es por minutos o por evento), el cuándo en palabras y la sesión
+   *  destino; `mensaje` es el texto. */
+  programada?: { cuando: string; cuando_texto?: string; pane_id: string; nombre: string }
+  /** accion 'mr_error': lo arma Colmena cuando falla el pipeline de una sesión (origen sin pane). */
+  mr_error?: PedidoMrError
+  /** accion 'tarea': con ticket es la tarea de un ticket (`mensaje` es la nota); sin ticket es una copia aparte
+   *  (`mensaje` es el pedido, `rama` la rama nueva y, con base 'mi_rama', `origen_*` la sesión de la que parte). */
+  tarea?: { ticket?: string; base?: 'defecto' | 'mi_rama'; rama?: string; origen_rama?: string; origen_nombre?: string }
   /** La sesión que pide leyó otra sesión antes de este pedido (últimos 30 min). */
   leyo_otra_sesion?: { nombre: string; ts: number }
+  /** Toca el repo de Colmena: la tarjeta lo muestra en rojo y aprobarlo manda `confirmo_colmena`. */
+  colmena?: boolean
   origen: PedidoPestanaOrigen
   ts: number
   vence: number
@@ -548,6 +563,19 @@ export interface CloseSession {
   session_id: string | null
   cwd: string
   titulo: string
+}
+
+/** Copia aparte sin ninguna sesión abierta (lista de Limpieza): se borra solo si el servidor la da por borrable. */
+export interface CopiaHuerfana {
+  ruta: string
+  rama: string
+  repo: string
+  origen_rama: string
+  origen_nombre: string
+  borrable: boolean
+  /** La carpeta ya no está: solo se quita del registro (la rama no se toca). */
+  olvidable?: boolean
+  motivo: string
 }
 
 /** Copia del repo que creó Colmena para una tarea, y si se puede borrar sin perder trabajo. */
@@ -816,7 +844,7 @@ export interface ResumenSemanal {
   propuestas: { nuevas: Propuesta[]; mas_adelante: Propuesta[]; seguimiento: Seguimiento[]; volvio: Propuesta[] }
 }
 
-export type LibKind = 'html' | 'image' | 'svg' | 'gif' | 'pdf' | 'video' | 'text' | 'diagrama' | 'pruebas' | 'reunion' | 'resumen' | 'remoto' | 'otro'
+export type LibKind = 'html' | 'image' | 'svg' | 'gif' | 'pdf' | 'video' | 'text' | 'markdown' | 'office' | 'diagrama' | 'pruebas' | 'reunion' | 'resumen' | 'remoto' | 'otro'
 
 export interface LibItem {
   id: string
@@ -965,7 +993,10 @@ export interface Api {
   accionGuardado(loteId: string, accion: GuardadoAccion): Promise<Guardado>
   getAvisos(limite?: number, antes?: number, incluirPrueba?: boolean): Promise<AvisosPage>
   getPedidosPestana(): Promise<PedidoPestana[]>
-  abrirPedidoPestana(id: string, opciones?: { huella?: string; forzar?: boolean }): Promise<AbrirPedidoPestanaResult>
+  abrirPedidoPestana(
+    id: string,
+    opciones?: { huella?: string; forzar?: boolean; session_id?: string; confirmo_colmena?: boolean },
+  ): Promise<AbrirPedidoPestanaResult>
   vistaCierrePedido(id: string): Promise<VistaCierrePedido>
   rechazarPedidoPestana(id: string): Promise<{ ok: true }>
   marcarAvisosLeidos(hasta: number, endpoint?: string): Promise<number>
@@ -1006,10 +1037,11 @@ export interface Api {
   quitarLibrary(ids: string[]): Promise<number>
   getTerminalSalida(paneId: string, rev: string, signal: AbortSignal): Promise<TerminalSalida>
   getTerminalConfig(): Promise<TerminalConfig>
-  getTerminalesCarpetas(): Promise<{ carpetas: { ruta: string; nombre: string; repo?: boolean }[]; grupos: { id: string; nombre: string; carpeta: string | null }[] }>
+  getTerminalesCarpetas(): Promise<{ carpetas: { ruta: string; real?: string; nombre: string; repo?: boolean }[]; grupos: { id: string; nombre: string; carpeta: string | null }[] }>
   postTerminalesNuevaTarea(body: { id: string; repo: string; tarea: string; nombre?: string; rama?: string }): Promise<{ ok: true; pane_id: string; ruta: string; rama: string; pegado?: false; preparar?: PrepararResumen }>
-  postTerminalesNuevaTareaConfiar(body: { repo: string; setup_sha256: string; script_sha256: string | null }): Promise<{ ok: true }>
+  postTerminalesNuevaTareaConfiar(body: { repo: string; setup_sha256: string; script_sha256: string | null; base?: string }): Promise<{ ok: true }>
   postBorrarCopia(ruta: string): Promise<{ ok: true }>
+  getLimpiezaCopias(): Promise<CopiaHuerfana[]>
   postTerminalesNueva(body: { carpeta: string; tipo: 'shell' | 'claude'; id: string; nombre?: string; grupo?: string }): Promise<{ ok: true; espacio_id: string; sesion_id: string }>
   getSesionesViejas(qs?: string): Promise<{ session_id: string; titulo: string; carpeta: string; ultimo_ts: string; ultima_frase: string }[]>
   postSesionesViejasRetomar(body: {
@@ -1019,6 +1051,8 @@ export interface Api {
     grupo?: string
     nombre_tarjeta?: string
   }): Promise<{ ok: true; espacio_id: string; sesion_id: string; pane_id?: string }>
+  /** Copia la sesión hasta ese mensaje y la abre en una pestaña nueva; la original no cambia. */
+  postBifurcar(sessionId: string, body: { uuid: string; id: string }): Promise<{ ok: true; sesion: string }>
   previewTerminal(paneId: string): Promise<TerminalPreview>
   terminalCtrlC(body: TerminalAccion): Promise<void>
   /** Cierra una terminal común (nunca una sesión de Claude). Sola en su pestaña, se cierra la pestaña. */

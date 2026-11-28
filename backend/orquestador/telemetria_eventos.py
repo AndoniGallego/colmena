@@ -1,7 +1,7 @@
 """Funciones puras que arman los campos de cada evento de telemetría. Nunca reciben ni devuelven contenido."""
 from __future__ import annotations
 
-from .comando_sesion import CARPETA_DISTINTA, NO_PREPARADO, TRABAJANDO, YA_CORRIDO
+from .dominio import CARPETA_DISTINTA, NO_PREPARADO, TRABAJANDO, YA_CORRIDO
 from .telemetria import proyecto_de, token
 
 

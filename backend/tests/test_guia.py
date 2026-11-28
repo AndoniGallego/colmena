@@ -10,7 +10,7 @@ from orquestador.guia import (
     APAGADO_S, ARRANQUE_S, INACTIVA, NO_ARRANCO, PASO_S, POR_REUNION, SIN_RESPUESTA, TOPE, GuiaError, GuiaStore, acotar,
 )
 from orquestador.mostrar import Imagen
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 PANE = "w9:p1"
 FOTO = {"foto": 42, "ventana": {"titulo": "Bloc de notas", "proceso": "notepad.exe"}, "controles": []}
@@ -37,6 +37,8 @@ class Puente:
         self.falla_tras_puerta = None
         self.falla_preguntar = False
         self.puerta = None
+        self.al_preguntar = None
+        self.listas = []
         self.n = 0
 
     async def abrir(self, mensaje, al_pane):
@@ -54,6 +56,8 @@ class Puente:
     async def preguntar(self, pane_id, mensaje):
         if self.falla_preguntar:
             raise RuntimeError("el pane no existe")
+        if self.al_preguntar is not None:
+            self.al_preguntar()
         self.preguntas.append((pane_id, mensaje))
 
     async def cerrar(self, pane_id):
@@ -77,13 +81,13 @@ class Puente:
     def borrar_transcripts(self):
         pass
 
-    @staticmethod
-    def armar_pedido(turno, pregunta, ventana, captura, controles, cantidad, ancho, alto, nueva):
+    def armar_pedido(self, turno, pregunta, ventana, captura, controles, lista, ancho, alto, nueva):
+        self.listas.append(lista)
         cabeza = "Tarea nueva: olvidá la guía anterior.\n" if nueva else ""
         return cabeza + json.dumps({"guia": turno, "pregunta": pregunta, "captura": str(captura)})
 
-    @staticmethod
-    def armar_siguiente(turno, paso_hecho, ventana, captura, controles, cantidad, ancho, alto):
+    def armar_siguiente(self, turno, paso_hecho, ventana, captura, controles, lista, ancho, alto):
+        self.listas.append(lista)
         cabeza = f"Ando hizo el paso {paso_hecho}\n" if paso_hecho else "Volvé a mirar la ventana\n"
         return cabeza + json.dumps({"guia": turno, "captura": str(captura)})
 
@@ -106,10 +110,12 @@ class H:
         self.eventos, self.progs, self.tareas = [], [], []
         self.fotos, self.soltados = [], []
         self.objetivo, self.reunion = "pc1", False
+        self.t, self.anotados = 100.0, []
         self.store = GuiaStore(
             puente=self.puente, ofrecer=lambda q, ev: self.eventos.append((q, ev)), programar=self._programar,
             lanzar=self._lanzar, pc_objetivo=lambda: self.objetivo, reunion_activa=lambda: self.reunion,
-            registrar_foto=lambda *a: self.fotos.append(a), soltar_nudo=self.soltados.append)
+            registrar_foto=lambda *a: self.fotos.append(a), soltar_nudo=self.soltados.append,
+            reloj=lambda: self.t, anotar=lambda ev, **campos: self.anotados.append((ev, campos)))
         self.q = object()
         self.store.pc_conectada("pc1", self.q)
 
@@ -597,3 +603,82 @@ async def test_apagado_avisa_con_error_y_suelta_el_nudo(h):
     assert (ev["estado"], ev["texto"], ev["sigue"]) == ("error", INACTIVA, False)
     assert h.soltados == [PANE]
     assert h.store.snapshot()["ayudante"] == "apagado"
+
+
+# ---- controles y telemetría por tramo
+
+
+@corre
+async def test_el_puente_recibe_la_lista_de_controles(h):
+    foto = dict(FOTO, controles=[{"n": 1, "tipo": "boton", "nombre": "Guardar"}])
+    await h.store.pedir("pc1", "¿Cómo guardo?", foto, IMAGEN)
+    await h.drenar()
+    assert h.puente.listas[-1] == foto["controles"]
+
+
+def _pasos(h):
+    return [c for ev, c in h.anotados if ev == "guia_paso"]
+
+
+@corre
+async def test_telemetria_mide_cada_tramo_del_paso(h):
+    await h.con_ayudante_listo()
+    h.puente.al_preguntar = lambda: setattr(h, "t", h.t + 0.6)
+    recibido = h.t
+    await h.store.siguiente("pc1", FOTO, IMAGEN, pc_ms=350, recibido=recibido)
+    h.t += 2.0
+    h.store.al_senalar(PANE)
+    h.t += 1.5
+    h.store.al_stop(PANE, bloque("1.2", paso=2))
+    assert _pasos(h)[-1] == {"turno": 2, "arranque": False, "controles": 0, "estado": "paso",
+                             "captura_ms": 350, "pegar_ms": 600, "senalar_ms": 2000, "stop_ms": 1500}
+
+
+@corre
+async def test_telemetria_del_primer_paso_marca_el_arranque(h):
+    await h.con_ayudante_listo()
+    (c,) = _pasos(h)
+    assert c["turno"] == 1 and c["arranque"] is True and c["estado"] == "paso"
+    assert c["captura_ms"] is None and c["senalar_ms"] is None
+
+
+@corre
+async def test_telemetria_sin_senalar_mide_desde_el_pegado(h):
+    await h.con_ayudante_listo()
+    await h.store.siguiente("pc1", FOTO, IMAGEN, recibido=h.t)
+    h.t += 4.0
+    h.store.al_stop(PANE, bloque("1.2", paso=0, texto="No lo veo"))
+    c = _pasos(h)[-1]
+    assert (c["estado"], c["senalar_ms"], c["stop_ms"], c["pegar_ms"]) == ("no_encontrado", None, 4000, 0)
+
+
+@corre
+async def test_telemetria_solo_cuenta_el_primer_senalar_del_ayudante(h):
+    await h.con_ayudante_listo()
+    await h.store.siguiente("pc1", FOTO, IMAGEN, recibido=h.t)
+    h.t += 1.0
+    h.store.al_senalar("w1:p1")
+    h.store.al_senalar(PANE)
+    h.t += 3.0
+    h.store.al_senalar(PANE)
+    h.store.al_stop(PANE, bloque("1.2", paso=2))
+    c = _pasos(h)[-1]
+    assert (c["senalar_ms"], c["stop_ms"]) == (1000, 3000)
+
+
+@corre
+async def test_telemetria_anota_el_paso_sin_respuesta(h):
+    await h.con_ayudante_listo()
+    await h.store.siguiente("pc1", FOTO, IMAGEN, recibido=h.t)
+    await h.disparar(PASO_S)
+    c = _pasos(h)[-1]
+    assert (c["turno"], c["estado"], c["stop_ms"]) == (2, "sin_respuesta", None)
+
+
+@corre
+async def test_telemetria_que_falla_no_rompe_la_guia(h):
+    def rota(ev, **c):
+        raise RuntimeError("disco")
+    h.store._anotar = rota
+    await h.con_ayudante_listo()
+    assert h.estados()[-1] == "paso"

@@ -1,6 +1,8 @@
 import { coincideCtrlOCmd } from './teclas'
+import type { Workspace } from '../api/types'
+import { CLAVES, guardarTexto, leerTexto } from './storage'
 
-export type CarpetaItem = { ruta: string; nombre: string; repo?: boolean }
+export type CarpetaItem = { ruta: string; real?: string; nombre: string; repo?: boolean }
 
 export type GrupoItem = { id: string; nombre: string; carpeta: string | null }
 
@@ -16,7 +18,6 @@ export type NuevaTerminalBody = {
 
 const GRUPO_RE = /^g\d{1,6}$/
 
-const ID_RE = /^[A-Za-z0-9_-]{8,64}$/
 const CONTROL = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/
 
 export function filtrarCarpetas(carpetas: CarpetaItem[], q: string): CarpetaItem[] {
@@ -63,10 +64,6 @@ export function idOperacionNueva(): string {
   return `nt${base}`.slice(0, 32)
 }
 
-export function idValido(id: string): boolean {
-  return ID_RE.test(id)
-}
-
 export type ModoNueva = 'terminal' | 'tarea'
 
 export type NuevaTareaBody = {
@@ -77,49 +74,47 @@ export type NuevaTareaBody = {
   rama?: string
   ticket?: string
   grupo?: string
+  base?: 'defecto' | 'mi_rama'
+  base_pane?: string
 }
 
-export type NuevaTareaResult = { ok: true; pane_id: string; ruta: string; rama: string; pegado?: false }
+export type SesionRepo = { pane_id: string; nombre: string }
+
+/** Sesiones de Claude abiertas en el repo o en una copia suya (`<repo>-algo`); el servidor vuelve a validar. */
+export function sesionesDelRepo(workspaces: Workspace[] | undefined, repo: string): SesionRepo[] {
+  const r = repo.replace(/\/+$/, '')
+  if (!r) return []
+  const sirve = (cwd: string) => cwd === r || cwd.startsWith(`${r}/`) || cwd.startsWith(`${r}-`)
+  return (workspaces ?? [])
+    .flatMap((w) => w.tabs.flatMap((t) => t.agents))
+    .filter((a) => a.kind === 'claude' && a.pane_id && a.cwd && sirve(a.cwd))
+    .map((a) => ({ pane_id: a.pane_id, nombre: a.title.trim() || a.pane_id }))
+}
 
 export const MAX_TAREA = 4000
 // Con ticket, el back antepone ~280 caracteres de instrucciones (nueva_tarea.mensaje_ticket) dentro del mismo tope.
 export const MAX_NOTA_TICKET = 3700
 
-const MODO_KEY = 'orq.nuevaModo'
-const REPO_KEY = 'orq.nuevaRepo'
 export const TICKET_RE = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,5}$/
 const RAMA_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,79}$/
 
-function leer(key: string): string {
-  try {
-    return localStorage.getItem(key) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-function guardar(key: string, valor: string): void {
-  try {
-    localStorage.setItem(key, valor)
-  } catch {
-    /* sin almacenamiento: se recuerda solo mientras la página está abierta */
-  }
-}
+const leer = (key: string): string => leerTexto(key) ?? ''
+const guardar = (key: string, valor: string): void => void guardarTexto(key, valor)
 
 export function leerModo(): ModoNueva {
-  return leer(MODO_KEY) === 'tarea' ? 'tarea' : 'terminal'
+  return leer(CLAVES.nuevaModo) === 'tarea' ? 'tarea' : 'terminal'
 }
 
 export function guardarModo(modo: ModoNueva): void {
-  guardar(MODO_KEY, modo)
+  guardar(CLAVES.nuevaModo, modo)
 }
 
 export function leerUltimoRepo(): string {
-  return leer(REPO_KEY)
+  return leer(CLAVES.nuevaRepo)
 }
 
 export function guardarUltimoRepo(ruta: string): void {
-  guardar(REPO_KEY, ruta)
+  guardar(CLAVES.nuevaRepo, ruta)
 }
 
 export function soloRepos(carpetas: CarpetaItem[]): CarpetaItem[] {
@@ -158,11 +153,14 @@ export function validarRamaNueva(raw: string): string {
   return malo ? 'Usá letras, números, guiones y barras' : ''
 }
 
-export function armarCuerpoTarea(repo: CarpetaItem, tarea: string, nombre: string, rama: string, id: string, ticket = '', grupo = ''): NuevaTareaBody {
+export function armarCuerpoTarea(repo: CarpetaItem, tarea: string, nombre: string, rama: string, id: string, ticket = '', grupo = '', basePane = ''): NuevaTareaBody {
   const body: NuevaTareaBody = { id, repo: repo.ruta, tarea: tarea.trim() }
   if (grupo) body.grupo = grupo
   if (nombre.trim()) body.nombre = nombre.trim()
-  if (ticket.trim()) body.ticket = ticket.trim().toUpperCase()
+  if (basePane) {
+    body.base = 'mi_rama'
+    body.base_pane = basePane
+  } else if (ticket.trim()) body.ticket = ticket.trim().toUpperCase()
   else if (rama.trim()) body.rama = rama.trim()
   return body
 }

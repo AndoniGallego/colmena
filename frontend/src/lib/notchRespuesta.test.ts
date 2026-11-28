@@ -198,7 +198,7 @@ describe('formaPedido', () => {
   })
   it('trae dónde (espacio e id) y los aria de los botones', () => {
     expect(formaPedido(pedidoCierre('pestana'), { vista: { trabajando: true, estados: ['working'], huella: 'h' } })).toMatchObject({
-      donde: 'Tienda · w1:t1',
+      donde: 'Tienda',
       ariaAceptar: 'Cerrar la pestaña igual',
       ariaRechazar: 'No cerrar',
     })

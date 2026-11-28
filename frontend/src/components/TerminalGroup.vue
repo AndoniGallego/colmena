@@ -34,7 +34,7 @@ const open = ref(!props.collapsible)
   font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--text-3);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: var(--sombra-aro);
   transition: color 0.2s, background 0.2s;
 }
 .thead:hover { color: var(--text); background: var(--surface-hover); }

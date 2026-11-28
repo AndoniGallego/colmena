@@ -11,7 +11,7 @@ import pytest
 from orquestador import reunion as R
 from orquestador.mostrar import Imagen
 from orquestador.reunion import (
-    AjustesReunion, ReunionError, ReunionStore, ajustes_reunion, es_repetida, normalizar_linea,
+    AjustesReunion, ReunionError, ReunionStore, ajustes_reunion, es_repetida, es_linea_repetida, normalizar_linea, recortar_linea,
 )
 
 AJ = AjustesReunion(cada_s=20, tope_detecciones=180, modelo="haiku", modelo_resumen="haiku")
@@ -773,7 +773,7 @@ def test_mostrar_crea_linea_y_pregunta(h):
     r = _mostrar(h, rid)
     assert r == {"linea": "l1", "estado": "buscando"}
     assert h.evs("reunion-linea")[-1] == {"reunion": rid, "id": "l1", "texto": "¿cómo exporto esto?",
-                                          "tipo": "mostrar"}
+                                          "tipo": "mostrar", "ts": h.reloj.t}
     assert h.fotos == [("w1:p1", 42, 1568, 980)]
     assert h.puente.capturas == [(IMG.datos, "png", "1. boton: Guardar")]
     pane, msg_id, texto = h.puente.preguntas[-1]
@@ -1333,3 +1333,52 @@ def test_pregunta_parecida_a_una_clave_no_se_descarta(h):
     got = _detectar_items(h, [{"tipo": "clave", "texto": "El precio subió 20 por ciento en marzo"},
                               {"tipo": "pregunta", "texto": "¿Por qué subió el precio en marzo?"}])
     assert len(got) == 2
+
+
+def test_parentesis_no_cuentan_al_comparar():
+    assert normalizar_linea("Definir criterio (pendiente de definir) hoy") == "definir criterio hoy"
+    assert es_repetida("¿Cuándo sale la versión? (lo dijo Ana)", ["¿Cuándo sale la versión?"])
+
+
+def test_linea_repetida_pregunta_con_otras_palabras():
+    previa = "¿Dónde se publica la notificación para que llegue al usuario y al seller?"
+    nueva = "¿Dónde se publica la notificación para que llegue al usuario? (Ana lo comentó)"
+    assert es_linea_repetida(nueva, "pregunta", [(previa, "pregunta")])
+
+
+def test_linea_repetida_no_marca_preguntas_distintas():
+    previas = [("¿Quién publica la notificación?", "pregunta")]
+    assert not es_linea_repetida("¿Cuándo se envía el mail de confirmación?", "pregunta", previas)
+    assert not es_linea_repetida("Definir el plazo 30 días para la baja", "requerimiento",
+                                 [("Definir el plazo 60 días para la baja", "requerimiento")])
+
+
+def test_linea_repetida_solo_compara_laxo_con_el_mismo_tipo():
+    previa = ("¿Dónde se publica la notificación para que llegue al usuario y al seller?", "clave")
+    assert not es_linea_repetida("¿Dónde se publica la notificación para que llegue al usuario?", "pregunta", [previa])
+
+
+def test_recortar_linea_en_espacio_con_puntos_suspensivos():
+    assert recortar_linea("corto") == "corto"
+    texto = "Hay que exponerla en un lugar donde el usuario pueda verla sin entrar a la configuración avanzada"
+    r = recortar_linea(texto)
+    assert len(r) <= 90 and r.endswith("…") and not r.endswith(" …")
+    assert texto.startswith(r[:-1]) and texto[len(r) - 1] == " "
+
+
+def test_recortar_linea_sin_espacios_corta_duro():
+    r = recortar_linea("x" * 300)
+    assert len(r) == 90 and r.endswith("…")
+
+
+def test_el_estado_trae_el_inicio_y_cada_linea_su_hora(h):
+    inicio = h.reloj.t
+    rid = h.empezar()
+    assert h.store.snapshot()["inicio"] == inicio
+    assert h.evs("reunion-estado")[-1]["inicio"] == inicio
+    h.reloj.t += 30
+    h.detector.respuestas = [[{"tipo": "pregunta", "texto": "¿Hay reembolsos?"}]]
+    h.store.texto(rid, "pc1", "x" * 2000)
+    h.disparar(h.activos()[0])
+    ev = h.evs("reunion-linea")[-1]
+    assert ev["ts"] == h.store.snapshot()["lineas"][0]["ts"] >= inicio + 30

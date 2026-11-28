@@ -1,7 +1,6 @@
 import asyncio
 import json
 
-import pytest
 
 from orquestador.guardian.nucleo import Escucha
 from orquestador.guardian.protocolo import INTERNO, INVALIDO, MAX_LINEA, NO_EXISTE, ErrorProtocolo

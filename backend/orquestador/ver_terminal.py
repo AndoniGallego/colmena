@@ -16,17 +16,11 @@ from pathlib import Path
 from orquestador.guardian.protocolo import VERSION, leer_mensaje
 from orquestador.guardian.lanzador import es_carpeta_interna
 from orquestador.internas import pane_interno
+from orquestador.rutas import socket_guardian
 from orquestador.terminales import short_cwd
 
 _ESCAPE_SALIR = "\x1d"  # Ctrl+]
 _ESCAPE_BYTES = b"\x1d"
-
-
-def ruta_guardian_socket(environ: dict | None = None) -> Path | None:
-    base = (environ if environ is not None else os.environ).get("XDG_RUNTIME_DIR")
-    if not base:
-        return None
-    return Path(base) / "colmena-guardian" / "guardian.sock"
 
 
 def es_cwd_interno(cwd: str) -> bool:
@@ -323,7 +317,7 @@ async def _enganchar(ruta: Path, sesion_id: str, *, stdin=None) -> int:
 
 
 def ver_terminal(sel: str | None) -> int:
-    ruta = ruta_guardian_socket()
+    ruta = socket_guardian()
     if ruta is None or not ruta.is_socket():
         print("No encuentro el socket del guardián (¿está corriendo?).", file=sys.stderr)
         return 1

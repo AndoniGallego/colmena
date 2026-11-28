@@ -5,10 +5,10 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from .config import private_write
+from .almacen import leer_json, private_write
 from .enchufe.ids import PANE_RE, valido
 
-log = logging.getLogger("orquestador.avisos")
+log = logging.getLogger(__name__)
 RETENTION = 30 * 86400
 MAX_ITEMS = 500
 MAX_PAGE = 100
@@ -63,9 +63,9 @@ class AvisosStore:
         self.ocultos: list = []
         self.next_id = 1
         self.leidos = 0
-        if self.path.exists():
+        data = leer_json(self.path, dict, tragar_oserror=True)
+        if data is not None:
             try:
-                data = json.loads(self.path.read_text(encoding="utf-8"))
                 for raw in data.get("items", []):
                     entry = _clean(raw, self.kinds)
                     if entry:
@@ -77,7 +77,7 @@ class AvisosStore:
                 self.leidos = data["leidos"] if isinstance(data.get("leidos"), int) and data["leidos"] >= 0 else 0
                 nxt = data.get("next")
                 self.next_id = nxt if isinstance(nxt, int) and nxt > 0 else 1
-            except (ValueError, AttributeError, TypeError, OSError):
+            except (ValueError, AttributeError, TypeError):
                 log.warning("avisos.json ilegible, arranco vacío")
         self.next_id = max([self.next_id] + [e["id"] + 1 for e in self.items + self.ocultos])
         self._prune()

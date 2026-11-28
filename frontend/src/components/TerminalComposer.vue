@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '../api/types'
+import { formatClock } from '../lib/formato'
 import { MAX_COMANDO, validarComando } from '../lib/terminales'
 import { enviados, openAccion, tconfig } from '../state/terminalActions'
 import { clearHistorial, closeVentana, countdown, guardVentana, historial, openVentana, pinProblem, ventanaAbierta } from '../state/terminalWrite'
@@ -18,7 +19,7 @@ const pin = ref({ open: false, busy: false, error: null as string | null, locked
 let pending: { text: string; rapido: number | null } | null = null
 
 const rapidos = computed(() => tconfig.value?.comandos_rapidos ?? [])
-const clock = computed(() => `${Math.floor(countdown.value / 60)}:${String(countdown.value % 60).padStart(2, '0')}`)
+const clock = computed(() => formatClock(countdown.value))
 const low = computed(() => countdown.value > 0 && countdown.value <= 30)
 const placeholder = computed(() => (props.prompt ? 'Escribí un comando' : `Hay un programa corriendo${props.proceso ? ` (${props.proceso})` : ''}: frenalo primero`))
 
@@ -145,23 +146,23 @@ function pick(cmd: string) {
 .close:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 1px 2px; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { flex: none; height: 28px; padding: 0 11px; border-radius: var(--r-md); font-size: 12px; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: color 0.2s, background 0.2s, scale 0.3s var(--spring); }
+.chip { flex: none; height: 28px; padding: 0 11px; border-radius: var(--r-md); font-size: 12px; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); transition: color 0.2s, background 0.2s, scale 0.3s var(--spring); }
 .chip:hover:not(:disabled) { color: var(--text); background: var(--accent-soft); }
 .chip:active:not(:disabled) { scale: var(--press-scale); }
 .chip:disabled { opacity: 0.4; cursor: not-allowed; }
 .hist { position: absolute; left: 12px; right: 12px; bottom: calc(100% - 4px); max-height: 240px; overflow-y: auto; display: grid; padding: 6px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow-pop); z-index: 3; }
-.h { text-align: left; padding: 8px 10px; border-radius: 8px; font-size: var(--t-md); color: var(--text-2); overflow-wrap: anywhere; }
+.h { text-align: left; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--t-md); color: var(--text-2); overflow-wrap: anywhere; }
 .h:hover { background: var(--surface-hover); color: var(--text); }
 .empty { margin: 0; padding: 10px; font-size: var(--t-md); color: var(--text-3); }
-.clear { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: var(--danger); border-top: 1px solid var(--line); }
+.clear { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; padding: 8px 10px; border-radius: var(--r-sm); font-size: 12px; color: var(--danger); border-top: 1px solid var(--line); }
 .clear:hover { background: var(--danger-soft); }
 .problem { display: flex; align-items: center; gap: 7px; margin: 0; font-size: var(--t-md); color: var(--danger); }
 .row { display: flex; align-items: flex-end; gap: 8px; }
 .hbtn { flex: none; width: 100%; height: 100%; min-height: 40px; display: grid; place-items: center; color: var(--text-3); }
 .hbtn:hover, .hbtn[aria-expanded='true'] { color: var(--text); }
-.in { flex: 1; min-width: 0; height: 44px; margin-bottom: 3px; padding: 0 13px; border-radius: 12px; font-size: 16px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
+.in { flex: 1; min-width: 0; height: 44px; margin-bottom: 3px; padding: 0 13px; border-radius: var(--r-12); font-size: 16px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
 .in::placeholder { color: var(--text-4); font-size: 13px; }
-.in:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.in:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .in:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (min-width: 1024px) { .comp { padding: 12px 24px 14px; } .in { font-size: 14px; height: 40px; } }
 .pop-enter-active { transition: transform 0.4s var(--spring), opacity 0.2s; }

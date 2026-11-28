@@ -2,7 +2,7 @@ import asyncio
 import logging
 import time
 from collections import deque
-from typing import Awaitable, Callable, Literal, Optional
+from typing import Callable, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
@@ -11,7 +11,7 @@ from .digest import SESSION_ID
 from .enchufe import TerminalesError, como_snapshot
 from .locks import PaneLocks
 from .mensaje import TEXT_CONTROL_RE
-from .traspaso import CONTROL_RE, FALLO_TERMINAL, ID_RE, TraspasoError, _need_id, _now
+from .dominio import ahora_iso, CONTROL_RE, exigir_id, FALLO_TERMINAL, TraspasoError
 
 MAX_OTRO = 500
 RATE_LIMIT = 20
@@ -88,15 +88,12 @@ class DialogService:
         self.permisos = None
 
     async def verificar_pin(self, pin: str | None, ip: str) -> None:
-        async with self.limiter.gate:
-            wait = self.limiter.retry_after(ip)
-            if wait:
-                raise TraspasoError(429, "Demasiados intentos", {"retry_after": wait})
-            if not await asyncio.to_thread(self.verify, pin or "", self.pin_hash):
-                self.limiter.fail(ip)
-                log.warning("PIN incorrecto al confirmar un permiso duradero desde %s", ip)
-                raise TraspasoError(401, "PIN incorrecto")
-            self.limiter.ok(ip)
+        wait, ok = await self.limiter.comprobar(ip, lambda: self.verify(pin or "", self.pin_hash))
+        if wait:
+            raise TraspasoError(429, "Demasiados intentos", {"retry_after": wait})
+        if not ok:
+            log.warning("PIN incorrecto al confirmar un permiso duradero desde %s", ip)
+            raise TraspasoError(401, "PIN incorrecto")
 
     async def _snapshot(self) -> dict:
         try:
@@ -217,7 +214,7 @@ class DialogService:
     async def answer(self, body: RespuestaBody, ip: str) -> dict:
         if body.id in self._inflight or self._already_done(body.id):
             raise TraspasoError(409, "Ya se respondió")
-        pane = _need_id(body.pane_id, "pane_id")
+        pane = exigir_id(body.pane_id, "pane_id")
         if pane in self.protected_panes():
             raise TraspasoError(400, "No se le puede responder al orquestador")
         if not SESSION_ID.match(body.session_id):
@@ -396,7 +393,7 @@ class DialogService:
     def _record(self, body: RespuestaBody, pane: str, resumen: str, ok: bool, error: str = "",
                 interrumpida: bool = False) -> None:
         entry = {"id": body.id, "pane_id": pane, "session_id": body.session_id, "tipo": body.tipo,
-                 "resumen": CONTROL_RE.sub(" ", resumen)[:200], "ts": _now(), "ok": ok, "interrumpida": interrumpida}
+                 "resumen": CONTROL_RE.sub(" ", resumen)[:200], "ts": ahora_iso(), "ok": ok, "interrumpida": interrumpida}
         if error:
             entry["error"] = error
         self.state.add_respuesta(entry)

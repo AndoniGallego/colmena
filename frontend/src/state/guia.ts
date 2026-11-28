@@ -1,8 +1,8 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { MENSAJE_GUIA, pedirGuia, postGuia, salirGuia, siguienteGuia, type ErrorGuia, type RespuestaGuia } from '../lib/guiaPuente'
 import type { Invoke } from '../lib/nudoPuente'
 import { anotarNotch } from '../lib/registroPuente'
-import { modo } from './notch'
+import { modo } from './notchEstado'
 import { enCurso, reunion } from './reunion'
 
 export type EstadoCajita = 'vacia' | 'preparando' | 'mirando' | 'paso' | 'fin' | 'no_encontrado' | 'error' | 'terminado' | 'reunion'
@@ -24,6 +24,9 @@ export function inicialGuia(): EstadoGuiaFront {
 }
 
 export const guia = ref<EstadoGuiaFront>(inicialGuia())
+
+/** Desde que se toca Listo/Hecho (o se pide) hasta que llega el paso nuevo o un error. */
+export const mirando = computed(() => guia.value.estado === 'mirando' || guia.value.estado === 'preparando')
 
 /** Lo que se le pidió a la guía en curso: la cajita lo sigue mostrando después de mandarlo. */
 export const preguntaGuia = ref('')
@@ -57,7 +60,7 @@ export function textoCajita(e: EstadoGuiaFront): string {
     case 'preparando':
       return 'Preparando…'
     case 'mirando':
-      return 'Mirando la ventana…'
+      return 'Mirando la pantalla…'
     case 'paso':
     case 'fin':
       return `Paso ${e.paso} de ${e.total}: ${e.texto}`
@@ -112,16 +115,20 @@ export async function aplicarServidorGuia(data: unknown): Promise<void> {
     } catch {
       // no había dibujo
     }
+  } else if (nuevo.estado === 'error' || nuevo.estado === 'no_encontrado') {
+    await soltarMirando()
   }
   if (nuevo.estado !== 'paso' && nuevo.estado !== 'fin') return
+  if (nuevo.estado === 'paso' && pendiente) {
+    // El "Hecho, siguiente" pendiente se dispara ya: el globo sigue en Mirando, sin pasar por este paso.
+    pendiente = null
+    await siguiente()
+    return
+  }
   try {
     await invocar()?.('nudo_guia_paso', { paso: nuevo.paso, total: nuevo.total, fin: nuevo.estado === 'fin' })
   } catch {
     // sin globo que actualizar: la cajita ya muestra el paso
-  }
-  if (nuevo.estado === 'paso' && pendiente && guia.value.estado === 'paso' && guia.value.guia === nuevo.guia) {
-    pendiente = null
-    await siguiente()
   }
 }
 
@@ -143,6 +150,16 @@ export async function alAtajo(): Promise<void> {
 function fallo(error: ErrorGuia, sigue = false): void {
   anotarNotch('aviso', `guia: ${error}`)
   guia.value = { ...guia.value, estado: 'error', paso: 0, total: 0, texto: MENSAJE_GUIA[error], sigue }
+  void soltarMirando()
+}
+
+/** Saca el globo de "Mirando la pantalla…" sin borrar un dibujo que el ayudante haya hecho. */
+async function soltarMirando(): Promise<void> {
+  try {
+    await invocar()?.('nudo_limpiar', { soloMirando: true })
+  } catch {
+    // no había globo
+  }
 }
 
 /** Errores de `siguiente` tras los que el backend ya no tiene la guía. */
@@ -168,7 +185,11 @@ export async function pedir(pregunta: string): Promise<void> {
 }
 
 export async function siguiente(): Promise<void> {
-  if (!puedeSiguiente(guia.value)) return
+  if (!puedeSiguiente(guia.value)) {
+    // El globo pudo pasar a Mirando al tocarlo; sin un pedido en curso, nadie lo sacaría.
+    if (!ocupada(guia.value)) await soltarMirando()
+    return
+  }
   const invoke = invocar()
   if (!invoke) return fallo('fallo')
   guia.value = { ...guia.value, estado: 'mirando', paso: 0, total: 0, texto: '' }

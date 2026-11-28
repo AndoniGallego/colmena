@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import socket
 import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
+
+from .rutas import socket_mcp
 
 NOMBRE = "colmena"
 VERSION = "1"
@@ -50,7 +51,9 @@ def _obj(props: dict | None = None, requeridos: tuple = ()) -> dict:
     return out
 
 
-_CARPETA = "Ruta absoluta de una carpeta que Colmena permite (no el repo de Colmena)"
+_CARPETA = "Ruta absoluta de una carpeta que Colmena permite"
+_CARPETA_SIN_COLMENA = _CARPETA + " (no el repo de Colmena)"
+_EN_COLMENA = "En el repo de Colmena se puede pedir: Ando lo ve en rojo y tiene que confirmarlo. "
 _UNO = "; usá exactamente uno de sesion, pestana, tarjeta o terminal"
 
 _PESTANA = _obj({
@@ -80,8 +83,8 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
            "limite": _int(1, 10, 5, "Máximo de resultados")}, ("consulta",))),
     ("colmena_abrir", "abrir", True,
      "Usala para abrir una pestaña de Claude o una tarjeta con varias pestañas, en vez de la marca "
-     "[colmena-pestana]. La carpeta es una ruta absoluta que Colmena permite; en el repo de Colmena se rechaza "
-     "con carpeta_colmena. Devuelve pedido_id y estado pendiente. " + _PIDE,
+     "[colmena-pestana]. La carpeta es una ruta absoluta que Colmena permite. " + _EN_COLMENA +
+     "Devuelve pedido_id y estado pendiente. " + _PIDE,
      _obj({"carpeta": _str(4096, desc=_CARPETA),
            "mensaje": _str(3900, desc="Brief para la sesión nueva (pestaña única)"),
            "nombre": _str(60, desc="Etiqueta corta de la pestaña"),
@@ -97,9 +100,9 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
            "tarjeta": _str(64, desc="id o nombre de una tarjeta" + _UNO),
            "terminal": _str(64, desc="id de panel o nombre de una terminal común" + _UNO)})),
     ("colmena_cursor", "cursor", True,
-     "Pide un trabajador Cursor para un cambio mecánico y bien especificado. Devuelve pedido_id y estado "
-     "pendiente. " + _PIDE,
-     _obj({"carpeta": _str(4096, desc=_CARPETA + "; Cursor parte del último commit"),
+     "Pide un trabajador Cursor para un cambio mecánico y bien especificado. En el repo de Colmena se rechaza "
+     "con carpeta_colmena. Devuelve pedido_id y estado pendiente. " + _PIDE,
+     _obj({"carpeta": _str(4096, desc=_CARPETA_SIN_COLMENA + "; Cursor parte del último commit"),
            "nombre": _str(60, desc="Etiqueta corta del trabajo"),
            "pedido": _str(4000, desc="Qué hacer, con archivos, criterio de listo y qué no tocar"),
            "modelo": _str(80, desc="Modelo de Cursor (opcional)")},
@@ -109,17 +112,43 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
      _obj({"sesion": _str(64, desc="id o pane de la sesión destino"),
            "texto": _str(3900, desc="Texto del mensaje")}, ("sesion", "texto"))),
     ("colmena_programar", "programar", True,
-     "Pide programar un mensaje de una sola vez. Devuelve pedido_id y estado pendiente. " + _PIDE,
+     "Programa un despertador: un mensaje de una sola vez a una hora, en N minutos o cuando termine una sesión o "
+     "el pipeline de un MR. Pasá exactamente uno de cuando, en_minutos o al_terminar. Sobrevive a un reinicio. "
+     "Para vos misma se programa sin tarjeta y devuelve despertador_id; para otra sesión devuelve pedido_id y "
+     "estado pendiente. " + _PIDE,
      _obj({"texto": _str(3900, desc="Texto del mensaje programado"),
            "cuando": _str(40, desc="Hora HH:MM: la próxima vez que llegue esa hora"),
+           "en_minutos": {"type": "integer", "minimum": 1, "maximum": 720,
+                          "description": "Minutos desde ahora (1 a 720)"},
+           "al_terminar": {"type": "object", "additionalProperties": False, "minProperties": 1, "maxProperties": 1,
+                           "properties": {"sesion": _str(64, desc="id de la sesión que tiene que terminar su turno"),
+                                          "mr": _str(40, desc="MR como proyecto:iid; dispara al terminar su "
+                                                              "pipeline vigilado")},
+                           "description": "Dispara cuando termina una sesión o el pipeline de un MR (uno de los dos)"},
            "sesion": _str(64, desc="id o pane de la sesión destino; si falta, la tuya")},
-          ("texto", "cuando"))),
+          ("texto",))),
+    ("colmena_despertadores", "despertadores", False,
+     "Tus despertadores pendientes y recientes. Devuelve cada uno con su estado y cuándo suena.", _obj()),
+    ("colmena_cancelar_despertador", "cancelar_despertador", True,
+     "Cancela un despertador que programaste vos, sin tarjeta. Devuelve su estado.",
+     _obj({"despertador_id": _str(64, desc="El despertador_id que devolvió colmena_programar")},
+          ("despertador_id",))),
     ("colmena_tarea_ticket", "tarea_ticket", True,
-     "Pide crear una tarea para un ticket (copia del repo con rama propia). Devuelve pedido_id y estado "
-     "pendiente. " + _PIDE,
+     "Pide crear una tarea para un ticket (copia del repo con rama propia). En el repo de Colmena se rechaza con "
+     "carpeta_colmena. Devuelve pedido_id y estado pendiente. " + _PIDE,
      _obj({"ticket": _str(40, desc="Id del ticket, por ejemplo ABC-123"),
-           "carpeta": _str(4096, desc=_CARPETA),
+           "carpeta": _str(4096, desc=_CARPETA_SIN_COLMENA),
            "nota": _str(2000, desc="Nota para la sesión de la tarea (opcional)")}, ("ticket", "carpeta"))),
+    ("colmena_tarea", "tarea", True,
+     "Pide una tarea sin ticket en una copia aparte del repo, con rama propia. Con base mi_rama la copia parte de "
+     "la rama donde estás parada (lo no commiteado no viaja). " + _EN_COLMENA +
+     "Devuelve pedido_id y estado pendiente. " + _PIDE,
+     _obj({"carpeta": _str(4096, desc=_CARPETA),
+           "tarea": _str(3500, desc="Qué tiene que hacer la sesión de la copia; tiene que bastarse sola"),
+           "nombre": _str(60, desc="Etiqueta corta (opcional)"),
+           "base": {"type": "string", "enum": ["defecto", "mi_rama"],
+                    "description": "defecto: rama por defecto del repo; mi_rama: la rama de esta sesión"}},
+          ("carpeta", "tarea"))),
     ("colmena_estado_pedido", "estado_pedido", False,
      "Estado de un pedido tuyo (respaldo si no hay Tasks). Devuelve estado y detalle.",
      _obj({"pedido_id": _str(64, desc="El pedido_id que devolvió la acción")}, ("pedido_id",))),
@@ -391,8 +420,7 @@ def correr(srv: ServidorStdio, entrada=None, salida=None) -> None:
 
 
 def _ruta_defecto() -> str:
-    base = os.environ.get("XDG_RUNTIME_DIR") or ""
-    return str(Path(base) / "colmena" / "mcp.sock") if base and os.path.isabs(base) else ""
+    return str(socket_mcp() or "")
 
 
 def main(argv: list[str] | None = None) -> int:

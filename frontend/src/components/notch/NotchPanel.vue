@@ -128,8 +128,7 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
 .grp {
   font-family: var(--font-mono);
   font-size: 0.66rem;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--text-3);
   padding: 6px 6px 0;
   margin: 0;
@@ -153,7 +152,7 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
 .mas:focus-visible {
   outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
   outline-offset: -1px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: var(--sombra-borde-accent-18);
 }
 .foot {
   display: flex;

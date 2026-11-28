@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from biblioteca_support import PROCESO, PNG, SECRET, SID, Env, artifact, result, text_msg, use
-from conftest import ORIGIN, PIN
+from conftest import PIN
 from orquestador import biblioteca as bib
 from orquestador.app import create_app
 from orquestador.biblioteca_viewer import create_viewer_app

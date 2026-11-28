@@ -20,7 +20,7 @@
   position: absolute;
   width: 70vmax;
   height: 70vmax;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   opacity: var(--amb-o, 0.55);
   backface-visibility: hidden;
 }

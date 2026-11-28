@@ -62,7 +62,7 @@ describe('tokens de movimiento', () => {
     expect(base).toMatch(/--press-scale:\s*0\.96/)
     expect(base).toMatch(/--ease-sheet:\s*cubic-bezier\(0\.32,\s*0\.72,\s*0,\s*1\)/)
   })
-  it.each(['ConfirmSheet.vue', 'BibQuitarSheet.vue'])('%s entra con --ease-sheet', (f) => {
+  it.each(['ConfirmSheet.vue'])('%s entra con --ease-sheet', (f) => {
     expect(comp(f)).toMatch(/\.qs-enter-active \.qs\s*\{\s*transition:\s*transform 0\.[45]\d?s var\(--ease-sheet\)/)
   })
   it('ningún :active escala por debajo de 0.96', () => {

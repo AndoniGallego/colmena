@@ -13,11 +13,12 @@
         --tenue: #80857c;
         --linea: rgba(233, 231, 223, 0.1);
         --linea-2: rgba(233, 231, 223, 0.16);
-        --lima: #c6f25e;
-        --lima-linea: rgba(198, 242, 94, 0.4);
-        --lima-suave: rgba(198, 242, 94, 0.12);
-        --lima-tinta: #12160a;
         --miel: #f2b33d;
+        --miel-linea: rgba(242, 179, 61, 0.45);
+        --miel-suave: rgba(242, 179, 61, 0.16);
+        /* El lima queda solo para el foco de teclado, como en la cajita del notch. */
+        --foco: #c6f25e;
+        --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, ui-monospace, monospace;
         --entra: cubic-bezier(0.2, 0, 0, 1);
         --sale: cubic-bezier(0.4, 0, 1, 1);
         --radio: 14px;
@@ -50,9 +51,7 @@
         flex-direction: column;
         gap: 5px;
         color: var(--texto);
-        background:
-          linear-gradient(180deg, rgba(198, 242, 94, 0.07), rgba(198, 242, 94, 0) 46%),
-          var(--fondo);
+        background: var(--fondo);
         border-radius: var(--radio);
         outline: 1px solid var(--linea);
         outline-offset: -1px;
@@ -87,15 +86,15 @@
           opacity 220ms var(--entra),
           transform 220ms var(--entra);
       }
-      /* Borde lima que se enciende al llegar y queda tenue. */
+      /* Contorno miel que se enciende al llegar y queda tenue. */
       .globo::after {
         content: '';
         position: absolute;
         inset: 0;
         border-radius: inherit;
         box-shadow:
-          inset 0 0 0 1px var(--lima-linea),
-          0 0 6px rgba(198, 242, 94, 0.22);
+          inset 0 0 0 1px var(--miel-linea),
+          0 0 6px rgba(242, 179, 61, 0.2);
         opacity: 0;
         pointer-events: none;
       }
@@ -114,16 +113,18 @@
         }
       }
 
-      /* ---- Cabecera: "Paso X de Y" con un puntito de panal por paso ---- */
+      /* ---- Cabecera: "PASO X DE Y" en mono con un puntito de panal por paso, separada con una línea fina ---- */
       .cabecera {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
         min-height: 14px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--linea);
         font-size: 11px;
         line-height: 14px;
-        color: var(--suave);
+        color: var(--tenue);
       }
       .titulo {
         display: flex;
@@ -136,6 +137,9 @@
         text-overflow: ellipsis;
         white-space: nowrap;
         min-width: 0;
+        font: 500 11px/14px var(--mono);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
         font-variant-numeric: tabular-nums;
       }
       .panal {
@@ -150,7 +154,7 @@
       .panal i {
         width: 7px;
         height: 8px;
-        background: var(--lima-suave);
+        background: var(--linea-2);
         clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
         transition:
           opacity 200ms var(--entra),
@@ -158,10 +162,10 @@
       }
       .panal i.hecho {
         background: var(--miel);
-        opacity: 0.85;
+        opacity: 0.5;
       }
       .panal i.actual {
-        background: var(--lima);
+        background: var(--miel);
         transform: scale(1.25);
       }
       .panal i.actual.llega {
@@ -221,10 +225,12 @@
         position: relative;
         flex: 1;
         min-height: 44px;
+        padding: 0 4px;
+        white-space: nowrap;
         border: 0;
-        border-radius: 10px;
+        border-radius: 8px;
         font: inherit;
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 600;
         color: var(--suave);
         background: transparent;
@@ -245,10 +251,11 @@
         pointer-events: none;
         transition: opacity 140ms ease-out;
       }
+      /* Sin relleno: la acción principal se marca con un contorno miel y el texto claro. */
       button.principal {
-        color: var(--lima-tinta);
-        background: var(--lima);
-        box-shadow: none;
+        flex: 1.7;
+        color: var(--texto);
+        box-shadow: inset 0 0 0 1px var(--miel-linea);
       }
       button.aviso {
         flex: none;
@@ -269,8 +276,11 @@
       button:active {
         scale: 0.96;
       }
+      button:focus:not(:focus-visible) {
+        outline: none;
+      }
       button:focus-visible {
-        outline: 2px solid var(--lima);
+        outline: 2px solid var(--foco);
         outline-offset: 2px;
       }
       button[hidden] {
@@ -281,7 +291,7 @@
           opacity: 0.06;
         }
         button.principal:hover::before {
-          opacity: 0.18;
+          opacity: 0.09;
         }
         button.aviso:hover {
           color: var(--suave);
@@ -345,7 +355,7 @@
       let enGuia = false;
       let pasoAnterior = 0;
 
-      // Un puntito de panal por paso: los hechos en miel (el rastro), el actual en lima.
+      // Un puntito de panal por paso: los hechos en miel tenue (el rastro), el actual en miel.
       function dibujarPanal(guia) {
         const total = guia ? guia.total : 0;
         const paso = guia ? guia.paso : 0;

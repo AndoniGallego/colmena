@@ -14,6 +14,11 @@ pub struct Ocultar {
     pub globo: bool,
 }
 
+/// Un dibujo "vacio" (la guía mirando, solo con el globo) no usa la capa del nudo.
+pub fn dibujo_a_la_vista(modo: &str) -> bool {
+    modo != "vacio"
+}
+
 /// Qué ventanas siguen sin uso al terminar la salida, según lo que hay a la vista en ese momento.
 pub fn ocultar_tras_salida(hay_dibujo: bool, globo_visible: bool) -> Ocultar {
     Ocultar { nudo: !hay_dibujo, globo: !globo_visible }
@@ -22,6 +27,12 @@ pub fn ocultar_tras_salida(hay_dibujo: bool, globo_visible: bool) -> Ocultar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_dibujo_vacio_no_cuenta_como_dibujo() {
+        assert!(!dibujo_a_la_vista("vacio"));
+        assert!(dibujo_a_la_vista("lectura") && dibujo_a_la_vista("senalar") && dibujo_a_la_vista("marcar"));
+    }
 
     #[test]
     fn sin_dibujo_ni_globo_oculta_las_dos() {

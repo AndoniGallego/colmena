@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import type { Agent, AgentStatus } from '../api/types'
-import { enSegundoPlano, estadoEfectivo, masFondo, mostrarMeta, rotuloTarea } from '../lib/fondo'
+import { masFondo, mostrarMeta, rotuloTarea } from '../lib/fondo'
+import { capitalize } from '../lib/formato'
+import { ESTADOS, estadoDeFila } from '../lib/estadoVisual'
 import { rotuloTraba } from '../lib/trabas'
 import { ago } from '../lib/time'
 import { plainPreview } from '../lib/preview'
@@ -22,6 +24,7 @@ import { ctxLine } from '../lib/contexto'
 import { usoHoyLine } from '../lib/usoClaude'
 import { esSesionTerminal, esTerminalPropia } from '../lib/terminalPropia'
 import { abrirMudanza, puedeMudar } from '../state/mudanza'
+import { abrirDespertar, relojDeSesion } from '../state/despertadores'
 import { silenciadasGuardado, silencioError, silenciarSesion } from '../state/ordenTablero'
 import { irAPcAviso, irAPcEnviando, irAPcSesion } from '../state/irAPc'
 import { abrirVivo, loadTerminalConfig, vivoHabilitado } from '../state/terminalVivo'
@@ -54,8 +57,11 @@ const doing = computed(() => plainPreview(props.agent.doing))
 const pending = computed(() => plainPreview(props.agent.pending))
 const estado = computed(() => (props.agent.estado && lineasEstado(props.agent.estado).length ? props.agent.estado : null))
 const showDoing = computed(() => !!doing.value && doing.value !== title.value)
-const efectivo = computed(() => estadoEfectivo(props.agent))
-const showPill = computed(() => !props.hideStatus && (props.agent.status !== 'idle' || enSegundoPlano(props.agent)))
+// Un solo estado por fila, con la prioridad del mapa único (bloqueado > pregunta > trabajando > fondo...).
+const estadoFila = computed(() => estadoDeFila(props.agent))
+const tono = computed(() => ESTADOS[estadoFila.value].tono)
+const teNecesita = computed(() => estadoFila.value === 'blocked' || estadoFila.value === 'pregunta')
+const showPill = computed(() => !props.hideStatus && estadoFila.value !== 'idle')
 const fondoLinea = computed(() => {
   const t = props.agent.fondo?.[0]
   if (!t) return ''
@@ -77,6 +83,11 @@ const canOpen = computed(() => !!props.agent.session_id)
 const resumenEnCabecera = computed(() => !canOpen.value)
 const resumenEnCajon = computed(() => canOpen.value && opened.value)
 const mr = computed(() => mrDeSesion(props.agent.session_id))
+const reloj = computed(() => relojDeSesion(props.agent.pane_id))
+const despertable = computed(() => !!props.agent.session_id && (!props.agent.kind || props.agent.kind === 'claude'))
+function despertar() {
+  abrirDespertar(props.agent.pane_id, title.value)
+}
 const selected = computed(() => desktop.value && !!props.agent.session_id && openSessionId.value === props.agent.session_id)
 const lit = computed(() => highlight.value?.paneId === props.agent.pane_id)
 
@@ -220,7 +231,7 @@ function contestar() {
   <div
     ref="root"
     class="agent"
-    :data-st="efectivo"
+    :data-st="tono"
     :data-pane="agent.pane_id"
     :class="{ open, clickable: canOpen, selected, unread: agent.unread }"
   >
@@ -252,28 +263,36 @@ function contestar() {
         <span v-else class="title">{{ title }}</span>
         <span class="tfill" />
         <Icon v-if="silenciada" name="bell-off" :size="12" class="silencio-ind" />
-        <span class="when mono">{{ when }}</span>
+        <button
+          v-if="reloj"
+          type="button"
+          class="despertar-ind hit"
+          :aria-label="`Despertador ${reloj}: ver o cambiar`"
+          @click.stop="despertar"
+          @keydown.enter.stop
+          @keydown.space.stop
+        ><Icon name="clock" :size="12" /><span class="despertar-txt">{{ reloj }}</span></button>
+        <span class="when">{{ when }}</span>
         <CtxRing v-if="agent.ctx" class="ctx-ring" :ctx="agent.ctx" :title="ctxText" />
       </div>
       <div v-if="meta" class="meta">
         <span v-if="agent.unread" ref="chip" class="new-chip"><i aria-hidden="true" />Nueva respuesta</span>
         <span v-if="agent.traba" class="traba-chip" role="status" :title="agent.traba.detalle"><Icon name="warn" :size="12" />{{ trabaRotulo }}</span>
-        <StatusPill v-if="showPill" :status="efectivo" small />
-        <button v-if="agent.asks_user" type="button" class="pide hit" aria-label="Abrir el chat de la sesión" @click.stop="contestar"><Icon name="ask" :size="12" />Te pregunta</button>
+        <StatusPill v-if="showPill" :status="estadoFila" small />
         <button v-if="agent.asks_user && canOpen" type="button" class="marcar-leido hit" :disabled="marcando" @click.stop="marcarLeido"><Icon name="check" :size="12" />Marcar leído</button>
         <button v-if="agent.pendiente && !agent.asks_user && canOpen" type="button" class="pendiente-chip hit" title="Marcada como leída: tocá para contestar" aria-label="Pendiente: abrir el chat para contestar" @click.stop="contestar"><i aria-hidden="true" />Pendiente</button>
-        <button v-if="agent.status === 'blocked' && canOpen" type="button" class="respond hit" @click.stop="openChat">Responder</button>
+        <button v-if="teNecesita && canOpen" type="button" class="respond hit" aria-label="Abrir el chat de la sesión" @click.stop="contestar">Responder</button>
         <button v-if="mr" type="button" class="mr-chip hit" :aria-label="`Abrir el MR !${mr.iid}`" @click.stop="irAMr(mr.ref)"><MrPipe :estado="mr.pipeline.estado" compact /><span class="mono">!{{ mr.iid }}</span></button>
-        <span v-if="agent.kind && agent.kind !== 'claude'" class="kind mono">{{ agent.kind }}</span>
+        <span v-if="agent.kind && agent.kind !== 'claude'" class="kind mono">{{ capitalize(agent.kind) }}</span>
         <span v-if="resumenEnCabecera && showDoing" class="doing">{{ doing }}</span>
-        <span v-if="resumenEnCabecera && fondoLinea" class="fondo mono">{{ fondoLinea }}</span>
+        <span v-if="resumenEnCabecera && fondoLinea" class="fondo">{{ fondoLinea }}</span>
       </div>
       <p v-if="silencioErr" class="silencio-err" role="alert">{{ silencioErr }}</p>
       <p v-if="irAPcTexto" class="ir-pc-aviso" :class="{ 'ir-pc-aviso--error': !irAPcTexto.ok }" role="status">{{ irAPcTexto.texto }}</p>
       <template v-if="resumenEnCabecera">
         <EstadoLineas v-if="estado" class="estado" :estado="estado" />
         <p v-else-if="pending" class="pending" :class="{ asks: agent.asks_user }">
-          <Icon v-if="agent.asks_user" name="warn" :size="13" class="warn" />
+          <Icon v-if="agent.asks_user" name="ask" :size="13" class="warn" />
           <span class="pending-text">{{ pending }}</span>
         </p>
       </template>
@@ -284,16 +303,16 @@ function contestar() {
         <div class="panel">
           <div v-if="resumenEnCajon && (showDoing || fondoLinea || estado || pending)" class="resumen">
             <span v-if="showDoing" class="doing">{{ doing }}</span>
-            <span v-if="fondoLinea" class="fondo mono">{{ fondoLinea }}</span>
+            <span v-if="fondoLinea" class="fondo">{{ fondoLinea }}</span>
             <EstadoLineas v-if="estado" class="estado" :estado="estado" />
             <p v-else-if="pending" class="pending" :class="{ asks: agent.asks_user }">
-              <Icon v-if="agent.asks_user" name="warn" :size="13" class="warn" />
+              <Icon v-if="agent.asks_user" name="ask" :size="13" class="warn" />
               <span class="pending-text">{{ pending }}</span>
             </p>
           </div>
-          <p v-if="ctxText" class="ctx-line mono">{{ ctxText }}</p>
-          <p v-if="usoText" class="ctx-line uso-line mono" title="Equivalente a precio de API, no lo que pagás con el plan">{{ usoText }}</p>
-          <p v-if="terminalPropia" class="ctx-line mono">En tu terminal propia</p>
+          <p v-if="ctxText" class="ctx-line">{{ ctxText }}</p>
+          <p v-if="usoText" class="ctx-line uso-line" title="Equivalente a precio de API, no lo que pagás con el plan">{{ usoText }}</p>
+          <p v-if="terminalPropia" class="ctx-line">En tu terminal propia</p>
           <SessionPreview v-if="opened && agent.session_id && !pending" :agent="agent" />
           <div class="btns">
             <button v-if="mudable" type="button" class="act-btn" @click="abrirMudanza(agent.pane_id)"><Icon name="terminal" :size="15" /><span>Pasar a terminal propia</span></button>
@@ -323,6 +342,9 @@ function contestar() {
             >
               <Icon name="bell-off" :size="15" /><span>Avisar</span>
             </button>
+            <button v-if="despertable" type="button" class="act-btn" aria-label="Programar un despertador" @click="despertar">
+              <Icon name="clock" :size="15" /><span>Despertar…</span>
+            </button>
             <button
               v-if="puedeIrAPc"
               type="button"
@@ -350,36 +372,18 @@ function contestar() {
   pointer-events: none;
   opacity: 0;
   transform-origin: left center;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 30%, transparent), transparent 80%);
-  box-shadow: inset 2px 0 0 var(--c);
+  background: color-mix(in srgb, var(--c) 12%, transparent);
 }
 .respond {
   height: 24px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 12px;
   font-weight: 620;
   color: var(--st-blocked);
   background: var(--st-blocked-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-blocked) 40%, transparent);
+  box-shadow: var(--sombra-aro-bloqueado);
   transition: scale 0.3s var(--spring), background 0.2s;
-}
-.pide {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 10px 0 8px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 620;
-  color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-  transition: scale 0.3s var(--spring), filter 0.2s;
-}
-.pide:hover {
-  filter: brightness(1.1);
 }
 .marcar-leido {
   display: inline-flex;
@@ -387,12 +391,12 @@ function contestar() {
   gap: 5px;
   height: 24px;
   padding: 0 10px 0 8px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   font-size: 12px;
   font-weight: 560;
   color: var(--text-3);
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: scale 0.3s var(--spring), background 0.2s, color 0.2s;
 }
 .marcar-leido:disabled {
@@ -425,7 +429,7 @@ function contestar() {
 .pendiente-chip i {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: currentColor;
   opacity: 0.7;
 }
@@ -454,7 +458,6 @@ function contestar() {
 @media (prefers-reduced-motion: reduce) {
   .traba-chip { animation: none; }
 }
-.pide:active,
 .respond:active {
   scale: var(--press-scale);
 }
@@ -516,6 +519,7 @@ function contestar() {
 .ctx-line {
   margin: 0;
   font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
   line-height: 1.4;
   color: var(--text-3);
 }
@@ -527,7 +531,7 @@ function contestar() {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
-.mr-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 0 2px; border-radius: var(--r-pill); font-size: var(--t-sm); font-weight: 600; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); transition: background 0.2s, scale 0.3s var(--spring); }
+.mr-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 0 2px; border-radius: var(--r-pill); font-size: var(--t-sm); font-weight: 600; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); transition: background 0.2s, scale 0.3s var(--spring); }
 .mr-chip:hover { background: var(--surface-hover); color: var(--text); }
 .mr-chip:active { scale: var(--press-scale); }
 .mr-chip :deep(.pipe) { box-shadow: none; background: transparent; }
@@ -556,6 +560,7 @@ function contestar() {
 .fondo {
   flex: 1 1 100%;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--st-fondo);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -564,8 +569,7 @@ function contestar() {
 .kind {
   font-size: var(--t-xs);
   color: var(--text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.01em;
 }
 .pending {
   display: flex;
@@ -594,10 +598,6 @@ function contestar() {
 .pending.asks {
   color: var(--text);
 }
-.open .pending.asks {
-  padding-left: 9px;
-  box-shadow: inset 2px 0 0 var(--st-blocked);
-}
 .warn {
   flex: none;
   margin-top: 2px;
@@ -607,6 +607,32 @@ function contestar() {
   flex: none;
   color: var(--text-4);
 }
+.despertar-ind {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 11em;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--accent-soft);
+  touch-action: manipulation;
+  transition: scale 0.15s ease-out;
+}
+/* El recorte va en el texto: si lo lleva el botón, se come la zona táctil de 44px del .hit::after. */
+.despertar-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.despertar-ind:active { scale: var(--press-scale); }
+.despertar-ind:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .silencio-err {
   margin: 2px 0 0;
   font-size: 12px;
@@ -741,7 +767,7 @@ function contestar() {
   align-items: flex-start;
   gap: 5px;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   outline-offset: 2px;
 }
 .tfill { flex: 1 1 0; min-width: 0; }
@@ -783,14 +809,14 @@ function contestar() {
   letter-spacing: 0.01em;
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .new-chip i {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+  box-shadow: var(--sombra-brillo-8);
 }
 .glow {
   position: absolute;

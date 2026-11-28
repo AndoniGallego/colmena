@@ -7,7 +7,7 @@ from orquestador.enchufe import FakeTerminales
 from orquestador.envio_sesion import (CIERRA, SEP, agente_por_sesion, bloque_datos, cola, linea_unica, mandar)
 from orquestador.mensaje import MAX_TEXT, MensajeService
 from orquestador.state import StateStore
-from orquestador.traspaso import TraspasoError
+from orquestador.dominio import TraspasoError
 
 
 def test_linea_unica_une_lineas_con_separador_y_recorta():

@@ -1,3 +1,4 @@
+import { clip as recortar } from './formato'
 import { toPasos, type DiagramaPasos } from './pasos'
 
 export type NodoTipo = 'caja' | 'persona' | 'app' | 'servicio' | 'datos' | 'externo' | 'nota' | 'decision'
@@ -62,10 +63,8 @@ const ALIAS: Record<string, ColorGrupo> = {
 
 const clean = (s: string) => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f‪-‮⁦-⁩]/g, '').replace(/\s+/g, ' ').trim()
 
-export const clip = (v: unknown, max: number) => {
-  const t = typeof v === 'string' ? clean(v) : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
-}
+/** Como `clip` de formato, pero sin caracteres de control y aceptando números. */
+const clip = (v: unknown, max: number) => recortar(typeof v === 'string' ? clean(v) : typeof v === 'number' && Number.isFinite(v) ? String(v) : '', max)
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 
@@ -145,12 +144,8 @@ export function toEstructura(value: unknown): DiagramaEstructura | null {
   }
 }
 
-export type TipoDiagrama = 'estructura' | 'secuencia' | 'proceso'
-
 /** Boxes and arrows ("estructura", the default), actors exchanging messages ("secuencia") or steps with yes/no decisions ("proceso"). */
 export type Diagrama = DiagramaEstructura | DiagramaPasos
-
-export const TIPOS_DIAGRAMA: TipoDiagrama[] = ['estructura', 'secuencia', 'proceso']
 
 /** A ```diagrama body: "tipo" picks the shape; without it (or with "estructura") it is boxes and arrows. */
 export function toDiagrama(value: unknown): Diagrama | null {

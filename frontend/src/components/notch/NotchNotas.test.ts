@@ -24,6 +24,7 @@ vi.mock('../../motion', async () => {
   return { soft: motion.soft, isSoft: () => motion.soft!.value }
 })
 
+const { ocultar, ocultos } = await import('../../state/ocultos')
 const { default: NotchNotas } = await import('./NotchNotas.vue')
 const fuente = (await import('./NotchNotas.vue?raw')).default as string
 
@@ -59,15 +60,26 @@ describe('NotchNotas', () => {
     vi.useRealTimers()
   })
 
+  it('no lista las notas con un borrado pendiente ni las cuenta', () => {
+    ocultos.value = new Set()
+    poner([nota(1), nota(2)])
+    ocultar('nota', 'n1')
+    const w = mount(NotchNotas, conTransiciones)
+    expect(w.findAll('li.nota')).toHaveLength(1)
+    expect(w.text()).not.toContain('Nota 1')
+    expect(w.get('.notas-cab h3').text()).toBe('Notas · 1 para hacer')
+    ocultos.value = new Set()
+  })
+
   it('la cabecera dice Notas y cuántas hay para hacer, con un separador que se lee', () => {
     poner([nota(1), nota(2), nota(3, 'apunte')])
     const w = mount(NotchNotas)
     expect(w.get('.notas-cab h3').text()).toBe('Notas · 2 para hacer')
   })
 
-  it('"Notas" se ve en mayúsculas por CSS, no escrito así', () => {
+  it('"Notas" se escribe normal y el CSS no lo pasa a mayúsculas', () => {
     const css = fuente.slice(fuente.indexOf('<style'))
-    expect(css).toMatch(/\.notas-cab h3 \{[^}]*text-transform:\s*uppercase/)
+    expect(css).not.toMatch(/\.notas-cab h3 \{[^}]*text-transform:\s*uppercase/)
     expect(fuente).not.toMatch(/>NOTAS</)
   })
 

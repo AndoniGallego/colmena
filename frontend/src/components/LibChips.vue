@@ -72,13 +72,13 @@ const label = (i: LibItem) => (i.kind === 'html' ? i.title || 'Página' : i.kind
   font-weight: 540;
   color: var(--text-2);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-aro-2);
   transition: color 0.2s, background 0.2s, box-shadow 0.2s, scale 0.35s var(--spring);
 }
 .chip.main {
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  box-shadow: var(--sombra-aro-accent);
 }
 .chip:hover {
   scale: 1.03;
@@ -106,7 +106,7 @@ const label = (i: LibItem) => (i.kind === 'html' ? i.title || 'Página' : i.kind
   border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line-2);
+  box-shadow: var(--sombra-borde-2);
   transition: scale 0.35s var(--spring), box-shadow 0.25s;
 }
 .thumb:hover {

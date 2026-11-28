@@ -1,4 +1,5 @@
 import type { ColorGrupo, DiagramaEstructura, Direccion, NodoTipo } from './diagrama'
+import { iconoDeTipo } from './diagramaIconos'
 import {
   anchoLineas,
   envolver,
@@ -79,7 +80,7 @@ export function grafoDeDiagrama(d: DiagramaEstructura): Grafo {
       forma: n.tipo,
       tono: TONO[n.tipo],
       nombre: n.nombre,
-      icono: n.icono,
+      icono: iconoDeTipo(n.tipo),
       sub: '',
       num: '',
       detalle: n.detalle,

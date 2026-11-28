@@ -2,22 +2,18 @@
 from __future__ import annotations
 
 import asyncio
-import errno
 import hmac
 import json
 import logging
-import os
 import re
 import secrets
-import socket
-import stat
 import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Optional
 
-from .ganchos.canal import mismo_uid, preparar_directorio
+from .ganchos.canal import JSON_KW, abrir_servidor_unix, mismo_uid
 
 log = logging.getLogger(__name__)
 
@@ -224,6 +220,7 @@ class NudoStore:
                  vence_lectura_s: float = VENCE_LECTURA_S,
                  es_guia: Callable[[str], bool] | None = None):
         self.es_guia: Callable[[str], bool] = es_guia or (lambda sesion: False)
+        self.al_dibujo_guia: Callable[[str], None] = lambda sesion: None
         self._ofrecer = ofrecer
         self._clock = clock
         self._token = token
@@ -464,6 +461,10 @@ class NudoStore:
         evento = {"id": pid, "token": token, "op": op, "args": args, "sesion": nombre}
         if op in OPS_DIBUJO and self.es_guia(sesion):
             evento["guia"] = True
+            try:
+                self.al_dibujo_guia(sesion)
+            except Exception:
+                log.exception("nudo: no pude avisar el dibujo de la guía")
         self._ofrecer(self._pcs[-1][1], ("nudo", evento))
         try:
             datos = await asyncio.wait_for(fut, self._vence_de(op, args))
@@ -478,16 +479,8 @@ class NudoStore:
         return self._exito(p, nombre, datos)
 
 
-def ruta_socket(environ: Optional[dict] = None) -> Optional[Path]:
-    base = (environ if environ is not None else os.environ).get("XDG_RUNTIME_DIR")
-    if not base:
-        return None
-    return Path(base) / "colmena" / "nudo.sock"
-
-
 MAX_LINEA_CLI = 8 * 1024
 MENSAJE_SIN_PC = "PC no conectada: la app de Windows no está abierta."
-_JSON_KW = {"ensure_ascii": False, "separators": (",", ":")}
 
 
 def _error(codigo: str, mensaje: Optional[str] = None) -> dict:
@@ -542,7 +535,7 @@ class ServidorNudo:
             resp = await self._leer_y_manejar(reader, writer)
             if resp is not None:
                 try:
-                    writer.write((json.dumps(resp, **_JSON_KW) + "\n").encode())
+                    writer.write((json.dumps(resp, **JSON_KW) + "\n").encode())
                     await writer.drain()
                 except (OSError, ConnectionError):
                     pass
@@ -596,36 +589,7 @@ class ServidorNudo:
             pass
 
     async def abrir(self, ruta: Path) -> None:
-        preparar_directorio(ruta.parent)
-        try:
-            st = os.lstat(ruta)
-        except FileNotFoundError:
-            pass
-        else:
-            if stat.S_ISSOCK(st.st_mode):
-                ruta.unlink()
-            else:
-                raise OSError(errno.EEXIST, "La ruta del socket no es un socket unix", str(ruta))
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        umask_prev = os.umask(0o177)
-        try:
-            sock.bind(str(ruta))
-        except Exception:
-            sock.close()
-            raise
-        finally:
-            os.umask(umask_prev)
-        try:
-            os.chmod(ruta, 0o600)
-            sock.listen()
-            self._server = await asyncio.start_unix_server(self.atender, sock=sock, limit=MAX_LINEA_CLI + 1)
-        except Exception:
-            sock.close()
-            try:
-                ruta.unlink()
-            except OSError:
-                pass
-            raise
+        self._server = await abrir_servidor_unix(ruta, self.atender, MAX_LINEA_CLI + 1)
 
     async def cerrar(self) -> None:
         server, self._server = self._server, None

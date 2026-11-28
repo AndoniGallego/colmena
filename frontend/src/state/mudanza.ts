@@ -1,6 +1,5 @@
 import { computed, reactive, watch } from 'vue'
-import { ApiError } from '../api/types'
-import { mensajeError } from '../lib/errores'
+import { SE_CORTO, detalleApi, mensajeError } from '../lib/errores'
 import type { Candidata, Pendiente, ResultadoTodas } from '../api/mudanzaApi'
 import { listarMudanza, mudar, mudarTodas, retomarMudanza } from '../api/mudanzaApi'
 import { boardState } from './app'
@@ -46,7 +45,7 @@ export async function refreshMudanza(): Promise<void> {
     if (!mz.open) mz.error = ''
   } catch (e) {
     if (mine !== seq) return
-    if (mz.open) mz.error = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    if (mz.open) mz.error = detalleApi(e)
   }
 }
 
@@ -119,7 +118,7 @@ export async function confirmarMudanza(): Promise<void> {
       mz.resultado = await mudarTodas(ids)
     }
   } catch (e) {
-    mz.error = e instanceof ApiError ? e.detail : 'Se cortó la conexión con el servidor'
+    mz.error = detalleApi(e)
   } finally {
     mz.ocupado = false
     void refreshMudanza()
@@ -135,7 +134,7 @@ export async function retomar(p: Pendiente): Promise<void> {
     mz.listo = true
     setTimeout(() => (mz.listo = false), 1100)
   } catch (e) {
-    mz.error = mensajeError(e, 'Se cortó la conexión con el servidor')
+    mz.error = mensajeError(e, SE_CORTO)
   } finally {
     mz.ocupado = false
     void refreshMudanza()

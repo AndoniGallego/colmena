@@ -4,20 +4,20 @@ import logging
 import re
 import shutil
 from pathlib import Path
-from typing import Callable, List, Literal, Optional
+from typing import Callable, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-from .claude_cli import args_headless, fmt_tokens, headless_env, parse_headless, resultado_headless
+from .claude_cli import (ClaudeTimeout, args_headless, fmt_tokens, headless_env, json_suelto, parse_headless,
+                         resultado_headless, run_claude)
 from .config import Config
 from .mrs import MAX_COMENTARIO, MAX_DESCRIPCION, MAX_TITULO, GitlabError, MrsService, rama_valida, texto_limpio
 from .uso import usage_from, valid_modelo, valid_tope
 
-log = logging.getLogger("orquestador.mrs")
+log = logging.getLogger(__name__)
 ID_MAX = 10**12
-REDACTAR_TIMEOUT = 180.0
 SESSION_Q = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 
 PROMPT = """Redactá el título y la descripción de un merge request de GitLab, en español rioplatense neutro.
@@ -74,6 +74,11 @@ class PausaBody(BaseModel):
     pausar: StrictBool
 
 
+class ActivoBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    activo: StrictBool
+
+
 class ASesionBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(pattern=SESSION_Q.pattern)
@@ -108,32 +113,6 @@ class CrearBody(RedactarBody):
     session_id: Optional[str] = Field(default=None, pattern=SESSION_Q.pattern)
 
 
-async def _run_claude(args: list, stdin: bytes, cwd: str, env: dict) -> tuple:
-    proc = await asyncio.create_subprocess_exec(*args, cwd=cwd, env=env, stdin=asyncio.subprocess.PIPE,
-                                                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-    try:
-        out, err = await asyncio.wait_for(proc.communicate(stdin), REDACTAR_TIMEOUT)
-    except asyncio.TimeoutError:
-        try:
-            proc.kill()
-        except ProcessLookupError:
-            pass
-        await proc.wait()
-        raise GitlabError(504, "Claude tardó demasiado, probá de nuevo")
-    return proc.returncode, out, err
-
-
-def _json_suelto(text: str) -> Optional[dict]:
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
-        return None
-    try:
-        data = json.loads(text[start:end + 1])
-    except ValueError:
-        return None
-    return data if isinstance(data, dict) else None
-
-
 class Redactor:
     """Título y descripción con Claude: solo cuando el usuario lo pide, con tope diario y de gasto propios o heredados."""
 
@@ -142,7 +121,7 @@ class Redactor:
         self.uso = uso
         self.legado_dir = legado_dir
         self.workdir = workdir
-        self.runner = runner or _run_claude
+        self.runner = runner or run_claude
         self._lock = asyncio.Lock()
 
     def _legado(self) -> dict:
@@ -196,6 +175,8 @@ class Redactor:
                 rc, out, err = await self.runner(self.args(), prompt.encode(), str(self.workdir), headless_env())
             except FileNotFoundError:
                 raise GitlabError(503, "No encuentro claude en la notebook")
+            except ClaudeTimeout:
+                raise GitlabError(504, "Claude tardó demasiado, probá de nuevo")
             obj = parse_headless(out)
             if self.uso is not None:
                 self.uso.add("mrs", usage_from(obj.get("usage")))
@@ -205,7 +186,7 @@ class Redactor:
             if texto is None:
                 log.warning("redactar MR: claude salió con %s", rc)
                 raise GitlabError(502, "Claude no pudo redactarlo")
-            data = _json_suelto(texto) or {}
+            data = json_suelto(texto) or {}
             titulo = texto_limpio(str(data.get("titulo") or ""), MAX_TITULO).strip()
             descripcion = texto_limpio(str(data.get("descripcion") or ""), MAX_DESCRIPCION).replace("\r", "").strip()
             if not titulo:
@@ -231,16 +212,12 @@ def build_router(mrs: MrsService, redactor: Redactor, limiter, verify: Callable,
 
     async def check_pin(pin: str, request: Request) -> None:
         ip = request.client.host if request.client else "?"
-        async with limiter.gate:
-            wait = limiter.retry_after(ip)
-            if wait:
-                raise HTTPException(status_code=429, detail="Demasiados intentos",
-                                    headers={"Retry-After": str(wait)})
-            if not pin or not await asyncio.to_thread(verify, pin, pin_hash):
-                limiter.fail(ip)
-                log.warning("PIN incorrecto en una acción de MR desde %s", ip)
-                raise HTTPException(status_code=403, detail="PIN incorrecto")
-            limiter.ok(ip)
+        wait, ok = await limiter.comprobar(ip, lambda: bool(pin) and verify(pin, pin_hash))
+        if wait:
+            raise HTTPException(status_code=429, detail="Demasiados intentos", headers={"Retry-After": str(wait)})
+        if not ok:
+            log.warning("PIN incorrecto en una acción de MR desde %s", ip)
+            raise HTTPException(status_code=403, detail="PIN incorrecto")
 
     @router.get("/mrs")
     async def listado():
@@ -372,6 +349,26 @@ def build_router(mrs: MrsService, redactor: Redactor, limiter, verify: Callable,
             return await mrs.pausar(pid, iid, body.pausar)
         except GitlabError as exc:
             _fail(exc)
+
+    @router.post("/mrs/vigilar")
+    async def vigilar(body: ActivoBody):
+        """Ajuste de vigilar pipelines tras el push de una sesión. Solo lectura de GitLab: no pide PIN."""
+        if mrs.vigilancia is None:
+            raise HTTPException(status_code=503, detail="La vigilancia no está disponible")
+        mrs.vigilancia.poner_activo(body.activo)
+        return {"vigilar": mrs.vigilancia.activo}
+
+    @router.post("/mrs/{pid}/{iid}/auto-mandar")
+    async def auto_mandar(pid: int, iid: int, body: ActivoBody):
+        """«Mandar solo»: el error de un job que no podía fallar va directo a la sesión de ese MR, sin tarjeta."""
+        _exigir_mrs()
+        _ids(pid, iid)
+        if mrs.vigilancia is None:
+            raise HTTPException(status_code=503, detail="La vigilancia no está disponible")
+        if mrs.item(pid, iid) is None:
+            raise HTTPException(status_code=404, detail="No encuentro ese MR")
+        mrs.vigilancia.poner_auto_mandar(f"{pid}:{iid}", body.activo)
+        return {"auto_mandar": mrs.vigilancia.auto_mandar(f"{pid}:{iid}")}
 
     @router.post("/mrs/{pid}/{iid}/pedir-actualizar")
     async def pedir_actualizar(pid: int, iid: int, body: PedirActualizarBody):

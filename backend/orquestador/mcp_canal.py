@@ -21,8 +21,9 @@ from .ganchos.canal import abrir_servidor_unix, credenciales_par
 log = logging.getLogger(__name__)
 
 OPS = frozenset({"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "abrir", "mensaje", "cerrar", "cursor",
-                 "programar", "tarea_ticket", "estado_pedido"})
-OPS_ACCION = frozenset({"abrir", "mensaje", "cerrar", "cursor", "programar", "tarea_ticket"})
+                 "programar", "tarea_ticket", "tarea", "estado_pedido", "despertadores",
+                 "cancelar_despertador"})
+OPS_ACCION = frozenset({"abrir", "mensaje", "cerrar", "cursor", "programar", "tarea_ticket", "tarea"})
 MODOS_NO_PERMITIDOS = frozenset({"copiloto", "guia"})
 
 MAX_PETICION = 16 * 1024
@@ -331,10 +332,3 @@ class ServidorMcp:
             except asyncio.TimeoutError:
                 log.warning("timeout esperando el cierre del canal MCP")
 
-
-def ruta_socket(entorno: Mapping[str, str] | None = None) -> Path | None:
-    """`$XDG_RUNTIME_DIR/colmena/mcp.sock`; sin XDG_RUNTIME_DIR no hay canal."""
-    base = (entorno if entorno is not None else os.environ).get("XDG_RUNTIME_DIR")
-    if not base or not os.path.isabs(base):
-        return None
-    return Path(base) / "colmena" / "mcp.sock"

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reunion-arrastrar"
+description = "Enables the reunion_arrastrar command without any pre-configured scope."
+commands.allow = ["reunion_arrastrar"]
+
+[[permission]]
+identifier = "deny-reunion-arrastrar"
+description = "Denies the reunion_arrastrar command without any pre-configured scope."
+commands.deny = ["reunion_arrastrar"]

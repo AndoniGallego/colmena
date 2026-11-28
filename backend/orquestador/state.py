@@ -1,12 +1,10 @@
 import json
 import logging
-import os
 import threading
-from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from .config import private_write
+from .almacen import leer_json, private_write
 
 log = logging.getLogger(__name__)
 
@@ -16,21 +14,8 @@ MAX_TECLAS = 200
 MAX_TRASPASOS = 200
 MAX_MENSAJES = 500
 MAX_SILENCIADAS = 500
-
-
-def _quarantine_state_file(path: Path, reason: str) -> None:
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    backup = path.with_name(f"{path.name}.roto-{stamp}")
-    suffix = 2
-    while backup.exists():
-        backup = path.with_name(f"{path.name}.roto-{stamp}-{suffix}")
-        suffix += 1
-    try:
-        os.replace(path, backup)
-    except OSError as exc:
-        log.error("%s; no pude respaldar %s: %s", reason, path.name, exc)
-        return
-    log.error("%s; respaldo en %s", reason, backup.name)
+MAX_BASES_CAMBIOS = 200
+MAX_PENDIENTES_SESIONES = 200
 
 
 class StateStore:
@@ -44,16 +29,9 @@ class StateStore:
         self.data = {"messages": [], "traspasos": [],
                      "mensajes": [], "cierres": [], "respuestas": [], "teclas": [], "replies": {},
                      "orden_tablero": [], "orden_pestanas": {}, "plegadas": [], "silenciadas": []}
-        if self.path.exists():
-            try:
-                loaded = json.loads(self.path.read_text(encoding="utf-8"))
-            except ValueError as exc:
-                _quarantine_state_file(self.path, f"state.json no parseable: {exc}")
-            else:
-                if isinstance(loaded, dict):
-                    self.data.update(loaded)
-                else:
-                    _quarantine_state_file(self.path, f"state.json no es un objeto ({type(loaded).__name__})")
+        loaded = leer_json(self.path, dict)
+        if loaded is not None:
+            self.data.update(loaded)
 
     def _schedule(self) -> None:
         if self._timer is not None:
@@ -211,4 +189,39 @@ class StateStore:
         else:
             items.remove(sid)
         self.data["silenciadas"] = items
+        self.save()
+
+    def base_cambios(self, repo: str) -> Optional[str]:
+        raw = self.data.get("bases_cambios")
+        valor = raw.get(repo) if isinstance(raw, dict) and repo else None
+        return valor if isinstance(valor, str) else None
+
+    def set_base_cambios(self, repo: str, base: Optional[str]) -> None:
+        raw = self.data.get("bases_cambios")
+        raw = dict(raw) if isinstance(raw, dict) else {}
+        raw.pop(repo, None)
+        if base:
+            raw[repo] = base
+            while len(raw) > MAX_BASES_CAMBIOS:
+                del raw[next(iter(raw))]
+        self.data["bases_cambios"] = raw
+        self.save()
+
+    def pendientes_diff(self, sid: str) -> dict:
+        raw = self.data.get("pendientes_diff")
+        valor = raw.get(sid) if isinstance(raw, dict) else None
+        if not isinstance(valor, dict) or not isinstance(valor.get("comentarios"), list):
+            return {"comentarios": [], "op": ""}
+        op = valor.get("op")
+        return {"comentarios": list(valor["comentarios"]), "op": op if isinstance(op, str) else ""}
+
+    def set_pendientes_diff(self, sid: str, comentarios: list, op: str = "") -> None:
+        raw = self.data.get("pendientes_diff")
+        raw = dict(raw) if isinstance(raw, dict) else {}
+        raw.pop(sid, None)
+        if comentarios:
+            raw[sid] = {"comentarios": list(comentarios), "op": op}
+            while len(raw) > MAX_PENDIENTES_SESIONES:
+                del raw[next(iter(raw))]
+        self.data["pendientes_diff"] = raw
         self.save()

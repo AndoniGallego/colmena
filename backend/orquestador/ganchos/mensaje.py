@@ -42,6 +42,12 @@ class MensajeGancho:
         return valor if isinstance(valor, str) else None
 
     @property
+    def agent_id(self) -> str | None:
+        """Id del subagente que disparó el evento; None si viene del hilo principal."""
+        valor = self.datos.get("agent_id")
+        return valor if isinstance(valor, str) and valor and len(valor) <= _MAX_ID else None
+
+    @property
     def herramienta(self) -> str | None:
         valor = self.datos.get("tool_name")
         return valor if isinstance(valor, str) else None
@@ -90,6 +96,8 @@ def parsear(linea: bytes) -> MensajeGancho | None:
         if campo not in ids_raw or not _id_valido(campo, ids_raw.get(campo)):
             return None
     if not _tool_use_id_valido(datos.get("tool_use_id")):
+        return None
+    if datos.get("agent_id") is not None and not _tool_use_id_valido(datos["agent_id"]):
         return None
     ids = Ids(
         colmena=ids_raw.get("colmena"),

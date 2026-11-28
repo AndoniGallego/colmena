@@ -1,5 +1,5 @@
 import { newId } from '../lib/reply'
-import { ApiError } from './types'
+import { pedir } from './cliente'
 
 export interface Candidata {
   pane_id: string
@@ -80,28 +80,7 @@ export function normalizeMudanzaListado(raw: unknown): MudanzaListado {
 }
 
 async function call(path: string, body?: unknown): Promise<unknown> {
-  let res: Response
-  try {
-    res = await fetch(path, {
-      method: body === undefined ? 'GET' : 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError(0, 'Se cortó la conexión con el servidor')
-  }
-  if (!res.ok) {
-    let detail = res.status === 401 ? 'La sesión venció, volvé a entrar' : 'No pude mudar la sesión'
-    try {
-      const d = await res.json()
-      if (typeof d?.detail === 'string') detail = d.detail
-    } catch {
-      /* not json */
-    }
-    const ra = Number(res.headers.get('Retry-After'))
-    throw new ApiError(res.status, detail, Number.isFinite(ra) && ra > 0 ? ra : null)
-  }
+  const res = await pedir(path, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body) }, { fallo: 'No pude mudar la sesión' })
   return res.json()
 }
 

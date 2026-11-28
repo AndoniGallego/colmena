@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'arrow-up' | 'arrow-right' | 'stop' | 'plus' | 'minus' | 'sun' | 'moon' | 'target' | 'chevron' | 'warn' | 'lock' | 'pen' | 'check' | 'down' | 'board' | 'chat' | 'refresh' | 'dots' | 'power' | 'doc' | 'ask' | 'pulse' | 'clip' | 'back' | 'close' | 'search' | 'terminal' | 'monitor' | 'image' | 'play' | 'pause' | 'prev' | 'next' | 'expand' | 'shrink' | 'diagrama' | 'library' | 'grid' | 'list' | 'external' | 'copy' | 'keyboard' | 'film' | 'trash' | 'mic' | 'calendar' | 'sparkle' | 'broom' | 'clock' | 'bell' | 'bell-off' | 'link' | 'brain' | 'merge' | 'branch' | 'users' | 'hex'
+  name: 'arrow-up' | 'arrow-right' | 'stop' | 'plus' | 'minus' | 'sun' | 'moon' | 'target' | 'chevron' | 'warn' | 'lock' | 'pen' | 'check' | 'down' | 'board' | 'chat' | 'refresh' | 'dots' | 'power' | 'doc' | 'ask' | 'pulse' | 'clip' | 'back' | 'close' | 'search' | 'terminal' | 'monitor' | 'image' | 'play' | 'pause' | 'prev' | 'next' | 'expand' | 'shrink' | 'diagrama' | 'library' | 'grid' | 'list' | 'external' | 'copy' | 'keyboard' | 'film' | 'trash' | 'mic' | 'calendar' | 'sparkle' | 'broom' | 'clock' | 'bell' | 'bell-off' | 'link' | 'brain' | 'merge' | 'branch' | 'users' | 'hex' | 'eye'
   size?: number
 }>()
 </script>
@@ -67,6 +67,7 @@ defineProps<{
     <template v-else-if="name === 'branch'"><circle cx="6.5" cy="18.5" r="2.2" /><circle cx="6.5" cy="5.5" r="2.2" /><circle cx="17.5" cy="7.5" r="2.2" /><path d="M6.5 7.7v8.6M17.5 9.7c0 4.3-4.6 4-8.8 7" /></template>
     <template v-else-if="name === 'users'"><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0M15.5 5.6a3.2 3.2 0 0 1 0 6M17 14.2a5.5 5.5 0 0 1 3.5 5.3" /></template>
     <template v-else-if="name === 'hex'"><path d="M12 3.2 19.6 7.6v8.8L12 20.8 4.4 16.4V7.6Z" /><path d="M12 9.4 14.3 10.7v2.6L12 14.6 9.7 13.3v-2.6Z" fill="currentColor" stroke="none" /></template>
+    <template v-else-if="name === 'eye'"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" /></template>
     <template v-else-if="name === 'clock'"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></template>
     <template v-else-if="name === 'sparkle'"><path d="M12 3.5c.6 4.4 2.1 5.9 6.5 6.5-4.4.6-5.9 2.1-6.5 6.5-.6-4.4-2.1-5.9-6.5-6.5C9.9 9.4 11.4 7.9 12 3.5Z" /><path d="M18.5 15.5c.2 1.6.8 2.2 2.4 2.4-1.6.2-2.2.8-2.4 2.4-.2-1.6-.8-2.2-2.4-2.4 1.6-.2 2.2-.8 2.4-2.4Z" /></template>
     <template v-else-if="name === 'copy'"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2" /><path d="M15.5 8.5V6.2a2 2 0 0 0-2-2H6.2a2 2 0 0 0-2 2v7.3a2 2 0 0 0 2 2h2.3" /></template>

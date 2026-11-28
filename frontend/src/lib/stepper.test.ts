@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { answerForCard } from './opciones'
 import {
   advance,
   allAnswered,
@@ -67,11 +66,6 @@ describe('buildReply', () => {
   it('joins one numbered line per question, in order', () => {
     const answers = [{ kind: 'opcion', i: 1 }, { kind: 'opcion', i: 1 }, { kind: 'opcion', i: 2 }] as const
     expect(buildReply(qs, [...answers])).toBe('2. Paso por paso siempre\n2. También manda aviso al celu\n3. Lo mismo que Limpiar (1 día)')
-  })
-
-  it('splits back per card so the cards in the message read as answered', () => {
-    const reply = buildReply(qs, [{ kind: 'opcion', i: 0 }, { kind: 'opcion', i: 1 }, { kind: 'opcion', i: 2 }])!
-    expect(qs.map((q, k) => answerForCard(q.opciones, reply, k, qs.length))).toEqual(['1. Todo junto', '2. También manda aviso al celu', '3. Lo mismo que Limpiar (1 día)'])
   })
 
   it('uses free text as is, folded to one line', () => {

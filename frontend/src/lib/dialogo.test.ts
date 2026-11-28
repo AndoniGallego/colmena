@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, type DialogView } from '../api/types'
-import { canApprove, dialogChanged, isModeChoice, needsPin, pinCopy, freezeSent, huellaOf, normalizeDialog, otroProblem, outcomeFor, permisoBody, preguntaBody, screenText, wantsComposer } from './dialogo'
+import { canApprove, dialogChanged, needsPin, pinCopy, freezeSent, huellaOf, normalizeDialog, otroProblem, outcomeFor, permisoBody, preguntaBody, screenText, wantsComposer } from './dialogo'
 
 const permisoRaw = (over: Record<string, unknown> = {}) => ({
   tipo: 'permiso',
@@ -77,7 +77,6 @@ describe('mode choices', () => {
   it('never builds a body without the PIN', () => {
     for (const c of ['si_auto', 'si_ediciones'] as const) {
       expect(needsPin(c)).toBe(true)
-      expect(isModeChoice(c)).toBe(true)
     }
     expect(permisoBody(modos, 's1', 'id-12345678', 'si_auto')).toBeNull()
     expect(permisoBody(modos, 's1', 'id-12345678', 'si_auto', '')).toBeNull()

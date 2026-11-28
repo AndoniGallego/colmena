@@ -268,7 +268,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKey))
   background: transparent;
   color: inherit;
   padding: 0.35rem;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 .fc-count {
   flex: 1;

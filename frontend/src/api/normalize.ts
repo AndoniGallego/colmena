@@ -139,6 +139,7 @@ function normalizeAgent(a: any): Agent {
     kind: str(a?.kind, 'claude'),
     status: asStatus(a?.status),
     session_id: a?.session_id ? String(a.session_id) : null,
+    ...(a?.cwd ? { cwd: str(a.cwd).slice(0, 1024) } : {}),
     title: str(a?.title),
     doing: str(a?.doing),
     pending: str(a?.pending),
@@ -468,7 +469,7 @@ export function normalizeCloseResult(raw: any): CloseResult {
   return { ok: raw?.ok !== false, sesiones, event: normalizeMessage(raw?.event), ...(aviso ? { aviso } : {}), ...(guardando ? { guardando } : {}), ...(copias.length ? { copias } : {}) }
 }
 
-const LIB_KINDS: LibKind[] = ['html', 'image', 'svg', 'gif', 'pdf', 'video', 'text', 'diagrama', 'pruebas', 'reunion', 'resumen', 'remoto', 'otro']
+const LIB_KINDS: LibKind[] = ['html', 'image', 'svg', 'gif', 'pdf', 'video', 'text', 'markdown', 'office', 'diagrama', 'pruebas', 'reunion', 'resumen', 'remoto', 'otro']
 
 const VIEWER_SRC = /^https:\/\/[^/?#\s]+\/v\/[0-9a-f]{32}\/\d{9,12}\/[A-Za-z0-9_-]{43}\/$/
 
@@ -621,17 +622,59 @@ function pedidoMcp(out: PedidoPestana, p: any): PedidoPestana | null {
   }
   if (p.accion === 'programada') {
     const cuando = str(p.programada?.cuando)
+    const texto = str(p.programada?.cuando_texto).slice(0, 120)
     const pane = str(p.programada?.pane_id)
-    if (!/^\d{1,2}:\d{2}$/.test(cuando) || !pane) return null
-    return {
-      ...base,
-      accion: 'programada',
-      programada: { cuando, pane_id: pane.slice(0, 64), nombre: str(p.programada.nombre).slice(0, 120) },
+    const hora = /^\d{1,2}:\d{2}$/.test(cuando)
+    if ((!hora && !texto) || !pane) return null
+    const programada: NonNullable<PedidoPestana['programada']> = {
+      cuando: hora ? cuando : '', pane_id: pane.slice(0, 64), nombre: str(p.programada.nombre).slice(0, 120),
     }
+    if (texto) programada.cuando_texto = texto
+    return { ...base, accion: 'programada', programada }
   }
   const ticket = str(p.tarea?.ticket)
-  if (!ticket) return null
-  return { ...base, accion: 'tarea', tarea: { ticket: ticket.slice(0, 20) } }
+  if (ticket) return { ...base, accion: 'tarea', tarea: { ticket: ticket.slice(0, 20) } }
+  const rama = str(p.tarea?.rama)
+  if (!rama) return null
+  const mi = p.tarea.base === 'mi_rama'
+  return {
+    ...base,
+    accion: 'tarea',
+    tarea: {
+      base: mi ? 'mi_rama' : 'defecto',
+      rama: rama.slice(0, 120),
+      ...(mi ? { origen_rama: str(p.tarea.origen_rama).slice(0, 120), origen_nombre: str(p.tarea.origen_nombre).slice(0, 120) } : {}),
+    },
+  }
+}
+
+function entero(v: unknown): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0
+}
+
+/** Ficha del pipeline fallido: sin MR, job o sesión no hay qué mandar. */
+function pedidoMrError(out: PedidoPestana, raw: any): PedidoPestana | null {
+  const e = raw && typeof raw === 'object' ? raw : null
+  const job = e?.job && typeof e.job === 'object' ? e.job : null
+  const pid = entero(e?.project_id)
+  const iid = entero(e?.iid)
+  const jid = entero(job?.id)
+  const sid = str(e?.session_id)
+  if (!e || !pid || !iid || !jid || !sid) return null
+  const url = (u: unknown) => (/^https:\/\//.test(str(u)) ? str(u).slice(0, 500) : '')
+  const { pestanas: _p, tarjeta: _t, ...base } = out
+  return {
+    ...base,
+    accion: 'mr_error',
+    mr_error: {
+      ref: `${pid}:${iid}`, project_id: pid, iid, titulo: str(e.titulo).slice(0, 300),
+      repo_corto: str(e.repo_corto).slice(0, 120), url: url(e.url), pipeline_id: entero(e.pipeline_id),
+      job: { id: jid, nombre: str(job.nombre).slice(0, 120), etapa: str(job.etapa).slice(0, 80), url: url(job.url) },
+      mas: entero(e.mas), log: str(e.log).slice(0, 2000), session_id: sid.slice(0, 64),
+      pane_id: str(e.pane_id).slice(0, 64), nombre_sesion: str(e.nombre_sesion).slice(0, 120) || 'la sesión',
+      auto: e.auto === true,
+    },
+  }
 }
 
 export function normalizePedidosPestana(raw: unknown): PedidoPestana[] {
@@ -644,7 +687,9 @@ export function normalizePedidosPestana(raw: unknown): PedidoPestana[] {
       const vence = Number(p.vence)
       const pane = str(p?.origen?.pane_id)
       const nombre = str(p?.origen?.nombre)
-      if (!id || !Number.isFinite(ts) || !Number.isFinite(vence) || !pane || !nombre) return null
+      // El de pipeline fallido lo arma Colmena: no tiene pane de origen.
+      const sinPane = p.accion === 'mr_error'
+      if (!id || !Number.isFinite(ts) || !Number.isFinite(vence) || (!pane && !sinPane) || !nombre) return null
       const out: PedidoPestana = {
         id,
         carpeta: str(p.carpeta).slice(0, 400),
@@ -682,7 +727,9 @@ export function normalizePedidosPestana(raw: unknown): PedidoPestana[] {
       if (leyo && typeof leyo === 'object' && str(leyo.nombre) && typeof leyo.ts === 'number' && Number.isFinite(leyo.ts)) {
         out.leyo_otra_sesion = { nombre: str(leyo.nombre).slice(0, 120), ts: leyo.ts }
       }
+      if (p.colmena === true) out.colmena = true
       if (p.accion === 'mensaje' || p.accion === 'programada' || p.accion === 'tarea') return pedidoMcp(out, p)
+      if (p.accion === 'mr_error') return pedidoMrError(out, p.mr_error)
       if (p.accion === 'cursor') return pedidoCursor(out, p)
       if (p.accion === 'cerrar' && p.cierre !== undefined) {
         const cierre = pedidoCierre(p.cierre)

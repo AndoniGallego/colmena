@@ -1,4 +1,4 @@
-import { ApiError } from './types'
+import { pedirCrudo } from './cliente'
 import type { SubscribeRequest } from '../lib/push'
 
 export type AvisoPruebaDestino = 'notch' | 'celu'
@@ -13,26 +13,7 @@ export interface PushApi {
 }
 
 export async function call(path: string, body?: unknown): Promise<any> {
-  const res = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!res.ok) {
-    let detail = res.statusText || `HTTP ${res.status}`
-    let sinCuerpo = true
-    try {
-      const d = await res.json()
-      if (typeof d?.detail === 'string') {
-        detail = d.detail
-        sinCuerpo = false
-      }
-    } catch {
-      /* not json */
-    }
-    throw new ApiError(res.status, detail, null, [], sinCuerpo)
-  }
+  const res = await pedirCrudo(path, { method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
   return res.json()
 }
 

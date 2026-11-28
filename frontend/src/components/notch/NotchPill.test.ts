@@ -33,7 +33,8 @@ vi.mock('../../state/notch', () => ({
   puente: () => ({ enPrograma: false, tamano() {}, forma() {}, arrastrar() {}, abrirColmena() {}, aviso() {} }),
 }))
 
-const renderPill = async (props: { modo: ModoNotch; foco: boolean; brillo?: string | null; pendientes?: number }) => {
+type PropsPill = { modo: ModoNotch; foco: boolean; brillo?: string | null; pendientes?: number; escuchando?: boolean; ocultarEscucha?: boolean }
+const renderPill = async (props: PropsPill, extra?: () => ReturnType<typeof h>) => {
   const { default: NotchPill } = await import('./NotchPill.vue')
   return renderToString(
     createSSRApp({
@@ -41,6 +42,7 @@ const renderPill = async (props: { modo: ModoNotch; foco: boolean; brillo?: stri
         h(NotchPill, props, {
           cara: () => h('span', 'cara'),
           cuerpo: () => h('span', 'cuerpo'),
+          ...(extra ? { extra } : {}),
         }),
     }),
   )
@@ -111,5 +113,18 @@ describe('NotchPill insignia de pendientes', () => {
   it('con 0 no la muestra', async () => {
     const html = await renderPill({ modo: 'cerrado', foco: false, pendientes: 0 })
     expect(html).not.toContain('insignia')
+  })
+})
+
+describe('NotchPill con la ventana Reunión guardada', () => {
+  it('ocultarEscucha esconde el puntito de la cara aunque esté escuchando', async () => {
+    expect(await renderPill({ modo: 'cerrado', foco: false, escuchando: true })).toContain('class="escucha')
+    expect(await renderPill({ modo: 'cerrado', foco: false, escuchando: true, ocultarEscucha: true })).not.toContain('class="escucha')
+  })
+  it('el slot extra aparece dentro de la cara, después del botón', async () => {
+    const html = await renderPill({ modo: 'cerrado', foco: false }, () => h('i', { class: 'mi-extra' }))
+    const cara = html.slice(html.indexOf('class="cara"'), html.indexOf('class="cuerpo"'))
+    expect(cara).toContain('mi-extra')
+    expect(cara.indexOf('class="face"')).toBeLessThan(cara.indexOf('mi-extra'))
   })
 })

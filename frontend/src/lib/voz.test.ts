@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extFor, formatClock, insertAtCursor, isIOS, isVozShortcut, kindFromMediaError, kindFromStatus, pickMimeType, vozError } from './voz'
+import { extFor, insertAtCursor, isIOS, isVozShortcut, kindFromMediaError, kindFromStatus, pickMimeType, vozError } from './voz'
 
 describe('pickMimeType', () => {
   it('Chrome: webm con opus', () => {
@@ -54,16 +54,6 @@ describe('insertAtCursor', () => {
   it('acota posiciones fuera de rango', () => {
     expect(insertAtCursor('ab', 99, 120, 'c').text).toBe('ab c')
     expect(insertAtCursor('ab', -5, 1, 'c').text).toBe('c b')
-  })
-})
-
-describe('formatClock', () => {
-  it('minutos y segundos', () => {
-    expect(formatClock(0)).toBe('0:00')
-    expect(formatClock(9.9)).toBe('0:09')
-    expect(formatClock(75)).toBe('1:15')
-    expect(formatClock(120)).toBe('2:00')
-    expect(formatClock(-3)).toBe('0:00')
   })
 })
 

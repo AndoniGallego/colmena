@@ -1,3 +1,4 @@
+import { pad2 } from './formato'
 import { extOf } from './attachments'
 
 const MIME_EXT: Record<string, string> = {
@@ -13,10 +14,9 @@ const MIME_EXT: Record<string, string> = {
 // Lo que el navegador inventa al pegar una captura: "image.png" o sin nombre.
 const GENERIC = /^(image|imagen|blob|clipboard)?(\.[a-z0-9]+)?$/i
 
-const pad = (n: number) => String(n).padStart(2, '0')
 
 export function stamp(d: Date): string {
-  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}${pad2(d.getSeconds())}`
 }
 
 interface FileLike {

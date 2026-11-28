@@ -383,7 +383,7 @@ defineExpose({
   min-height: 40px;
   margin: 0 0 8px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: var(--r-12);
   font-size: 13px;
   text-align: left;
   color: var(--text);
@@ -400,7 +400,7 @@ defineExpose({
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   position: relative;
   background: var(--accent);
 }
@@ -408,7 +408,7 @@ defineExpose({
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 50%;
+  border-radius: var(--r-circulo);
   background: var(--accent);
   opacity: 0.6;
   pointer-events: none;

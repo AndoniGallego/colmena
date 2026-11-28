@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .cierre import MAX_PANES
-from .config import private_write
+from .almacen import leer_json, private_write
 from .enchufe import como_snapshot
 from .statusline import parse_timestamp
 
@@ -94,11 +94,8 @@ class LimpiezaService:
 
     def _load(self) -> dict:
         if self._visto is None:
-            try:
-                data = json.loads(self.path.read_text(encoding="utf-8"))
-                self._visto = {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
-            except (OSError, ValueError, AttributeError):
-                self._visto = {}
+            data = leer_json(self.path, dict, tragar_oserror=True) or {}
+            self._visto = {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
         return self._visto
 
     def _save(self) -> None:
