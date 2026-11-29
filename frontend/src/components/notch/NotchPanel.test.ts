@@ -167,4 +167,20 @@ describe('NotchPanel', () => {
     expect(await render({ grupos, now: NOW })).not.toContain('Reunión')
     expect(await render({ grupos, now: NOW, reunionDisponible: true })).toContain('>Reunión</button>')
   })
+
+  it('el centro de avisos: cerrado muestra los sin leer; abierto, la lista', async () => {
+    const { centro } = await import('../../state/notchCentro')
+    const grupos = { teToca: [], trabajando: [], termino: [], otras: [], fuera: 0 }
+    centro.noLeidos = 3
+    const cerrado = await render({ grupos, now: NOW })
+    expect(cerrado).toContain('Avisos')
+    expect(cerrado).toContain('>3</b>')
+    centro.abierto = true
+    centro.loaded = true
+    centro.items = [{ id: 1, ts: NOW / 1000, kind: 'done', titulo: 'colmena terminó', cuerpo: '', session_id: 's', pane_id: '', fecha: '', mr: '', tag: '', entregado: true, leido: false, motivo: '' }]
+    const abierto = await render({ grupos, now: NOW })
+    Object.assign(centro, { abierto: false, loaded: false, items: [], noLeidos: 0 })
+    expect(abierto).toContain('Ocultar avisos')
+    expect(abierto).toContain('colmena terminó')
+  })
 })

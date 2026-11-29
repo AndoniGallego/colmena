@@ -46,6 +46,7 @@ vi.mock('../../state/notas', async () => {
 })
 vi.mock('../../lib/notasCola', () => ({ vaciarCola: vi.fn() }))
 vi.mock('../../state/notch', () => ({
+  iniciarContadorBandeja: () => () => {},
   modo,
   celdas: computed(() => []),
   enVivo: ref(false),
@@ -64,6 +65,7 @@ vi.mock('../../state/notch', () => ({
   iniciarEscuchaNotas: vi.fn(),
 }))
 vi.mock('../../state/notchAvisos', () => ({ avisoActual: ref(null), cerrarAviso: vi.fn(), iniciarAvisosNotch: vi.fn() }))
+vi.mock('../../state/toastAvisos', () => ({ iniciarToastAvisos: vi.fn() }))
 vi.mock('../../state/notchResumen', () => ({
   resumenVisible: ref({ teToca: 0, trabajando: 0, termino: 0 }),
   iniciarResumenVisible: vi.fn(),

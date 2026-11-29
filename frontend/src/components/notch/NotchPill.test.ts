@@ -30,6 +30,7 @@ vi.mock('../../motion', async () => {
 })
 
 vi.mock('../../state/notch', () => ({
+  iniciarContadorBandeja: () => () => {},
   puente: () => ({ enPrograma: false, tamano() {}, forma() {}, arrastrar() {}, abrirColmena() {}, aviso() {} }),
 }))
 

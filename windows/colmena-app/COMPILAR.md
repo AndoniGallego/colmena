@@ -146,6 +146,8 @@ Mandá a la sesión los dos archivos. Ojo: tienen lo que se habló, así que us�
 
 ## Verificación manual
 
+**Ronda corta del 2026-11-28 (app 0.20261128.1331, todo bien):** 3, 6 (abrir sesión desde el notch), 25, 34 (Ctrl+Alt+C), 36 (Abrir; el No sin probar), 70, 71, 79, 89, 90, 98, 105, 111, 112, 113, 120, 121, 124, 129, 131, 132, 170, 172. El registro de la app confirma en el uso real el actualizador, los túneles y los atajos.
+
 Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defecto; si esta PC no la tenía guardada en `config.json`, hay que cargarla una vez (bandeja → "Dirección de la notebook…") antes de las pruebas 14 a 21.
 
 - [ ] **1.** Primer arranque: pide la dirección; rechaza `http://…` y una URL con ruta; acepta la dirección HTTPS completa de Colmena (`https://<tu-maquina>.<tu-red>.ts.net:8444`).
@@ -422,3 +424,71 @@ Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defe
 - [ ] **195.** Achicala, cerrá la reunión y abrí otra: la ventana abre con el tamaño abierto de antes, no achicada. Lo mismo si cerrás la app con Salir estando achicada.
 - [ ] **196.** Guardá la ventana en el notch y sacala varias veces, con la pastilla creciendo y encogiéndose: alrededor de la pastilla no aparece ningún destello blanco al encoger. Repetí con el notch en un monitor con escala de 125 % o 150 %.
 - [ ] **197.** Con una app vieja (sin actualizar) y el front nuevo publicado: no aparece el botón de achicar y el resto funciona igual. Con el back sin reiniciar: no se ven el tiempo ni las horas, y nada se rompe.
+
+Ítems 198 a 207: el contador en la bandeja y la ventana grande que recuerda su lugar. Publicá el front y reiniciá el back antes de actualizar la app.
+
+- [ ] **198.** Sin ninguna sesión esperándote, el ícono de la bandeja es el de siempre, sin globito, y el tooltip no tiene la línea de sesiones.
+- [ ] **199.** Con 1 sesión que te espera: el ícono muestra un globito miel abajo a la derecha con un "1" legible; el tooltip dice "1 sesión te espera". Con 3: globito "3" y "3 sesiones te esperan".
+- [ ] **200.** Con 12 sesiones esperando: el globito dice "9+" (ni "12" ni se corta) y el tooltip "12 sesiones te esperan". Al responder o descartar hasta quedar en 0, el ícono vuelve al normal sin reiniciar.
+- [ ] **201.** El globito se ve bien en la bandeja con escala 100 % y 150 %, con la barra clara y oscura; el tooltip conserva las otras líneas (nudo prendido, escuchando reunión, atajo ocupado) junto a la de sesiones.
+- [ ] **202.** Con una app vieja (sin actualizar) y el front nuevo publicado: el ícono queda sin globito y nada se rompe. Con la app nueva y el front viejo: el ícono queda normal.
+- [ ] **203.** Abrí la ventana grande con Ctrl+Alt+C, movela a otro monitor y cambiale el tamaño. Cerrala con la X y reabrila con Ctrl+Alt+C: vuelve al mismo monitor, lugar y tamaño.
+- [ ] **204.** Con la ventana en otro lugar y tamaño, bandeja → **Salir** y abrí la app de nuevo; Ctrl+Alt+C: la ventana abre donde la dejaste.
+- [ ] **205.** Minimizala y reabrila, y maximizala y cerrala: al reabrir no queda en la esquina oculta de Windows; vuelve al último lugar y tamaño normales.
+- [ ] **206.** Dejala en el segundo monitor, cerrá la app, desconectá ese monitor y abrila: aparece centrada con el tamaño de siempre (1280x820) en el monitor que queda, sin quedar fuera de pantalla.
+- [ ] **207.** Con un config.json de una versión anterior (sin la clave de la ventana grande): la app arranca y la ventana grande abre con el tamaño de siempre. La ventana Reunión sigue recordando su lugar por separado.
+
+Ítems 208 a 229: avisos de Windows cuando no atendés el notch, y el centro de avisos en el notch. Publicá el front antes de actualizar la app. Instalá con el instalador nuevo (no copies el .exe): el acceso del menú Inicio es el que le da nombre e ícono a los avisos.
+
+- [ ] **208.** Después de instalar, abrí PowerShell y corré `Get-StartApps | Where-Object Name -like '*Colmena*'`: la columna AppID del acceso del menú Inicio dice `app.colmena.notch` (no una ruta al .exe). Si no lo tiene, los avisos de Windows no salen o salen sin nombre: anotalo y no sigas. Después, con la app recién abierta (sin abrir Colmena ni tocar el notch), en el Administrador de tareas → Detalles agregá la columna **Id. de modelo de usuario de aplicación** (o usá Process Explorer): el proceso de Colmena dice `app.colmena.notch`, y el primer aviso de esa tanda ya sale con el nombre y el ícono de Colmena, no como «colmena.exe».
+- [ ] **209.** Con una sesión que te pregunta algo y el notch mostrando el aviso, no lo toques: a los 20 segundos aparece un aviso de Windows con el nombre y el ícono de Colmena, el título de la sesión y la pregunta. No suena nada.
+- [ ] **210.** Si contestás en el notch antes de los 20 segundos, no aparece ningún aviso de Windows.
+- [ ] **211.** Una sesión que termina ("Terminó") nunca saca aviso de Windows, aunque pasen los 20 segundos; queda solo en el centro de avisos.
+- [ ] **212.** Un permiso que se puede aprobar: el aviso de Windows muestra la herramienta y el comando, y los botones **Aprobar** y **Ver**. Tocá Aprobar: la sesión sigue trabajando, el aviso desaparece y el del notch se recoge.
+- [ ] **213.** Dejá un aviso de permiso en Windows sin tocar, aprobalo desde Colmena o el notch y después tocá Aprobar en el aviso viejo (si quedó en el centro de notificaciones): no aprueba nada nuevo; abre Colmena en esa sesión.
+- [ ] **214.** Con dos permisos seguidos en la misma sesión: tocar Aprobar en el aviso del primero cuando ya está el segundo no aprueba el segundo; abre Colmena en la sesión.
+- [ ] **215.** Una pregunta con 2 o 3 opciones: el aviso muestra un botón por opción. Tocá una: la sesión recibe esa respuesta ("2. …") y el aviso se va.
+- [ ] **216.** Una pregunta que acepta texto libre: el aviso trae una cajita de texto y **Responder**. Escribí algo y tocá Responder: llega a la sesión tal cual. Con más de 3 opciones, solo aparecen la cajita (si se puede escribir) y Ver.
+- [ ] **217.** Un pedido de pestaña normal: el aviso muestra **Abrir** y **No**. Abrir abre la pestaña; No la rechaza. Un pedido que toca el repo de Colmena (tarjeta roja) o que cierra algo solo trae No y Ver: abrirlo se hace desde Colmena.
+- [ ] **218.** Tocá el cuerpo del aviso o **Ver**: abre Colmena en esa sesión (o Colmena sin sesión si era un pedido sin sesión).
+- [ ] **219.** Con dos preguntas seguidas de la misma sesión sin atender: hay un solo aviso de Windows para esa sesión (el segundo reemplaza al primero), no dos.
+- [ ] **220.** Con un aviso de Windows a la vista, contestá la pregunta en la terminal o en Colmena: el aviso desaparece de la pantalla y del centro de notificaciones de Windows sin tocarlo.
+- [ ] **221.** Con un aviso de Windows a la vista, abrí la sesión en Colmena (o marcá todo como leído en la campana): el aviso se va.
+- [ ] **222.** Con **No molestar** (Asistente de concentración) prendido en Windows: el aviso no salta en pantalla pero queda en el centro de notificaciones; tocarlo funciona igual mientras la app esté abierta.
+- [ ] **223.** Dejá un aviso en el centro de notificaciones, bandeja → **Salir**: el aviso desaparece. Abrí la app de nuevo: no queda ningún aviso viejo de Colmena. Con un aviso a la vista, recargá el notch (o que se reconecte): el aviso viejo se va y ninguno queda colgado.
+- [ ] **224.** Bandeja → destildá **Avisos de Windows si no atiendo el notch**: los avisos que había se van y los siguientes no salen (el notch y el celu siguen igual). Volvé a tildarlo: vuelven a salir. Reiniciá la app: recuerda lo que elegiste.
+- [ ] **225.** Los avisos al celu siguen llegando igual que antes, con o sin avisos de Windows.
+- [ ] **226.** Abrí el panel del notch: abajo de las sesiones está **Avisos** con un globito miel con los sin leer. Tocalo: se despliega la lista agrupada por día (Hoy, Ayer…), con un puntito en los nuevos, y el globito y la campana de Colmena quedan en 0. Tocá **Ocultar avisos**: se pliega.
+- [ ] **227.** En el centro del notch, tocá un aviso de una sesión: abre Colmena en esa sesión y el panel se cierra. Uno sin sesión (terminal, MR): abre Colmena. Un pedido de pestaña pendiente se ve como tarjeta con Abrir y No, que funcionan.
+- [ ] **228.** Con muchos avisos, la lista del notch scrollea adentro sin mover el panel y abajo tiene **Ver más antiguos**. Con el panel abierto, un aviso nuevo aparece en la lista sin reabrir.
+- [ ] **229.** Con una app vieja (sin actualizar) y el front nuevo publicado: no salen avisos de Windows, el notch funciona igual y el centro de avisos del notch se ve. Con la app nueva y el front viejo: no salen avisos de Windows y nada se rompe.
+
+Ítems 230 a 249: consumo, diagnóstico de primer arranque y actualización silenciosa. Publicá el front y reiniciá el back antes de actualizar la app.
+
+- [ ] **230.** Ajustes → Rendimiento (web): se ven el consumo de la app de Windows (CPU y MB), las ventanas web con su memoria, el servidor y la mediana por versión.
+- [ ] **231.** Abrí tres ventanas de la app (grande, Reunión, notch): en la siguiente medición las ventanas web suben (más procesos y más MB).
+- [ ] **232.** En el registro de la app aparece una línea de consumo cada 10 minutos.
+- [ ] **233.** Con una app vieja (sin actualizar) y el front nuevo: Rendimiento dice "Sin datos todavía" para la app y nada se rompe.
+- [ ] **234.** Con la app quieta, el consumo de CPU ronda el 1 % o menos; el propio medidor no se nota en el Administrador de tareas.
+- [ ] **235.** Primer arranque (config sin dirección): al guardar la dirección se abre sola la ventana de diagnóstico con los chequeos.
+- [ ] **236.** Con la notebook apagada, el diagnóstico marca "no responde" en el chequeo del servidor; con el atajo ocupado por otra app, lo marca.
+- [ ] **237.** "Copiar diagnóstico" copia el texto sin pedir PIN y "Mandar al registro" lo deja en el registro; "Revisar de nuevo" repite los chequeos.
+- [ ] **238.** Bandeja → Diagnóstico reabre la ventana; un segundo arranque de la app (ya configurada) no la abre sola.
+- [ ] **239.** "Actualizar sola" viene tildada de fábrica; con una versión nueva publicada, la app la descarga sola en segundo plano (revisa cada 6 horas).
+- [ ] **240.** Mientras tipeás o movés el mouse, no se instala; tras 10 minutos sin actividad se instala y la app reinicia.
+- [ ] **241.** En una reunión en curso, o con una ventana en pantalla completa, no se instala aunque pasen los 10 minutos.
+- [ ] **242.** Tras actualizarse, el notch muestra un aviso breve con la versión nueva.
+- [ ] **243.** Destildando "Actualizar sola": la app solo avisa que hay versión nueva, sin descargar ni instalar.
+- [ ] **244.** Con una versión descargada y lista, bandeja → Salir la instala al cerrar.
+- [ ] **245.** Una versión menor a la instalada no se instala nunca.
+- [ ] **246.** Una descarga con firma rota no se instala y queda un aviso en el registro.
+- [ ] **247.** Cortá la red durante la descarga: no queda nada a medias y reintenta en la siguiente vuelta.
+- [ ] **248.** Con un config.json de una versión anterior (sin la clave de actualizar sola): la app arranca y la actualización automática queda prendida.
+- [ ] **249.** El aviso de actualización se ve bien en el notch con escala 100 % y 150 %, y se cierra solo.
+
+Chequeos extra de la revisión de la tanda E (sin número propio, mismo grupo):
+
+- [ ] **249a.** Tras una actualización silenciosa los túneles a los entornos se reabren solos (Entornos → Abrir sigue andando sin reiniciar nada a mano).
+- [ ] **249b.** La versión que muestran el registro (línea de arranque y de consumo), el diagnóstico y "Se actualizó" es la real del instalador, no 0.1.0.
+- [ ] **249c.** Con una versión lista y la notebook sin red, bandeja → Salir cierra igual (sin instalar y dejando el aviso en el registro).
+- [ ] **249d.** Si la app se actualiza con el notch todavía cargando, el aviso "Se actualizó" aparece igual cuando el notch termina de cargar.

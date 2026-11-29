@@ -34,6 +34,7 @@ vi.mock('../state/cambios', () => {
 })
 vi.mock('../state/mrs', () => ({ irAMr: (...a: unknown[]) => (irAMr as (...x: unknown[]) => void)(...a), mrDeSesion: (...a: unknown[]) => (mrDeSesion as (...x: unknown[]) => unknown)(...a) }))
 vi.mock('../lib/useSheetSwipe', () => ({ useSheetSwipe: () => {} }))
+vi.mock('./CambiosCommit.vue', () => ({ default: { props: ['sid', 'desktop', 'status'], render() { return h('div', { 'data-test': 'commitear-vista', 'data-sid': (this as any).sid }) } } }))
 vi.mock('./Icon.vue', () => ({ default: { props: ['name'], render() { return h('i', { class: 'icon', 'data-name': (this as any).name }) } } }))
 
 import CambiosView from './CambiosView.vue'
@@ -104,6 +105,21 @@ describe('CambiosView estados', () => {
   it('pide los cambios al abrir', () => {
     montar(true)
     expect(cargarCambios).toHaveBeenCalledWith('s1')
+  })
+})
+
+describe('CambiosView pestaña Commitear', () => {
+  it('Revisar es la de entrada; Commitear cambia la vista y vuelve', async () => {
+    const w = montar(false)
+    const tabs = w.findAll('[data-test="modo"]')
+    expect(tabs.map((t) => t.text())).toEqual(['Revisar', 'Commitear'])
+    expect(tabs[0].attributes('aria-selected')).toBe('true')
+    expect(w.find('[data-test="commitear-vista"]').exists()).toBe(false)
+    await tabs[1].trigger('click')
+    expect(w.find('[data-test="commitear-vista"]').attributes('data-sid')).toBe('s1')
+    expect(w.find('[data-test="diff"]').exists()).toBe(false)
+    await w.findAll('[data-test="modo"]')[0].trigger('click')
+    expect(w.find('[data-test="commitear-vista"]').exists()).toBe(false)
   })
 })
 

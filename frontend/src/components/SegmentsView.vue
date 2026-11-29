@@ -8,6 +8,9 @@ import DiagramaCard from './DiagramaCard.vue'
 import EstadoCard from './EstadoCard.vue'
 import PruebasCard from './PruebasCard.vue'
 import ComandoCard from './ComandoCard.vue'
+import FormularioCard from './FormularioCard.vue'
+import PlanCard from './PlanCard.vue'
+import { cerradoPorRespuesta, signatureFormulario } from '../lib/formulario'
 
 const props = defineProps<{
   segments: Segment[]
@@ -26,7 +29,7 @@ const props = defineProps<{
   cstart?: number
   ccwd?: string
 }>()
-defineEmits<{ pick: [text: string]; other: [] }>()
+const emit = defineEmits<{ pick: [text: string]; other: [] }>()
 
 const CARET = '<span class="caret" aria-hidden="true"></span>'
 function withCaret(html: string) {
@@ -81,7 +84,8 @@ const items = computed(() => {
       html = live ? withCaret(html) : html
     }
     const cIdx = s.type === 'comando' ? (props.cstart ?? 0) + ++ck : 0
-    return { s, d, libId: d ? (props.diagramaLibIds?.[++fk] ?? null) : null, html, cIdx }
+    const sig = s.type === 'formulario' ? signatureFormulario(props.cmid ?? '', s.data) : ''
+    return { s, d, libId: d ? (props.diagramaLibIds?.[++fk] ?? null) : null, html, cIdx, sig }
   })
 })
 </script>
@@ -95,7 +99,9 @@ const items = computed(() => {
       <EstadoCard v-else-if="x.s.type === 'estado'" class="seg" :data="x.s.data" />
       <PruebasCard v-else-if="x.s.type === 'pruebas'" class="seg" :data="x.s.data" :evidencias="evidencias" />
       <ComandoCard v-else-if="x.s.type === 'comando'" class="seg" :data="x.s.data" :session-id="sessionId" :mid="cmid" :indice="x.cIdx" :cwd="ccwd" />
-      <div v-else-if="x.s.type === 'pending'" class="seg tr-pending mono"><span class="spin" /> Armando {{ x.s.kind === 'diagrama' ? 'el diagrama' : x.s.kind === 'pregunta' ? 'la pregunta' : x.s.kind === 'aviso' ? 'el aviso' : x.s.kind === 'estado' ? 'el estado' : x.s.kind === 'pruebas' ? 'el informe de pruebas' : x.s.kind === 'comando' ? 'el comando' : 'las preguntas' }}…</div>
+      <FormularioCard v-else-if="x.s.type === 'formulario'" class="seg" :data="x.s.data" :sig="x.sig" :cerrado="cerradoPorRespuesta(x.s.data, answer) || !!disabled" @enviar="emit('pick', $event)" />
+      <PlanCard v-else-if="x.s.type === 'plan'" class="seg" :data="x.s.data" />
+      <div v-else-if="x.s.type === 'pending'" class="seg tr-pending mono"><span class="spin" /> Armando {{ x.s.kind === 'diagrama' ? 'el diagrama' : x.s.kind === 'pregunta' ? 'la pregunta' : x.s.kind === 'aviso' ? 'el aviso' : x.s.kind === 'estado' ? 'el estado' : x.s.kind === 'pruebas' ? 'el informe de pruebas' : x.s.kind === 'comando' ? 'el comando' : x.s.kind === 'formulario' ? 'el formulario' : x.s.kind === 'plan' ? 'el plan' : 'las preguntas' }}…</div>
     </template>
   </div>
 </template>

@@ -191,26 +191,33 @@ def fragmento_en_diff(fragmento: str, diff: str) -> bool:
     return all(any(l == q for l in lineas) for q in (_norm(x) for x in fragmento.splitlines()))
 
 
+def validar_sid(sid: str) -> None:
+    if not SESSION_RE.match(sid):
+        raise HTTPException(status_code=400, detail="sid inválido")
+
+
+async def resolver_sesion(hub, cfg, sid: str) -> tuple:
+    """(agente, carpeta validada) de una sesión abierta; HTTPException si no está o su carpeta no se permite."""
+    validar_sid(sid)
+    try:
+        agent = find_session_agent(await hub.current(), sid)
+    except (TerminalesError, OSError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
+    if not agent:
+        raise HTTPException(status_code=404, detail="Esa sesión ya no está abierta")
+    try:
+        carpeta = validar_carpeta(agent.get("cwd") or "", cfg.plan_cwds_con_self())
+    except TraspasoError:
+        raise HTTPException(status_code=403, detail="La carpeta de la sesión no está entre las permitidas")
+    return agent, carpeta
+
+
 def build_router(*, hub, cambios_svc, mensajes, cfg, state) -> APIRouter:
     router = APIRouter()
-
-    def _sid(sid: str) -> None:
-        if not SESSION_RE.match(sid):
-            raise HTTPException(status_code=400, detail="sid inválido")
+    _sid = validar_sid
 
     async def _sesion(sid: str) -> tuple:
-        _sid(sid)
-        try:
-            agent = find_session_agent(await hub.current(), sid)
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        if not agent:
-            raise HTTPException(status_code=404, detail="Esa sesión ya no está abierta")
-        try:
-            carpeta = validar_carpeta(agent.get("cwd") or "", cfg.plan_cwds_con_self())
-        except TraspasoError:
-            raise HTTPException(status_code=403, detail="La carpeta de la sesión no está entre las permitidas")
-        return agent, carpeta
+        return await resolver_sesion(hub, cfg, sid)
 
     @router.get("/sesiones/{sid}/cambios")
     async def sesion_cambios(sid: str, refrescar: bool = False, base: Optional[str] = None,

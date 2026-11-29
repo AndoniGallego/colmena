@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Annotated, Callable, Mapping, Optional
 
 from fastapi import APIRouter
-from pydantic import BaseModel, ConfigDict, Field, conint, constr, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, conint, constr, model_validator
 
 from .telemetria import Telemetria
 
@@ -82,6 +82,14 @@ class RegistroApp:
             self.limpiar_viejos()
 
 
+def _recortar(tope: int):
+    def f(v):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            return v
+        return max(0, min(int(v), tope))
+    return f
+
+
 class EventoAppBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ts: constr(max_length=40)
@@ -91,6 +99,11 @@ class EventoAppBody(BaseModel):
     codigo: Optional[constr(max_length=40)] = None
     ms: Optional[conint(ge=0, le=86_400_000)] = None
     version: Optional[constr(max_length=20)] = None
+    # Los números de consumo se recortan al rango: rechazar un lote entero por un valor raro lo haría reintentar para siempre.
+    cpu_pm: Optional[Annotated[int, BeforeValidator(_recortar(1000))]] = None
+    ram_mb: Optional[Annotated[int, BeforeValidator(_recortar(1_000_000))]] = None
+    webview_mb: Optional[Annotated[int, BeforeValidator(_recortar(1_000_000))]] = None
+    procesos: Optional[Annotated[int, BeforeValidator(_recortar(10_000))]] = None
 
 
 class RegistroBody(BaseModel):
@@ -116,6 +129,12 @@ def build_router(registro: RegistroApp, telemetria: Optional[Telemetria] = None)
         if body.eventos is not None:
             escritos = 0
             for ev in body.eventos:
+                if ev.evento == "consumo":
+                    if telemetria is not None and telemetria.anotar(
+                            "consumo", fuente="windows", ts=ev.ts, cpu_pm=ev.cpu_pm or 0, ram_mb=ev.ram_mb or 0,
+                            webview_mb=ev.webview_mb or 0, procesos=ev.procesos or 0, version=ev.version):
+                        escritos += 1
+                    continue
                 if telemetria is not None and telemetria.anotar(
                         "app", fuente="windows", ts=ev.ts, origen=ev.origen, evento=ev.evento, ok=ev.ok,
                         codigo=ev.codigo, ms=ev.ms, version=ev.version):

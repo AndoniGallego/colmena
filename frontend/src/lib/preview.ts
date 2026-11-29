@@ -23,7 +23,7 @@ function inline(s: string): string {
 }
 
 const CAMPO = /"(titulo|pregunta)"\s*:\s*"((?:[^"\\]|\\.)*)"/
-const EN_PREVIEW = ['estado', 'pruebas', 'opciones', 'diagrama', LEGACY_FENCE]
+const EN_PREVIEW = ['estado', 'pruebas', 'opciones', 'diagrama', 'formulario', 'plan', LEGACY_FENCE]
 
 /** Diagram and options blocks become a short phrase: their JSON never reaches a preview. */
 export function sinBloques(src: string): string {
@@ -43,6 +43,8 @@ export function sinBloques(src: string): string {
       }
     }
     if (b.fuente === 'opciones') out += `${t || 'Opciones para elegir.'}\n`
+    else if (b.fuente === 'formulario') out += `${t ? `Formulario: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Formulario para completar.'}\n`
+    else if (b.fuente === 'plan') out += `${t ? `Plan: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Plan.'}\n`
     else out += `${t ? `Diagrama: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Diagrama.'}\n`
   }
   return out + src.slice(desde)

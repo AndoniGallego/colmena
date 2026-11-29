@@ -136,9 +136,19 @@ pub fn anotar_evento(origen: &str, evento: &'static str, ok: bool, codigo: Optio
     encolar(armar_evento(ts_evento(), origen, evento, ok, codigo, ms, None));
 }
 
+/// Versión real de la app (la que pone el instalador en tauri.conf), no la del Cargo.toml.
+fn version_app() -> String {
+    REGISTRO.get().map(|r| r.app.package_info().version.to_string()).unwrap_or_default()
+}
+
 pub fn anotar_arranque() {
-    let version = env!("CARGO_PKG_VERSION");
-    encolar(armar_evento(ts_evento(), "app", "arranque", true, None, None, Some(version)));
+    let version = version_app();
+    encolar(armar_evento(ts_evento(), "app", "arranque", true, None, None, Some(&version)));
+}
+
+pub fn anotar_consumo(r: &colmena_nucleo::consumo::Resumen) {
+    let version = version_app();
+    encolar(colmena_nucleo::registro_eventos::evento_consumo(ts_evento(), r, &version));
 }
 
 pub fn carpeta() -> Option<PathBuf> {

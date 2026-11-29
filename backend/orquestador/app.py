@@ -77,7 +77,7 @@ from .preparar_copia import ConfianzaPreparar
 from .nueva_terminal import validar_carpeta
 from .pedidos_pestana import PedidosPestanaStore
 from .mcp_canal import ServidorMcp
-from .mcp_ops import OpsAcciones, OpsLectura, buscador_memoria_trabajo
+from .mcp_ops import OpsAcciones, OpsCommit, OpsLectura, buscador_memoria_trabajo
 from .pedidos_sesion import PedidosSesion
 from .avisos_origen import AvisosOrigen
 from .push import PushService, agentes_por_pane
@@ -572,6 +572,20 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     mrs.enviar = mrs_enviar
     redactor = redactor or Redactor(cfg, uso, data_directory, data_directory / "mrs-claude")
     cambios_svc = CambiosService(bases_get=state.base_cambios)
+    from .cambios_escritura import auditoria_en_archivo
+    from .commit_mensaje import PropuestasCommit
+    from .indice import IndiceService
+    from .nueva_terminal import validar_carpeta as _validar_carpeta
+
+    def _repo_permitido(top: str) -> bool:
+        try:
+            return _validar_carpeta(top, cfg.plan_cwds_con_self()) == top
+        except TraspasoError:
+            return False
+    from .papelera_git import Papelera
+    indice_svc = IndiceService(auditoria=auditoria_en_archivo(data_directory / "git-escritura.log"),
+                               papelera=Papelera(data_directory / "papelera"), permitida=_repo_permitido)
+    propuestas_commit = PropuestasCommit()
 
     def mrs_broadcast(version: int) -> None:
         for queue in list(hub.subscribers):
@@ -1234,7 +1248,8 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     ops_lectura = OpsLectura(_tablero_mcp, digests.find, pedidos_pestana, buscador_memoria_trabajo(cfg),
                              es_interna=hub.interna)
     ops_acciones = OpsAcciones(pedidos_sesion, pedidos_pestana, _tablero_mcp)
-    app.state.mcp_ops = {**ops_lectura.handlers(), **ops_acciones.handlers()}
+    app.state.mcp_ops = {**ops_lectura.handlers(), **ops_acciones.handlers(),
+                         **OpsCommit(propuestas_commit).handlers()}
     if mcp_socket is not None:
         mcp_srv = ServidorMcp(_tablero_mcp, app.state.mcp_ops)
         app.state.mcp = mcp_srv
@@ -1298,6 +1313,9 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     # ── [pista-A] comentarios del diff ──
     from .comentarios_diff import build_router as comentarios_router
     api.include_router(comentarios_router(hub=hub, cambios_svc=cambios_svc, mensajes=mensajes, cfg=cfg, state=state))
+    from .cambios_escritura import build_router as commitear_router
+    api.include_router(commitear_router(hub=hub, cfg=cfg, indice_svc=indice_svc, propuestas=propuestas_commit,
+                                        mensajes=mensajes))
     # (fin pista-A)
     # ── [pista-B] MR a la sesión ──
     async def mrs_enviar_origen(pane_id: str, texto: str, ident: str, origen: str) -> None:
@@ -1381,6 +1399,24 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     app.router.on_startup.append(programadas_startup)
     api.include_router(programadas_router(programadas, limiter, verify_pin, cfg.pin))
     api.include_router(notas_router(notas, emit_all))
+    from .consumo import MedidorBack, VigilanteBack, build_router as consumo_router
+    medidor_back = MedidorBack()
+    vigilante_back = VigilanteBack(medidor_back)
+    app.state.vigilante_back = vigilante_back
+    _vigilante_tarea: list = []
+
+    async def vigilante_back_startup():
+        _vigilante_tarea.append(asyncio.create_task(vigilante_back.bucle()))
+
+    async def vigilante_back_shutdown():
+        for t in _vigilante_tarea:
+            t.cancel()
+        await asyncio.gather(*_vigilante_tarea, return_exceptions=True)
+        _vigilante_tarea.clear()
+
+    app.router.on_startup.append(vigilante_back_startup)
+    app.router.on_shutdown.append(vigilante_back_shutdown)
+    api.include_router(consumo_router(telemetria, medidor_back, vigilante=vigilante_back))
     api.include_router(registro_app_router(RegistroApp(registro_dir or carpeta_registro_app(os.environ)), telemetria))
     propuestas = PropuestasStore(data_directory / "telemetria" / "propuestas.json",
                                  wall=lambda: datetime.now(timezone.utc))

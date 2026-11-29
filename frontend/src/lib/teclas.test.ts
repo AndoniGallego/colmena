@@ -87,4 +87,9 @@ describe('validarCombo', () => {
     expect(validarCombo('buscador', 'alt+f4', originales(), false)).toContain('El navegador usa Alt+F4')
     expect(validarCombo('buscador', 'f5', originales(), false)).toContain('El navegador usa F5')
   })
+  it('Alt+0 de próxima-espera es válido y no choca con los demás', () => {
+    expect(EDITABLES.find((a) => a.id === 'proxima-espera')).toMatchObject({ original: 'alt+0', ambito: 'global' })
+    expect(validarCombo('proxima-espera', 'alt+0', originales(), false)).toBeNull()
+    expect(validarCombo('buscador', 'alt+0', originales(), false)).toBe('Ya la usa «Abrir la próxima sesión que espera»')
+  })
 })

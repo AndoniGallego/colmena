@@ -35,6 +35,7 @@ vi.mock('./SegControl.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./ClaudePanel.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./NotificationsSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./PermisosHistorial.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('./RendimientoSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./MemoriaSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./ViewFrame.vue', () => ({
   default: {

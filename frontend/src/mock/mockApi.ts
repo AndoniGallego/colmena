@@ -491,6 +491,19 @@ export function createMockApi(onUnauthorized: () => void): Api {
     ...limpieza,
     ...memoria,
     ...notasMock,
+    async getConsumo() {
+      await sleep(240)
+      const con = new URLSearchParams(location.search).get('falla') === 'consumo'
+      return {
+        app: { ts: new Date().toISOString(), version: '0.20261128.1430', cpu_pm: 8, ram_mb: 92, webview_mb: 310, procesos: 4 },
+        back: { cpu_pm: 3, ram_mb: 118 },
+        versiones: [
+          { version: '0.20261120.0900', muestras: 220, cpu_pm: 9, ram_mb: con ? 90 : 88 },
+          { version: '0.20261128.1430', muestras: 38, cpu_pm: 8, ram_mb: con ? 150 : 92 },
+        ],
+        regresion: con ? { version: '0.20261128.1430', anterior: '0.20261120.0900', metrica: 'ram_mb' as const, antes: 90, ahora: 150 } : null,
+      }
+    },
     async login(pin) {
       await sleep(450)
       if (fails >= 5) throw new ApiError(429, 'Demasiados intentos', 600)

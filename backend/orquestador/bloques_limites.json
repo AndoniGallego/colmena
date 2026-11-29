@@ -36,6 +36,17 @@
     "por_mensaje": 20,
     "largo": 500
   },
+  "formulario": {
+    "campos": 8,
+    "opciones": 6,
+    "titulo": 100,
+    "pregunta": 300
+  },
+  "plan": {
+    "pasos": 12,
+    "texto": 100,
+    "titulo": 100
+  },
   "guia": {
     "texto_paso": 120
   },

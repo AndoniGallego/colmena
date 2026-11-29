@@ -2,10 +2,13 @@ mod actualizador;
 mod atajos;
 mod bandeja;
 mod captura;
+mod consumo;
+mod diagnostico;
 mod entornos;
 mod nudo;
 mod registro;
 mod reunion;
+mod toasts;
 mod tuneles;
 mod uia;
 mod ventanas;
@@ -14,6 +17,7 @@ use colmena_nucleo::config::{escribir_config, leer_config, Config};
 use colmena_nucleo::notas_pendiente::AperturaNotas;
 use colmena_nucleo::posicion::Ancla;
 use colmena_nucleo::registro::{Nivel, Origen};
+use colmena_nucleo::toast::{clave_toast, tag_toast, validar_pedido, validar_toast, xml_toast, AvisoToast};
 use colmena_nucleo::validar::{
     es_url_local, mismo_origen, url_biblioteca, validar_aviso, validar_origen, validar_sesion,
     validar_tamano,
@@ -42,6 +46,7 @@ pub struct Estado {
     pub nudo: nudo::EstadoNudo,
     pub aviso_atajo: Mutex<Option<String>>,
     pub nudo_checks: Mutex<Option<(CheckMenuItem<Wry>, CheckMenuItem<Wry>)>>,
+    pub toasts_check: Mutex<Option<CheckMenuItem<Wry>>>,
     pub reunion: reunion::EstadoReunion,
     pub reunion_bandeja: Mutex<Option<(Menu<Wry>, MenuItem<Wry>)>>,
     /// Dónde está la ventana "Reunión": en su lugar, volando o guardada en el notch.
@@ -57,6 +62,8 @@ pub struct Estado {
     /// Serializa quién cambia la afinidad de captura: "Mostrame", el interruptor "se ve al compartir" y
     /// la reunión. Nunca se toma en el hilo principal (quien lo tiene puede estar esperando a ese hilo).
     pub visibilidad: Mutex<()>,
+    /// Sesiones que esperan al usuario (0..=99), según el notch: el globito del ícono de la bandeja.
+    pub bandeja_contador: Mutex<u32>,
 }
 
 pub(crate) fn programar_guardado_ancla(estado: &Estado, ancla: Option<Ancla>) {
@@ -140,6 +147,11 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-abrir-colmena")
             .permission("allow-abrir-biblioteca")
             .permission("allow-mostrar-aviso")
+            .permission("allow-bandeja-contador")
+            .permission("allow-toast-mostrar")
+            .permission("allow-toast-quitar")
+            .permission("allow-toast-limpiar")
+            .permission("allow-toast-acuse")
             .permission("allow-notch-arrastrar")
             .permission("allow-notch-forma")
             .permission("allow-nudo-controles")
@@ -212,6 +224,9 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
         );
     }
     actualizador::buscar(app, true);
+    actualizador::arrancar_temporizador(app);
+    actualizador::resultado_del_arranque(app);
+    consumo::arrancar(app);
     Ok(())
 }
 
@@ -300,6 +315,61 @@ fn mostrar_aviso(
     ventanas::mostrar_notch_sin_foco(&window)
 }
 
+/// El notch cuenta las sesiones que esperan y la bandeja lo muestra (ícono y tooltip); sin cambios no redibuja.
+#[tauri::command]
+fn bandeja_contador(app: AppHandle, window: WebviewWindow, estado: State<'_, Estado>, n: u32) -> Result<(), String> {
+    exige_notch(&window, &estado)?;
+    let n = n.min(99);
+    {
+        let mut actual = estado.bandeja_contador.lock().unwrap();
+        if *actual == n {
+            return Ok(());
+        }
+        *actual = n;
+    }
+    bandeja::actualizar_contador(&app);
+    Ok(())
+}
+
+/// El notch escala un aviso sin atender a un toast de Windows. El XML lo arma el núcleo con el texto escapado;
+/// si la config los apaga (o ese tipo no va), no sale nada.
+#[tauri::command]
+fn toast_mostrar(app: AppHandle, window: WebviewWindow, estado: State<'_, Estado>, aviso: AvisoToast) -> Result<(), String> {
+    exige_notch(&window, &estado)?;
+    let aviso = validar_toast(aviso)?;
+    if !leer_config_archivo(&estado.ruta_config).toasts.admite(&aviso.kind) {
+        return Ok(());
+    }
+    toasts::mostrar(&app, &xml_toast(&aviso), &tag_toast(&clave_toast(&aviso)))
+}
+
+/// Quita el toast de una sesión (o de un pedido de pestaña) cuando el notch lo da por resuelto o leído.
+#[tauri::command]
+fn toast_quitar(window: WebviewWindow, estado: State<'_, Estado>, clave: String) -> Result<(), String> {
+    exige_notch(&window, &estado)?;
+    if !validar_sesion(&clave) && !validar_pedido(&clave) {
+        return Err("clave inválida".into());
+    }
+    toasts::quitar(&tag_toast(&clave));
+    Ok(())
+}
+
+/// El notch recién cargado no sabe qué toasts mostró antes: los borra todos para que ninguno quede colgado.
+#[tauri::command]
+fn toast_limpiar(window: WebviewWindow, estado: State<'_, Estado>) -> Result<(), String> {
+    exige_notch(&window, &estado)?;
+    toasts::limpiar();
+    Ok(())
+}
+
+/// El notch recibió el clic de un toast: la app deja de esperar para abrir la sesión por su cuenta.
+#[tauri::command]
+fn toast_acuse(window: WebviewWindow, estado: State<'_, Estado>) -> Result<(), String> {
+    exige_notch(&window, &estado)?;
+    toasts::acusar();
+    Ok(())
+}
+
 // async: arrancar crea el webview notch; desde un comando sync en Windows cuelga la UI (wry#583).
 #[tauri::command]
 async fn guardar_origen(
@@ -332,6 +402,12 @@ async fn guardar_origen(
     }
 
     arrancar(&app, &estado)?;
+    if colmena_nucleo::diagnostico::mostrar_primera_vez(&cfg, true) {
+        let mut visto = leer_config_archivo(&estado.ruta_config);
+        visto.diagnostico_visto = true;
+        let _ = escribir_config_archivo(&estado.ruta_config, &escribir_config(&visto));
+        let _ = ventanas::crear_diagnostico(&app);
+    }
     if window.close().is_err() {
         let _ = window.destroy();
     }
@@ -340,6 +416,7 @@ async fn guardar_origen(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    toasts::fijar_identidad();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             if let Some(w) = app.get_webview_window("colmena") {
@@ -367,6 +444,11 @@ pub fn run() {
             abrir_colmena,
             abrir_biblioteca,
             mostrar_aviso,
+            bandeja_contador,
+            toast_mostrar,
+            toast_quitar,
+            toast_limpiar,
+            toast_acuse,
             guardar_origen,
             entornos::entorno_abrir,
             entornos::entorno_cerrar,
@@ -406,9 +488,12 @@ pub fn run() {
             registro::registro_pendiente,
             registro::registro_enviado,
             registro::registro_anotar,
-            registro::registro_evento
+            registro::registro_evento,
+            diagnostico::diagnostico_correr,
+            diagnostico::diagnostico_registrar
         ])
         .setup(|app| {
+            toasts::iniciar();
             if registro::iniciar(app.handle()).is_ok() {
                 let modo = if cfg!(debug_assertions) { "debug" } else { "release" };
                 registro::anotar(
@@ -439,6 +524,7 @@ pub fn run() {
                 nudo: Default::default(),
                 aviso_atajo: Mutex::new(None),
                 nudo_checks: Mutex::new(None),
+                toasts_check: Mutex::new(None),
                 reunion: Default::default(),
                 reunion_bandeja: Mutex::new(None),
                 reunion_lugar: Mutex::new(Default::default()),
@@ -447,6 +533,7 @@ pub fn run() {
                 reunion_vuelo_gen: Arc::new(AtomicU64::new(0)),
                 notch_pastilla: Mutex::new(None),
                 visibilidad: Mutex::new(()),
+                bandeja_contador: Mutex::new(0),
             });
             let _ = app
                 .state::<Estado>()
@@ -460,6 +547,7 @@ pub fn run() {
             let para_listo = handle.clone();
             handle.listen(atajos::EVENTO_NOTCH_LISTO, move |_| {
                 atajos::notch_listo(&para_listo);
+                actualizador::notch_listo(&para_listo);
             });
             let estado = app.state::<Estado>();
             bandeja::inicializar(&handle, &estado)?;
@@ -478,6 +566,7 @@ pub fn run() {
                 if let Some(e) = app.try_state::<Estado>() {
                     e.tuneles.cerrar_todos();
                 }
+                toasts::limpiar();
             }
         });
 }

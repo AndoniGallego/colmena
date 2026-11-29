@@ -20,6 +20,7 @@ export const EDITABLES: AtajoEditable[] = [
   { id: 'minimizar-preguntas', que: 'Minimizar las preguntas', original: 'm', ambito: 'preguntas', sinModificador: true },
   { id: 'crear-terminal', que: 'Crear la terminal', original: 'mod+enter', ambito: 'terminal' },
   { id: 'comentar', que: 'Agregar el comentario', original: 'mod+enter', ambito: 'cambios' },
+  { id: 'proxima-espera', que: 'Abrir la próxima sesión que espera', original: 'alt+0', ambito: 'global' },
 ]
 
 export interface TeclaLike {

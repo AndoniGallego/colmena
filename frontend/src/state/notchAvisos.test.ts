@@ -229,6 +229,27 @@ describe('state/notchAvisos', () => {
     expect(sonar).toHaveBeenCalledTimes(1)
   })
 
+  it('avisa los nuevos a quien escucha, también con el panel abierto', async () => {
+    const { alAvisosNuevos } = await import('./notchAvisos')
+    const fn = vi.fn()
+    alAvisosNuevos(fn)
+    getAvisos
+      .mockResolvedValueOnce(page([aviso(7, 'asks')]))
+      .mockResolvedValueOnce(page([aviso(8, 'blocked', { tag: 'tg8' })]))
+    iniciarAvisosNotch({ sonar: vi.fn() })
+    auth.value = 'ready'
+    await flush()
+    await flush()
+    modo.value = 'panel'
+    pulseAviso()
+    await flush()
+    await flush()
+    expect(fn).toHaveBeenCalledTimes(1)
+    const [nuevos, items] = fn.mock.calls[0]
+    expect(nuevos.map((a: AvisoNotch) => a.id)).toEqual([8])
+    expect(items[0].tag).toBe('tg8')
+  })
+
   it('muestra te-toca antes que un done que llegó en el mismo lote', async () => {
     const sonar = vi.fn()
     getAvisos

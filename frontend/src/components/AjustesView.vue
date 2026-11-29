@@ -17,6 +17,7 @@ import SegControl from './SegControl.vue'
 import ClaudePanel from './ClaudePanel.vue'
 import NotificationsSection from './NotificationsSection.vue'
 import MemoriaSection from './MemoriaSection.vue'
+import RendimientoSection from './RendimientoSection.vue'
 import PermisosHistorial from './PermisosHistorial.vue'
 import ViewFrame from './ViewFrame.vue'
 
@@ -36,6 +37,7 @@ const sections = computed<{ id: string; title: string; desc: string; icon: IconN
   { id: 'permisos', title: 'Permisos', desc: 'Lo que se decidió sobre los permisos que pidieron tus sesiones.', icon: 'lock' },
   { id: 'avisos', title: 'Avisos', desc: 'Qué te llega al celu y cuándo.', icon: 'pulse' },
   { id: 'atajos', title: 'Atajos', desc: 'Las teclas que te ahorran clics.', icon: 'keyboard' },
+  { id: 'rendimiento', title: 'Rendimiento', desc: 'Cuánto consumen la app de Windows y el servidor.', icon: 'pulse' },
   ...(desktop.value ? [{ id: 'mantenimiento', title: 'Mantenimiento', desc: 'Ordená las sesiones que quedaron quietas.', icon: 'broom' as IconName }] : []),
   { id: 'sesion', title: 'Sesión', desc: 'Salir en todos tus dispositivos.', icon: 'power' },
 ])
@@ -256,6 +258,8 @@ onMounted(async () => {
 
             <div v-else-if="current.id === 'avisos'" class="ui-card notif"><NotificationsSection /></div>
 
+
+            <RendimientoSection v-else-if="current.id === 'rendimiento'" />
 
             <div v-else-if="current.id === 'atajos'" class="atajos">
               <p v-if="!desktop" class="at-nota">Los atajos son para teclado; en el celu sirven si conectás uno.</p>

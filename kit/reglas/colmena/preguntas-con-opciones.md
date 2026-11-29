@@ -19,4 +19,5 @@ Ando maneja las sesiones desde la app Orquestador (celular y PC), que no puede c
 - Entre 2 y 6 opciones; `label` corto (hasta 80 caracteres), `detalle` hasta 200, `pregunta` hasta 300. La recomendada va primera y con `"recomendada": true`.
 - El JSON tiene que ser válido; si no, la app lo muestra como código.
 - Antes del bloque, el contexto que haga falta para decidir. Una sola pregunta por bloque; si hay varias, un bloque por cada una.
+- Si son 2 o más decisiones relacionadas, o hace falta un dato además de elegir, usá `formulario` (regla formulario-y-plan): una sola tarjeta, una sola respuesta.
 - Las preguntas abiertas (sin opciones cerradas) van como texto normal.

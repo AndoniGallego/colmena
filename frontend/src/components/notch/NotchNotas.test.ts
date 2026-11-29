@@ -17,7 +17,8 @@ vi.mock('../../state/notas', async () => {
   lista.ref = sr<Nota[]>([])
   return { notas: lista.ref, marcarHecha: h.marcarHecha }
 })
-vi.mock('../../state/notch', () => ({ abrirColmena: h.abrirColmena, abrirNotas: h.abrirNotas }))
+vi.mock('../../state/notch', () => ({
+  iniciarContadorBandeja: () => () => {}, abrirColmena: h.abrirColmena, abrirNotas: h.abrirNotas }))
 vi.mock('../../motion', async () => {
   const { ref } = await import('vue')
   motion.soft = ref(false)

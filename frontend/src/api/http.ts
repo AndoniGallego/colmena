@@ -1,7 +1,7 @@
 import { normalizeDialog, PIN_WRONG } from '../lib/dialogo'
 import type { DialogView, PedidoPermiso, PreguntaSesion } from './types'
 import { createSSEParser } from '../lib/sse'
-import { AVISO_TAG_RE, normalizeAvisos, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizeVistaCierrePedido } from './normalize'
+import { AVISO_TAG_RE, normalizeAvisos, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeConsumo, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizeVistaCierrePedido } from './normalize'
 import { libQuery } from '../lib/biblioteca'
 import { EVENTO_CURSOR, EVENTO_PROGRAMADAS } from '../lib/tareas'
 import { normalizeClaudeUso } from '../lib/usoClaude'
@@ -537,6 +537,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
     marcarPreguntaVista: (sid) => guard(post(`/api/sessions/${encodeURIComponent(sid)}/pregunta-vista`).then(() => undefined)),
 
     getMemoriaEstado: () => guard(json('/api/memoria/estado').then(normalizeMemoriaEstado)),
+    getConsumo: () => guard(json('/api/sistema/consumo').then(normalizeConsumo)),
     reindexarMemoria: () => guard(post('/api/memoria/reindexar').then(() => undefined)),
     borrarMemoria: () => guard(request('/api/memoria/indice', { method: 'DELETE' }).then(() => undefined)),
     getMemoriaCita: (ref) =>

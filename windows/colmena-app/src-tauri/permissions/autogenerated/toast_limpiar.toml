@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-toast-limpiar"
+description = "Enables the toast_limpiar command without any pre-configured scope."
+commands.allow = ["toast_limpiar"]
+
+[[permission]]
+identifier = "deny-toast-limpiar"
+description = "Denies the toast_limpiar command without any pre-configured scope."
+commands.deny = ["toast_limpiar"]

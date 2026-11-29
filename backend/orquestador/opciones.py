@@ -1,4 +1,5 @@
 """Port de `toOpciones` y `signature` de frontend/src/lib: los casos de opciones.casos.json valen para los dos."""
+import re
 from typing import Optional
 
 from .bloques import LIMITES, de_tipos, lenient_json
@@ -48,16 +49,53 @@ def to_opciones(value) -> Optional[dict]:
     return {"pregunta": _clip(value.get("pregunta"), MAX_PREGUNTA), "opciones": opciones} if opciones else None
 
 
+_F = LIMITES["formulario"]
+
+
+def to_formulario(value) -> Optional[dict]:
+    """Port de `toFormulario` (frontend/src/lib/formulario.ts): solo lo que hace falta para saber si es una pregunta."""
+    if not isinstance(value, dict) or not isinstance(value.get("campos"), list):
+        return None
+    campos = []
+    vistos = set()
+    for pos, raw in enumerate(value["campos"]):
+        if not isinstance(raw, dict):
+            continue
+        pregunta = _clip(raw.get("pregunta"), _F["pregunta"])
+        opciones = [o for o in (raw.get("opciones") if isinstance(raw.get("opciones"), list) else [])
+                    if isinstance(o, dict) and _clip(o.get("label"), MAX_LABEL)][:_F["opciones"]]
+        texto = not opciones and raw.get("texto") is True
+        if not pregunta or (not opciones and not texto):
+            continue
+        ident = re.sub(r"^-+|-+$", "", re.sub(r"[^a-z0-9_-]+", "-", (raw.get("id") if isinstance(raw.get("id"), str) else "").strip().lower()))[:30] or f"c{pos + 1}"
+        if ident in vistos:
+            continue
+        vistos.add(ident)
+        campos.append({"id": ident, "pregunta": pregunta})
+        if len(campos) == _F["campos"]:
+            break
+    return {"titulo": _clip(value.get("titulo"), _F["titulo"]), "campos": campos} if campos else None
+
+
+def contar_formularios(text: str) -> int:
+    """Cuántos bloques ```formulario válidos trae el mensaje."""
+    return sum(1 for b in de_tipos(text or "", ("formulario",)) if to_formulario(lenient_json(b.cuerpo)))
+
+
 def analizar(text: str) -> tuple:
-    """(tarjetas ```opciones válidas en orden, si el mensaje termina con una de ellas); las inválidas no cuentan."""
+    """(tarjetas ```opciones válidas en orden, si el mensaje termina con una de ellas o con un formulario);
+    las inválidas no cuentan."""
     text = text or ""
     out = []
     termina = False
     pos = 0
-    for b in de_tipos(text, ("diagrama", "opciones"), legado=True):
-        value = to_opciones(lenient_json(b.cuerpo)) if b.tipo == "opciones" else None
-        if value:
-            out.append(value)
+    for b in de_tipos(text, ("diagrama", "opciones", "formulario"), legado=True):
+        if b.tipo == "formulario":
+            value = to_formulario(lenient_json(b.cuerpo))
+        else:
+            value = to_opciones(lenient_json(b.cuerpo)) if b.tipo == "opciones" else None
+            if value:
+                out.append(value)
         termina = value is not None
         pos = b.fin
     return out, termina and not text[pos:].strip()

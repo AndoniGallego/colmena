@@ -33,6 +33,7 @@ vi.mock('./SegControl.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./ClaudePanel.vue', () => ({ default: { template: '<div class="m-claude">claude-panel</div>' } }))
 vi.mock('./NotificationsSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./PermisosHistorial.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('./RendimientoSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./MemoriaSection.vue', () => ({ default: { template: '<div class="m-memoria">memoria-section</div>' } }))
 vi.mock('./ViewFrame.vue', () => ({
   default: { name: 'ViewFrame', template: '<div><slot name="back" /><slot /></div>' },
@@ -167,7 +168,7 @@ describe('Atajos que se pueden cambiar', () => {
 
   it('las filas editables tienen Cambiar y las fijas no', async () => {
     const w = await abrir()
-    expect(w.findAll('button').filter((b) => b.text() === 'Cambiar')).toHaveLength(5)
+    expect(w.findAll('button').filter((b) => b.text() === 'Cambiar')).toHaveLength(6)
     expect(fila(w, 'Abrir el buscador').find('button').text()).toBe('Cambiar')
     expect(fila(w, 'Mandar el mensaje').find('button').exists()).toBe(false)
     expect(w.text()).not.toContain('Volver al original')

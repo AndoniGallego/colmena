@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { PLAN_ULTIMOS, vigentesDePlan, versionesDePlan } from '../lib/plan'
 import { plainPreview } from '../lib/preview'
 import { estadoEfectivo, pillSesion } from '../lib/fondo'
 import { groupThread, type IndexedItem } from '../lib/transcript'
@@ -16,6 +17,7 @@ import Icon from './Icon.vue'
 import ViewHeader from './ViewHeader.vue'
 import LogoLoader from './LogoLoader.vue'
 import SessionComposer from './SessionComposer.vue'
+import PlanBarra from './PlanBarra.vue'
 import PreguntasDock from './PreguntasDock.vue'
 import { dockHold, pendientes } from '../lib/stepper'
 import type { LoteDock } from '../lib/dock'
@@ -104,6 +106,10 @@ const answers = computed(() => {
   }
   return out
 })
+// Plan escrito por Claude: la barra muestra el vigente y las tarjetas viejas del mismo id se pliegan.
+const mensajesPlan = computed(() => threadItems.value.filter((it) => it.kind === 'claude').map((it) => ({ assistant: true, text: it.text })))
+const vigentes = computed(() => vigentesDePlan(mensajesPlan.value))
+provide(PLAN_ULTIMOS, computed(() => versionesDePlan(mensajesPlan.value)))
 const pickOption = (text: string) => sendFromSession(paneId.value, label.value, text, [])
 const preguntas = ref<InstanceType<typeof PreguntasDock> | null>(null)
 const focusComposer = () => {
@@ -467,6 +473,8 @@ function onUp(e: PointerEvent) {
     <div v-if="!desktop && metaOpen && where" class="where-row">{{ where }}</div>
     <StatusLine v-if="chat.loaded && (desktop || metaOpen)" class="statline" :line="chat.statusLine" :ctx="agent?.ctx ?? null" />
 
+    <PlanBarra v-if="vigentes.length && !verCambios" class="plan-barra" :vigentes="vigentes" />
+
     <CambiosView v-if="verCambios && openSessionId" :sid="openSessionId" :desktop="desktop" :status="status" />
 
     <div v-show="!verCambios" ref="scroller" class="scroll" @scroll.passive="onScroll">
@@ -634,6 +642,10 @@ function onUp(e: PointerEvent) {
 }
 .desktop .statline {
   padding-left: var(--gutter);
+}
+.plan-barra {
+  flex: none;
+  margin: 6px var(--gutter, 12px) 0;
 }
 .desktop .crumb + .head {
   padding-top: 8px;

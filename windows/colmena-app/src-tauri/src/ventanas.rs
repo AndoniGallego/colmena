@@ -269,6 +269,21 @@ pub fn crear_atajos(app: &AppHandle) -> Result<WebviewWindow, String> {
     Ok(window)
 }
 
+pub fn crear_diagnostico(app: &AppHandle) -> Result<WebviewWindow, String> {
+    if let Some(w) = app.get_webview_window("diagnostico") {
+        w.show().map_err(|e| e.to_string())?;
+        w.set_focus().map_err(|e| e.to_string())?;
+        return Ok(w);
+    }
+    WebviewWindowBuilder::new(app, "diagnostico", WebviewUrl::App("diagnostico.html".into()))
+        .title("Diagnóstico")
+        .inner_size(520.0, 640.0)
+        .center()
+        .additional_browser_args(ARGS)
+        .build()
+        .map_err(|e| e.to_string())
+}
+
 /// Muestra el notch si está oculto y lo oculta si está visible.
 pub fn alternar_notch(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("notch") {
@@ -900,21 +915,58 @@ pub fn abrir_colmena_url(app: &AppHandle, url: &str) -> Result<(), String> {
     )
     .title("Colmena")
     .inner_size(1280.0, 820.0)
+    .visible(false)
     .additional_browser_args(ARGS)
     .build()
     .map_err(|e| e.to_string())?;
 
-    let app_cl = app.clone();
-    window.on_window_event(move |event| {
-        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            if let Some(w) = app_cl.get_webview_window("colmena") {
-                let _ = w.hide();
-            }
-        }
-    });
+    // Lo guardado solo vale si cae en un monitor conectado; si no, queda 1280x820 donde el sistema la ponga.
+    let monitores: Vec<Rect> = app.available_monitors().unwrap_or_default().iter().map(monitor_rect).collect();
+    if let Some(v) = recordada(cfg_desde_app(app).colmena_ventana, &monitores) {
+        let _ = window.set_size(tauri::PhysicalSize::new(v.ancho, v.alto));
+        let _ = window.set_position(tauri::PhysicalPosition::new(v.x, v.y));
+    }
+    registrar_eventos_colmena(app, &window);
+    window.show().map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())
+}
 
-    Ok(())
+/// La X solo oculta la ventana; moverla o cambiarle el tamaño se recuerda.
+fn registrar_eventos_colmena(app: &AppHandle, window: &WebviewWindow) {
+    let app_cl = app.clone();
+    let window_cl = window.clone();
+    let gen = Arc::new(AtomicU64::new(0));
+    window.on_window_event(move |event| match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            let _ = window_cl.hide();
+        }
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => programar_guardado_colmena(&app_cl, &window_cl, &gen),
+        _ => {}
+    });
+}
+
+fn programar_guardado_colmena(app: &AppHandle, window: &WebviewWindow, gen_atom: &Arc<AtomicU64>) {
+    // Minimizada o maximizada, la posición que informa el sistema no es "su lugar": queda lo último guardado.
+    if window.is_minimized().unwrap_or(false) || window.is_maximized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(pos), Ok(tam)) = (window.outer_position(), window.inner_size()) else {
+        return;
+    };
+    let v = VentanaGuardada { x: pos.x, y: pos.y, ancho: tam.width, alto: tam.height };
+    let gen = gen_atom.fetch_add(1, Ordering::SeqCst) + 1;
+    let gen_atom = Arc::clone(gen_atom);
+    let ruta = app.state::<Estado>().ruta_config.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        if gen_atom.load(Ordering::SeqCst) != gen {
+            return;
+        }
+        let mut cfg = std::fs::read_to_string(&ruta).map(|t| leer_config(&t)).unwrap_or_default();
+        cfg.colmena_ventana = Some(v);
+        let _ = crate::escribir_config_archivo(&ruta, &colmena_nucleo::config::escribir_config(&cfg));
+    });
 }
 
 pub fn abrir_colmena_ventana(

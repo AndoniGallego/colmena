@@ -1,4 +1,4 @@
-import type { CopiaCierre, Agent, AgentCtx, CtxCompact, CloseBlocker, ClosePane, ClosePreview, CloseResult, Guardado, GuardadoPane, GuardadoTarget, CloseSession, AgentStatus, CtxLevel, StatusLine, Board, ChatMessage, Digest, DigestTurn, Subagente, SubagenteEstado, TranscriptItem, TranscriptPage, Upload, VozEstado, VozResultado, LibItem, LibKind, LibListing, LibSession, Terminal, TerminalEstado, TerminalSalida, TerminalConfig, TerminalPreview, RepetirPrep, TerminalAuditoria, LimpiezaCandidatos, LimpiezaItem, LimpiezaPreviewItem, LimpiezaRazon, Aviso, AvisoKindBase, AvisosPage, MemoriaCita, MemoriaEstado, PasoMemoria, ReporteFila, PedidoPestana, PedidoPestanaEstado, PedidoPestanaTab, PedidoPestanaCierre, ObjetivoCierre, VistaCierrePedido } from './types'
+import type { CopiaCierre, Agent, AgentCtx, CtxCompact, CloseBlocker, ClosePane, ClosePreview, CloseResult, Guardado, GuardadoPane, GuardadoTarget, CloseSession, AgentStatus, CtxLevel, StatusLine, Board, ChatMessage, Digest, DigestTurn, Subagente, SubagenteEstado, TranscriptItem, TranscriptPage, Upload, VozEstado, VozResultado, LibItem, LibKind, LibListing, LibSession, Terminal, TerminalEstado, TerminalSalida, TerminalConfig, TerminalPreview, RepetirPrep, TerminalAuditoria, LimpiezaCandidatos, LimpiezaItem, LimpiezaPreviewItem, LimpiezaRazon, Aviso, AvisoKindBase, AvisosPage, Consumo, MemoriaCita, MemoriaEstado, PasoMemoria, ReporteFila, PedidoPestana, PedidoPestanaEstado, PedidoPestanaTab, PedidoPestanaCierre, ObjetivoCierre, VistaCierrePedido } from './types'
 import { toEstado } from '../lib/estado'
 import { normalizeTraba } from '../lib/trabas'
 import { MAX_FILES, isUploadId } from '../lib/attachments'
@@ -257,6 +257,32 @@ export function normalizeMemoriaEstado(raw: any): MemoriaEstado {
     ultima_actualizacion: typeof raw?.ultima_actualizacion === 'string' ? raw.ultima_actualizacion : null,
     actualizando: raw?.actualizando === true,
     engram,
+  }
+}
+
+export function normalizeConsumo(raw: any): Consumo {
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
+  const s = (v: unknown) => (typeof v === 'string' ? v.slice(0, 40) : '')
+  const app = raw?.app
+  const back = raw?.back
+  const reg = raw?.regresion
+  return {
+    app: app && typeof app === 'object'
+      ? { ts: s(app.ts), version: s(app.version), cpu_pm: n(app.cpu_pm), ram_mb: n(app.ram_mb), webview_mb: n(app.webview_mb), procesos: n(app.procesos) }
+      : null,
+    back: back && typeof back === 'object'
+      ? {
+          cpu_pm: n(back.cpu_pm),
+          ram_mb: n(back.ram_mb),
+          ventana: back.ventana && typeof back.ventana === 'object'
+            ? { muestras: n(back.ventana.muestras), cpu_pm_mediana: n(back.ventana.cpu_pm_mediana), cpu_pm_max: n(back.ventana.cpu_pm_max), ram_mb_mediana: n(back.ventana.ram_mb_mediana), ram_mb_max: n(back.ventana.ram_mb_max), ts: s(back.ventana.ts) }
+            : null,
+        }
+      : null,
+    versiones: (Array.isArray(raw?.versiones) ? raw.versiones : []).slice(0, 50).map((v: any) => ({ version: s(v?.version), muestras: n(v?.muestras), cpu_pm: n(v?.cpu_pm), ram_mb: n(v?.ram_mb) })),
+    regresion: reg && typeof reg === 'object' && (reg.metrica === 'ram_mb' || reg.metrica === 'cpu_pm')
+      ? { version: s(reg.version), anterior: s(reg.anterior), metrica: reg.metrica, antes: n(reg.antes), ahora: n(reg.ahora) }
+      : null,
   }
 }
 

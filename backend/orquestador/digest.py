@@ -43,7 +43,7 @@ OLD_TURN_CHARS = 1200
 PENDING_CHARS = 180
 
 _TITULO = re.compile(r'"(?:titulo|pregunta)"\s*:\s*"((?:[^"\\]|\\.){1,160})"')
-_NOMBRE = {"diagrama": "Diagrama", "opciones": "Opciones", LEGACY_FENCE: "Diagrama"}
+_NOMBRE = {"diagrama": "Diagrama", "opciones": "Opciones", "formulario": "Formulario", "plan": "Plan", LEGACY_FENCE: "Diagrama"}
 
 
 ESTADO_CHARS = LIMITES["estado"]["chars"]
@@ -102,11 +102,11 @@ def estados_todos_validos(text: str) -> bool:
 
 
 def sin_bloques(text: str) -> str:
-    """Cambia los bloques ```diagrama/opciones``` por una frase legible: los avisos nunca muestran JSON."""
+    """Cambia los bloques ```diagrama/opciones/formulario/plan``` por una frase legible: los avisos nunca muestran JSON."""
     text = quitar_estado(text)
     out = []
     pos = 0
-    for b in de_tipos(text, ("diagrama", "opciones"), legado=True):
+    for b in de_tipos(text, ("diagrama", "opciones", "formulario", "plan"), legado=True):
         t = _TITULO.search(b.cuerpo)
         titulo = ""
         if t:

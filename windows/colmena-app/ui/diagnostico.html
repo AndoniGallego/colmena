@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diagnóstico</title>
+    <style>
+      /* Tokens de atajos.html: fondo casi negro, miel de acento. Sin red: fuentes locales. */
+      :root {
+        color-scheme: dark light;
+        --fondo: #151917;
+        --superficie: #1d221f;
+        --texto: #f0efe8;
+        --suave: #b4b7ae;
+        --linea: rgba(233, 231, 223, 0.1);
+        --tecla: #232925;
+        --acento: #f2b33d;
+        --acento-texto: #151917;
+        --foco: #c6f25e;
+        --ok: #8fd18a;
+        --aviso: #f2b33d;
+        --falla: #ff9a8a;
+        --ui: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+        --titulo: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --fondo: #f6f5ef;
+          --superficie: #ffffff;
+          --texto: #1b1f1a;
+          --suave: #4b5047;
+          --linea: rgba(27, 31, 26, 0.12);
+          --tecla: #ebeae2;
+          --acento: #b07a10;
+          --acento-texto: #ffffff;
+          --foco: #4d7a00;
+          --ok: #2e7d32;
+          --aviso: #8a5a00;
+          --falla: #b3261e;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: var(--ui);
+        font-size: 15px;
+        margin: 0;
+        padding: 18px 22px 22px;
+        color: var(--texto);
+        background: var(--fondo);
+        -webkit-font-smoothing: antialiased;
+      }
+      h1 {
+        font-family: var(--titulo);
+        font-size: 20px;
+        margin: 0 0 4px;
+        text-wrap: balance;
+      }
+      .sub {
+        margin: 0 0 14px;
+        color: var(--suave);
+        text-wrap: pretty;
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 8px;
+      }
+      li {
+        display: grid;
+        grid-template-columns: 22px 1fr;
+        column-gap: 10px;
+        padding: 10px 12px;
+        background: var(--superficie);
+        border-radius: 10px;
+        outline: 1px solid var(--linea);
+        outline-offset: -1px;
+      }
+      .marca {
+        font-weight: 700;
+        line-height: 1.3;
+      }
+      .ok .marca { color: var(--ok); }
+      .aviso .marca { color: var(--aviso); }
+      .falla .marca { color: var(--falla); }
+      .titulo {
+        font-weight: 600;
+      }
+      .detalle,
+      .consejo {
+        color: var(--suave);
+        overflow-wrap: anywhere;
+        text-wrap: pretty;
+      }
+      .consejo {
+        margin-top: 4px;
+      }
+      .acciones {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+        align-items: center;
+      }
+      button {
+        font: inherit;
+        min-height: 40px;
+        padding: 0 16px;
+        border-radius: 8px;
+        border: 0;
+        color: var(--texto);
+        background: var(--tecla);
+        outline: 1px solid var(--linea);
+        outline-offset: -1px;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition: scale 150ms ease-out, background-color 150ms ease-out;
+      }
+      button:active {
+        scale: 0.96;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button.principal {
+        background: var(--acento);
+        color: var(--acento-texto);
+        outline: 0;
+        font-weight: 600;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--foco);
+        outline-offset: 2px;
+      }
+      #aviso {
+        color: var(--suave);
+        min-height: 1.4em;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        button { transition: none; }
+        button:active { scale: 1; }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Diagnóstico</h1>
+    <p class="sub" id="sub">Revisando…</p>
+    <ul id="lista" aria-live="polite"></ul>
+    <div class="acciones">
+      <button type="button" class="principal" id="copiar" disabled>Copiar diagnóstico</button>
+      <button type="button" id="registro" disabled>Mandar al registro</button>
+      <button type="button" id="otra">Revisar de nuevo</button>
+      <span id="aviso" role="status"></span>
+    </div>
+    <script>
+      const invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke
+      const MARCAS = { ok: '✓', aviso: '!', falla: '✗' }
+      const lista = document.getElementById('lista')
+      const sub = document.getElementById('sub')
+      const aviso = document.getElementById('aviso')
+      const copiar = document.getElementById('copiar')
+      const registro = document.getElementById('registro')
+      const otra = document.getElementById('otra')
+      let texto = ''
+
+      function decir(t) {
+        aviso.textContent = t
+      }
+
+      function fila(c) {
+        const li = document.createElement('li')
+        li.className = c.estado
+        const marca = document.createElement('span')
+        marca.className = 'marca'
+        marca.textContent = MARCAS[c.estado] || '?'
+        marca.setAttribute('aria-label', c.estado)
+        const cuerpo = document.createElement('div')
+        const t = document.createElement('div')
+        t.className = 'titulo'
+        t.textContent = c.titulo
+        const d = document.createElement('div')
+        d.className = 'detalle'
+        d.textContent = c.detalle
+        cuerpo.append(t, d)
+        if (c.consejo) {
+          const k = document.createElement('div')
+          k.className = 'consejo'
+          k.textContent = c.consejo
+          cuerpo.append(k)
+        }
+        li.append(marca, cuerpo)
+        return li
+      }
+
+      async function revisar() {
+        copiar.disabled = registro.disabled = otra.disabled = true
+        decir('')
+        sub.textContent = 'Revisando…'
+        try {
+          const r = await invoke('diagnostico_correr')
+          texto = r.texto
+          lista.replaceChildren(...r.chequeos.map(fila))
+          const mal = r.chequeos.filter((c) => c.estado !== 'ok').length
+          sub.textContent = mal === 0 ? 'Todo en orden.' : mal === 1 ? 'Hay 1 cosa para mirar.' : 'Hay ' + mal + ' cosas para mirar.'
+          copiar.disabled = registro.disabled = false
+        } catch (e) {
+          sub.textContent = 'No pude hacer el diagnóstico.'
+        }
+        otra.disabled = false
+      }
+
+      copiar.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(texto)
+          decir('Copiado.')
+        } catch (e) {
+          decir('No pude copiar.')
+        }
+      })
+      registro.addEventListener('click', async () => {
+        try {
+          await invoke('diagnostico_registrar')
+          decir('Mandado al registro.')
+        } catch (e) {
+          decir('No pude mandarlo.')
+        }
+      })
+      otra.addEventListener('click', revisar)
+      if (invoke) revisar()
+      else sub.textContent = 'Esta página solo anda dentro de Colmena.'
+    </script>
+  </body>
+</html>

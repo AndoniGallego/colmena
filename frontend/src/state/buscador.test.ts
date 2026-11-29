@@ -105,6 +105,25 @@ describe('buscador', () => {
     expect(libVisible.value).toBe(true)
   })
 
+  it('Nueva pestaña lleva al tablero y abre la hoja compartida', async () => {
+    const { nuevaAbierta } = await import('./nuevaTerminal')
+    nuevaAbierta.value = false
+    ejecutar({ t: 'accion', a: 'nueva-pestana' })
+    expect(nuevaAbierta.value).toBe(true)
+    expect(viewRequest.value?.view).toBe('board')
+  })
+
+  it('Cerrar esta sesión abre la hoja de cierre de su pestaña, sin cerrar directo', async () => {
+    const { close } = await import('./cerrar')
+    const { boardState } = await import('./app')
+    const ws = { id: 'w1', number: 1, label: 'Ws', status: 'idle', tabs: [{ id: 't1', label: 'Tab', agents: [{ pane_id: 'p1', session_id: 's1', title: 'Tienda' }] }] }
+    boardState.value = { ...boardState.value, board: { workspaces: [ws] } } as never
+    openSessionId.value = 's1'
+    ejecutar({ t: 'accion', a: 'cerrar-sesion' })
+    expect(close.target).toMatchObject({ tipo: 'tab', targetId: 't1', origen: 'manual' })
+    expect(close.phase).not.toBe('closing')
+  })
+
   it('con el input vacío muestra recientes y con texto filtra', () => {
     recientes.value = ['sec:biblioteca']
     expect(resultados('')[0].grupo).toBe('reciente')

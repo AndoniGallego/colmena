@@ -8,7 +8,9 @@
 #  - cierre: el mismo carácter, igual o más largo, solo en su línea. Sin cierre, el bloque llega al final.
 #  - JSON tolerante: si no parsea, se arreglan comillas tipográficas y comas finales y se reintenta.
 #  - estado vale si tiene hizo, falta o pide con texto; pruebas, si tiene titulo con texto y algún caso con
-#    nombre con texto y resultado ok|falla|omitida (pruebas.ts); los demás, si son un objeto.
+#    nombre con texto y resultado ok|falla|omitida (pruebas.ts); formulario, si algún campo tiene
+#    pregunta con texto y (opciones con label con texto, o texto:true) (formulario.ts); plan, si algún paso
+#    tiene texto (plan.ts); los demás, si son un objeto.
 BLOQUES_JQ='
 def bq_lenient:
   (sub("^\\s+"; "") | sub("\\s+$"; "")) as $b
@@ -27,6 +29,17 @@ def bq_valor($k):
             and ((.resultado // null) | type) == "string"
             and (.resultado | sub("^\\s+"; "") | sub("\\s+$"; "") | ascii_downcase | IN("ok", "falla", "omitida")))
      then . else null end)
+  elif $k == "formulario" then
+    (if type == "object" and ((.campos // null) | type) == "array"
+        and any(.campos[]?; type == "object" and ((.pregunta // null) | type) == "string" and (.pregunta | test("\\S"))
+            and (.texto == true
+                 or (((.opciones // null) | type) == "array"
+                     and any(.opciones[]?; type == "object" and ((.label // null) | type) == "string" and (.label | test("\\S"))))))
+     then . else null end)
+  elif $k == "plan" then
+    (if type == "object" and ((.pasos // null) | type) == "array"
+        and any(.pasos[]?; type == "object" and ((.texto // null) | type) == "string" and (.texto | test("\\S")))
+     then . else null end)
   elif type == "object" then . else null end;
 def bq_cerrar($L; $b; $fin; $cerrado):
   ($L[$b.ini + 1:$fin] | join("\n")) as $c
@@ -40,7 +53,7 @@ def bq_segmentos:
   | reduce ([range(0; $n) | select($L[.][0:1] | . == "`" or . == "~" or . == " " or . == "\t")][]) as $i ({out: [], desde: 0, blk: null};
       .blk as $b
       | if $b == null then
-          ([$L[$i] | capture("^[ \\t]*(?<f>`{3,}|~{3,})[ \\t]*(?<k>opciones|diagrama|pregunta|aviso|estado|pruebas|flujo)(?![A-Za-z0-9_])"; "i")] | .[0]) as $o
+          ([$L[$i] | capture("^[ \\t]*(?<f>`{3,}|~{3,})[ \\t]*(?<k>opciones|diagrama|pregunta|aviso|estado|pruebas|flujo|formulario|plan)(?![A-Za-z0-9_])"; "i")] | .[0]) as $o
           | if $o != null and $i < $n - 1 then
               (if $i > .desde then .out += [{md: ($L[.desde:$i] | join("\n"))}] else . end)
               | .blk = {k: ($o.k | ascii_downcase), c: $o.f[0:1], len: ($o.f | length), ini: $i}

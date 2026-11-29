@@ -200,3 +200,47 @@ describe('pasosFinMorph', () => {
     expect(pasosFinMorph(null)).toEqual(['forma'])
   })
 })
+
+describe('notchPuente y los avisos de Windows', () => {
+  it('toastMostrar y toastQuitar invocan a la app con el aviso y la clave', () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    const p = crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window)
+    const aviso = { aviso_id: 1, kind: 'asks' as const, sid: 'abc-1', titulo: 't', cuerpo: 'c', opciones: [], libre: false, aprobar: false }
+    p.toastMostrar!(aviso)
+    p.toastQuitar!('abc-1')
+    expect(invoke).toHaveBeenCalledWith('toast_mostrar', { aviso })
+    expect(invoke).toHaveBeenCalledWith('toast_quitar', { clave: 'abc-1' })
+  })
+
+  it('toastAcuse le avisa a la app que el clic llegó al notch', () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    const p = crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window)
+    p.toastAcuse!()
+    expect(invoke).toHaveBeenCalledWith('toast_acuse')
+    expect(() => crearPuente({} as unknown as Window).toastAcuse!()).not.toThrow()
+  })
+
+  it('toastLimpiar le pide a la app borrar todos los avisos de Colmena', () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    const p = crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window)
+    p.toastLimpiar!()
+    expect(invoke).toHaveBeenCalledWith('toast_limpiar')
+    expect(() => crearPuente({} as unknown as Window).toastLimpiar!()).not.toThrow()
+  })
+
+  it('fuera del programa o con la app vieja no rompe', () => {
+    const p = crearPuente({} as unknown as Window)
+    expect(() => p.toastQuitar!('abc-1')).not.toThrow()
+    const roto = crearPuente({
+      __TAURI__: {
+        core: {
+          invoke: () => {
+            throw new Error('x')
+          },
+        },
+      },
+    } as unknown as Window)
+    expect(() => roto.toastQuitar!('abc-1')).not.toThrow()
+    expect(() => roto.toastMostrar!({ aviso_id: 1, kind: 'asks', sid: 'a', titulo: '', cuerpo: '', opciones: [], libre: false, aprobar: false })).not.toThrow()
+  })
+})

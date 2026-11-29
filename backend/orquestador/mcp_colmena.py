@@ -149,6 +149,12 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
            "base": {"type": "string", "enum": ["defecto", "mi_rama"],
                     "description": "defecto: rama por defecto del repo; mi_rama: la rama de esta sesión"}},
           ("carpeta", "tarea"))),
+    ("colmena_proponer_commit", "proponer_commit", False,
+     "Propone el mensaje del commit que Ando va a hacer desde Colmena con lo que está preparado. Usala solo si "
+     "Colmena te lo pidió. No commitea ni toca el índice: Ando lo ve como sugerencia, lo edita y decide. "
+     "Devuelve ok.",
+     _obj({"mensaje": _str(2000, desc="Mensaje completo: título Conventional Commit de hasta 72 caracteres, línea "
+                                      "en blanco y cuerpo opcional")}, ("mensaje",))),
     ("colmena_estado_pedido", "estado_pedido", False,
      "Estado de un pedido tuyo (respaldo si no hay Tasks). Devuelve estado y detalle.",
      _obj({"pedido_id": _str(64, desc="El pedido_id que devolvió la acción")}, ("pedido_id",))),
@@ -298,8 +304,12 @@ class ServidorStdio:
     @staticmethod
     def _definicion(h: tuple) -> dict:
         nombre, _op, accion, desc, esquema = h
+        # Proponer un commit no crea un pedido, pero tampoco es solo lectura: guarda una sugerencia.
+        lectura = not accion and nombre != "colmena_proponer_commit"
         out = {"name": nombre, "description": desc, "inputSchema": esquema,
-               "annotations": {"readOnlyHint": not accion, "openWorldHint": False}}
+               "annotations": {"readOnlyHint": lectura, "openWorldHint": False}}
+        if not accion and not lectura:
+            out["annotations"]["destructiveHint"] = False
         if accion:
             out["annotations"]["destructiveHint"] = nombre == "colmena_cerrar"
             out["execution"] = {"taskSupport": "optional"}

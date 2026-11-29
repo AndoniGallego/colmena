@@ -45,6 +45,7 @@ vi.mock('../../state/reunion', async () => {
 })
 const puenteFalso = { enPrograma: true, mostrarReunion: h.mostrarReunion, ventanaEnNotch: h.ventanaEnNotch }
 vi.mock('../../state/notch', () => ({
+  iniciarContadorBandeja: () => () => {},
   modo: ref('cerrado'),
   celdas: computed(() => []),
   enVivo: ref(false),
@@ -63,6 +64,7 @@ vi.mock('../../state/notch', () => ({
   iniciarEscuchaNotas: vi.fn(),
 }))
 vi.mock('../../state/notchAvisos', () => ({ avisoActual: ref(null), cerrarAviso: vi.fn(), iniciarAvisosNotch: vi.fn() }))
+vi.mock('../../state/toastAvisos', () => ({ iniciarToastAvisos: vi.fn() }))
 vi.mock('../../state/notchResumen', () => ({
   resumenVisible: ref({ teToca: 0, trabajando: 0, termino: 0 }),
   iniciarResumenVisible: vi.fn(),

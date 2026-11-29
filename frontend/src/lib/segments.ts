@@ -7,6 +7,8 @@ import { toPreguntaRef, type PreguntaRef } from './preguntaCard'
 import { toEstado, type Estado } from './estado'
 import { toPruebas, type Pruebas } from './pruebas'
 import { toComando, type Comando } from './comando'
+import { toFormulario, type Formulario } from './formulario'
+import { toPlan, type Plan } from './plan'
 
 export type Segment =
   | { type: 'md'; text: string }
@@ -17,9 +19,11 @@ export type Segment =
   | { type: 'estado'; data: Estado }
   | { type: 'pruebas'; data: Pruebas }
   | { type: 'comando'; data: Comando }
+  | { type: 'formulario'; data: Formulario }
+  | { type: 'plan'; data: Plan }
   | { type: 'pending'; kind: string }
 
-type Valor = Opciones | Diagrama | PreguntaRef | AvisoRef | Estado | Pruebas | Comando
+type Valor = Opciones | Diagrama | PreguntaRef | AvisoRef | Estado | Pruebas | Comando | Formulario | Plan
 const CONVERT: Record<string, (v: unknown) => Valor | null> = {
   opciones: toOpciones,
   diagrama: toDiagrama,
@@ -28,6 +32,8 @@ const CONVERT: Record<string, (v: unknown) => Valor | null> = {
   estado: toEstado,
   pruebas: toPruebas,
   comando: toComando,
+  formulario: toFormulario,
+  plan: toPlan,
   [LEGACY_FENCE]: diagramaLegado,
 }
 

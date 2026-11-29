@@ -147,7 +147,7 @@ describe('catálogo', () => {
   it('sin piezas solo están las secciones y acciones del núcleo', () => {
     const solo = construirCatalogo({ board: null, items: [], avisos, tema: 'light' })
     expect(solo.filter((e) => e.grupo === 'ir').map((e) => e.titulo)).toEqual(['Tablero', 'Biblioteca', 'Ajustes'])
-    expect(solo.filter((e) => e.grupo === 'accion').map((e) => e.titulo)).toEqual(['Cambiar tema'])
+    expect(solo.filter((e) => e.grupo === 'accion').map((e) => e.titulo)).toEqual(['Nueva pestaña', 'Cambiar tema'])
     expect(solo.find((e) => e.id === 'avi:3')).toBeUndefined()
   })
 
@@ -159,7 +159,7 @@ describe('catálogo', () => {
 
   it('incluye secciones, acciones, workspaces, tabs, sesiones, terminales, biblioteca y avisos con destino', () => {
     expect(cat.filter((e) => e.grupo === 'ir').map((e) => e.titulo)).toEqual(['Tablero', 'Demo', 'Biblioteca', 'Ajustes'])
-    expect(cat.filter((e) => e.grupo === 'accion').map((e) => e.titulo)).toEqual(['Abrir demo', 'Cambiar tema'])
+    expect(cat.filter((e) => e.grupo === 'accion').map((e) => e.titulo)).toEqual(['Abrir demo', 'Nueva pestaña', 'Cambiar tema'])
     expect(por('ws:w1')?.destino).toEqual({ t: 'pane', id: 'p1' })
     expect(por('tab:t2')?.destino).toEqual({ t: 'pane', id: 'p2' })
     expect(por('ses:s1')?.destino).toEqual({ t: 'sesion', id: 's1' })
@@ -181,7 +181,7 @@ describe('catálogo', () => {
   it('ningún destino puede cerrar, escribir ni enviar: solo navegar o abrir', () => {
     const permitidos = new Set(['seccion', 'accion', 'sesion', 'terminal', 'pane', 'biblioteca', 'aviso'])
     expect(cat.every((e) => permitidos.has(e.destino.t))).toBe(true)
-    expect(cat.filter((e) => e.destino.t === 'accion').map((e) => (e.destino as { a: string }).a).sort()).toEqual(['demo', 'tema'])
+    expect(cat.filter((e) => e.destino.t === 'accion').map((e) => (e.destino as { a: string }).a).sort()).toEqual(['demo', 'nueva-pestana', 'tema'])
   })
 
   it('encuentra una sesión por lo que está haciendo', () => {

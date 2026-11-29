@@ -110,3 +110,31 @@ def test_solo_lineas_sigue_igual(authed, app):
     r = authed.post("/api/registro/app", json={"lineas": [L]}, headers=ORIGIN)
     assert r.json() == {"ok": True, "guardadas": 1, "descartadas": 0}
     assert lineas_tel(app) == []
+
+
+EV_CONSUMO = {"ts": "2026-11-28T10:00:00-03:00", "origen": "app", "evento": "consumo", "ok": True,
+              "version": "0.2.0", "cpu_pm": 8, "ram_mb": 95, "webview_mb": 60, "procesos": 3}
+
+
+def test_evento_consumo_va_como_consumo_con_sus_numeros(authed, app):
+    r = authed.post("/api/registro/app", json={"eventos": [EV_CONSUMO]}, headers=ORIGIN)
+    assert r.status_code == 200 and r.json()["eventos"] == 1
+    lineas = lineas_tel(app)
+    (c,) = [x for x in lineas if x["ev"] == "consumo"]
+    assert (c["cpu_pm"], c["ram_mb"], c["webview_mb"], c["procesos"], c["version"], c["fuente"]) == (
+        8, 95, 60, 3, "0.2.0", "windows")
+    assert c["ts"] == EV_CONSUMO["ts"]
+    assert not [x for x in lineas if x["ev"] == "app"]
+
+
+TOPES = {"cpu_pm": 1000, "ram_mb": 1_000_000, "webview_mb": 1_000_000, "procesos": 10_000}
+
+
+@pytest.mark.parametrize("campo", list(TOPES))
+def test_consumo_fuera_de_rango_se_recorta_sin_trabar_el_lote(authed, app, campo):
+    pasado = {**EV_CONSUMO, campo: TOPES[campo] * 5}
+    negativo = {**EV_CONSUMO, "ts": "2026-11-28T10:10:00-03:00", campo: -7}
+    r = authed.post("/api/registro/app", json={"eventos": [pasado, negativo]}, headers=ORIGIN)
+    assert r.status_code == 200 and r.json()["eventos"] == 2
+    primero, segundo = [x for x in lineas_tel(app) if x["ev"] == "consumo"]
+    assert (primero[campo], segundo[campo]) == (TOPES[campo], 0)

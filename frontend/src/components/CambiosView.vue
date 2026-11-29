@@ -11,6 +11,7 @@ import { agregar, editar, faseDe, mandar, pendientes, quitar, sincronizar } from
 import { irAMr, mrDeSesion } from '../state/mrs'
 import CambiosBaseSheet from './CambiosBaseSheet.vue'
 import CambiosCabecera from './CambiosCabecera.vue'
+import CambiosCommit from './CambiosCommit.vue'
 import CambiosLista from './CambiosLista.vue'
 import DiffComentarioForm from './DiffComentarioForm.vue'
 import DiffComentarioSheet from './DiffComentarioSheet.vue'
@@ -40,6 +41,8 @@ const diffActual = computed(() => (actual.value ? cambios.diffs[actual.value.pat
 const lineas = computed(() => parseDiff(diffActual.value?.diff ?? ''))
 const mr = computed(() => mrDeSesion(props.sid))
 const trabajando = computed(() => props.status === 'working')
+/** Revisar (diff y comentarios) o Commitear (preparar por partes y commitear). */
+const modo = ref<'revisar' | 'commitear'>('revisar')
 
 const selec = ref<Seleccion | null>(null)
 const form = ref<{ rango: RangoDiff; ultimo: number; editId: string } | null>(null)
@@ -224,6 +227,7 @@ function irA(delta: number) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (modo.value === 'commitear') return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const t = e.target as HTMLElement | null
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
@@ -261,6 +265,22 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 
 <template>
   <section ref="root" class="cambios" tabindex="0" aria-label="Cambios de la sesión" @keydown="onKey">
+    <div v-if="!(enDiff && !desktop && modo === 'revisar')" class="modos" role="tablist" aria-label="Qué hacer con los cambios">
+      <button
+        v-for="m in (['revisar', 'commitear'] as const)"
+        :key="m"
+        type="button"
+        role="tab"
+        class="modo hit"
+        data-test="modo"
+        :aria-selected="modo === m ? 'true' : 'false'"
+        @click="modo = m"
+      >{{ m === 'revisar' ? 'Revisar' : 'Commitear' }}</button>
+    </div>
+
+    <CambiosCommit v-if="modo === 'commitear'" :sid="sid" :desktop="desktop" :status="status" />
+
+    <template v-else>
     <p v-if="cambios.error" class="aviso err" role="alert">{{ cambios.error }}</p>
 
     <template v-if="data">
@@ -391,6 +411,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
     </template>
 
     <p v-else-if="cambios.loading" class="vacio" role="status">Leyendo los cambios…</p>
+    </template>
 
     <DiffComentarioSheet :open="!!form && !desktop" :titulo="`Comentar ${form ? etiquetaRango(form.rango) : ''}`" test-id="comentario-sheet" @close="cerrarForm">
       <DiffComentarioForm
@@ -422,6 +443,9 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 .cambios { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: none; overflow: hidden; }
 .chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600; color: var(--text-2); box-shadow: var(--sombra-aro-2); text-decoration: none; }
 .chip:disabled { opacity: 0.55; cursor: not-allowed; }
+.modos { flex: none; display: flex; gap: 4px; margin: 8px var(--gutter) 0; padding: 3px; border-radius: var(--r-md); background: var(--surface-2); }
+.modo { flex: 1; min-height: 32px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; color: var(--text-3); touch-action: manipulation; transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.modo[aria-selected='true'] { color: var(--text); background: var(--bg); box-shadow: var(--sombra-aro-2); }
 .aviso.err { margin: 10px var(--gutter); color: var(--danger); font-size: 13px; }
 .vacio { margin: 0; padding: 36px var(--gutter); text-align: center; color: var(--text-3, var(--text-2)); font-size: 14px; }
 .cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; }

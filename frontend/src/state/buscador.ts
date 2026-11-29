@@ -7,6 +7,11 @@ import { auth, boardState, showOnBoard, viewRequest } from './app'
 import { av, irAAviso } from './avisos'
 import { libItems, libVisible, openInLibrary, openOverlay } from './biblioteca'
 import { openAjustes } from './ajustes'
+import { abrirDespertar } from './despertadores'
+import { abrirNuevaTerminal } from './nuevaTerminal'
+import { openClose } from './cerrar'
+import { pedidosAbiertos } from './permisos'
+import { enfocarPedidoPestana, pedidosPestana } from './pedidosPestana'
 import { closeSessionChat, openSessionChat, openSessionId } from './session'
 import { closeTerminal, openTerminal, openTerminalId } from './terminales'
 import { piezas } from '../piezas'
@@ -23,8 +28,41 @@ function piezasCatalogo(): PiezasCatalogo {
   }
 }
 
+function ubicarSesion() {
+  const id = openSessionId.value
+  if (!id) return null
+  for (const ws of boardState.value.board?.workspaces ?? []) {
+    for (const tab of ws.tabs) {
+      const a = tab.agents.find((x) => x.session_id === id)
+      if (a) return { id, titulo: a.title || a.doing || 'Sesión', paneId: a.pane_id, ws, tab }
+    }
+  }
+  return null
+}
+
+function sesionAbierta(): { id: string; titulo: string; paneId: string; cerrable: boolean } | null {
+  const u = ubicarSesion()
+  return u ? { id: u.id, titulo: u.titulo, paneId: u.paneId, cerrable: !u.ws.pinned } : null
+}
+
+function cerrarSesionAbierta() {
+  const u = ubicarSesion()
+  if (!u || u.ws.pinned) return
+  const name = u.tab.label || u.titulo
+  openClose({ tipo: 'tab', targetId: u.tab.id, label: name, tabCount: 1, origen: 'manual', destino: `${u.ws.label} / ${name}`, porQue: '' })
+}
+
 export const catalogo = computed<Entrada[]>(() =>
-  construirCatalogo({ board: boardState.value.board, items: libItems.value, avisos: av.items, tema: theme.value, piezas: piezasCatalogo() }),
+  construirCatalogo({
+    board: boardState.value.board,
+    items: libItems.value,
+    avisos: av.items,
+    tema: theme.value,
+    piezas: piezasCatalogo(),
+    permisos: pedidosAbiertos,
+    pedidos: pedidosPestana.items,
+    sesionAbierta: sesionAbierta(),
+  }),
 )
 
 export function resultados(consulta: string): Seccionado[] {
@@ -62,6 +100,15 @@ export function ejecutar(d: Destino) {
       return irASeccion(d.s)
     case 'accion':
       if (d.a === 'tema') return setTheme(theme.value === 'dark' ? 'light' : 'dark')
+      if (d.a === 'despertar') {
+        const s = sesionAbierta()
+        return s ? abrirDespertar(s.paneId, s.titulo) : undefined
+      }
+      if (d.a === 'nueva-pestana') {
+        irASeccion('board')
+        return abrirNuevaTerminal()
+      }
+      if (d.a === 'cerrar-sesion') return cerrarSesionAbierta()
       return piezas().flatMap((p) => p.buscador?.acciones ?? []).find((a) => a.id === d.a)?.correr()
     case 'sesion':
       return openSessionChat(d.id)
@@ -72,6 +119,8 @@ export function ejecutar(d: Destino) {
       return showOnBoard(d.id)
     case 'biblioteca':
       return void (desktop.value ? openInLibrary(d.id) : openOverlay(d.id))
+    case 'pedido':
+      return enfocarPedidoPestana(d.id)
     case 'aviso': {
       const a = av.items.find((x) => x.id === d.id)
       if (a) irAAviso(a)

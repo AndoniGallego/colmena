@@ -40,7 +40,8 @@ vi.mock('../../state/reunion', async () => {
     puedeMostrar: real.puedeMostrar,
   }
 })
-vi.mock('../../state/notch', () => ({ abrirColmena: h.abrirColmena, abrirBiblioteca: h.abrirBiblioteca }))
+vi.mock('../../state/notch', () => ({
+  iniciarContadorBandeja: () => () => {}, abrirColmena: h.abrirColmena, abrirBiblioteca: h.abrirBiblioteca }))
 vi.mock('../../state/app', async () => {
   const { ref } = await import('vue')
   return { pcNudoActivo: ref(true) }

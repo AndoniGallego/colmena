@@ -21,12 +21,14 @@ LIMITES = {
                 "resultados": ["ok", "falla", "omitida"]},
     "diagrama": {"bytes": 64 * 1024, "nodos": 200, "conexiones": 400, "titulo": 120},
     "comando": {"por_mensaje": 20, "largo": 500},
+    "formulario": {"campos": 8, "opciones": 6, "titulo": 100, "pregunta": 300},
+    "plan": {"pasos": 12, "texto": 100, "titulo": 100},
     "guia": {"texto_paso": 120},
     "copiloto": {"texto": 1200, "archivos": 8, "archivo": 200},
 }
 
 # Los tipos de tarjeta que reconoce el front: un bloque de otro tipo no es una tarjeta.
-TIPOS_TARJETA = ("opciones", "diagrama", "pregunta", "aviso", "estado", "pruebas", "comando")
+TIPOS_TARJETA = ("opciones", "diagrama", "pregunta", "aviso", "estado", "pruebas", "comando", "formulario", "plan")
 
 _FENCE_ABRE = re.compile(r"(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*([^\n]*)\n")
 

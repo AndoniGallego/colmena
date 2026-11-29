@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-toast-mostrar"
+description = "Enables the toast_mostrar command without any pre-configured scope."
+commands.allow = ["toast_mostrar"]
+
+[[permission]]
+identifier = "deny-toast-mostrar"
+description = "Denies the toast_mostrar command without any pre-configured scope."
+commands.deny = ["toast_mostrar"]

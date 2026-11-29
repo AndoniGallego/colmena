@@ -409,3 +409,24 @@ class OpsAcciones:
                 "programar": self.programar, "tarea_ticket": self.tarea_ticket, "tarea": self.tarea,
                 "estado_pedido": self.estado_pedido,
                 "despertadores": self.despertadores, "cancelar_despertador": self.cancelar_despertador}
+
+
+class OpsCommit:
+    """La sesión propone el mensaje del commit que Ando va a hacer desde Colmena. No actúa: queda como sugerencia
+    editable, por sesión y con vencimiento."""
+
+    def __init__(self, propuestas) -> None:
+        self.propuestas = propuestas
+
+    async def proponer_commit(self, ident: dict, args: dict) -> dict:
+        mensaje = _texto(args, "mensaje", 2000)
+        sid = ident.get("claude_session_id") or ident["sesion_id"]
+        try:
+            self.propuestas.guardar(sid, mensaje)
+        except ValueError as exc:
+            raise ErrorCanal("argumentos_invalidos", str(exc)) from None
+        log.info("mcp: %s propuso un mensaje de commit", ident["sesion_id"])
+        return {"ok": True, "detalle": "Ando lo ve como sugerencia en Colmena; no se commitea solo."}
+
+    def handlers(self) -> dict:
+        return {"proponer_commit": self.proponer_commit}

@@ -42,10 +42,12 @@ import {
   puente,
   setPuente,
   iniciarEscuchaNotas,
+  iniciarContadorBandeja,
 } from '../../state/notch'
 import { brilloPillDesdeAviso, ETIQUETA_AVISO } from '../../lib/notchAvisos'
 import { reunion, terminar as terminarReunion } from '../../state/reunion'
 import { avisoActual, cerrarAviso, iniciarAvisosNotch } from '../../state/notchAvisos'
+import { iniciarToastAvisos } from '../../state/toastAvisos'
 import { iniciarResumenVisible, resumenVisible } from '../../state/notchResumen'
 import { initPedidosPestana } from '../../state/pedidosPestana'
 import { gsap, isSoft, useGsap } from '../../motion'
@@ -316,6 +318,7 @@ function abrirDesdeAviso(sid: string) {
 }
 
 let detenerRegistro: () => void = () => {}
+let detenerContador: () => void = () => {}
 
 onMounted(() => {
   document.documentElement.classList.add('notch')
@@ -333,6 +336,8 @@ onMounted(() => {
     .then(alEnNotch)
     .catch(() => undefined)
   iniciarAvisosNotch()
+  iniciarToastAvisos()
+  detenerContador = iniciarContadorBandeja()
   initPedidosPestana()
   iniciarResumenVisible()
   window.addEventListener('keydown', onEsc)
@@ -342,6 +347,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (giro !== null) clearTimeout(giro)
   detenerRegistro()
+  detenerContador()
   clearTimeout(capturaTimer)
   clearTimeout(guiaTimer)
   clearTimeout(blurTimer)

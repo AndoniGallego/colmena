@@ -38,6 +38,8 @@ export interface Agent {
   pending: string
   /** Cierre que dejó Claude en un bloque ```estado; null si no lo escribió. */
   estado?: Estado | null
+  /** Avance del plan que Claude va reenviando (bloque ```plan); null si no hay uno sin terminar. */
+  plan?: { id: string; titulo: string; hechos: number; total: number; actual: string; falla: boolean } | null
   asks_user: boolean
   /** La pregunta del último turno se marcó como leída: no pide atención hasta que haya un turno nuevo. */
   pendiente?: boolean
@@ -304,6 +306,46 @@ export interface PasoMemoria {
 }
 
 export type EngramEstado = 'ok' | 'caido' | 'deshabilitado'
+
+export interface ConsumoApp {
+  ts: string
+  version: string
+  cpu_pm: number
+  ram_mb: number
+  webview_mb: number
+  procesos: number
+}
+
+export interface ConsumoVersion {
+  version: string
+  muestras: number
+  cpu_pm: number
+  ram_mb: number
+}
+
+export interface ConsumoRegresion {
+  version: string
+  anterior: string
+  metrica: 'ram_mb' | 'cpu_pm'
+  antes: number
+  ahora: number
+}
+
+export interface ConsumoVentana {
+  muestras: number
+  cpu_pm_mediana: number
+  cpu_pm_max: number
+  ram_mb_mediana: number
+  ram_mb_max: number
+  ts: string
+}
+
+export interface Consumo {
+  app: ConsumoApp | null
+  back: { cpu_pm: number; ram_mb: number; ventana?: ConsumoVentana | null } | null
+  versiones: ConsumoVersion[]
+  regresion: ConsumoRegresion | null
+}
 
 export interface MemoriaEstado {
   habilitada: boolean
@@ -1073,6 +1115,7 @@ export interface Api {
   previewLimpieza(items: { tipo: CloseTipo; target_id: string }[]): Promise<LimpiezaPreviewItem[]>
   ejecutarLimpieza(body: LimpiezaEjecutarBody, handlers: LimpiezaHandlers, signal: AbortSignal): Promise<void>
   getMemoriaEstado(): Promise<MemoriaEstado>
+  getConsumo(): Promise<Consumo>
   reindexarMemoria(): Promise<void>
   borrarMemoria(): Promise<void>
   getMemoriaCita(ref: MemoriaCitaRef): Promise<MemoriaCita>

@@ -1,4 +1,6 @@
-export const esRutaNotch = (pathname: string) => pathname === '/notch' || pathname === '/notch/'
+import type { KindNotch } from './notchAvisos'
+
+export const esRutaNotch =(pathname: string) => pathname === '/notch' || pathname === '/notch/'
 
 /** La ventana "Reunión" de la app de Windows carga la ruta del notch con `?vista=reunion`. */
 export const esVistaReunion = (search: string) => new URLSearchParams(search).get('vista') === 'reunion'
@@ -33,6 +35,16 @@ export interface Puente {
   mostrarReunion(animar?: boolean, punto?: [number, number]): void
   /** Si la ventana "Reunión" está guardada en el notch. */
   ventanaEnNotch(): Promise<boolean>
+  /** Cuántas sesiones esperan al usuario: la app lo muestra en el ícono de la bandeja. Una app vieja lo ignora. */
+  bandejaContador?(n: number): void
+  /** Muestra (o reemplaza) el aviso de Windows de esa sesión. Una app vieja lo ignora. */
+  toastMostrar?(aviso: PayloadToast): void
+  /** Quita el aviso de Windows de esa sesión o pedido. */
+  toastQuitar?(clave: string): void
+  /** Le dice a la app que el clic de un toast llegó al notch: sin acuse, la app abre la sesión. */
+  toastAcuse?(): void
+  /** Borra todos los avisos de Windows de Colmena (el notch arrancó y no sabe cuáles había). */
+  toastLimpiar?(): void
 }
 
 const ITEM_BIBLIOTECA = /^[0-9a-f]{32}$/
@@ -182,6 +194,46 @@ export function crearPuente(w: Window = window): Puente {
       const args = punto ? { animar: animar ?? true, punto } : { animar: animar ?? true }
       invoke!('reunion_mostrar_ventana', args).catch(() => undefined)
     },
+    bandejaContador(n) {
+      if (!enPrograma) return
+      try {
+        invoke!('bandeja_contador', { n }).catch(() => undefined)
+      } catch {
+        // app vieja o puente roto: el contador es un extra
+      }
+    },
+    toastMostrar(aviso) {
+      if (!enPrograma) return
+      try {
+        invoke!('toast_mostrar', { aviso }).catch(() => undefined)
+      } catch {
+        // app vieja: sin toasts, queda el aviso del notch
+      }
+    },
+    toastQuitar(clave) {
+      if (!enPrograma) return
+      try {
+        invoke!('toast_quitar', { clave }).catch(() => undefined)
+      } catch {
+        // app vieja: no había toast que quitar
+      }
+    },
+    toastAcuse() {
+      if (!enPrograma) return
+      try {
+        invoke!('toast_acuse').catch(() => undefined)
+      } catch {
+        // app vieja: no espera acuse
+      }
+    },
+    toastLimpiar() {
+      if (!enPrograma) return
+      try {
+        invoke!('toast_limpiar').catch(() => undefined)
+      } catch {
+        // app vieja: no había toasts
+      }
+    },
     async ventanaEnNotch() {
       if (!enPrograma) return false
       try {
@@ -191,4 +243,17 @@ export function crearPuente(w: Window = window): Puente {
       }
     },
   }
+}
+
+export interface PayloadToast {
+  aviso_id: number
+  kind: KindNotch
+  sid: string
+  titulo: string
+  cuerpo: string
+  opciones: string[]
+  libre: boolean
+  aprobar: boolean
+  pedido?: string
+  ref?: string
 }

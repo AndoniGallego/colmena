@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-bandeja-contador"
+description = "Enables the bandeja_contador command without any pre-configured scope."
+commands.allow = ["bandeja_contador"]
+
+[[permission]]
+identifier = "deny-bandeja-contador"
+description = "Denies the bandeja_contador command without any pre-configured scope."
+commands.deny = ["bandeja_contador"]

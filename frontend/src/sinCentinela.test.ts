@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 const RUTAS = /\/api\/(centinela|planes?|cadenas|bandeja|engram\/(guardar|gate)|dios|chat)\b|permisos\/(interruptor|observacion|objecion)/
-const PALABRAS = /centinela|\bdios\b|bandeja|planes|cadenas|engram\/guardar/i
+// «bandeja» ya no va acá: hoy es la bandeja de Windows (ícono, contador); la ruta vieja /api/bandeja la sigue vigilando RUTAS.
+const PALABRAS = /centinela|\bdios\b|planes|cadenas|engram\/guardar/i
 const TOLERADOS = new Set(['api/types.ts', 'api/http.ts', 'lib/permisosHistorial.ts'])
 
 function fuentes(): [string, string][] {

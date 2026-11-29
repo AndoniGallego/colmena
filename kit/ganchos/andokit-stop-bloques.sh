@@ -1,5 +1,5 @@
 #!/bin/bash
-# Hook Stop: en terminales de Colmena, pide el bloque ```estado y corrige ```opciones/```diagrama rotos (una sola vez).
+# Hook Stop: en terminales de Colmena, pide el bloque ```estado y corrige ```opciones/```diagrama/```formulario/```plan rotos (una sola vez).
 LIB="${BASH_SOURCE[0]%/*}/lib-bloques.sh"
 
 main() {
@@ -38,10 +38,16 @@ main() {
   read -r ok mal <<<"$(printf '%s' "$texto" | bloques_contar diagrama)"
   [ -n "$mal" ] || exit 0
   [ "$mal" -eq 0 ] || falta+=("diagrama")
+  read -r ok mal <<<"$(printf '%s' "$texto" | bloques_contar formulario)"
+  [ -n "$mal" ] || exit 0
+  [ "$mal" -eq 0 ] || falta+=("formulario")
+  read -r ok mal <<<"$(printf '%s' "$texto" | bloques_contar plan)"
+  [ -n "$mal" ] || exit 0
+  [ "$mal" -eq 0 ] || falta+=("plan")
   [ "${#falta[@]}" -gt 0 ] || exit 0
 
   local lista; lista=$(IFS=,; echo "${falta[*]}"); lista=${lista//,/, }
-  jq -nc --arg l "$lista" '{decision:"block",reason:("Falta o está roto el bloque: " + $l + ". Agregá o corregí el bloque al final del mensaje, con JSON válido (reglas estado-sesion, preguntas-con-opciones, diagramas).")}'
+  jq -nc --arg l "$lista" '{decision:"block",reason:("Falta o está roto el bloque: " + $l + ". Agregá o corregí el bloque al final del mensaje, con JSON válido (reglas estado-sesion, preguntas-con-opciones, diagramas, formulario-y-plan).")}'
 }
 
 main || exit 0

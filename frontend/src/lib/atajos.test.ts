@@ -30,6 +30,16 @@ describe('ATAJOS', () => {
 
   it('los editables tienen id conocido', () => {
     const ids = ATAJOS.filter((a) => a.id).map((a) => a.id)
-    expect(ids.sort()).toEqual(['buscador', 'comentar', 'crear-terminal', 'dictar', 'minimizar-preguntas'])
+    expect(ids.sort()).toEqual(['buscador', 'comentar', 'crear-terminal', 'dictar', 'minimizar-preguntas', 'proxima-espera'])
+  })
+
+  it('Alt+1 a 9 es una fila informativa sin id y Alt+0 es editable', () => {
+    const fija = ATAJOS.find((a) => a.que === 'Abrir la sesión 1 a 9 de la tarjeta abierta')
+    expect(fija?.id).toBeUndefined()
+    expect(fija?.teclas).toEqual(['Alt', '1', '–', '9'])
+    const tarjeta = ATAJOS.find((a) => a.que === 'Abrir la tarjeta 1 a 9 del tablero')
+    expect(tarjeta?.id).toBeUndefined()
+    expect(tarjeta?.teclas).toEqual(['Alt', 'Shift', '1', '–', '9'])
+    expect(ATAJOS.find((a) => a.id === 'proxima-espera')?.teclas).toEqual(['Alt', '0'])
   })
 })

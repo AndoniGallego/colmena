@@ -22,6 +22,9 @@ const DIAGRAMA = 'En un diagrama'
 
 export const ATAJOS: Atajo[] = [
   { grupo: TODA, id: 'buscador', teclas: ['Ctrl', 'K'], mod: true, que: 'Abrir el buscador', donde: 'En toda la app' },
+  { grupo: TODA, teclas: ['Alt', '1', '–', '9'], que: 'Abrir la sesión 1 a 9 de la tarjeta abierta', donde: 'En toda la app, con teclado' },
+  { grupo: TODA, teclas: ['Alt', 'Shift', '1', '–', '9'], que: 'Abrir la tarjeta 1 a 9 del tablero', donde: 'En toda la app, con teclado' },
+  { grupo: TODA, id: 'proxima-espera', teclas: ['Alt', '0'], que: 'Abrir la próxima sesión que espera', donde: 'En toda la app, con teclado' },
   { grupo: TODA, teclas: ['Esc'], que: 'Cerrar paneles y hojas', donde: 'En toda la app' },
   { grupo: TODA, teclas: ['↑'], tambien: ['↓'], que: 'Moverte entre los resultados', donde: 'Con el buscador abierto' },
   { grupo: TODA, teclas: ['Enter'], que: 'Abrir el resultado elegido', donde: 'Con el buscador abierto' },

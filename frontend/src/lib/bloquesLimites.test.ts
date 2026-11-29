@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { COMANDO_LIMITES } from './comando'
 import { ESTADO_CHARS } from './estado'
+import { FORMULARIO_LIMITES } from './formulario'
+import { PLAN_LIMITES } from './plan'
 import { MAX_DETALLE, MAX_LABEL, MAX_OPCIONES, MAX_PREGUNTA } from './opciones'
 import { PRUEBAS_LIMITES } from './pruebas'
 import limites from '../../../backend/orquestador/bloques_limites.json?raw'
@@ -22,6 +24,14 @@ describe('límites de bloques: el front coincide con el backend', () => {
   })
   it('comando', () => {
     expect(COMANDO_LIMITES.comando).toBe(back.comando.largo)
+  })
+  it('formulario', () => {
+    const { campos, opciones, titulo, pregunta } = FORMULARIO_LIMITES
+    expect({ campos, opciones, titulo, pregunta }).toEqual(back.formulario)
+  })
+  it('plan', () => {
+    const { pasos, texto, titulo } = PLAN_LIMITES
+    expect({ pasos, texto, titulo }).toEqual(back.plan)
   })
 })
 // Diagrama: el front (diagrama.ts LIM/MAX_CONEXIONES) y el back (bloques.LIMITES) tienen límites distintos

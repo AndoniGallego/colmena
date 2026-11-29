@@ -31,9 +31,15 @@ pub fn aviso_ocupado(accion: Accion) -> String {
 }
 
 /// Tooltip de la bandeja: aviso de atajo ocupado, estado del nudo y reunión, juntos.
-pub fn tooltip_bandeja(aviso_atajo: Option<&str>, nudo_prendido: bool, escuchando: bool) -> Option<String> {
+pub fn tooltip_bandeja(aviso_atajo: Option<&str>, nudo_prendido: bool, escuchando: bool, esperan: u32) -> Option<String> {
+    let esperan = match esperan {
+        0 => None,
+        1 => Some("1 sesión te espera".to_string()),
+        n => Some(format!("{n} sesiones te esperan")),
+    };
     let lineas: Vec<&str> = [
         aviso_atajo,
+        esperan.as_deref(),
         nudo_prendido.then_some("Colmena · nudo prendido"),
         escuchando.then_some("Colmena · escuchando reunión"),
     ]
@@ -49,20 +55,31 @@ mod tests {
 
     #[test]
     fn tooltip_combina_aviso_y_nudo() {
-        assert_eq!(tooltip_bandeja(None, false, false), None);
-        assert_eq!(tooltip_bandeja(Some("A"), false, false).as_deref(), Some("A"));
-        assert_eq!(tooltip_bandeja(None, true, false).as_deref(), Some("Colmena · nudo prendido"));
-        assert_eq!(tooltip_bandeja(Some("A"), true, false).as_deref(), Some("A\nColmena · nudo prendido"));
+        assert_eq!(tooltip_bandeja(None, false, false, 0), None);
+        assert_eq!(tooltip_bandeja(Some("A"), false, false, 0).as_deref(), Some("A"));
+        assert_eq!(tooltip_bandeja(None, true, false, 0).as_deref(), Some("Colmena · nudo prendido"));
+        assert_eq!(tooltip_bandeja(Some("A"), true, false, 0).as_deref(), Some("A\nColmena · nudo prendido"));
     }
 
     #[test]
     fn tooltip_con_reunion() {
-        assert_eq!(tooltip_bandeja(None, false, true).as_deref(), Some("Colmena · escuchando reunión"));
+        assert_eq!(tooltip_bandeja(None, false, true, 0).as_deref(), Some("Colmena · escuchando reunión"));
         assert_eq!(
-            tooltip_bandeja(None, true, true).as_deref(),
+            tooltip_bandeja(None, true, true, 0).as_deref(),
             Some("Colmena · nudo prendido\nColmena · escuchando reunión")
         );
-        assert_eq!(tooltip_bandeja(None, false, false), None);
+        assert_eq!(tooltip_bandeja(None, false, false, 0), None);
+    }
+
+    #[test]
+    fn tooltip_con_sesiones_que_esperan() {
+        assert_eq!(tooltip_bandeja(None, false, false, 1).as_deref(), Some("1 sesión te espera"));
+        assert_eq!(tooltip_bandeja(None, false, false, 3).as_deref(), Some("3 sesiones te esperan"));
+        assert_eq!(tooltip_bandeja(None, false, false, 12).as_deref(), Some("12 sesiones te esperan"));
+        assert_eq!(
+            tooltip_bandeja(Some("A"), true, false, 2).as_deref(),
+            Some("A\n2 sesiones te esperan\nColmena · nudo prendido")
+        );
     }
 
     #[test]

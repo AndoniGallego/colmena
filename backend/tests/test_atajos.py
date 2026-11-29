@@ -69,3 +69,19 @@ def test_letra_sola_solo_en_minimizar():
     assert validar_atajos({"minimizar-preguntas": "x"}) == {"minimizar-preguntas": "x"}
     with pytest.raises(ValueError):
         validar_atajos({"crear-terminal": "x"})
+
+
+def test_proxima_espera_es_global_con_alt_0():
+    from orquestador.atajos import AMBITO
+
+    assert ORIGINALES["proxima-espera"] == "alt+0"
+    assert AMBITO["proxima-espera"] == "global"
+    assert validar_atajos({"proxima-espera": "alt+9"}) == {"proxima-espera": "alt+9"}
+    assert validar_atajos({"proxima-espera": "alt+0"}) == {}
+
+
+def test_proxima_espera_choca_con_otro_global():
+    with pytest.raises(ValueError):
+        validar_atajos({"buscador": "alt+0"})
+    with pytest.raises(ValueError):
+        validar_atajos({"proxima-espera": "alt"})

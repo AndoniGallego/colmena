@@ -9,12 +9,10 @@ import { boardState, highlight } from '../state/app'
 import { gsap, isSoft, useGsap } from '../motion'
 import { deltasFlip, vivos } from '../lib/flipTablero'
 import {
-  aplicarOrdenManual,
   idDeWorkspace,
   destinoReordenQuieto,
   moverEnOrden,
   ordenTrasArrastreQuietos,
-  sortWorkspaces,
   wsEsActivoParaOrden,
 } from '../lib/order'
 import { corrimientoPx, deltaArrastreY } from '../lib/boardDrag'
@@ -28,6 +26,7 @@ import {
   plegadasGuardado,
   volverOrdenAutomatico,
 } from '../state/ordenTablero'
+import { numerosDeSalto, saltoElegido, tarjetasVisibles } from '../state/saltos'
 import { ago, useNow } from '../lib/time'
 import WorkspaceCard, { type ReorderUi } from './WorkspaceCard.vue'
 import { compartir } from '../lib/compartir'
@@ -42,19 +41,16 @@ import Icon from './Icon.vue'
 import ViewFrame from './ViewFrame.vue'
 import EmptyState from './EmptyState.vue'
 import { iniciarMudanza } from '../state/mudanza'
+import { abrirNuevaTerminal, nuevaAbierta, nuevaGrupo } from '../state/nuevaTerminal'
 import { haptic } from '../motion'
 
-const nuevaAbierta = ref(false)
-const nuevaGrupo = ref<string | undefined>(undefined)
 function abrirNueva() {
   haptic(4)
-  nuevaGrupo.value = undefined
-  nuevaAbierta.value = true
+  abrirNuevaTerminal()
 }
 function sumarPestana(grupoId: string) {
   haptic(4)
-  nuevaGrupo.value = grupoId
-  nuevaAbierta.value = true
+  abrirNuevaTerminal(grupoId)
 }
 
 const retomarAbierta = ref(false)
@@ -65,8 +61,7 @@ function abrirRetomar() {
 
 const now = useNow()
 const board = computed(() => boardState.value.board)
-const autoWorkspaces = computed(() => sortWorkspaces(board.value?.workspaces ?? []))
-const workspaces = computed(() => aplicarOrdenManual(autoWorkspaces.value, ordenGuardado.value, idDeWorkspace))
+const workspaces = tarjetasVisibles
 const manualIds = computed(() => workspaces.value.map(idDeWorkspace))
 
 const dragFrom = ref<number | null>(null)
@@ -535,6 +530,9 @@ const tableroMeta = computed(() => {
           :now="now"
           :reorder="reorderList[i]"
           :plegada="plegadasGuardado.includes(ws.id)"
+          :salto="numerosDeSalto === 'tarjetas' && i < 9 ? i + 1 : 0"
+          :salto-sesiones="numerosDeSalto === 'sesiones'"
+          :salto-elegido="saltoElegido"
           :plegadas-err="plegadasError && plegadasGuardado.includes(ws.id) ? plegadasError : ''"
           @reorder-key="onReorderKey(i, $event)"
           @reorder-move="onReorderMove(i, $event)"

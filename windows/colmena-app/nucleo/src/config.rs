@@ -25,6 +25,66 @@ pub struct Config {
     pub nudo: ConfigNudo,
     #[serde(default)]
     pub reunion_ventana: Option<VentanaGuardada>,
+    /// Lugar y tamaño de la ventana grande de Colmena (ausente en configs viejas).
+    #[serde(default)]
+    pub colmena_ventana: Option<VentanaGuardada>,
+    #[serde(default)]
+    pub actualizacion: ConfigActualizacion,
+    /// Ya se mostró el diagnóstico de primera ejecución.
+    #[serde(default)]
+    pub diagnostico_visto: bool,
+    /// Avisos nativos de Windows (toasts): si salen y de qué tipos.
+    #[serde(default, deserialize_with = "toasts_tolerante")]
+    pub toasts: ConfigToasts,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ConfigToasts {
+    #[serde(default = "default_arranque")]
+    pub prendido: bool,
+    #[serde(default = "kinds_toast_default")]
+    pub kinds: Vec<String>,
+}
+
+/// "Terminó" no sale como toast: queda en el centro de avisos del notch.
+fn kinds_toast_default() -> Vec<String> {
+    ["asks", "blocked", "pestana"].map(String::from).to_vec()
+}
+
+/// Un `toasts` roto vuelve a su default sin tirar el resto de la config.
+fn toasts_tolerante<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ConfigToasts, D::Error> {
+    let valor = serde_json::Value::deserialize(d)?;
+    let mut t: ConfigToasts = serde_json::from_value(valor).unwrap_or_default();
+    let mut vistos: Vec<String> = Vec::new();
+    for k in t.kinds.drain(..) {
+        if crate::toast::KINDS.contains(&k.as_str()) && !vistos.contains(&k) {
+            vistos.push(k);
+        }
+    }
+    t.kinds = vistos;
+    Ok(t)
+}
+
+impl Default for ConfigToasts {
+    fn default() -> Self {
+        Self { prendido: true, kinds: kinds_toast_default() }
+    }
+}
+
+impl ConfigToasts {
+    pub fn admite(&self, kind: &str) -> bool {
+        self.prendido && self.kinds.iter().any(|k| k == kind)
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ConfigActualizacion {
+    /// Baja y instala sola en un momento tranquilo (apagada: solo avisa en el ítem de la bandeja).
+    #[serde(default = "default_automatica")]
+    pub automatica: bool,
+    /// Versión que se estaba instalando al cerrar: al arrancar se compara con la que corre.
+    #[serde(default)]
+    pub instalando: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
@@ -144,6 +204,16 @@ fn default_arranque() -> bool {
     true
 }
 
+fn default_automatica() -> bool {
+    true
+}
+
+impl Default for ConfigActualizacion {
+    fn default() -> Self {
+        Self { automatica: true, instalando: None }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -155,6 +225,10 @@ impl Default for Config {
             atajos: Atajos::default(),
             nudo: ConfigNudo::default(),
             reunion_ventana: None,
+            colmena_ventana: None,
+            actualizacion: ConfigActualizacion::default(),
+            diagnostico_visto: false,
+            toasts: ConfigToasts::default(),
         }
     }
 }
@@ -178,6 +252,12 @@ pub fn leer_config(texto: &str) -> Config {
     }
     if let Some(ref dest) = c.notebook {
         c.notebook = validar_destino(&dest.host, &dest.usuario).ok();
+    }
+    if let Some(ref v) = c.actualizacion.instalando {
+        let valida = (1..=20).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+        if !valida {
+            c.actualizacion.instalando = None;
+        }
     }
     let valor: serde_json::Value = serde_json::from_str(texto).unwrap_or_default();
     let tiene_notas = valor.pointer("/atajos/notas").is_some();
@@ -225,6 +305,33 @@ mod tests {
     }
 
     #[test]
+    fn actualizar_sola_viene_prendida_por_defecto_y_en_configs_viejas() {
+        assert!(Config::default().actualizacion.automatica);
+        assert!(leer_config("{}").actualizacion.automatica);
+        assert!(leer_config(r#"{"origen":"https://pc.ts.net:8444","arranque":true}"#).actualizacion.automatica);
+        assert!(leer_config(r#"{"actualizacion":{}}"#).actualizacion.automatica);
+        assert!(!leer_config(r#"{"actualizacion":{"automatica":false}}"#).actualizacion.automatica);
+    }
+
+    #[test]
+    fn actualizacion_y_diagnostico_ida_y_vuelta() {
+        let c = Config {
+            actualizacion: ConfigActualizacion { automatica: false, instalando: Some("0.20261128.1430".into()) },
+            diagnostico_visto: true,
+            ..Config::default()
+        };
+        assert_eq!(leer_config(&escribir_config(&c)), c);
+        assert!(!leer_config("{}").diagnostico_visto);
+    }
+
+    #[test]
+    fn version_instalando_basura_se_descarta() {
+        let c = leer_config(r#"{"actualizacion":{"instalando":"../../x; rm"}}"#);
+        assert_eq!(c.actualizacion.instalando, None);
+        assert!(c.actualizacion.automatica);
+    }
+
+    #[test]
     fn config_ventana_reunion_ida_y_vuelta() {
         let c = Config {
             reunion_ventana: Some(VentanaGuardada { x: 10, y: 20, ancho: 420, alto: 640 }),
@@ -232,6 +339,31 @@ mod tests {
         };
         assert_eq!(leer_config(&escribir_config(&c)), c);
         assert_eq!(leer_config("{}").reunion_ventana, None);
+    }
+
+    #[test]
+    fn config_ventana_colmena_ida_y_vuelta_y_config_vieja() {
+        let c = Config {
+            colmena_ventana: Some(VentanaGuardada { x: -1920, y: 40, ancho: 1400, alto: 900 }),
+            ..Config::default()
+        };
+        assert_eq!(leer_config(&escribir_config(&c)), c);
+        let vieja = r#"{"origen":"https://pc.ts.net:8444","arranque":true,"reunion_ventana":{"x":1,"y":2,"ancho":420,"alto":640}}"#;
+        let cfg = leer_config(vieja);
+        assert_eq!(cfg.colmena_ventana, None);
+        assert_eq!(cfg.origen.as_deref(), Some("https://pc.ts.net:8444"));
+        assert!(cfg.reunion_ventana.is_some());
+    }
+
+    #[test]
+    fn ventana_colmena_fuera_de_los_monitores_no_se_recuerda() {
+        use crate::posicion::Rect;
+        use crate::reunion::ventana::recordada;
+        let m = Rect { x: 0, y: 0, ancho: 1920, alto: 1080 };
+        let v = VentanaGuardada { x: 2400, y: 40, ancho: 1400, alto: 900 };
+        assert_eq!(recordada(Some(v), &[m]), None);
+        let dentro = VentanaGuardada { x: 100, ..v };
+        assert_eq!(recordada(Some(dentro), &[m]), Some(dentro));
     }
 
     #[test]
@@ -485,5 +617,35 @@ mod tests {
         let mut c = Config::default();
         c.nudo = ConfigNudo { prendido: true, se_ve_al_compartir: true };
         assert_eq!(leer_config(&escribir_config(&c)), c);
+    }
+
+    #[test]
+    fn toasts_por_defecto_prendidos_sin_termino() {
+        let c = leer_config("{}");
+        assert!(c.toasts.prendido);
+        assert!(c.toasts.admite("asks"));
+        assert!(c.toasts.admite("blocked"));
+        assert!(c.toasts.admite("pestana"));
+        assert!(!c.toasts.admite("done"), "Terminó queda solo en el centro de avisos");
+    }
+
+    #[test]
+    fn toasts_ida_y_vuelta_y_apagados_no_admiten_nada() {
+        let mut c = Config::default();
+        c.toasts = ConfigToasts { prendido: false, kinds: vec!["blocked".into()] };
+        assert_eq!(leer_config(&escribir_config(&c)), c);
+        assert!(!c.toasts.admite("blocked"));
+        c.toasts.prendido = true;
+        assert!(c.toasts.admite("blocked"));
+        assert!(!c.toasts.admite("asks"));
+    }
+
+    #[test]
+    fn toasts_rotos_no_pierden_el_resto_de_la_config() {
+        let c = leer_config(r#"{"origen":"https://pc.ts.net:8444","toasts":5}"#);
+        assert_eq!(c.origen.as_deref(), Some("https://pc.ts.net:8444"));
+        assert_eq!(c.toasts, ConfigToasts::default());
+        let c = leer_config(r#"{"toasts":{"prendido":true,"kinds":["asks","test","<x>","asks"]}}"#);
+        assert_eq!(c.toasts.kinds, vec!["asks".to_string()]);
     }
 }

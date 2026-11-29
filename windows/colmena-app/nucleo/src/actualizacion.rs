@@ -6,6 +6,8 @@ pub enum EstadoItem {
     Buscando,
     AlDia,
     Hay(String),
+    /// Ya bajada y con la firma verificada: espera un momento tranquilo o el Salir.
+    Lista(String),
     Instalando,
 }
 
@@ -22,6 +24,10 @@ pub fn texto_item(estado: &EstadoItem) -> String {
         EstadoItem::Buscando => "Buscando…".into(),
         EstadoItem::AlDia => "Ya está al día".into(),
         EstadoItem::Instalando => "Instalando…".into(),
+        EstadoItem::Lista(v) => match fecha_de_version(v) {
+            Some(f) => format!("Lista: versión del {f} (se instala sola)"),
+            None => format!("Lista: versión {v} (se instala sola)"),
+        },
         EstadoItem::Hay(v) => match fecha_de_version(v) {
             Some(f) => format!("Actualizar a la versión del {f}"),
             None => format!("Actualizar a la versión {v}"),
@@ -36,7 +42,7 @@ pub fn item_habilitado(estado: &EstadoItem) -> bool {
 pub fn al_tocar(estado: &EstadoItem) -> Paso {
     match estado {
         EstadoItem::Inicial | EstadoItem::AlDia => Paso::Buscar,
-        EstadoItem::Hay(_) => Paso::Instalar,
+        EstadoItem::Hay(_) | EstadoItem::Lista(_) => Paso::Instalar,
         EstadoItem::Buscando | EstadoItem::Instalando => Paso::Nada,
     }
 }
@@ -72,6 +78,103 @@ pub fn fecha_de_version(version: &str) -> Option<String> {
         return None;
     }
     Some(format!("{d:02}/{mes:02} {h:02}:{m:02}"))
+}
+
+pub const SEGUNDOS_QUIETO: u64 = 600;
+pub const BUSQUEDA_CADA_S: u64 = 6 * 3600;
+
+/// Lo que se sabe de la PC en este momento, para decidir si instalar sin molestar.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Senales {
+    /// Segundos sin teclado ni mouse.
+    pub quieto_s: u64,
+    pub reunion: bool,
+    /// Presentación, pantalla completa o juego (SHQueryUserNotificationState).
+    pub pantalla_ocupada: bool,
+    /// Vuelo o grabación del nudo en curso.
+    pub nudo_activo: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Motivo {
+    Reunion,
+    PantallaOcupada,
+    Nudo,
+    Usando,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Decision {
+    Ahora,
+    Esperar(Motivo),
+}
+
+/// Instala solo con la PC quieta 10 minutos y sin reunión, pantalla completa ni nudo en uso.
+pub fn momento_tranquilo(s: &Senales) -> Decision {
+    if s.reunion {
+        Decision::Esperar(Motivo::Reunion)
+    } else if s.pantalla_ocupada {
+        Decision::Esperar(Motivo::PantallaOcupada)
+    } else if s.nudo_activo {
+        Decision::Esperar(Motivo::Nudo)
+    } else if s.quieto_s < SEGUNDOS_QUIETO {
+        Decision::Esperar(Motivo::Usando)
+    } else {
+        Decision::Ahora
+    }
+}
+
+/// `ficha` es estrictamente más nueva que `actual` (comparación numérica por partes; lo que no es número nunca gana).
+pub fn es_mas_nueva(actual: &str, ficha: &str) -> bool {
+    fn partes(v: &str) -> Option<Vec<u64>> {
+        v.split('.')
+            .map(|p| (!p.is_empty() && p.len() <= 12 && p.bytes().all(|b| b.is_ascii_digit())).then(|| p.parse().ok()).flatten())
+            .collect()
+    }
+    match (partes(actual), partes(ficha)) {
+        (Some(mut a), Some(mut f)) => {
+            let largo = a.len().max(f.len());
+            a.resize(largo, 0);
+            f.resize(largo, 0);
+            f > a
+        }
+        _ => false,
+    }
+}
+
+/// Segundos hasta la próxima búsqueda periódica (0: ya toca).
+pub fn segundos_hasta_busqueda(ultima: Option<u64>, ahora: u64) -> u64 {
+    match ultima {
+        None => 0,
+        Some(u) => (u.saturating_add(BUSQUEDA_CADA_S).saturating_sub(ahora)).min(BUSQUEDA_CADA_S),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Resultado {
+    Aplicada(String),
+    NoAplicada(String),
+}
+
+/// Al arrancar: si había una instalación en curso, ¿se aplicó la versión esperada?
+pub fn resultado_tras_arranque(instalando: Option<&str>, actual: &str) -> Option<Resultado> {
+    match instalando {
+        None => None,
+        Some(v) if v == actual => Some(Resultado::Aplicada(v.to_string())),
+        Some(v) => Some(Resultado::NoAplicada(v.to_string())),
+    }
+}
+
+/// `QUERY_USER_NOTIFICATION_STATE` de Windows: ocupado (2), juego a pantalla completa (3) o presentación (4).
+pub fn pantalla_ocupada(estado: i32) -> bool {
+    matches!(estado, 2..=4)
+}
+
+pub fn texto_actualizada(version: &str) -> String {
+    match fecha_de_version(version) {
+        Some(f) => format!("Se actualizó a la versión del {f}"),
+        None => format!("Se actualizó a la versión {version}"),
+    }
 }
 
 pub fn endpoint_actualizacion(origen: &str) -> String {
@@ -150,5 +253,101 @@ mod tests {
             url_instalador("https://m.red.ts.net:8444"),
             "https://m.red.ts.net:8444/api/app/actualizacion/instalador"
         );
+    }
+
+    fn quieta() -> Senales {
+        Senales { quieto_s: 600, ..Senales::default() }
+    }
+
+    #[test]
+    fn momento_tranquilo_solo_con_la_pc_quieta_y_libre() {
+        assert_eq!(momento_tranquilo(&quieta()), Decision::Ahora);
+        assert_eq!(
+            momento_tranquilo(&Senales { quieto_s: 599, ..quieta() }),
+            Decision::Esperar(Motivo::Usando)
+        );
+        assert_eq!(
+            momento_tranquilo(&Senales { reunion: true, ..quieta() }),
+            Decision::Esperar(Motivo::Reunion)
+        );
+        assert_eq!(
+            momento_tranquilo(&Senales { pantalla_ocupada: true, ..quieta() }),
+            Decision::Esperar(Motivo::PantallaOcupada)
+        );
+        assert_eq!(
+            momento_tranquilo(&Senales { nudo_activo: true, ..quieta() }),
+            Decision::Esperar(Motivo::Nudo)
+        );
+    }
+
+    #[test]
+    fn la_reunion_gana_aunque_este_quieto() {
+        let s = Senales { quieto_s: 5, reunion: true, pantalla_ocupada: true, nudo_activo: true };
+        assert_eq!(momento_tranquilo(&s), Decision::Esperar(Motivo::Reunion));
+    }
+
+    #[test]
+    fn nunca_baja_deversion() {
+        assert!(es_mas_nueva("0.20261125.1430", "0.20261128.900"));
+        assert!(es_mas_nueva("0.20261128.900", "0.20261128.1430"));
+        assert!(!es_mas_nueva("0.20261128.1430", "0.20261128.1430"));
+        assert!(!es_mas_nueva("0.20261128.1430", "0.20261125.1430"));
+        assert!(!es_mas_nueva("0.20261128.1430", "0.20261128.900"));
+        assert!(es_mas_nueva("0.1.0", "0.1.1"));
+        assert!(es_mas_nueva("0.9.0", "0.10.0"));
+        assert!(es_mas_nueva("0.1", "0.1.1"));
+    }
+
+    #[test]
+    fn version_ilegible_nunca_es_mas_nueva() {
+        for ficha in ["", "abc", "0.x.1", "1..2", "0.1.0-beta"] {
+            assert!(!es_mas_nueva("0.1.0", ficha), "{ficha}");
+        }
+        assert!(!es_mas_nueva("raro", "9.9.9"));
+    }
+
+    #[test]
+    fn busqueda_cada_seis_horas() {
+        assert_eq!(segundos_hasta_busqueda(None, 1000), 0);
+        assert_eq!(segundos_hasta_busqueda(Some(1000), 1000), BUSQUEDA_CADA_S);
+        assert_eq!(segundos_hasta_busqueda(Some(1000), 1000 + BUSQUEDA_CADA_S - 5), 5);
+        assert_eq!(segundos_hasta_busqueda(Some(1000), 1000 + BUSQUEDA_CADA_S + 9), 0);
+        assert_eq!(segundos_hasta_busqueda(Some(5000), 1000), BUSQUEDA_CADA_S, "reloj atrasado: no más de 6 h");
+    }
+
+    #[test]
+    fn resultado_de_la_instalacion_al_arrancar() {
+        assert_eq!(resultado_tras_arranque(None, "0.2.0"), None);
+        assert_eq!(
+            resultado_tras_arranque(Some("0.2.0"), "0.2.0"),
+            Some(Resultado::Aplicada("0.2.0".into()))
+        );
+        assert_eq!(
+            resultado_tras_arranque(Some("0.3.0"), "0.2.0"),
+            Some(Resultado::NoAplicada("0.3.0".into()))
+        );
+    }
+
+    #[test]
+    fn textos_de_lista_y_deactualizada() {
+        assert_eq!(
+            texto_item(&EstadoItem::Lista("0.20261128.1430".into())),
+            "Lista: versión del 28/11 14:30 (se instala sola)"
+        );
+        assert_eq!(texto_item(&EstadoItem::Lista("0.2.0".into())), "Lista: versión 0.2.0 (se instala sola)");
+        assert!(item_habilitado(&EstadoItem::Lista("0.2.0".into())));
+        assert_eq!(al_tocar(&EstadoItem::Lista("0.2.0".into())), Paso::Instalar);
+        assert_eq!(texto_actualizada("0.20261128.1430"), "Se actualizó a la versión del 28/11 14:30");
+        assert_eq!(texto_actualizada("0.2.0"), "Se actualizó a la versión 0.2.0");
+    }
+
+    #[test]
+    fn pantalla_ocupada_segun_windows() {
+        for e in [2, 3, 4] {
+            assert!(pantalla_ocupada(e), "{e}");
+        }
+        for e in [0, 1, 5, 6, 7] {
+            assert!(!pantalla_ocupada(e), "{e}");
+        }
     }
 }

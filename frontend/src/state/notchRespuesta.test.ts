@@ -21,7 +21,7 @@ const api = vi.hoisted(() => ({
 
 const { init } = await import('./app')
 const { enviadas } = await import('./notch')
-const { activa, activar, elegirOpcion, filas, formaDe, mandarTexto, recargar, resolverPedido, resolverPermiso } = await import('./notchRespuesta')
+const { activa, activar, elegirOpcion, filas, formaDe, huellaVigente, mandarTexto, recargar, resolverPedido, resolverPermiso } = await import('./notchRespuesta')
 const { dlg, resetDialog } = await import('./dialogo')
 const { pedidosPestana, _resetPedidosPestana } = await import('./pedidosPestana')
 const apiPedidos = vi.hoisted(() => ({ abrirPedidoPestana: vi.fn(), rechazarPedidoPestana: vi.fn() }))
@@ -132,6 +132,23 @@ describe('notchRespuesta envío', () => {
     expect(api.answerDialog).toHaveBeenCalledWith(expect.objectContaining({ permiso: 'si' }))
   })
 
+  it('huellaVigente de un permiso de la terminal es la huella del diálogo', () => {
+    const view = normalizeDialog({
+      tipo: 'permiso',
+      huella: 'h7',
+      pane_id: 'p1',
+      permiso: { herramienta: 'Bash', detalle: 'ls', descripcion: '', completo: true, opciones: ['si', 'no'], regla: '', mas_en_terminal: false },
+    })
+    api.getDialog.mockResolvedValue(view)
+    init(fakeApi())
+    activar('s1')
+    dlg.sessionId = 's1'
+    dlg.view = view
+    expect(huellaVigente(sesion('s1'))).toBe('h7')
+    dlg.sessionId = 'otra'
+    expect(huellaVigente(sesion('s1'))).toBeNull()
+  })
+
   it('si el diálogo no está listo la fila vuelve a idle sin quedar en enviando', async () => {
     const view = normalizeDialog({
       tipo: 'pregunta',
@@ -227,6 +244,12 @@ describe('notchRespuesta con pregunta de sesión', () => {
     await mandarTexto(conTarjetas(), 'otra cosa')
     expect(api.responderPregunta).toHaveBeenCalledWith('s1', { id: expect.any(String), sig: 's1:a', texto: 'otra cosa' })
     expect(filas.s1.fase).toBe('enviado')
+  })
+
+  it('huellaVigente de una pregunta de sesión es su firma, y nada si no está activa', async () => {
+    await cargar(1, 's1:zz')
+    expect(huellaVigente(conTarjetas())).toBe('s1:zz')
+    expect(huellaVigente({ ...conTarjetas(), session_id: 'otra' })).toBeNull()
   })
 
   it('un 409 YA_CONTESTADA muestra "La pregunta cambió" y recarga la pregunta', async () => {

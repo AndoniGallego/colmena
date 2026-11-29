@@ -1,5 +1,5 @@
-import { computed, reactive, ref } from 'vue'
-import { sesionesNotch } from '../lib/notchCeldas'
+import { computed, reactive, ref, watch } from 'vue'
+import { resumenNotch, sesionesNotch } from '../lib/notchCeldas'
 import type { ModoNotch } from '../lib/notchMovimiento'
 import type { Puente } from '../lib/notchPuente'
 import { agentesTeToca, teTocaItems } from '../lib/teToca'
@@ -46,3 +46,12 @@ export const sesiones = computed(() => {
   })
 })
 
+
+/** Le avisa a la app cuántas sesiones esperan (ícono de la bandeja); solo cuando la cuenta cambia. */
+export function iniciarContadorBandeja(): () => void {
+  return watch(
+    () => resumenNotch(sesiones.value).teToca,
+    (n) => bridge.bandejaContador?.(n),
+    { immediate: true },
+  )
+}

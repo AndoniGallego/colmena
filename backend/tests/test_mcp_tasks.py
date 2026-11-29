@@ -50,7 +50,8 @@ def test_handlers_cubren_las_acciones_y_el_estado(tmp_path):
     ops, _ = _armar(tmp_path)
     assert set(ops.handlers()) == {"abrir", "cerrar", "cursor", "mensaje", "programar", "tarea_ticket",
                                    "tarea", "estado_pedido", "despertadores", "cancelar_despertador"}
-    assert set(ops.handlers()) | {"sesiones", "leer_sesion", "pedidos", "buscar_memoria"} == mcp_canal.OPS
+    assert set(ops.handlers()) | {"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "proponer_commit"} == \
+        mcp_canal.OPS
 
 
 # --- respuesta sin Tasks (CA12) ---

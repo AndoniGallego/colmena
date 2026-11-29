@@ -307,6 +307,7 @@ export const enviarComando: Api['enviarComando'] = (...a) => api.enviarComando(.
 export const getTerminalAuditoria: Api['getTerminalAuditoria'] = (...a) => api.getTerminalAuditoria(...a)
 export const quitarLibrary: Api['quitarLibrary'] = (...args) => api.quitarLibrary(...args)
 export const getMemoriaEstado: Api['getMemoriaEstado'] = () => api.getMemoriaEstado()
+export const getConsumo: Api['getConsumo'] = () => api.getConsumo()
 export const reindexarMemoria: Api['reindexarMemoria'] = () => api.reindexarMemoria()
 export const borrarMemoria: Api['borrarMemoria'] = () => api.borrarMemoria()
 export const getMemoriaCita: Api['getMemoriaCita'] = (...a) => api.getMemoriaCita(...a)

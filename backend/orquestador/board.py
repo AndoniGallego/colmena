@@ -13,7 +13,8 @@ from .internas import filtrar_snapshot
 from .enchufe import Terminales, como_snapshot, sesion_propia
 from .enchufe.base import Ilegible, TerminalesError
 from .estado_sesiones import EstadoSesiones, agentes_del_tablero, aplicar_fuente
-from .opciones import analizar
+from .opciones import analizar, contar_formularios
+from .plan import plan_vigente
 from .terminales import ProcessInfoCache, terminal_panes, terminals_by_tab
 
 log = logging.getLogger(__name__)
@@ -57,13 +58,15 @@ def build_board(snapshot: dict, digests: DigestService, self_pane_id: Optional[s
         asks_user = False
         preguntas = 0
         estado = None
+        plan = None
         if digest:
             crudo = digest.last_claude_text().strip()
             estado = parse_estado(crudo)
             last = quitar_estado(crudo)
             pending = clip_frase(sin_bloques(last), PENDING_CHARS)
             tarjetas, termina = analizar(last)
-            preguntas = len(tarjetas)
+            preguntas = len(tarjetas) + contar_formularios(last)
+            plan = plan_vigente([t["text"] for t in digest.turns if t["role"] == "claude"])
             asks_user = last.endswith("?") or termina or bool(estado and estado.get("pide"))
         status = _status(agent.get("agent_status"))
         # La pregunta del turno anterior no cuenta mientras ya está trabajando en otro; un comando local
@@ -83,6 +86,7 @@ def build_board(snapshot: dict, digests: DigestService, self_pane_id: Optional[s
             "doing": doing,
             "pending": pending,
             "estado": estado,
+            "plan": plan,
             "asks_user": asks_user,
             "pregunta_real": pregunta_real,
             "preguntas": preguntas if asks_user else 0,

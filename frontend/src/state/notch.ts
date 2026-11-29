@@ -5,7 +5,8 @@ import {
   gruposPanel,
   resumenNotch,
 } from '../lib/notchCeldas'
-import { emitir, escuchar } from '../lib/notchPuente'
+import { emitir, escuchar, escucharDato } from '../lib/notchPuente'
+import { avisoAppActualizada } from '../lib/avisoApp'
 import { boardState } from './app'
 import { agentesTeToca, teTocaItems } from '../lib/teToca'
 import { enviadas, modo, puente, sesiones } from './notchEstado'
@@ -13,7 +14,7 @@ import { pedidosAbiertos } from './permisos'
 import { pedidosPestana } from './pedidosPestana'
 
 // Estado hoja del notch: lo leen los módulos que notch.ts carga bajo demanda (guía, avisos, respuesta).
-export { enviadas, modo, puente, sesiones, setPuente } from './notchEstado'
+export { enviadas, iniciarContadorBandeja, modo, puente, sesiones, setPuente } from './notchEstado'
 
 export const asignacion = ref<(string | null)[]>([])
 
@@ -67,9 +68,17 @@ export function iniciarEscuchaNotas() {
   void escuchar('guia-siguiente', guia('siguienteDelGlobo'))
   void escuchar('guia-listo', guia('terminar'))
   void escuchar('nudo-salir', guia('terminar'))
-  void Promise.all([escuchar('notas-abrir', abrirNotas), escuchar('guia-abrir', guia('alAtajo'))]).then(([notas, guiaAbrir]) => {
-    if (notas && guiaAbrir) emitir('notch-listo')
+  // La app avisa tras actualizarse sola; el texto viene de afuera: se limpia antes de mostrarlo.
+  const actualizada = escucharDato('app-actualizada', (p) => {
+    const aviso = avisoAppActualizada(p)
+    if (aviso) void import('./notchAvisos').then((m) => m.mostrarAvisoApp(aviso)).catch((e) => console.warn('[avisos] no se pudo cargar', e))
   })
+  // `notch-listo` va último: la app puede tener un aviso guardado (p. ej. "se actualizó") esperando que alguien lo escuche.
+  void Promise.all([escuchar('notas-abrir', abrirNotas), escuchar('guia-abrir', guia('alAtajo')), actualizada]).then(
+    ([notas, guiaAbrir, aviso]) => {
+      if (notas && guiaAbrir && aviso) emitir('notch-listo')
+    },
+  )
 }
 
 export function cerrarNotas() {

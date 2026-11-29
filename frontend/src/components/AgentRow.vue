@@ -69,7 +69,7 @@ const fondoLinea = computed(() => {
   return extra ? `${rotuloTarea(t)} ${extra}` : rotuloTarea(t)
 })
 const trabaRotulo = computed(() => (props.agent.traba ? rotuloTraba(props.agent.traba, props.now) : ''))
-const meta = computed(() => mostrarMeta({
+const meta = computed(() => !!props.agent.plan || mostrarMeta({
   traba: !!props.agent.traba,
   unread: !!props.agent.unread, pide: !!props.agent.asks_user || !!props.agent.pendiente, pill: showPill.value, doing: resumenEnCabecera.value && showDoing.value, mr: !!mr.value,
   otroKind: !!props.agent.kind && props.agent.kind !== 'claude', fondo: resumenEnCabecera.value && !!fondoLinea.value,
@@ -284,6 +284,7 @@ function contestar() {
         <button v-if="teNecesita && canOpen" type="button" class="respond hit" aria-label="Abrir el chat de la sesión" @click.stop="contestar">Responder</button>
         <button v-if="mr" type="button" class="mr-chip hit" :aria-label="`Abrir el MR !${mr.iid}`" @click.stop="irAMr(mr.ref)"><MrPipe :estado="mr.pipeline.estado" compact /><span class="mono">!{{ mr.iid }}</span></button>
         <span v-if="agent.kind && agent.kind !== 'claude'" class="kind mono">{{ capitalize(agent.kind) }}</span>
+        <span v-if="agent.plan" class="plan-chip mono" :class="{ 'plan-chip--falla': agent.plan.falla }" :title="agent.plan.actual ? `${agent.plan.titulo}: ${agent.plan.actual}` : agent.plan.titulo">Plan {{ agent.plan.hechos }}/{{ agent.plan.total }}</span>
         <span v-if="resumenEnCabecera && showDoing" class="doing">{{ doing }}</span>
         <span v-if="resumenEnCabecera && fondoLinea" class="fondo">{{ fondoLinea }}</span>
       </div>
@@ -570,6 +571,15 @@ function contestar() {
   font-size: var(--t-xs);
   color: var(--text-3);
   letter-spacing: 0.01em;
+}
+.plan-chip {
+  font-size: var(--t-xs);
+  color: var(--text-2);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.plan-chip--falla {
+  color: var(--text);
 }
 .pending {
   display: flex;

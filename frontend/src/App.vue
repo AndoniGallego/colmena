@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { registrarVueloDeSalto, tomarAperturaPorSalto } from './state/saltoApertura'
+import { crearVueloDeSalto, entrarPorSalto } from './lib/saltoVuelo'
 import { auth, boardState, boot, viewRequest } from './state/app'
 import { summarize } from './state/boardReducer'
 import { CLAVES } from './lib/storage'
 import LoginScreen from './components/LoginScreen.vue'
 import TopBar from './components/TopBar.vue'
 import CartelRapido from './components/CartelRapido.vue'
+import SaltosAtajos from './components/SaltosAtajos.vue'
 import AvisoAccion from './components/AvisoAccion.vue'
 import { cancelarAvisosAlPerderSesion } from './state/avisoSesion'
 import BoardPanel from './components/BoardPanel.vue'
@@ -142,16 +145,21 @@ const layer = ref<HTMLElement | null>(null)
 watch([openSessionId, openTerminalId], async ([sid, tid], [psid, ptid]) => {
   const id = sid || tid
   const prev = psid || ptid
+  const salto = sid !== psid ? tomarAperturaPorSalto(sid) : null
 
   if (!desktop.value) return
   await nextTick()
   const soft = isSoft()
   const el = id && prev ? layer.value : null
   if (!el) return
+  if (salto) return void run(() => entrarPorSalto(el, salto.dir))
   run(() =>
     gsap.fromTo(el, soft ? { opacity: 0 } : { opacity: 0, x: id ? 18 : -18 }, { opacity: 1, x: 0, duration: soft ? 0.18 : 0.38, ease: 'power3.out', clearProps: 'transform,opacity' }),
   )
 })
+// Los saltos con Alt+N: el chat que se deja se cierra hacia su centro antes de abrir el nuevo (ver lib/saltoVuelo).
+registrarVueloDeSalto(crearVueloDeSalto(() => layer.value, () => desktop.value))
+onBeforeUnmount(() => registrarVueloDeSalto(null))
 
 // ---------- mobile pager: board | MRs | piezas | notes | library on one track, finger-tracked ----------
 const panes = ref<HTMLElement | null>(null)
@@ -416,6 +424,7 @@ onMounted(() => {
   </template>
   <CommandPalette v-if="auth === 'ready'" />
   <CartelRapido v-if="auth === 'ready'" />
+  <SaltosAtajos v-if="auth === 'ready'" />
   <AvisoAccion v-if="auth === 'ready'" />
 
 </template>

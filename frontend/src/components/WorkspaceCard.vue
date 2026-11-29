@@ -42,6 +42,7 @@ import {
   ordenTrasArrastreQuietos,
   wsFlags,
 } from '../lib/order'
+import { agentesVisibles } from '../lib/saltos'
 import { guardarOrdenPestanas, ordenPestanasGuardado } from '../state/ordenTablero'
 import AgentRow from './AgentRow.vue'
 import TabLine from './TabLine.vue'
@@ -83,6 +84,12 @@ const props = defineProps<{
   reorder?: ReorderUi | null
   plegada?: boolean
   plegadasErr?: string
+  /** 1 a 9 mientras se mantiene Alt (atajo de salto a la tarjeta); 0 si no se muestra. */
+  salto?: number
+  /** Con Alt y una sesión abierta: numera las sesiones de la tarjeta que la contiene. */
+  saltoSesiones?: boolean
+  /** El número recién elegido con el atajo: su pastilla hace un pulso miel. */
+  saltoElegido?: { modo: 'sesiones' | 'tarjetas'; n: number; seq: number } | null
 }>()
 const emit = defineEmits<{
   'reorder-key': [delta: -1 | 1]
@@ -107,6 +114,22 @@ const ocultarTab = (tab: Tab, i: number) => {
   return ocultarNombreTab(1, tabLabel(tab.label, i), tituloAgente(ag, tab, i))
 }
 const tabHere = (tab: Tab) => desktop.value && !!openSessionId.value && tab.agents.some((a) => a.session_id === openSessionId.value)
+
+/** pane_id -> número 1 a 9 de la sesión, solo en la tarjeta abierta y con los números de sesión activos. */
+const numerosSesion = computed(() => {
+  const mapa: Record<string, number> = {}
+  if (!props.saltoSesiones || !openSessionId.value) return mapa
+  if (!props.ws.tabs.some((t) => t.agents.some((a) => a.session_id === openSessionId.value))) return mapa
+  agentesVisibles(props.ws, ordenPestanasGuardado.value).slice(0, 9).forEach((a, i) => (mapa[a.pane_id] = i + 1))
+  return mapa
+})
+
+/** Clase del pulso de la pastilla `n` si es la recién elegida; alterna a/b para reiniciar la animación en cada salto. */
+function pulsoSalto(modo: 'sesiones' | 'tarjetas', n: number | undefined) {
+  const e = props.saltoElegido
+  if (!e || !n || e.modo !== modo || e.n !== n) return ''
+  return e.seq % 2 ? 'pulso-a' : 'pulso-b'
+}
 
 function agentsEnTab(tab: Tab): Agent[] {
   const clave = claveGrupoPestanas(props.ws.id, tab.id)
@@ -577,6 +600,15 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
     @pointercancel="cancelHold"
     @contextmenu="held && $event.preventDefault()"
   >
+    <Transition name="salto">
+      <span
+        v-if="salto"
+        class="ws-salto"
+        :class="pulsoSalto('tarjetas', salto)"
+        :style="{ '--salto-i': salto - 1 }"
+        aria-hidden="true"
+      >{{ salto }}</span>
+    </Transition>
     <div class="body">
       <header class="ws-head">
         <button
@@ -745,6 +777,15 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
             @touchstart.stop.prevent="onPestTouchStart"
             @touchmove.stop.prevent="onPestTouchMove"
           />
+          <Transition name="salto">
+            <span
+              v-if="numerosSesion[ag.pane_id]"
+              class="sesion-salto"
+              :class="pulsoSalto('sesiones', numerosSesion[ag.pane_id])"
+              :style="{ '--salto-i': numerosSesion[ag.pane_id]! - 1 }"
+              aria-hidden="true"
+            >{{ numerosSesion[ag.pane_id] }}</span>
+          </Transition>
           <AgentRow
             :agent="ag"
             :ws-label="wsView.label || `Workspace ${wsView.number}`"
@@ -1030,6 +1071,126 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
 .pop-enter-from { opacity: 0; transform: scale(0.92) translateY(-4px); }
 .pop-leave-to { opacity: 0; }
 
+/* Números de salto (Alt / Alt+Shift): miel de la casa. Las tarjetas, celdas del panal; las sesiones, teclas. */
+.ws-salto,
+.sesion-salto {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  height: 22px;
+  font-family: var(--font-display);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.ws-salto::before,
+.ws-salto::after,
+.sesion-salto::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--miel);
+  opacity: 0;
+}
+/* Sobre el chevrón de plegar (como una KeyTip, a la izquierda del nombre): no tapa el estado ni lo corta la lista. */
+.ws-salto {
+  top: 19px;
+  left: 30px;
+  width: 25px;
+  color: var(--accent-ink);
+}
+/* La celda va en ::before (y la onda en ::after) para que el recorte no corte la onda. */
+.ws-salto::before,
+.ws-salto::after {
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+.ws-salto::before {
+  opacity: 1;
+}
+.sesion-salto {
+  top: 50%;
+  right: 6px;
+  min-width: 22px;
+  padding: 0 6px;
+  translate: 0 -50%;
+  border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, var(--miel) 45%, transparent);
+  background: color-mix(in srgb, var(--miel) 14%, var(--surface-2));
+  color: var(--miel);
+}
+/* Entran en escalera desde la fila (18 ms entre uno y otro) y salen juntos y rápido al soltar Alt. */
+.salto-enter-active {
+  transition:
+    transform 0.24s var(--spring-soft) calc(var(--salto-i, 0) * 18ms),
+    opacity 0.14s var(--ease-out) calc(var(--salto-i, 0) * 18ms);
+}
+.salto-leave-active {
+  transition:
+    transform 0.1s ease-in,
+    opacity 0.1s ease-in;
+}
+.salto-enter-from {
+  opacity: 0;
+  transform: translateX(-6px) scale(0.6);
+}
+.salto-leave-to {
+  opacity: 0;
+  transform: scale(0.8);
+}
+/* El número elegido: late una vez y suelta una onda de miel (la misma duración que la puerta de la Reunión). */
+.pulso-a { animation: salto-late-a 0.32s var(--ease-out); }
+.pulso-b { animation: salto-late-b 0.32s var(--ease-out); }
+.pulso-a::after { animation: salto-onda-a 0.32s var(--ease-out); }
+.pulso-b::after { animation: salto-onda-b 0.32s var(--ease-out); }
+@keyframes salto-late-a {
+  40% { transform: scale(1.22); }
+}
+@keyframes salto-late-b {
+  40% { transform: scale(1.22); }
+}
+@keyframes salto-onda-a {
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.9); }
+}
+@keyframes salto-onda-b {
+  from { opacity: 0.55; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .salto-enter-active,
+  .salto-leave-active {
+    transition: opacity 0.1s linear;
+  }
+  .salto-enter-from,
+  .salto-leave-to {
+    transform: none;
+  }
+  .pulso-a,
+  .pulso-b,
+  .pulso-a::after,
+  .pulso-b::after {
+    animation: none;
+  }
+}
+:root[data-motion='soft'] .salto-enter-active,
+:root[data-motion='soft'] .salto-leave-active {
+  transition: opacity 0.1s linear;
+}
+:root[data-motion='soft'] .salto-enter-from,
+:root[data-motion='soft'] .salto-leave-to {
+  transform: none;
+}
+:root[data-motion='soft'] .pulso-a,
+:root[data-motion='soft'] .pulso-b,
+:root[data-motion='soft'] .pulso-a::after,
+:root[data-motion='soft'] .pulso-b::after {
+  animation: none;
+}
 .ws {
   position: relative;
   min-width: 0;

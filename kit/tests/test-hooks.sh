@@ -65,6 +65,37 @@ check "diagrama inválido: block" "$(printf '%s' "$out" | jq -r .decision)" "blo
 case "$(printf '%s' "$out" | jq -r .reason)" in *diagrama*) r=ok;; *) r=no;; esac
 check "reason nombra diagrama" "$r" "ok"
 
+# formulario y plan: válidos pasan; los que Colmena no dibujaría frenan (mismas reglas que toFormulario/toPlan)
+bloque_ok() { f=$(tr_mk "${VALIDO}
+${F}$1
+$2
+${F}" tool); check "$3: vacío" "$(stop "$(hin "$f")")" ""; }
+bloque_mal() {
+  f=$(tr_mk "${VALIDO}
+${F}$1
+$2
+${F}" tool); out=$(stop "$(hin "$f")")
+  check "$3: block" "$(printf '%s' "$out" | jq -r .decision)" "block"
+  case "$(printf '%s' "$out" | jq -r .reason)" in *"$1"*) r=ok;; *) r=no;; esac
+  check "$3: reason nombra $1" "$r" "ok"
+}
+bloque_ok formulario '{"titulo":"Arranque","campos":[{"id":"base","pregunta":"¿Desde qué rama?","opciones":[{"label":"main"},{"label":"develop"}]},{"id":"nota","pregunta":"¿Algo?","texto":true,"opcional":true}]}' "formulario válido"
+bloque_ok formulario '{"campos":[{"pregunta":"¿Cuál?","opciones":[{"label":"a"}]}, {"pregunta":"","texto":true}]}' "formulario con un campo válido y otro descartable"
+bloque_mal formulario '{roto' "formulario JSON roto"
+bloque_mal formulario '[1,2]' "formulario que no es objeto"
+bloque_mal formulario '{"titulo":"x"}' "formulario sin campos"
+bloque_mal formulario '{"titulo":"x","campos":[]}' "formulario con campos vacíos"
+bloque_mal formulario '{"campos":[{"id":"a","pregunta":"¿Qué?"}]}' "formulario campo sin opciones ni texto"
+bloque_mal formulario '{"campos":[{"id":"a","pregunta":"  ","texto":true}]}' "formulario campo sin pregunta"
+bloque_mal formulario '{"campos":[{"id":"a","pregunta":"¿Qué?","texto":"si"}]}' "formulario con texto no booleano"
+bloque_mal formulario '{"campos":[{"id":"a","pregunta":"¿Qué?","opciones":[{"detalle":"sin label"}]}]}' "formulario con opciones sin label"
+bloque_ok plan '{"id":"tanda-c","titulo":"Formulario","pasos":[{"texto":"Parser","estado":"hecho"},{"texto":"Tarjeta","estado":"en_curso"},{"texto":"Regla"}]}' "plan válido"
+bloque_mal plan '{roto' "plan JSON roto"
+bloque_mal plan '[1]' "plan que no es objeto"
+bloque_mal plan '{"id":"x","titulo":"t"}' "plan sin pasos"
+bloque_mal plan '{"id":"x","pasos":[]}' "plan con pasos vacíos"
+bloque_mal plan '{"id":"x","pasos":[{"estado":"hecho"},{"texto":"  "}]}' "plan con pasos sin texto"
+
 f=$(tr_mk "$SINEST" tool)
 mkdir "$T/nojq"; ln -s "$(command -v bash)" "$T/nojq/bash"; ln -s "$(command -v cat)" "$T/nojq/cat"
 out=$(hin "$f" | COLMENA_TERMINAL=1 PATH="$T/nojq" "$T/nojq/bash" "$STOP"); rc=$?

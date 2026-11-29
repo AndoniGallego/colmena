@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Grupos, SesionNotch } from '../../lib/notchCeldas'
 import { cascadeDelay, gsap, isSoft, useGsap } from '../../motion'
+import { abrirCentro, centro, cerrarCentro, iniciarCentroNotch, masAvisosCentro, tocarAvisoCentro } from '../../state/notchCentro'
 import { activa, activar, elegirOpcion, filas, formaDe, mandarTexto, resolverPedido, resolverPermiso } from '../../state/notchRespuesta'
+import ListaAvisos from '../ListaAvisos.vue'
 import NotchFila from './NotchFila.vue'
 import NotchNotas from './NotchNotas.vue'
 
@@ -50,6 +52,14 @@ watch(otrasDesplegadas, async (abierto) => {
   await nextTick()
   animarOtras()
 })
+
+onMounted(iniciarCentroNotch)
+onBeforeUnmount(cerrarCentro)
+
+function toggleCentro() {
+  if (centro.abierto) cerrarCentro()
+  else void abrirCentro()
+}
 
 function filaGrupo(s: SesionNotch, teToca: boolean) {
   return {
@@ -109,6 +119,23 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
         @pedido="(a, id) => resolverPedido(s, a, id)"
       />
     </div>
+    <button type="button" class="mas avisos-btn" :aria-expanded="centro.abierto" aria-controls="notch-centro" @click="toggleCentro">
+      <span>{{ centro.abierto ? 'Ocultar avisos' : 'Avisos' }}</span>
+      <b v-if="!centro.abierto && centro.noLeidos" class="pip">{{ centro.noLeidos > 99 ? '99+' : centro.noLeidos }}</b>
+    </button>
+    <div v-if="centro.abierto" id="notch-centro" class="centro" role="region" aria-label="Avisos">
+      <p v-if="centro.error && !centro.loaded" class="centro-msg">{{ centro.error }}</p>
+      <p v-else-if="centro.loaded && !centro.items.length" class="centro-msg">Todavía no hay avisos.</p>
+      <ListaAvisos
+        v-else
+        :items="centro.items"
+        :nuevos-desde="centro.nuevosDesde"
+        :hay-mas="centro.hayMas"
+        :cargando-mas="centro.cargandoMas"
+        @tocar="tocarAvisoCentro"
+        @mas="masAvisosCentro"
+      />
+    </div>
     <NotchNotas />
     <div class="foot">
       <span>Tocá una sesión para abrirla en Colmena</span>
@@ -153,6 +180,40 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
   outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
   outline-offset: -1px;
   box-shadow: var(--sombra-borde-accent-18);
+}
+.avisos-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  touch-action: manipulation;
+}
+.pip {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  display: grid;
+  place-items: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.centro {
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -4px;
+  padding: 0 4px 4px;
+}
+.centro-msg {
+  margin: 0;
+  padding: 10px 6px;
+  font-size: 0.78rem;
+  color: var(--text-3);
 }
 .foot {
   display: flex;

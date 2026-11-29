@@ -12,6 +12,7 @@ import { pedidoPestanaPendiente } from './pedidosPestana'
 import { sonarTeToca } from '../lib/notchSonido'
 import { isSoft } from '../motion'
 import { auth, avisoEvent, boardState, getAvisos, pedidoPestanaEvent } from './app'
+import type { Aviso } from '../api/types'
 import { modo, puente, sesiones } from './notchEstado'
 import { alSoltarRetencionAviso, filas, retenerRespuestaAviso } from './notchRespuesta'
 
@@ -228,6 +229,11 @@ async function asegurarBase(): Promise<boolean> {
   return baseLista
 }
 
+/** Aviso que no viene de una sesión (p. ej. la app se actualizó sola). */
+export function mostrarAvisoApp(aviso: AvisoNotch): void {
+  encolar([aviso])
+}
+
 export function limpiarColaAvisoVisible(): void {
   limpiarMeta(cola.map((a) => a.id))
   if (avisoActual.value) metaPorId.delete(avisoActual.value.id)
@@ -252,6 +258,14 @@ export function cerrarAviso(): void {
   }, delay)
 }
 
+type OyenteNuevos = (nuevos: AvisoNotch[], items: Aviso[]) => void
+const oyentesNuevos: OyenteNuevos[] = []
+
+/** Cada lote de avisos nuevos del notch (con la página cruda, que trae el `tag` de cada uno). */
+export function alAvisosNuevos(fn: OyenteNuevos): void {
+  if (!oyentesNuevos.includes(fn)) oyentesNuevos.push(fn)
+}
+
 async function onAvisoEvent(): Promise<void> {
   try {
     if (!(await asegurarBase())) return
@@ -261,6 +275,13 @@ async function onAvisoEvent(): Promise<void> {
     if (!nuevos.length) return
 
     if (nuevos.some(esTeTocaAviso)) sonarFn()
+    for (const fn of oyentesNuevos) {
+      try {
+        fn(nuevos, page.items)
+      } catch {
+        // un oyente roto no frena el aviso del notch
+      }
+    }
 
     if (modo.value === 'panel') return
 

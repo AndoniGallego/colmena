@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 OPS = frozenset({"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "abrir", "mensaje", "cerrar", "cursor",
                  "programar", "tarea_ticket", "tarea", "estado_pedido", "despertadores",
-                 "cancelar_despertador"})
+                 "cancelar_despertador", "proponer_commit"})
 OPS_ACCION = frozenset({"abrir", "mensaje", "cerrar", "cursor", "programar", "tarea_ticket", "tarea"})
 MODOS_NO_PERMITIDOS = frozenset({"copiloto", "guia"})
 

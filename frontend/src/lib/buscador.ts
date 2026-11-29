@@ -1,10 +1,14 @@
-import type { Aviso, Board, LibItem } from '../api/types'
+import type { Aviso, Board, LibItem, PedidoPermiso, PedidoPestana } from '../api/types'
 import { destinoDeAviso, etiquetaAviso, type AvisoDePieza } from './avisos'
+import { comandosDe, pendientesDe, type ContextoComandos } from './comandos'
 import { estadoEfectivo } from './fondo'
+import type { AccionId, Destino, Entrada, GrupoId, IconoBuscador, Seccion } from './buscadorTipos'
 
-export type GrupoId = 'reciente' | 'ir' | 'accion' | 'sesion' | 'tablero' | 'biblioteca' | 'aviso'
+export type { AccionId, Destino, Entrada, GrupoId, IconoBuscador, Seccion }
+
 
 export const GRUPOS: Record<GrupoId, string> = {
+  pendiente: 'Pendientes',
   reciente: 'Recientes',
   ir: 'Ir a',
   accion: 'Acciones',
@@ -14,33 +18,7 @@ export const GRUPOS: Record<GrupoId, string> = {
   aviso: 'Avisos',
 }
 
-export type Seccion = 'board' | 'biblioteca' | 'ajustes' | (string & {})
-export type AccionId = 'tema' | (string & {})
 
-/** Todo destino es navegar o abrir algo local: ninguno manda mensajes ni cambia estado remoto. */
-export type Destino =
-  | { t: 'seccion'; s: Seccion }
-  | { t: 'accion'; a: AccionId }
-  | { t: 'sesion'; id: string }
-  | { t: 'terminal'; id: string }
-  | { t: 'pane'; id: string }
-  | { t: 'biblioteca'; id: string }
-  | { t: 'aviso'; id: number }
-
-export type IconoBuscador = 'board' | 'clock' | 'library' | 'chat' | 'grid' | 'sun' | 'sparkle' | 'terminal' | 'pulse' | 'doc' | 'diagrama' | 'image' | 'film' | 'bell' | 'warn' | 'ask' | 'check' | 'calendar'
-
-export interface Entrada {
-  id: string
-  grupo: GrupoId
-  titulo: string
-  sub: string
-  icono: IconoBuscador
-  /** Texto extra que también busca pero no se resalta. */
-  claves: string
-  destino: Destino
-  /** Matiz del ícono (estado de la sesión). */
-  tono?: 'working' | 'blocked' | 'done' | 'idle' | 'fondo'
-}
 
 export interface Resultado {
   entrada: Entrada
@@ -178,6 +156,9 @@ export interface Fuentes {
   avisos: Aviso[]
   tema: 'dark' | 'light'
   piezas?: PiezasCatalogo
+  permisos?: PedidoPermiso[]
+  pedidos?: PedidoPestana[]
+  sesionAbierta?: ContextoComandos['sesionAbierta']
 }
 
 export interface SeccionCatalogo {
@@ -212,6 +193,7 @@ const nombreTab = (label: string) => (/^\d+$/.test(label) ? `Tab ${label}` : lab
 export function construirCatalogo(f: Fuentes): Entrada[] {
   const out: Entrada[] = []
   const piezas = f.piezas ?? { secciones: [], acciones: [], avisos: [] }
+  out.push(...pendientesDe({ board: f.board, permisos: f.permisos ?? [], pedidos: f.pedidos ?? [] }))
 
   const [tablero, ...resto] = SECCIONES
   for (const s of [tablero, ...piezas.secciones, ...resto]) {
@@ -220,6 +202,7 @@ export function construirCatalogo(f: Fuentes): Entrada[] {
   for (const a of piezas.acciones) {
     out.push({ id: `acc:${a.id}`, grupo: 'accion', titulo: a.titulo, sub: a.sub, icono: a.icono, claves: a.claves, destino: { t: 'accion', a: a.id } })
   }
+  out.push(...comandosDe({ sesionAbierta: f.sesionAbierta ?? null }))
   out.push(
     { id: 'acc:tema', grupo: 'accion', titulo: 'Cambiar tema', sub: f.tema === 'dark' ? 'Pasar a claro' : 'Pasar a oscuro', icono: 'sun', claves: 'claro oscuro dark light apariencia', destino: { t: 'accion', a: 'tema' } },
   )
@@ -316,9 +299,11 @@ export function recientesDe(ids: string[], catalogo: Entrada[]): Entrada[] {
 
 /** Sin consulta: recientes arriba y, debajo, las secciones y acciones para arrancar. */
 export function inicial(catalogo: Entrada[], recientes: string[]): Seccionado[] {
-  const rec = recientesDe(recientes, catalogo)
+  const pend = catalogo.filter((e) => e.grupo === 'pendiente')
+  const rec = recientesDe(recientes, catalogo).filter((e) => !pend.some((p) => p.id === e.id))
   const base = buscar('', catalogo.filter((e) => e.grupo === 'ir' || e.grupo === 'accion'))
   const salida: Seccionado[] = []
+  if (pend.length) salida.push({ grupo: 'pendiente', titulo: GRUPOS.pendiente, items: pend.map((entrada) => ({ entrada, score: 0, marcas: [] })) })
   if (rec.length) salida.push({ grupo: 'reciente', titulo: GRUPOS.reciente, items: rec.map((entrada) => ({ entrada, score: 0, marcas: [] })) })
   const vistos = new Set(rec.map((e) => e.id))
   for (const s of base) {

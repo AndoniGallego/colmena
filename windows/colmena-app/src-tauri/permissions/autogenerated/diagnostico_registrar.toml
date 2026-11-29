@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-diagnostico-registrar"
+description = "Enables the diagnostico_registrar command without any pre-configured scope."
+commands.allow = ["diagnostico_registrar"]
+
+[[permission]]
+identifier = "deny-diagnostico-registrar"
+description = "Denies the diagnostico_registrar command without any pre-configured scope."
+commands.deny = ["diagnostico_registrar"]

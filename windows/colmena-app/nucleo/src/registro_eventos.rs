@@ -13,6 +13,15 @@ pub struct EventoApp {
     pub codigo: Option<String>,
     pub ms: Option<u64>,
     pub version: Option<String>,
+    /// Solo en el evento `consumo` (medianas de la ventana): CPU en por mil, MB, MB de WebView2 y cantidad de procesos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu_pm: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ram_mb: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webview_mb: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub procesos: Option<u32>,
 }
 
 pub fn token(s: &str) -> String {
@@ -26,8 +35,20 @@ fn version_valida(v: &str) -> bool {
 
 pub fn evento(ts: String, origen: &str, evento: &str, ok: bool, codigo: Option<&str>, ms: Option<u64>, version: Option<&str>) -> EventoApp {
     let origen = ORIGENES.iter().copied().find(|o| *o == origen).unwrap_or("app");
-    let version = version.filter(|v| evento == "arranque" && version_valida(v)).map(str::to_string);
-    EventoApp { ts, origen, evento: token(evento), ok, codigo: codigo.map(token), ms, version }
+    let version = version.filter(|v| matches!(evento, "arranque" | "consumo") && version_valida(v)).map(str::to_string);
+    EventoApp { ts, origen, evento: token(evento), ok, codigo: codigo.map(token), ms, version, cpu_pm: None, ram_mb: None, webview_mb: None, procesos: None }
+}
+
+/// Evento `consumo` de la app: las medianas de la ventana más la versión que corre.
+pub fn evento_consumo(ts: String, r: &crate::consumo::Resumen, version: &str) -> EventoApp {
+    EventoApp {
+        // Topes del back: un valor fuera de rango no debe trabar el lote.
+        cpu_pm: Some(r.cpu_pm.min(1_000)),
+        ram_mb: Some(r.ram_mb.min(1_000_000)),
+        webview_mb: Some(r.webview_mb.min(1_000_000)),
+        procesos: Some(r.procesos.min(10_000)),
+        ..evento(ts, "app", "consumo", true, None, None, Some(version))
+    }
 }
 
 const MARGEN_CLAVES: usize = 128;
@@ -123,6 +144,30 @@ mod tests {
 
     fn ts() -> String { "2026-11-25T10:00:00Z".to_string() }
     fn err() -> EventoApp { evento(ts(), "app", "error", false, None, None, None) }
+
+    #[test]
+    fn evento_consumo_lleva_medianas_y_version() {
+        let r = crate::consumo::Resumen { n: 10, cpu_pm: 8, cpu_pm_max: 30, ram_mb: 92, ram_mb_max: 100, webview_mb: 310, procesos: 4 };
+        let e = evento_consumo(ts(), &r, "0.20261128.1430");
+        assert_eq!((e.evento.as_str(), e.origen, e.ok), ("consumo", "app", true));
+        assert_eq!((e.cpu_pm, e.ram_mb, e.webview_mb, e.procesos), (Some(8), Some(92), Some(310), Some(4)));
+        assert_eq!(e.version.as_deref(), Some("0.20261128.1430"));
+        let j = serde_json::to_string(&e).unwrap();
+        assert!(j.contains("\"cpu_pm\":8") && j.contains("\"procesos\":4"), "{j}");
+    }
+
+    #[test]
+    fn evento_consumo_recorta_a_los_topes_del_back() {
+        let r = crate::consumo::Resumen { n: 10, cpu_pm: 4_000, cpu_pm_max: 9_000, ram_mb: 2_000_000, ram_mb_max: 2_000_000, webview_mb: 3_000_000, procesos: 50_000 };
+        let e = evento_consumo(ts(), &r, "0.2.0");
+        assert_eq!((e.cpu_pm, e.ram_mb, e.webview_mb, e.procesos), (Some(1_000), Some(1_000_000), Some(1_000_000), Some(10_000)));
+    }
+
+    #[test]
+    fn eventos_comunes_no_llevan_campos_de_consumo() {
+        let j = serde_json::to_string(&err()).unwrap();
+        assert!(!j.contains("cpu_pm") && !j.contains("ram_mb"), "{j}");
+    }
 
     #[test] fn token_valido_e_invalido() {
         assert_eq!(token("uia_sin_foco"), "uia_sin_foco");

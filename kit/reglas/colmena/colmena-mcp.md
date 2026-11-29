@@ -27,6 +27,10 @@ Para pedir (cada una le muestra a Ando una tarjeta con Sí/No; vence en 10 minut
 - `colmena_tarea`: una tarea sin ticket en una copia aparte del repo, con rama propia y una sesión nueva (`carpeta`, `tarea`, `nombre` opcional, `base` opcional). Con `base: "mi_rama"` la copia parte de la rama donde estás parada: viaja lo commiteado, no lo que tengas sin commitear. Cuando la copia tenga commits, Colmena te avisa; integrarlos y borrar la copia lo decide Ando.
 - `colmena_estado_pedido`: en qué quedó un pedido, si tu Claude no muestra el avance solo.
 
+Para sugerir (no pide aprobación ni actúa):
+
+- `colmena_proponer_commit`: solo cuando Colmena te pide un mensaje de commit. Mandá el mensaje completo (título Conventional Commit de hasta 72 caracteres, línea en blanco y cuerpo breve). Ando lo ve como sugerencia, lo edita y commitea él desde Colmena: vos no commitees ni toques el índice.
+
 ## Cómo usarlas
 
 - Una acción no está hecha hasta que el pedido queda aprobado. Mientras espera, decile a Ando que le llegó un pedido para aprobar; no lo repitas.

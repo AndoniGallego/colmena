@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-diagnostico-correr"
+description = "Enables the diagnostico_correr command without any pre-configured scope."
+commands.allow = ["diagnostico_correr"]
+
+[[permission]]
+identifier = "deny-diagnostico-correr"
+description = "Denies the diagnostico_correr command without any pre-configured scope."
+commands.deny = ["diagnostico_correr"]

@@ -213,7 +213,7 @@ function detalle(m: Mr): MrDetalle {
     hilos: m.hilos_sin_resolver
       ? [
           { id: 'h1', resoluble: true, resuelto: false, archivo: 'modules/cuotas/src/Cuotas.php', linea: 16, notas: [
-            { id: 1, autor: persona('tomas.diaz'), cuerpo: '¿Qué pasa si el gateway no devuelve planes? Me parece que acá conviene loguear.', fecha: hace(50), mio: false },
+            { id: 1, autor: persona('tomas.diaz'), cuerpo: '¿Qué pasa si el gateway no devuelve cuotas? Me parece que acá conviene loguear.', fecha: hace(50), mio: false },
             { id: 2, autor: YO, cuerpo: 'Buena, lo agrego.', fecha: hace(40), mio: true },
           ] },
           { id: 'h2', resoluble: true, resuelto: false, archivo: '', linea: 0, notas: [

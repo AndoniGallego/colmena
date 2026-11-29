@@ -5,7 +5,7 @@ import { replyText } from '../lib/opciones'
 import { formaPedido, formaRespuesta, type FormaRespuesta } from '../lib/notchRespuesta'
 import { newId } from '../lib/reply'
 import type { SesionNotch } from '../lib/notchCeldas'
-import { getPregunta, responderPregunta } from './app'
+import { getDialog, getPregunta, responderPregunta } from './app'
 import { answerPermiso, answerPregunta, decidirPedido, dlg, loadDialog } from './dialogo'
 import { enviadas, sesiones } from './notchEstado'
 import { abrirPedidoPestana, pedidosDeSesion, pedidosPestana, rechazarPedidoPestana } from './pedidosPestana'
@@ -165,6 +165,63 @@ export function formaDe(s: SesionNotch): FormaRespuesta {
   const view = activa.value === s.session_id ? dlg.view : null
   const cargando = activa.value === s.session_id && dlg.loading && !dlg.view
   return formaRespuesta(view, cargando)
+}
+
+/** Lo que identifica la pregunta o el permiso que se ve ahora: el toast la lleva y al tocarlo se compara. */
+export function huellaVigente(s: SesionNotch): string | null {
+  const sid = s.session_id
+  if (activa.value !== sid) return null
+  const forma = formaDe(s)
+  if (forma.tipo === 'permiso' && forma.via === 'pedido') return forma.pedidoId ?? null
+  if (forma.tipo === 'opciones' && forma.via === 'sesion') return preguntas[sid]?.data?.sig ?? null
+  if (dlg.sessionId === sid && dlg.view) return huellaOf(dlg.view) ?? null
+  return null
+}
+
+export interface RespuestaLeida {
+  forma: FormaRespuesta
+  huella: string | null
+}
+
+const sinLeer = (): RespuestaLeida => ({ forma: formaRespuesta(null, false), huella: null })
+
+/**
+ * Forma y huella de lo que espera una sesión, leídas aparte del panel: no cambia `activa` ni el diálogo que se ve.
+ * Las usa el toast de Windows para traer sus botones sin mover lo que el usuario está mirando.
+ */
+export async function leerRespuestaAparte(s: SesionNotch): Promise<RespuestaLeida> {
+  const sid = s.session_id
+  if (s.motivo === 'pedido') return { forma: formaDe(s), huella: null }
+  if (conPregunta(s)) {
+    try {
+      const p = await getPregunta(sid)
+      return p ? { forma: formaRespuesta(null, false, p), huella: p.sig } : sinLeer()
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) return sinLeer()
+    }
+  }
+  let view
+  try {
+    view = await getDialog(sid)
+  } catch {
+    return sinLeer()
+  }
+  if (!view) return sinLeer()
+  const forma = formaRespuesta(view, false)
+  if (forma.tipo === 'permiso' && forma.via === 'pedido') return { forma, huella: forma.pedidoId ?? null }
+  return { forma, huella: huellaOf(view) ?? null }
+}
+
+/** Como `activar`, pero espera a que la pregunta o el diálogo estén cargados. */
+export async function activarCargado(sid: string, s?: SesionNotch): Promise<void> {
+  activa.value = sid
+  const ses = s ?? sesiones.value.find((x) => x.session_id === sid)
+  if (ses?.motivo === 'pedido') return
+  if (ses && conPregunta(ses)) {
+    await cargarPregunta(sid)
+    if (!preguntas[sid]?.caida) return
+  }
+  await loadDialog(sid)
 }
 
 async function terminar(sid: string, out: Outcome | null): Promise<void> {

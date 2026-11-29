@@ -1,0 +1,8 @@
+{
+  "identifier": "diagnostico",
+  "windows": ["diagnostico"],
+  "permissions": [
+    "allow-diagnostico-correr",
+    "allow-diagnostico-registrar"
+  ]
+}

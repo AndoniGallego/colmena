@@ -13,6 +13,7 @@ ORIGINALES: dict[str, str] = {
     "minimizar-preguntas": "m",
     "crear-terminal": "mod+enter",
     "comentar": "mod+enter",
+    "proxima-espera": "alt+0",
 }
 # Dos atajos chocan si tienen la misma combinación y alguno es global o comparten ámbito.
 AMBITO: dict[str, str] = {
@@ -21,6 +22,7 @@ AMBITO: dict[str, str] = {
     "minimizar-preguntas": "preguntas",
     "crear-terminal": "terminal",
     "comentar": "cambios",
+    "proxima-espera": "global",
 }
 SIN_MODIFICADOR = {"minimizar-preguntas"}
 

@@ -215,6 +215,11 @@ pub fn capa_libre(app: &AppHandle) -> bool {
     app.get_webview_window("nudo").is_some() && app.state::<Estado>().nudo.ultimo.lock().unwrap().is_none()
 }
 
+/// Hay un dibujo o un globo de la guía en pantalla (no es buen momento para reiniciar la app).
+pub fn dibujando(app: &AppHandle) -> bool {
+    app.state::<Estado>().nudo.ultimo.lock().unwrap().is_some()
+}
+
 /// Lanza la abejita de la ventana "Reunión" en la capa que cubre `monitor`. No pisa un dibujo de la guía:
 /// devuelve false si la capa está ocupada. La capa se oculta sola al terminar si para entonces no hay dibujo.
 /// `gen`: la animación de la ventana Reunión que pide el viaje. Si un cierre la cortó (sube el gen) antes

@@ -21,6 +21,27 @@ fn leer_cfg(estado: &Estado) -> Config {
         .unwrap_or_default()
 }
 
+/// Prende o apaga los avisos de Windows; al apagarlos se borran los que había.
+fn alternar_toasts(app: &AppHandle) {
+    let estado = app.state::<Estado>();
+    let mut cfg = leer_cfg(&estado);
+    cfg.toasts.prendido = !cfg.toasts.prendido;
+    let prendido = cfg.toasts.prendido;
+    if crate::escribir_config_archivo(&estado.ruta_config, &escribir_config(&cfg)).is_ok() {
+        if !prendido {
+            crate::toasts::limpiar();
+        }
+    } else {
+        registro::anotar(Nivel::Aviso, Origen::App, "no pude guardar si van los avisos de Windows");
+    }
+    // El menú ya cambió el tilde solo: se deja igual a lo que quedó guardado.
+    let guardado = leer_cfg(&estado).toasts.prendido;
+    let item = estado.toasts_check.lock().unwrap().clone();
+    if let Some(item) = item {
+        let _ = item.set_checked(guardado);
+    }
+}
+
 fn guardar_arranque(estado: &Estado, arranque: bool) -> Result<(), String> {
     let mut cfg = leer_cfg(estado);
     cfg.arranque = arranque;
@@ -49,9 +70,22 @@ pub(crate) fn actualizar_tooltip(app: &AppHandle) {
     let estado = app.state::<Estado>();
     let prendido = leer_cfg(&estado).nudo.prendido;
     let aviso = estado.aviso_atajo.lock().unwrap().clone();
+    let esperan = *estado.bandeja_contador.lock().unwrap();
     if let Some(tray) = app.tray_by_id("colmena") {
-        let _ = tray.set_tooltip(tooltip_bandeja(aviso.as_deref(), prendido, crate::reunion::escuchando(app)).as_deref());
+        let _ = tray.set_tooltip(
+            tooltip_bandeja(aviso.as_deref(), prendido, crate::reunion::escuchando(app), esperan).as_deref(),
+        );
     }
+}
+
+/// Redibuja el ícono con el globito de sesiones que esperan y actualiza el tooltip.
+pub(crate) fn actualizar_contador(app: &AppHandle) {
+    let n = *app.state::<Estado>().bandeja_contador.lock().unwrap();
+    if let (Some(tray), Some(base)) = (app.tray_by_id("colmena"), app.default_window_icon()) {
+        let rgba = colmena_nucleo::globito::con_globito(base.rgba(), base.width(), base.height(), n);
+        let _ = tray.set_icon(Some(tauri::image::Image::new_owned(rgba, base.width(), base.height())));
+    }
+    actualizar_tooltip(app);
 }
 
 const ID_REUNION_PARAR: &str = "reunion_parar";
@@ -294,6 +328,16 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     *estado.nudo_checks.lock().unwrap() = Some((nudo_prendido.clone(), nudo_se_ve.clone()));
+    let toasts_item = CheckMenuItem::with_id(
+        app,
+        "toasts",
+        "Avisos de Windows si no atiendo el notch",
+        true,
+        cfg.toasts.prendido,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
+    *estado.toasts_check.lock().unwrap() = Some(toasts_item.clone());
     let toggle_notch = MenuItem::with_id(app, "toggle_notch", "Mostrar u ocultar el notch", true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let abrir = MenuItem::with_id(app, "abrir_colmena", "Abrir Colmena", true, None::<&str>)
@@ -307,6 +351,17 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
     let cambiar = MenuItem::with_id(app, "cambiar_origen", "Cambiar dirección…", true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let actualizar = crate::actualizador::crear_item(app).map_err(|e| e.to_string())?;
+    let diagnostico = MenuItem::with_id(app, "diagnostico", "Diagnóstico…", true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let auto_actualizar = CheckMenuItem::with_id(
+        app,
+        "actualizar_sola",
+        "Actualizar sola",
+        true,
+        cfg.actualizacion.automatica,
+        None::<&str>,
+    )
+    .map_err(|e| e.to_string())?;
     let salir = MenuItem::with_id(app, "salir", "Salir", true, None::<&str>)
         .map_err(|e| e.to_string())?;
 
@@ -326,6 +381,7 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             &arranque_item,
             &nudo_prendido,
             &nudo_se_ve,
+            &toasts_item,
             &PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?,
             &submenu_monitor,
             &submenu_atajo,
@@ -333,6 +389,8 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             &notebook,
             &cambiar,
             &actualizar,
+            &auto_actualizar,
+            &diagnostico,
             &salir,
         ],
     )
@@ -462,11 +520,23 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
                     });
                 }
                 "nudo_prendido" => alternar_prendido(app),
+                "toasts" => alternar_toasts(app),
                 "nudo_se_ve" => alternar_se_ve(app),
                 "nudo_dibujo" => crate::nudo::dibujo_de_prueba(app.clone()),
                 crate::actualizador::ID_ITEM => crate::actualizador::tocar(app),
+                "diagnostico" => {
+                    let _ = ventanas::crear_diagnostico(app);
+                }
+                "actualizar_sola" => {
+                    let estado = app.state::<Estado>();
+                    let nueva = !leer_cfg(&estado).actualizacion.automatica;
+                    crate::actualizador::cambiar_automatica(app, nueva);
+                }
                 "salir" => {
-                    app.exit(0);
+                    // Con una versión lista se instala en vez de salir (el instalador cierra la app).
+                    if !crate::actualizador::instalar_al_salir(app) {
+                        app.exit(0);
+                    }
                 }
                 _ => {}
             }

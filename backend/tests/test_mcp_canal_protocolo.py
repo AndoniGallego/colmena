@@ -97,7 +97,7 @@ async def _pedir(r, w, obj) -> dict:
 def test_lista_de_ops_cerrada_y_sin_aprobar():
     assert mcp_canal.OPS == frozenset({"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "abrir", "mensaje",
                                        "cerrar", "cursor", "programar", "tarea_ticket", "tarea", "estado_pedido",
-                                       "despertadores", "cancelar_despertador"})
+                                       "despertadores", "cancelar_despertador", "proponer_commit"})
     assert isinstance(mcp_canal.OPS, frozenset)
     for op in mcp_canal.OPS:
         assert "aprob" not in op and "rechaz" not in op

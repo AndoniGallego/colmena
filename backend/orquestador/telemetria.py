@@ -88,6 +88,13 @@ ESQUEMA: dict[str, dict[str, tuple]] = {
         "ms": _c((int, _NULL)),
         "version": _c((str, _NULL), _VERSION),
     },
+    "consumo": {
+        "cpu_pm": _c(_I),
+        "ram_mb": _c(_I),
+        "webview_mb": _c(_I),
+        "procesos": _c(_I),
+        "version": _c((str, _NULL), _VERSION),
+    },
     "guia_paso": {
         "turno": _c(_I),
         "arranque": _c(_B),

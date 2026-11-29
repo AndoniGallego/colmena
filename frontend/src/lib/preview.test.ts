@@ -48,3 +48,14 @@ describe('plainPreview with blocks', () => {
     expect(plainPreview('```diagrama\n{"tipo": "proceso", "pasos": []}\n```')).toBe('Diagrama.')
   })
 })
+
+describe('plainPreview con formulario y plan', () => {
+  it('resume el formulario y el plan sin JSON', () => {
+    const f = '```formulario\n{"titulo": "Arranque", "campos": []}\n```'
+    const p = '```plan\n{"id": "x", "titulo": "Mi plan", "pasos": []}\n```'
+    const t = plainPreview(`Dale.\n${f}\n${p}`)
+    expect(t).not.toContain('{')
+    expect(t).toContain('Formulario: Arranque')
+    expect(t).toContain('Plan: Mi plan')
+  })
+})

@@ -11,6 +11,9 @@ vi.mock('../lib/viewport', async () => {
   return { desktop: ref(false) }
 })
 
+const mostrarAvisoApp = vi.fn()
+vi.mock('./notchAvisos', () => ({ mostrarAvisoApp: (a: unknown) => mostrarAvisoApp(a) }))
+
 type Tauri =NonNullable<Window['__TAURI__']>
 
 describe('iniciarEscuchaNotas', () => {
@@ -38,11 +41,14 @@ describe('iniciarEscuchaNotas', () => {
     const { iniciarEscuchaNotas } = await import('./notch')
     iniciarEscuchaNotas()
     await Promise.resolve()
-    expect(Object.keys(registros).sort()).toEqual(['guia-abrir', 'guia-listo', 'guia-siguiente', 'notas-abrir', 'nudo-salir'])
+    expect(Object.keys(registros).sort()).toEqual(['app-actualizada', 'guia-abrir', 'guia-listo', 'guia-siguiente', 'notas-abrir', 'nudo-salir'])
     registros['notas-abrir']()
     await new Promise((r) => setTimeout(r, 0))
     expect(emit).not.toHaveBeenCalled()
     registros['guia-abrir']()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(emit).not.toHaveBeenCalled()
+    registros['app-actualizada']()
     await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('notch-listo'))
     expect(orden.at(-1)).toBe('emit')
     expect(emit).toHaveBeenCalledTimes(1)
@@ -61,7 +67,25 @@ describe('iniciarEscuchaNotas', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(emit).not.toHaveBeenCalled()
     registros['notas-abrir']()
+    registros['app-actualizada']()
     await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('notch-listo'))
+  })
+
+  it('app-actualizada muestra el texto limpio como aviso del notch', async () => {
+    const callbacks: Record<string, (e: { payload: unknown }) => void> = {}
+    const listen = vi.fn((nombre: string, cb: (e: { payload: unknown }) => void) => {
+      callbacks[nombre] = cb
+      return Promise.resolve(() => undefined)
+    })
+    ;(window as { __TAURI__?: Tauri }).__TAURI__ = { event: { listen, emit: vi.fn(() => Promise.resolve()) } }
+    const { iniciarEscuchaNotas } = await import('./notch')
+    iniciarEscuchaNotas()
+    await new Promise((r) => setTimeout(r, 0))
+    mostrarAvisoApp.mockClear()
+    callbacks['app-actualizada']({ payload: 42 })
+    callbacks['app-actualizada']({ payload: 'Se actualizó a la versión 0.2.0\u0000' })
+    await vi.waitFor(() => expect(mostrarAvisoApp).toHaveBeenCalledTimes(1))
+    expect(mostrarAvisoApp.mock.calls[0][0]).toMatchObject({ kind: 'done', titulo: 'Se actualizó a la versión 0.2.0 terminó' })
   })
 
   it('fuera de Windows no rompe ni avisa', async () => {
