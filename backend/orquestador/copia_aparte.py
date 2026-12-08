@@ -50,7 +50,8 @@ def texto_aviso(entrada: dict, lineas: list) -> str:
 
 class AvisosCopia:
     def __init__(self, worktrees: Callable[[], list], tablero: Callable[[], Optional[dict]], encolar: Callable,
-                 spawn: Callable) -> None:
+                 spawn: Callable, excluir: Callable[[str], bool] = lambda pane: False) -> None:
+        self._excluir = excluir
         self._worktrees = worktrees
         self._tablero = tablero
         self._encolar = encolar
@@ -60,7 +61,7 @@ class AvisosCopia:
     def al_stop(self, msg) -> None:
         board = self._tablero()
         pane = dueno_de(msg.ids, board)
-        if not pane or not board:
+        if not pane or not board or self._excluir(pane):
             return
         cwd = next((a.get("cwd") for ws in board.get("workspaces", []) for t in ws.get("tabs", [])
                     for a in t.get("agents", []) if a.get("pane_id") == pane and a.get("cwd")), None)

@@ -1,4 +1,5 @@
 import type { LibFilters, LibItem, LibKind, ResumenSemanal } from '../api/types'
+import { localeIntl, t } from '../i18n'
 import { lenientJson } from './bloques'
 import { toDiagrama, type Diagrama } from './diagrama'
 import { toPruebas, type Pruebas } from './pruebas'
@@ -68,17 +69,26 @@ export interface TypeGroup {
   tipo: LibKind[]
 }
 
-export const TYPE_GROUPS: TypeGroup[] = [
-  { key: '1', label: 'Todo', tipo: [] },
-  { key: '2', label: 'Páginas', tipo: ['html'] },
-  { key: '3', label: 'Imágenes', tipo: ['image', 'svg', 'gif'] },
-  { key: '4', label: 'PDF y Office', tipo: ['pdf', 'office'] },
-  { key: '5', label: 'Diagramas', tipo: ['diagrama'] },
-  { key: '6', label: 'Otros', tipo: ['markdown', 'text', 'video', 'remoto', 'otro'] },
-  { key: '7', label: 'Pruebas', tipo: ['pruebas'] },
-  { key: '8', label: 'Reuniones', tipo: ['reunion'] },
-  { key: '9', label: 'Resúmenes', tipo: ['resumen'] },
+const GRUPOS: { key: string; id: string; tipo: LibKind[] }[] = [
+  { key: '1', id: 'todo', tipo: [] },
+  { key: '2', id: 'paginas', tipo: ['html'] },
+  { key: '3', id: 'imagenes', tipo: ['image', 'svg', 'gif'] },
+  { key: '4', id: 'pdfOffice', tipo: ['pdf', 'office'] },
+  { key: '5', id: 'diagramas', tipo: ['diagrama'] },
+  { key: '6', id: 'otros', tipo: ['markdown', 'text', 'video', 'remoto', 'otro'] },
+  { key: '7', id: 'pruebas', tipo: ['pruebas'] },
+  { key: '8', id: 'reuniones', tipo: ['reunion'] },
+  { key: '9', id: 'resumenes', tipo: ['resumen'] },
 ]
+
+/** `label` se lee al momento, así sigue el idioma activo. */
+export const TYPE_GROUPS: TypeGroup[] = GRUPOS.map((g) => ({
+  key: g.key,
+  get label() {
+    return t(`biblioteca.grupo.${g.id}`)
+  },
+  tipo: g.tipo,
+}))
 
 export const groupIndex = (tipo: LibKind[]) =>
   Math.max(0, TYPE_GROUPS.findIndex((g) => g.tipo.length === tipo.length && g.tipo.every((t) => tipo.includes(t))))
@@ -170,23 +180,11 @@ export function resumenOf(item: LibItem): ResumenSemanal | null {
   return toResumen(item.resumen_raw)
 }
 
-export const KIND_LABEL: Record<LibKind, string> = {
-  html: 'Página',
-  markdown: 'Texto',
-  office: 'Documento',
-  image: 'Imagen',
-  svg: 'SVG',
-  gif: 'GIF',
-  pdf: 'PDF',
-  video: 'Video',
-  text: 'Texto',
-  diagrama: 'Diagrama',
-  pruebas: 'Pruebas',
-  reunion: 'Reunión',
-  resumen: 'Resumen',
-  remoto: 'Solo en claude.ai',
-  otro: 'Archivo',
-}
+const KINDS: LibKind[] = ['html', 'markdown', 'office', 'image', 'svg', 'gif', 'pdf', 'video', 'text', 'diagrama', 'pruebas', 'reunion', 'resumen', 'remoto', 'otro']
+
+/** Cada etiqueta se lee al momento, así sigue el idioma activo. */
+export const KIND_LABEL = {} as Record<LibKind, string>
+for (const k of KINDS) Object.defineProperty(KIND_LABEL, k, { enumerable: true, get: () => t(`biblioteca.tipo.${k}`) })
 
 export function dayKey(ts: string): string {
   const t = Date.parse(ts)
@@ -196,13 +194,13 @@ export function dayKey(ts: string): string {
 }
 
 export function dayLabel(key: string, now: number): string {
-  if (key === 'sin-fecha') return 'Sin fecha'
+  if (key === 'sin-fecha') return t('biblioteca.dia.sinFecha')
   const today = dayKey(new Date(now).toISOString())
   const yesterday = dayKey(new Date(now - 86_400_000).toISOString())
-  if (key === today) return 'Hoy'
-  if (key === yesterday) return 'Ayer'
+  if (key === today) return t('biblioteca.dia.hoy')
+  if (key === yesterday) return t('biblioteca.dia.ayer')
   const [y, m, d] = key.split('-').map(Number)
-  const label = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(y, m - 1, d))
+  const label = new Intl.DateTimeFormat(localeIntl(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(y, m - 1, d))
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
@@ -304,5 +302,5 @@ export function pickIds(current: string[], order: string[], id: string, last: st
   return order.filter((x) => set.has(x))
 }
 
-export const quitarLabel = (n: number) => `Quitar ${n}`
-export const quitadoToast = (n: number) => (n === 1 ? 'Quitado de la Biblioteca' : `${n} quitados de la Biblioteca`)
+export const quitarLabel = (n: number) => t('biblioteca.quitar', { n })
+export const quitadoToast = (n: number) => t('biblioteca.quitado', n)

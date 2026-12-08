@@ -31,9 +31,11 @@ vi.mock('../state/limpieza', () => ({ abrirLimpieza: vi.fn() }))
 vi.mock('./Icon.vue', () => ({ default: { name: 'Icon', render: () => null } }))
 vi.mock('./SegControl.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./ClaudePanel.vue', () => ({ default: { template: '<div class="m-claude">claude-panel</div>' } }))
+vi.mock('./AtajosPcSection.vue', () => ({ default: { template: '<div class="m-atajos-pc">atajos-pc</div>' } }))
 vi.mock('./NotificationsSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./PermisosHistorial.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./RendimientoSection.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('./IasSection.vue', () => ({ default: { template: '<div class="m-ias">ias-section</div>' } }))
 vi.mock('./MemoriaSection.vue', () => ({ default: { template: '<div class="m-memoria">memoria-section</div>' } }))
 vi.mock('./ViewFrame.vue', () => ({
   default: { name: 'ViewFrame', template: '<div><slot name="back" /><slot /></div>' },
@@ -93,10 +95,32 @@ describe('AjustesView por pestañas', () => {
   it('recuerda la pestaña y la restaura al montar', async () => {
     const w = montar()
     await tabs(w)[1].trigger('click')
-    expect(localStorage.getItem(KEY)).toBe('claude')
+    expect(localStorage.getItem(KEY)).toBe('ias')
     w.unmount()
     const w2 = montar()
     expect(tabs(w2)[1].attributes('aria-selected')).toBe('true')
+  })
+
+  it('una sola sección «IAs» junta las IAs y el uso de Claude', async () => {
+    const w = montar()
+    const nombres = tabs(w).map((x) => x.text())
+    expect(nombres).not.toContain('Claude')
+    expect(nombres).not.toContain('Qué IA hace cada cosa')
+    expect(nombres[1]).toContain('IAs')
+    await tabs(w)[1].trigger('click')
+    const ias = w.find('.m-ias')
+    const uso = w.find('.m-claude')
+    expect(ias.exists()).toBe(true)
+    expect(uso.exists()).toBe(true)
+    expect(ias.element.compareDocumentPosition(uso.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(w.text()).toContain('Uso de Claude')
+  })
+
+  it('si quedó guardada la sección «claude» de antes abre IAs', () => {
+    localStorage.setItem(KEY, 'claude')
+    const w = montar()
+    expect(tabs(w)[1].attributes('aria-selected')).toBe('true')
+    expect(w.find('.m-ias').exists()).toBe(true)
   })
 
   it('si la guardada no existe abre la primera', () => {
@@ -223,9 +247,10 @@ describe('Atajos que se pueden cambiar', () => {
     expect(fila(w, 'Dictar por voz').findAll('kbd').map((k) => k.text())).toEqual(['Ctrl', 'Shift', 'Espacio'])
   })
 
-  it('la fila de Windows manda al ícono de Colmena junto al reloj', async () => {
+  it('el grupo de la app de Windows va después de los atajos web, sin la fila vieja', async () => {
     const w = await abrir()
-    expect(w.text()).toContain('Atajos → Cambiar atajos…')
-    expect(w.text()).not.toContain('Ctrl+Alt+N')
+    expect(w.find('.m-atajos-pc').exists()).toBe(true)
+    expect(w.text()).not.toContain('Atajos → Cambiar atajos…')
+    expect(w.text().indexOf('Pasar al elemento anterior')).toBeLessThan(w.text().indexOf('atajos-pc'))
   })
 })

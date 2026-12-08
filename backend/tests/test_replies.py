@@ -62,6 +62,7 @@ def test_seen_clears_and_new_reply_marks_again(tmp_path):
 def test_persists_across_restart(tmp_path):
     t, _ = tracker(tmp_path)
     t.observe(board_with("working"), board_with("idle"))
+    t.state.flush()  # el cierre de la app vacía el guardado diferido
     again = ReplyTracker(StateStore(tmp_path))
     assert again.is_unread(SID)
 

@@ -6,6 +6,7 @@ from .board import find_session_agent
 from .enchufe import TerminalesError
 from .ir_a_pc import IrAPcError
 from .orden_tablero import (
+    DesplegadasBody,
     OrdenPestanasBody,
     OrdenTableroBody,
     PlegadasBody,
@@ -26,7 +27,7 @@ def build_router(*, hub, state, emit_all, app_state) -> APIRouter:
     @router.get("/tablero/orden")
     async def tablero_orden_get():
         return {"orden": state.orden_tablero(), "pestanas": state.orden_pestanas(), "plegadas": state.plegadas(),
-                "silenciadas": state.silenciadas()}
+                "desplegadas": state.desplegadas(), "silenciadas": state.silenciadas()}
 
     @router.put("/tablero/orden")
     async def tablero_orden_put(body: OrdenTableroBody):
@@ -62,6 +63,13 @@ def build_router(*, hub, state, emit_all, app_state) -> APIRouter:
         plegadas = body.plegadas
         state.set_plegadas(plegadas)
         emit_all("plegadas", {"plegadas": plegadas})
+        return {"ok": True}
+
+    @router.put("/tablero/desplegadas")
+    async def tablero_desplegadas_put(body: DesplegadasBody):
+        desplegadas = body.desplegadas
+        state.set_desplegadas(desplegadas)
+        emit_all("desplegadas", {"desplegadas": desplegadas})
         return {"ok": True}
 
     @router.put("/sesiones/{sid}/silencio")

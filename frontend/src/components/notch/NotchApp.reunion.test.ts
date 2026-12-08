@@ -73,6 +73,7 @@ vi.mock('../../state/pedidosPestana', () => ({ initPedidosPestana: vi.fn() }))
 vi.mock('../../lib/registroPuente', () => ({ iniciarRegistroNotch: () => () => undefined, crearReporteConexion: () => () => undefined }))
 vi.mock('../../lib/notchPuente', () => ({
   crearPuente: () => ({}),
+  avisarIdioma: () => {},
   escuchar: async () => false,
   escucharDato: async (ev: string, cb: (p: unknown) => void) => {
     h.oyentes[ev] = cb

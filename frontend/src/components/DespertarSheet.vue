@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import type { Despertador } from '../api/despertadoresApi'
 import type { Mr } from '../api/mrsApi'
-import { CHIPS, TEXTO_SUGERIDO, disparoDe, estadoDespertador, vivo, type ChipId, type Fin } from '../lib/despertadores'
+import { t } from '../i18n'
+import { chips, textoSugerido, disparoDe, estadoDespertador, vivo, type ChipId, type Fin } from '../lib/despertadores'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { gsap, isSoft, useGsap } from '../motion'
@@ -21,7 +22,7 @@ const open = computed(() => dz.open)
 const chip = ref<ChipId | null>(null)
 const hora = ref('')
 const fin = ref<Fin | null>(null)
-const texto = ref(TEXTO_SUGERIDO)
+const texto = ref(textoSugerido())
 const listo = ref(false)
 let listoTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -37,7 +38,7 @@ watch(open, (o) => {
   chip.value = null
   hora.value = ''
   fin.value = null
-  texto.value = TEXTO_SUGERIDO
+  texto.value = textoSugerido()
   listo.value = false
   void import('../state/mrs').then((m) => (mrItems.value = m.mrs.items)).catch(() => undefined)
 })
@@ -52,8 +53,9 @@ function onChipsKey(e: KeyboardEvent) {
   const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
   if (!dir) return
   e.preventDefault()
-  const i = CHIPS.findIndex((c) => c.id === chip.value)
-  const n = CHIPS[(i + dir + CHIPS.length) % CHIPS.length]
+  const todos = chips()
+  const i = todos.findIndex((c) => c.id === chip.value)
+  const n = todos[(i + dir + todos.length) % todos.length]
   elegir(n.id)
   void nextTick(() => chipsEl.value?.querySelector<HTMLElement>(`[data-chip="${n.id}"]`)?.focus())
 }
@@ -74,7 +76,7 @@ async function enviar() {
 onBeforeUnmount(() => clearTimeout(listoTimer))
 
 const ariaCancelar = (d: Despertador) =>
-  d.vence ? `Cancelar el despertador de las ${d.cuando_texto}` : `Cancelar el despertador ${d.cuando_texto || ''}`.trim()
+  d.vence ? t('hojas.despertar.cancelarDeLas', { cuando: d.cuando_texto }) : t('hojas.despertar.cancelarElDespertador', { cuando: d.cuando_texto || '' }).trim()
 
 const { onKeydown } = useFocusTrap(panel, open, { onEscape: cerrarDespertar, initial: () => panel.value })
 useSheetSwipe(panel, cerrarDespertar)
@@ -111,10 +113,10 @@ function onLeave(el: Element, done: () => void) {
         <section ref="panel" class="sheet-panel dsp-panel" role="dialog" aria-modal="true" :aria-labelledby="tituloId" tabindex="-1">
           <i class="sheet-grip" aria-hidden="true" />
           <div class="sheet-stagger">
-            <h2 :id="tituloId" class="sheet-title tit"><Icon name="clock" :size="18" />Despertar a «{{ dz.nombre }}»</h2>
+            <h2 :id="tituloId" class="sheet-title tit"><Icon name="clock" :size="18" />{{ t('hojas.despertar.titulo', { nombre: dz.nombre }) }}</h2>
 
             <div class="bloque">
-              <span :id="`${tituloId}-cuando`" class="lbl">¿Cuándo?</span>
+              <span :id="`${tituloId}-cuando`" class="lbl">{{ t('hojas.despertar.cuando') }}</span>
               <div
                 ref="chipsEl"
                 class="chips"
@@ -123,7 +125,7 @@ function onLeave(el: Element, done: () => void) {
                 @keydown="onChipsKey"
               >
                 <button
-                  v-for="(c, i) in CHIPS"
+                  v-for="(c, i) in chips()"
                   :key="c.id"
                   type="button"
                   class="chip"
@@ -137,13 +139,13 @@ function onLeave(el: Element, done: () => void) {
             </div>
 
             <label v-if="chip === 'hora'" class="bloque">
-              <span class="lbl">Hora</span>
+              <span class="lbl">{{ t('hojas.despertar.hora') }}</span>
               <input v-model="hora" type="time" class="in hora" required />
             </label>
 
             <div v-if="chip === 'fin'" class="bloque">
-              <span class="lbl">Cuando termine…</span>
-              <ul v-if="fines.sesiones.length || fines.mrs.length" class="fines" role="radiogroup" aria-label="Qué tiene que terminar">
+              <span class="lbl">{{ t('hojas.despertar.chipFin') }}</span>
+              <ul v-if="fines.sesiones.length || fines.mrs.length" class="fines" role="radiogroup" :aria-label="t('hojas.despertar.queTermine')">
                 <li v-for="s in fines.sesiones" :key="`s-${s.id}`">
                   <button type="button" class="fin" role="radio" :aria-checked="esFin('sesion', s.id)" @click="fin = { tipo: 'sesion', id: s.id, nombre: s.nombre }">
                     <Icon name="terminal" :size="14" /><span class="fin-nom">{{ s.nombre }}</span>
@@ -151,15 +153,15 @@ function onLeave(el: Element, done: () => void) {
                 </li>
                 <li v-for="m in fines.mrs" :key="`m-${m.id}`">
                   <button type="button" class="fin" role="radio" :aria-checked="esFin('mr', m.id)" @click="fin = { tipo: 'mr', id: m.id, nombre: m.nombre }">
-                    <Icon name="merge" :size="14" /><span class="fin-nom">El pipeline de {{ m.nombre }}</span>
+                    <Icon name="merge" :size="14" /><span class="fin-nom">{{ t('hojas.despertar.pipeline', { nombre: m.nombre }) }}</span>
                   </button>
                 </li>
               </ul>
-              <p v-else class="vacio">No hay otras sesiones abiertas ni MRs tuyos para esperar.</p>
+              <p v-else class="vacio">{{ t('hojas.despertar.nadaParaEsperar') }}</p>
             </div>
 
             <label class="bloque">
-              <span class="lbl">Mensaje</span>
+              <span class="lbl">{{ t('hojas.despertar.mensaje') }}</span>
               <textarea v-model="texto" class="in msg" rows="3" maxlength="3800" />
             </label>
 
@@ -167,23 +169,23 @@ function onLeave(el: Element, done: () => void) {
 
             <div class="sheet-actions">
               <button type="button" class="btn btn-primary" :disabled="!puede" @click="enviar">
-                <Icon v-if="listo" name="check" :size="15" />{{ dz.busy ? 'Programando…' : listo ? 'Programado' : 'Programar' }}
+                <Icon v-if="listo" name="check" :size="15" />{{ dz.busy ? t('hojas.despertar.programando') : listo ? t('hojas.despertar.programado') : t('hojas.despertar.programar') }}
               </button>
-              <button type="button" class="btn btn-ghost" @click="cerrarDespertar">Cerrar</button>
+              <button type="button" class="btn btn-ghost" @click="cerrarDespertar">{{ t('comun.cerrar') }}</button>
             </div>
-            <p class="sr" aria-live="polite">{{ listo ? 'Despertador programado' : '' }}</p>
+            <p class="sr" aria-live="polite">{{ listo ? t('hojas.despertar.despertadorProgramado') : '' }}</p>
 
             <div class="bloque">
-              <span class="lbl">Despertadores de esta sesión</span>
+              <span class="lbl">{{ t('hojas.despertar.deEstaSesion') }}</span>
               <ul v-if="lista.length" class="lista">
                 <li v-for="d in lista" :key="d.id" class="item" :class="{ apagado: !vivo(d) }">
                   <span class="cuando mono">{{ d.cuando_texto || '—' }}</span>
                   <span class="txt">{{ d.texto }}</span>
-                  <span class="est" :data-st="d.estado">{{ estadoDespertador(d.estado) }}<template v-if="d.origen !== 'ando'"> · pedido por {{ d.origen }}</template></span>
-                  <button v-if="vivo(d)" type="button" class="cancel" :aria-label="ariaCancelar(d)" @click="cancelarDespertador(d.id)">Cancelar</button>
+                  <span class="est" :data-st="d.estado">{{ estadoDespertador(d.estado) }}<template v-if="d.origen !== 'ando'"> · {{ t('hojas.despertar.pedidoPor', { origen: d.origen }) }}</template></span>
+                  <button v-if="vivo(d)" type="button" class="cancel" :aria-label="ariaCancelar(d)" @click="cancelarDespertador(d.id)">{{ t('comun.cancelar') }}</button>
                 </li>
               </ul>
-              <p v-else class="vacio">No tiene despertadores.</p>
+              <p v-else class="vacio">{{ t('hojas.despertar.ninguno') }}</p>
             </div>
           </div>
         </section>
@@ -193,7 +195,7 @@ function onLeave(el: Element, done: () => void) {
 </template>
 
 <style scoped>
-.dsp { z-index: 50; }
+.dsp { z-index: var(--z-hoja); }
 .dsp-panel { outline: none; }
 .tit { display: flex; align-items: center; gap: 8px; }
 .tit :deep(svg) { flex: none; color: var(--accent); }
@@ -223,7 +225,7 @@ function onLeave(el: Element, done: () => void) {
   touch-action: manipulation;
   transition: background 0.2s, color 0.2s, box-shadow 0.2s, scale 0.15s ease-out;
 }
-.chip[aria-checked='true'] { color: var(--accent-ink); background: var(--accent); box-shadow: none; }
+.chip[aria-checked='true'] { color: var(--accent-fill-ink); background: var(--accent-fill); box-shadow: var(--sombra-aro-fill); }
 .chip:active { scale: var(--press-scale); }
 .chip:focus-visible,
 .fin:focus-visible,

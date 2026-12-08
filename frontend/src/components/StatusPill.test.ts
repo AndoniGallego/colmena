@@ -23,11 +23,12 @@ describe('StatusPill usa el mapa único de estados', () => {
     expect(w.get('.icon').attributes('data-name')).toBe('warn')
   })
 
-  it('trabajando lleva un punto y no icono', () => {
+  it('trabajando lleva una celda que late y no icono ni punto', () => {
     const w = mount(StatusPill, { props: { status: 'working' } })
     expect(w.text()).toBe('Trabajando')
     expect(w.find('.icon').exists()).toBe(false)
-    expect(w.find('.dot').exists()).toBe(true)
+    expect(w.find('.dot').exists()).toBe(false)
+    expect(w.get('.celda').attributes('data-late')).toBe('working')
   })
 
   it('respeta un texto propio', () => {

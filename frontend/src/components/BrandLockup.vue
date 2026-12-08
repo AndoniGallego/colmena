@@ -11,7 +11,7 @@ withDefaults(defineProps<{ size?: number; working?: boolean; attention?: boolean
 <template>
   <span class="lockup" :style="{ '--s': `${size}px` }">
     <BrandMark :size="size" :working="working" :attention="attention" :live="live" :intro="intro" :active="active" />
-    <span class="word">colmena</span>
+    <span class="word" data-i18n-ignorar>colmena</span>
   </span>
 </template>
 

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Entorno, MetodoPrueba, PedidoPrueba, ResultadoPrueba } from '../api/entornosApi'
 import { probarEntorno } from '../api/entornosApi'
 import { ApiError } from '../api/types'
+import { t } from '../i18n'
 import { formatSize } from '../lib/formato'
 import { claseCodigo, cuerpoLegible, esMetodoQueCambia } from '../lib/entornos'
 
@@ -41,11 +42,11 @@ const servicioSel = computed(
 )
 
 const textoBoton = computed(() => {
-  if (probando.value) return 'Probando…'
+  if (probando.value) return t('terminales.probador.probando')
   if (confirmando.value && esMetodoQueCambia(metodo.value)) {
-    return `Confirmar ${metodo.value} a ${servicioSel.value}`
+    return t('terminales.probador.confirmar', { metodo: metodo.value, servicio: servicioSel.value })
   }
-  return 'Enviar'
+  return t('terminales.probador.enviar')
 })
 
 function reiniciarConfirmacion() {
@@ -97,10 +98,10 @@ async function enviar() {
 </script>
 
 <template>
-  <section class="en-probador" aria-label="Probador de endpoints">
+  <section class="en-probador" :aria-label="t('terminales.probador.aria')">
     <div class="pr-form">
       <div class="pr-field">
-        <label for="pr-servicio">Servicio</label>
+        <label for="pr-servicio">{{ t('terminales.probador.servicio') }}</label>
         <select id="pr-servicio" v-model.number="puerto">
           <option v-for="p in abribles" :key="p.puerto" :value="p.puerto">
             {{ p.servicio }} · {{ p.puerto }}
@@ -108,28 +109,28 @@ async function enviar() {
         </select>
       </div>
       <div class="pr-field">
-        <label for="pr-metodo">Método</label>
+        <label for="pr-metodo">{{ t('terminales.probador.metodo') }}</label>
         <select id="pr-metodo" v-model="metodo">
           <option v-for="m in METODOS" :key="m" :value="m">{{ m }}</option>
         </select>
       </div>
       <div class="pr-field">
-        <label for="pr-ruta">Ruta</label>
+        <label for="pr-ruta">{{ t('terminales.probador.ruta') }}</label>
         <input id="pr-ruta" v-model="ruta" type="text" autocomplete="off" />
       </div>
       <div class="pr-enc">
-        <span class="pr-enc-lab">Encabezados</span>
-        <button type="button" class="btn btn-ghost btn-sm" @click="agregarEncabezado">Agregar encabezado</button>
+        <span class="pr-enc-lab">{{ t('terminales.probador.encabezados') }}</span>
+        <button type="button" class="btn btn-ghost btn-sm" @click="agregarEncabezado">{{ t('terminales.probador.agregarEncabezado') }}</button>
         <div v-for="(h, i) in encabezados" :key="i" class="pr-enc-row">
-          <label :for="`pr-hn-${i}`">Nombre</label>
+          <label :for="`pr-hn-${i}`">{{ t('terminales.probador.nombre') }}</label>
           <input :id="`pr-hn-${i}`" v-model="h.nombre" type="text" autocomplete="off" />
-          <label :for="`pr-hv-${i}`">Valor</label>
+          <label :for="`pr-hv-${i}`">{{ t('terminales.probador.valor') }}</label>
           <input :id="`pr-hv-${i}`" v-model="h.valor" type="text" autocomplete="off" />
-          <button type="button" class="btn btn-ghost btn-sm" @click="quitarEncabezado(i)">Quitar</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="quitarEncabezado(i)">{{ t('terminales.probador.quitar') }}</button>
         </div>
       </div>
       <div v-if="esMetodoQueCambia(metodo)" class="pr-field">
-        <label for="pr-cuerpo">Cuerpo</label>
+        <label for="pr-cuerpo">{{ t('terminales.probador.cuerpo') }}</label>
         <textarea id="pr-cuerpo" v-model="cuerpo" rows="4" />
       </div>
       <button type="button" class="btn btn-primary pr-enviar" :disabled="probando" @click="enviar">
@@ -142,14 +143,14 @@ async function enviar() {
       <div v-if="resultado" class="pr-resultado">
         <p class="pr-meta">
           <span class="pr-codigo" :data-clase="claseCodigo(resultado.codigo)">{{ resultado.codigo }}</span>
-          <span>{{ resultado.ms }} ms</span>
+          <span>{{ t('terminales.probador.ms', { ms: resultado.ms }) }}</span>
           <span>{{ formatSize(resultado.bytes) }}</span>
         </p>
-        <p v-if="resultado.truncado">Respuesta cortada en 256 KB</p>
-        <p v-if="resultado.cuerpo === null && resultado.bytes > 0">Contenido binario, no se muestra</p>
+        <p v-if="resultado.truncado">{{ t('terminales.probador.cortada') }}</p>
+        <p v-if="resultado.cuerpo === null && resultado.bytes > 0">{{ t('terminales.probador.binario') }}</p>
         <pre v-else-if="resultado.cuerpo !== null" class="pr-cuerpo">{{ cuerpoLegible(resultado.cuerpo) }}</pre>
         <details v-if="resultado.encabezados.length">
-          <summary>Encabezados</summary>
+          <summary>{{ t('terminales.probador.encabezados') }}</summary>
           <ul>
             <li v-for="([n, v], j) in resultado.encabezados" :key="j">{{ n }}: {{ v }}</li>
           </ul>
@@ -157,7 +158,7 @@ async function enviar() {
       </div>
     </div>
 
-    <button type="button" class="btn btn-ghost pr-cerrar" @click="emit('cerrar')">Cerrar</button>
+    <button type="button" class="btn btn-ghost pr-cerrar" @click="emit('cerrar')">{{ t('comun.cerrar') }}</button>
   </section>
 </template>
 
@@ -177,7 +178,7 @@ async function enviar() {
   margin: 0;
   display: grid;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--t-md);
 }
 .pr-field label,
 .pr-enc-lab {
@@ -190,7 +191,7 @@ async function enviar() {
 .pr-enc-row input {
   width: 100%;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--t-md);
   padding: 8px 10px;
   border-radius: var(--r-sm);
   border: none;
@@ -209,14 +210,14 @@ async function enviar() {
   align-items: center;
 }
 .pr-enc-row label {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .pr-enviar {
   justify-self: start;
 }
 .pr-error {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--danger);
   padding: 8px 10px;
   border-radius: var(--r-sm);
@@ -226,7 +227,7 @@ async function enviar() {
 .pr-resultado {
   display: grid;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--t-md);
 }
 .pr-meta {
   margin: 0;
@@ -254,7 +255,7 @@ async function enviar() {
   border-radius: var(--r-sm);
   background: var(--surface-2);
   box-shadow: var(--sombra-aro);
-  font-size: 12px;
+  font-size: var(--t-sm);
   line-height: 1.4;
   white-space: pre-wrap;
   word-break: break-word;

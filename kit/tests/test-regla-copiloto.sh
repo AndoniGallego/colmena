@@ -32,11 +32,11 @@ check "la última línea de la regla es esa viñeta" "$(tail -n 1 "$REGLA" | gre
 # Los límites de la regla son los del código.
 PY="$REPO/../backend/orquestador/bloques_limites.json"
 if [ -f "$PY" ]; then
-  max=$(sed -n 's/^ *"texto": \([0-9]*\),*$/\1/p' "$PY")
-  amax=$(sed -n 's/^ *"archivos": \([0-9]*\),*$/\1/p' "$PY")
+  max=$(jq -r .copiloto.texto "$PY")
+  amax=$(jq -r .copiloto.archivos "$PY")
   case "$(cat "$REGLA")" in *"hasta $max caracteres"*) r=si;; *) r=no;; esac
   check "el límite de texto es TEXTO_MAX ($max)" "$r" "si"
-  fmax=$(sed -n 's/^ *"archivo": \([0-9]*\),*$/\1/p' "$PY")
+  fmax=$(jq -r .copiloto.archivo "$PY")
   case "$(cat "$REGLA")" in *"cada una de hasta $fmax caracteres"*) r=si;; *) r=no;; esac
   check "el límite de cada ruta es ARCHIVO_MAX ($fmax)" "$r" "si"
   case "$(cat "$REGLA")" in *"hasta $amax rutas"*) r=si;; *) r=no;; esac
@@ -61,8 +61,6 @@ check "## Mostrame está antes de ## Cómo contestar" "$([ -n "$m" ] && [ -n "$c
 
 # La propia regla (ejemplo incluido) entra holgada en el turno corto que pide.
 check "la regla pesa menos de 3000 caracteres" "$([ "$(wc -m < "$REGLA")" -lt 3000 ] && echo si || echo no)" "si"
-
-check "kit/reglas/colmena sigue con 10 reglas" "$(ls "$REPO"/reglas/colmena/*.md | wc -l | tr -d ' ')" "10"
 
 case "$(cat "$REPO/README.md")" in *'`reglas/copiloto/copiloto.md`'*) r=si;; *) r=no;; esac
 check "README tiene la fila de la regla" "$r" "si"

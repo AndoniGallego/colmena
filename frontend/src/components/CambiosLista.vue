@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { CambioArchivo } from '../api/cambiosApi'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ archivos: CambioArchivo[]; sel: string; total: number }>()
@@ -19,7 +20,7 @@ function partes(path: string): [string, string] {
 </script>
 
 <template>
-  <ul class="lista" aria-label="Archivos cambiados">
+  <ul class="lista" :aria-label="t('cambios.lista.aria')">
     <template v-for="grupo in [propios, verGenerados ? generados : []]" :key="grupo === propios ? 'p' : 'g'">
       <li v-for="a in grupo" :key="a.path">
         <button
@@ -46,32 +47,32 @@ function partes(path: string): [string, string] {
       <li v-if="grupo === propios && generados.length" :key="'gen'">
         <button type="button" class="gen hit" data-test="generados" :aria-expanded="verGenerados" @click="verGenerados = !verGenerados">
           <Icon name="chevron" :size="12" class="chev" :class="{ rot: verGenerados }" />
-          Generados ({{ generados.length }})
+          {{ t('cambios.lista.generados', { n: generados.length }) }}
         </button>
       </li>
     </template>
-    <li v-if="resto" class="mas" data-test="mas">y {{ resto }} más</li>
+    <li v-if="resto" class="mas" data-test="mas">{{ t('cambios.lista.yMas', { n: resto }) }}</li>
   </ul>
 </template>
 
 <style scoped>
 .lista { list-style: none; margin: 0; padding: 6px 0; overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1; }
-.arch { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px var(--gutter); min-height: 44px; text-align: left; font-size: 13px; color: var(--text-2); touch-action: manipulation; }
+.arch { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px var(--gutter); min-height: 44px; text-align: left; font-size: var(--t-md); color: var(--text-2); touch-action: manipulation; }
 .arch.on { background: var(--accent-soft); color: var(--text); }
 .ruta { flex: 1; min-width: 0; display: flex; overflow: hidden; white-space: nowrap; }
 .dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; color: var(--text-4); }
 .nombre { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.n { flex: none; font-size: 12px; }
+.n { flex: none; font-size: var(--t-sm); }
 .n.add { color: var(--st-done); }
 .n.del { color: var(--danger); }
 .n.sub { color: var(--text-4); }
-.kind { flex: none; width: 18px; font-style: normal; font-size: 11px; font-weight: 700; text-align: center; color: var(--text-4); }
+.kind { flex: none; width: 18px; font-style: normal; font-size: var(--t-xs); font-weight: 700; text-align: center; color: var(--text-4); }
 .kind.A { color: var(--st-done); }
 .kind.D { color: var(--danger); }
-.gen { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--gutter); font-size: 13px; font-weight: 600; color: var(--text-3, var(--text-2)); touch-action: manipulation; }
+.gen { width: 100%; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 var(--gutter); font-size: var(--t-md); font-weight: 600; color: var(--text-3, var(--text-2)); touch-action: manipulation; }
 .chev { transition: rotate 0.2s; }
 .chev.rot { rotate: 90deg; }
-.mas { padding: 10px var(--gutter); font-size: 12px; color: var(--text-4); }
+.mas { padding: 10px var(--gutter); font-size: var(--t-sm); color: var(--text-4); }
 @media (hover: hover) and (pointer: fine) {
   .arch:hover { background: var(--surface-2); }
   .arch.on:hover { background: var(--accent-soft); }

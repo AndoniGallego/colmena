@@ -1,4 +1,5 @@
 import type { RegistroPermiso } from '../api/types'
+import { t } from '../i18n'
 
 export interface FilaHistorial {
   hora: string
@@ -9,17 +10,8 @@ export interface FilaHistorial {
   sesion: string
 }
 
-const QUIEN: Record<string, string> = {
-  usuario: 'Vos',
-  politica: 'Política (antes)',
-  centinela: 'Centinela (antes)',
-}
-
-const DECISION: Record<NonNullable<RegistroPermiso['decision']>, string> = {
-  permitir: 'Permitido',
-  rechazar: 'Rechazado',
-  siempre: 'Permitido siempre',
-}
+const QUIEN = ['usuario', 'politica', 'centinela']
+const DECISION = ['permitir', 'rechazar', 'siempre']
 
 function horaTexto(iso?: string): string {
   if (!iso) return ''
@@ -30,10 +22,10 @@ function horaTexto(iso?: string): string {
 }
 
 function decisionTexto(it: RegistroPermiso): string {
-  if (it.decision) return DECISION[it.decision]
-  if (it.quien === 'politica' || it.quien === 'centinela') return 'Aprobado'
-  if (it.categoria === 'usuario') return 'Te preguntó'
-  return 'Sin decisión'
+  if (it.decision && DECISION.includes(it.decision)) return t(`secciones.permisos.decision.${it.decision}`)
+  if (it.quien === 'politica' || it.quien === 'centinela') return t('secciones.permisos.decision.aprobado')
+  if (it.categoria === 'usuario') return t('secciones.permisos.decision.pregunto')
+  return t('secciones.permisos.decision.sin')
 }
 
 function detalleTexto(entrada: RegistroPermiso['entrada']): string {
@@ -52,7 +44,7 @@ function sesionTexto(it: RegistroPermiso): string {
 export function filasHistorial(items: RegistroPermiso[]): FilaHistorial[] {
   return items.map((it) => ({
     hora: horaTexto(it.hora),
-    quien: (it.quien && Object.hasOwn(QUIEN, it.quien) ? QUIEN[it.quien] : '—'),
+    quien: (it.quien && QUIEN.includes(it.quien) ? t(`secciones.permisos.quien.${it.quien}`) : '—'),
     decision: decisionTexto(it),
     herramienta: typeof it.herramienta === 'string' ? it.herramienta : '',
     detalle: detalleTexto(it.entrada),

@@ -3,6 +3,7 @@ import { computed, ref, useId } from 'vue'
 import type { Subagente } from '../api/types'
 import { elapsed, heading, latest, shown, stepOf } from '../lib/subagentes'
 import Icon from './Icon.vue'
+import { t } from '../i18n'
 
 const props = defineProps<{ items: Subagente[] }>()
 
@@ -20,7 +21,7 @@ const now = computed(() => {
 
 <template>
   <Transition name="subs">
-    <section v-if="items.length" class="subs" :class="{ live, open }" aria-label="Agentes" @keydown.esc="open = false">
+    <section v-if="items.length" class="subs" :class="{ live, open }" :aria-label="t('chat.subs.aria')" @keydown.esc="open = false">
       <div class="drawer" :inert="!open">
         <div class="clip">
           <ul :id="listId" class="list" data-noswipe>
@@ -40,7 +41,7 @@ const now = computed(() => {
               </div>
             </li>
             <li v-if="extra > 0 || all" class="more">
-              <button @click="all = !all">{{ all ? 'Ver menos' : `Ver todos (${items.length})` }}</button>
+              <button @click="all = !all">{{ all ? t('chat.subs.verMenos') : t('chat.subs.verTodos', { n: items.length }) }}</button>
             </li>
           </ul>
         </div>
@@ -225,7 +226,7 @@ const now = computed(() => {
 .desc {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -241,12 +242,12 @@ const now = computed(() => {
 }
 .time {
   flex: none;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-4);
 }
 .step {
   margin: 1px 0 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -257,7 +258,7 @@ const now = computed(() => {
   border-top: 1px solid var(--line);
 }
 .more button {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-2);
   text-decoration: underline;
   text-underline-offset: 2px;

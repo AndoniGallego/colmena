@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { computed, reactive, watch } from 'vue'
 import { ApiError, type CloseSession, type CopiaHuerfana, type Guardado, type GuardadoAccion, type LimpiezaItem, type LimpiezaPreviewItem } from '../api/types'
 import { clampDias, itemKey, marcasIniciales, motivoRevision, selectable } from '../lib/limpieza'
@@ -261,9 +262,9 @@ export async function confirmar(sinGuardar = false): Promise<void> {
     )
   } catch (e) {
     const detail = detalleApi(e)
-    for (const i of items) if (!lm.resultados[itemKey(i)]) done(i.target_id, { ok: false, error: e instanceof ApiError ? detail : 'No pude confirmar si se cerró: revisá el tablero', sesiones: [] })
+    for (const i of items) if (!lm.resultados[itemKey(i)]) done(i.target_id, { ok: false, error: e instanceof ApiError ? detail : tr('compartido.limpieza.sinConfirmar'), sesiones: [] })
   }
-  for (const i of items) if (!lm.resultados[itemKey(i)]) done(i.target_id, { ok: false, error: 'No pude confirmar si se cerró: revisá el tablero', sesiones: [] })
+  for (const i of items) if (!lm.resultados[itemKey(i)]) done(i.target_id, { ok: false, error: tr('compartido.limpieza.sinConfirmar'), sesiones: [] })
   const rs = Object.values(lm.resultados)
   lm.cerrados = rs.filter((r) => r.ok).length
   lm.salteados = rs.length - lm.cerrados

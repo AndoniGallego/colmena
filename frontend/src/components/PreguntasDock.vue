@@ -7,6 +7,7 @@ import { finePointer, gsap, haptic, isSoft, useGsap } from '../motion'
 import { coincide } from '../lib/teclas'
 import { capturandoAtajo, comboDe } from '../state/atajosEstado'
 import Icon from './Icon.vue'
+import { t } from '../i18n'
 import QuestionStepper from './QuestionStepper.vue'
 
 const props = defineProps<{
@@ -94,7 +95,7 @@ const minText = computed(() => {
   const s = l && slots[l.key]
   if (!l || !s) return ''
   const base = minLabel(l.questions, s.state)
-  return props.lotes.length > 1 ? `${base} · ${props.lotes.length} grupos` : base
+  return props.lotes.length > 1 ? t('chat.dock.grupos', { base, n: props.lotes.length }) : base
 })
 const mode = ref<'input' | 'card'>(wanted.value ? 'card' : 'input')
 
@@ -151,7 +152,7 @@ async function toCard(animate: boolean) {
         { scaleX: 1, scaleY: 1, opacity: 1, duration: 0.7, ease: 'orq.spring', clearProps: 'transform,opacity' },
       )
       .from(q('.top > *'), { y: 8, opacity: 0, duration: 0.4, ease: 'power3.out', stagger: 0.04, clearProps: 'transform,opacity' }, 0.12)
-      .from(q('.prog .seg'), { scaleX: 0, opacity: 0, transformOrigin: '0% 50%', duration: 0.45, ease: 'orq.pop', stagger: 0.04, clearProps: 'transform,opacity' }, 0.16)
+      .from(q('.prog .seg'), { scaleX: 0, opacity: 0, transformOrigin: '0% 50%', duration: 0.45, ease: 'orq.spring', stagger: 0.04, clearProps: 'transform,opacity' }, 0.16)
       .from(q('.pane .q'), { y: 10, opacity: 0, duration: 0.45, ease: 'power3.out', clearProps: 'transform,opacity' }, 0.18)
       .from(q('.pane .opt, .pane .row'), { y: 16, opacity: 0, scale: 0.96, duration: 0.3, ease: 'power3.out', stagger: 0.06, clearProps: 'transform,opacity' }, 0.22)
       .from(q('.other, .nav, .hint'), { opacity: 0, duration: 0.35, clearProps: 'opacity' }, 0.42)
@@ -308,9 +309,9 @@ defineExpose({
         key="min"
         type="button"
         class="pmin"
-        :aria-label="`Expandir preguntas. ${minText}`"
+        :aria-label="t('chat.dock.expandir', { texto: minText })"
         aria-expanded="false"
-        :title="desktop ? 'Expandir (M)' : undefined"
+        :title="desktop ? t('chat.dock.expandirM') : undefined"
         @click="reopen"
       >
         <span class="dot" aria-hidden="true" />
@@ -320,7 +321,7 @@ defineExpose({
       <button v-else-if="chip && mode === 'input'" key="chip" type="button" class="pchip" @click="reopen">
         <span class="dot" aria-hidden="true" />
         <span class="ptxt">{{ chipLabel(lotes) }}</span>
-        <span class="pgo">Responder <Icon name="arrow-up" :size="12" /></span>
+        <span class="pgo">{{ t('chat.dock.responder') }} <Icon name="arrow-up" :size="12" /></span>
       </button>
     </Transition>
     <div ref="slot" v-show="mode === 'input'" class="pslot" :inert="mode !== 'input'">
@@ -362,7 +363,7 @@ defineExpose({
   margin: 0 0 8px;
   padding: 0 6px 0 12px;
   border-radius: var(--r-pill);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text);
   background: color-mix(in srgb, var(--surface-2) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--accent-line), 0 10px 28px -16px var(--accent);
@@ -384,7 +385,7 @@ defineExpose({
   margin: 0 0 8px;
   padding: 0 12px;
   border-radius: var(--r-12);
-  font-size: 13px;
+  font-size: var(--t-md);
   text-align: left;
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
@@ -402,14 +403,14 @@ defineExpose({
   height: 8px;
   border-radius: var(--r-circulo);
   position: relative;
-  background: var(--accent);
+  background: var(--accent-marca);
 }
 .dot::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: var(--r-circulo);
-  background: var(--accent);
+  background: var(--accent-fill);
   opacity: 0.6;
   pointer-events: none;
   animation: ping 1.8s var(--ease-out) infinite;
@@ -434,16 +435,16 @@ defineExpose({
   height: 26px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
 }
 .chip-enter-active { transition: opacity 0.3s, transform 0.55s var(--spring); }
 .chip-leave-active { transition: opacity 0.15s, transform 0.2s; }
 .chip-enter-from { opacity: 0; transform: translateY(10px) scale(0.9); }
 .chip-leave-to { opacity: 0; transform: scale(0.95); }
 @media (pointer: coarse) {
-  .pchip { min-height: 44px; }
+  .pchip { min-height: 44px; backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 </style>

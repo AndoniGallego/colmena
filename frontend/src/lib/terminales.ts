@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+import { textosVivos } from './textosVivos'
 import { ApiError, type Board, type Tab, type Terminal, type TerminalPreview, type Workspace } from '../api/types'
 
 export interface TerminalRef {
@@ -16,49 +18,58 @@ export function findTerminal(board: Board | null, paneId: string | null): Termin
   return null
 }
 
-export const ESTADO_LABEL: Record<string, string> = {
-  prompt: 'en el prompt',
-  corriendo: 'corriendo',
-  desconocido: 'sin datos',
+/** La sesión de Claude que vive en ese pane: se abre como conversación, nunca en el visor de terminal. */
+export function sesionDePane(board: Board | null, paneId: string | null): string | null {
+  if (!paneId || !board) return null
+  for (const ws of board.workspaces)
+    for (const tab of ws.tabs) {
+      const agent = tab.agents.find((a) => a.pane_id === paneId)
+      if (agent) return agent.session_id || null
+    }
+  return null
 }
 
-export function terminalTitle(t: Terminal): string {
-  return t.titulo || t.proceso || 'Terminal'
+export const ESTADO_LABEL: Record<string, string> = textosVivos(['prompt', 'corriendo', 'desconocido'], (k) => t(`compartido.terminales.estado.${k}`))
+
+export function terminalTitle(term: Terminal): string {
+  return term.titulo || term.proceso || t('terminales.terminal')
 }
 
 const RULES: Array<[RegExp, string]> = [
-  [/escritura apagada/, 'La escritura de terminales está apagada'],
-  [/sesión de agente/, 'Es una sesión de Claude: no se cierra desde acá'],
-  [/panel del orquestador/, 'Es el panel de Colmena: no se cierra desde acá'],
-  [/ubicar su pestaña/, 'La terminal cambió. Revisala de nuevo'],
-  [/ya se hizo/, 'Eso ya se hizo'],
-  [/workspace protegido/, 'Ese workspace está protegido'],
-  [/la terminal cambió/, 'La terminal cambió. Revisala de nuevo'],
-  [/se movió o cambió de carpeta/, 'La terminal se movió o cambió de carpeta desde el pedido. Revisala antes de cerrarla'],
-  [/quedó sola en su pestaña/, 'La terminal quedó sola en su pestaña. Revisala de nuevo'],
-  [/la terminal ya no está/, 'La terminal ya no está'],
-  [/programa corriendo/, 'Hay un programa corriendo: frenalo primero'],
-  [/la línea cambió|confirmación venció/, 'La línea cambió. Preparala de nuevo'],
+  [/escritura apagada/, 'escrituraApagada'],
+  [/sesión de agente/, 'sesionAgente'],
+  [/panel del orquestador/, 'panelColmena'],
+  [/ubicar su pestaña/, 'cambio'],
+  [/ya se hizo/, 'yaSeHizo'],
+  [/workspace protegido/, 'protegido'],
+  [/la terminal cambió/, 'cambio'],
+  [/se movió o cambió de carpeta/, 'seMovio'],
+  [/quedó sola en su pestaña/, 'quedoSola'],
+  [/la terminal ya no está/, 'yaNoEsta'],
+  [/programa corriendo/, 'programaCorriendo'],
+  [/la línea cambió|confirmación venció/, 'lineaCambio'],
 ]
 
 /** Frases fijas del servidor traducidas a un mensaje corto; lo que no se reconoce no se muestra tal cual. */
 export function terminalError(e: unknown): string {
-  if (!(e instanceof ApiError)) return 'No pude conectar con el servidor'
+  const m = (k: string, p?: Record<string, unknown>) => t(`compartido.terminales.error.${k}`, p ?? {})
+  if (!(e instanceof ApiError)) return m('sinServidor')
   // Un pedido descartado lo dice aunque venga con 502/500: el motivo importa más que el código.
-  if (/otra terminal/.test(e.detail)) return 'Ahora es otra terminal: descarté el pedido'
-  if (/descarté el pedido/.test(e.detail)) return 'No pude cerrar la terminal: descarté el pedido'
-  if (e.status === 401 && /abrí la escritura/.test(e.detail)) return 'Se cerró la escritura. Abrila de nuevo con el PIN'
-  if (e.status === 429) return e.retryAfter ? `Demasiadas acciones seguidas. Probá en ${e.retryAfter} s` : 'Demasiadas acciones seguidas'
-  if (e.status === 502) return 'Las terminales no respondieron'
-  if (e.status === 401) return 'Tu sesión venció'
-  for (const [re, text] of RULES) if (re.test(e.detail)) return text
-  return e.status >= 500 ? 'Algo falló en el servidor' : 'No se pudo hacer'
+  const es = e.original
+  if (/otra terminal/.test(es)) return m('otraTerminal')
+  if (/descarté el pedido/.test(es)) return m('descarte')
+  if (e.status === 401 && /abrí la escritura/.test(es)) return m('escrituraCerrada')
+  if (e.status === 429) return e.retryAfter ? m('demasiadasEn', { s: e.retryAfter }) : m('demasiadas')
+  if (e.status === 502) return m('noRespondieron')
+  if (e.status === 401) return m('sesionVencio')
+  for (const [re, key] of RULES) if (re.test(es)) return m(key)
+  return e.status >= 500 ? m('servidor') : m('noSePudo')
 }
 
 /** Aviso de la hoja cuando cerrar se lleva más que la terminal. */
 export function notaCierre(p: Pick<TerminalPreview, 'cierra' | 'tab' | 'workspace'>): string {
-  if (p.cierra === 'pestana') return `Es la única terminal de su pestaña: se cierra la pestaña${p.tab ? ` «${p.tab}»` : ''} entera.`
-  if (p.cierra === 'espacio') return `Es la única terminal del workspace: se cierra el workspace${p.workspace ? ` «${p.workspace}»` : ''} entero.`
+  if (p.cierra === 'pestana') return t(p.tab ? 'compartido.terminales.nota.pestanaNombre' : 'compartido.terminales.nota.pestana', { nombre: p.tab ?? '' })
+  if (p.cierra === 'espacio') return t(p.workspace ? 'compartido.terminales.nota.espacioNombre' : 'compartido.terminales.nota.espacio', { nombre: p.workspace ?? '' })
   return ''
 }
 
@@ -74,11 +85,13 @@ const INVISIBLE_ALL = new RegExp(PROHIBIDO, 'gu')
 /** Réplica de la validación del servidor para avisar antes de abrir el PIN; el servidor decide. */
 export function validarComando(raw: string): string | null {
   const text = raw.normalize('NFC')
-  if (!text) return 'Escribí un comando'
-  if (text.length > MAX_COMANDO) return `Máximo ${MAX_COMANDO} caracteres`
-  if (INVISIBLE.test(text)) return 'El comando tiene caracteres no permitidos (saltos de línea, tabulaciones, invisibles o espacios raros)'
-  if (text !== text.trim() || !text.trim()) return 'Sin espacios al principio ni al final'
-  if (text.startsWith('-')) return 'No puede empezar con -'
+  if (!text) return t('compartido.terminales.comando.vacio')
+  if (text.length > MAX_COMANDO) return t('compartido.terminales.comando.largo', { max: MAX_COMANDO })
+  if (INVISIBLE.test(text)) return t('compartido.terminales.comando.prohibido')
+  if (text !== text.trim() || !text.trim()) return t('compartido.terminales.comando.espacios')
+  if (text.startsWith('-')) return t('compartido.terminales.comando.guion')
+  // Con `\` al final el Enter agrega una línea en vez de mandar el comando.
+  if (text.endsWith('\\')) return t('compartido.terminales.comando.barra')
   return null
 }
 

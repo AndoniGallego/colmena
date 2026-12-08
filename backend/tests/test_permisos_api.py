@@ -404,3 +404,70 @@ def test_decidir_inexistente_da_el_error_propio_y_no_el_del_catch_all(cliente):
     assert r.status_code in (404, 409)
     assert r.json() != {"detail": "Not Found"}
     assert cliente.post("/api/permisos/interruptor", json={}).json() == {"detail": "Not Found"}
+
+
+def test_ajustes_get_origen_config(cliente, cfg):
+    cfg.permisos = {"desde_app": True, "espera": 90}
+    assert cliente.get("/api/permisos/ajustes").json() == {"desde_app": True, "origen": "config", "espera": 90}
+
+
+def test_ajustes_get_origen_app_manda_sobre_config(cliente, app, cfg):
+    cfg.permisos = {"desde_app": True}
+    app.state.state.set_permisos_desde_app(False)
+    assert cliente.get("/api/permisos/ajustes").json() == {"desde_app": False, "origen": "app", "espera": 120}
+
+
+def test_ajustes_get_pide_sesion(cliente_sin_login):
+    assert cliente_sin_login.get("/api/permisos/ajustes").status_code == 401
+
+
+def test_ajustes_put_prender_con_pin(cliente, app, cfg):
+    cfg.permisos = {}
+    r = cliente.put("/api/permisos/ajustes", json={"desde_app": True, "pin": PIN})
+    assert r.status_code == 200 and r.json() == {"desde_app": True, "origen": "app", "espera": 120}
+    assert app.state.state.permisos_desde_app() is True
+
+
+@pytest.mark.parametrize("pin", [None, "00000000"])
+def test_ajustes_put_prender_sin_pin_valido_403_no_persiste(cliente, app, pin):
+    r = cliente.put("/api/permisos/ajustes", json={"desde_app": True, "pin": pin})
+    assert r.status_code == 403 and r.json() == {"detail": "PIN incorrecto"}
+    assert app.state.state.permisos_desde_app() is None
+
+
+def test_ajustes_put_exceso_429_retry_after(cliente, app):
+    rs = [cliente.put("/api/permisos/ajustes", json={"desde_app": True, "pin": "00000000"}) for _ in range(12)]
+    r429 = next(r for r in rs if r.status_code == 429)
+    assert int(r429.headers["Retry-After"]) > 0 and app.state.state.permisos_desde_app() is None
+
+
+def test_ajustes_put_apagar_sin_pin(cliente, app, cfg):
+    cfg.permisos = {"desde_app": True}
+    r = cliente.put("/api/permisos/ajustes", json={"desde_app": False})
+    assert r.status_code == 200 and r.json()["desde_app"] is False and r.json()["origen"] == "app"
+    assert app.state.state.permisos_desde_app() is False
+
+
+@pytest.mark.parametrize("cuerpo", [{"desde_app": "true", "pin": PIN}, {"desde_app": 1, "pin": PIN}, {"pin": PIN}, ["x"]])
+def test_ajustes_put_no_bool_422_sin_eco_del_pin(cliente, app, cuerpo):
+    r = cliente.put("/api/permisos/ajustes", json=cuerpo)
+    assert r.status_code == 422 and PIN not in r.text
+    assert app.state.state.permisos_desde_app() is None
+
+
+def test_ajustes_put_aplica_al_pedido_siguiente(cliente, app, cfg):
+    cfg.permisos = {"desde_app": False}
+    app.state.permisos.realpath = lambda p: p
+    cliente.get("/api/board")
+    assert cliente.portal.call(app.state.permisos.atender, pr(), "w1:p1", FakeConexion()) is None
+    assert cliente.put("/api/permisos/ajustes", json={"desde_app": True, "pin": PIN}).status_code == 200
+    p = cliente.portal.call(app.state.permisos.atender, pr(tool_use_id="t2"), "w1:p1", FakeConexion())
+    assert p is not None and p.estado == "abierto"
+
+
+def test_ajustes_put_emite_sse(cliente, app, monkeypatch):
+    eventos = []
+    monkeypatch.setattr(app.state.hub, "_offer", lambda q, item: eventos.append(item))
+    app.state.hub.subscribers.add(object())
+    cliente.put("/api/permisos/ajustes", json={"desde_app": False})
+    assert ("permisos_ajustes", {"desde_app": False, "origen": "app", "espera": 120}) in eventos

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it, vi } from 'vitest'
@@ -43,6 +44,7 @@ vi.mock('../state/entornos', () => ({
   cargarEntornos: vi.fn(),
   refrescarTuneles: vi.fn(),
   abrirEntorno: vi.fn(),
+  abrirEnNavegador: vi.fn(),
   abrirPuerto: vi.fn(),
   cerrarEntorno: vi.fn(),
   cambiarNotebook: vi.fn(),
@@ -109,6 +111,18 @@ describe('EntornosView', () => {
     const html = await render()
     expect(html).toMatch(/class="[^"]*btn btn-primary[^"]*"/)
     expect(html).toContain('Conectar')
+  })
+
+  it('en la app ofrece abrir el entorno en el Navegador de Colmena', async () => {
+    Object.assign(estado, base())
+    const html = await render()
+    expect(html).toContain('Abrir en el Navegador de Colmena')
+  })
+
+  it('fuera de la app no ofrece el Navegador de Colmena', async () => {
+    Object.assign(estado, base(), { enPrograma: false })
+    const html = await render()
+    expect(html).not.toContain('Abrir en el Navegador de Colmena')
   })
 
   it('desconectando deshabilita el botón', async () => {
@@ -298,5 +312,13 @@ describe('EntornosView', () => {
     expect(html).not.toContain('No hay entornos corriendo en la notebook')
     Object.assign(estado, { error: '', cargando: false, lista: [] })
     expect(await render()).toContain('No hay entornos corriendo en la notebook')
+  })
+
+  it('.en-nombre corta palabras largas y se queda en 2 líneas', () => {
+    const css = readFileSync('src/components/EntornosView.vue', 'utf8')
+    const regla = /\.en-nombre\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(regla).toMatch(/overflow-wrap:\s*anywhere/)
+    expect(regla).toMatch(/-webkit-line-clamp:\s*2/)
+    expect(regla).toMatch(/overflow:\s*hidden/)
   })
 })

@@ -3,7 +3,7 @@ import { alPerderSesion, pedir, pedirCrudo, request } from './cliente'
 import { getUsoLimites } from './usoPlanApi'
 import { listarMudanza } from './mudanzaApi'
 import { ApiError } from './types'
-import { SE_CORTO } from '../lib/errores'
+import { seCorto } from '../lib/errores'
 import { isWorking } from '../lib/update'
 
 const resp = (status: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status })
@@ -45,8 +45,8 @@ describe('clientes por área: 401 lleva al PIN', () => {
 })
 
 describe('errores de red', () => {
-  it('pedir convierte la red caída en ApiError(0, SE_CORTO)', async () => {
-    await expect(pedir('/x', {}, { f: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) })).rejects.toMatchObject({ status: 0, detail: SE_CORTO })
+  it('pedir convierte la red caída en ApiError(0, seCorto())', async () => {
+    await expect(pedir('/x', {}, { f: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) })).rejects.toMatchObject({ status: 0, detail: seCorto() })
   })
   it('pedirCrudo deja el TypeError tal cual (quien distingue "sin conexión")', async () => {
     await expect(pedirCrudo('/x', {}, { f: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')) })).rejects.toBeInstanceOf(TypeError)

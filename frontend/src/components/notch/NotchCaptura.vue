@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import type { TipoNota } from '../../api/types'
 import { mensajeError } from '../../lib/errores'
@@ -7,10 +8,9 @@ import { crearNota } from '../../state/notas'
 
 const emit = defineEmits<{ guardada: [r: { tipo: TipoNota; sinConexion: boolean }]; cerrar: [] }>()
 
-const SIN_CONEXION = 'sin conexión, la guardo cuando vuelva'
-const TIPOS: { tipo: TipoNota; etiqueta: string }[] = [
-  { tipo: 'apunte', etiqueta: 'Apunte' },
-  { tipo: 'recordatorio', etiqueta: 'Para hacer' },
+const TIPOS: { tipo: TipoNota; etiqueta: () => string }[] = [
+  { tipo: 'apunte', etiqueta: () => t('terminales.notas.apunte') },
+  { tipo: 'recordatorio', etiqueta: () => t('terminales.notas.paraHacer') },
 ]
 
 const tipo = ref<TipoNota>('recordatorio')
@@ -24,8 +24,8 @@ function enfocar() {
   campo.value?.focus({ preventScroll: true })
 }
 
-function elegir(t: TipoNota) {
-  tipo.value = t
+function elegir(tp: TipoNota) {
+  tipo.value = tp
   error.value = ''
   enfocar()
 }
@@ -45,14 +45,14 @@ async function guardar() {
     await crearNota(nota)
   } catch (e) {
     if (!esSinRed(e)) {
-      error.value = mensajeError(e, 'No pude guardar la nota. Probá de nuevo.')
+      error.value = mensajeError(e, t('notch.captura.noPude'))
       enviando.value = false
       enfocar()
       return
     }
     encolar(nota)
     sinConexion = true
-    aviso.value = SIN_CONEXION
+    aviso.value = t('notch.app.sinConexionGuardo')
   }
   texto.value = ''
   emit('guardada', { tipo: nota.tipo, sinConexion })
@@ -85,23 +85,23 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="campo">
-    <div class="tipos" role="group" aria-label="Tipo de nota">
+    <div class="tipos" role="group" :aria-label="t('terminales.notas.tipoDeNota')">
       <button
-        v-for="t in TIPOS"
-        :key="t.tipo"
+        v-for="op in TIPOS"
+        :key="op.tipo"
         type="button"
-        :aria-pressed="tipo === t.tipo"
+        :aria-pressed="tipo === op.tipo"
         @mousedown.prevent
-        @click="elegir(t.tipo)"
-      >{{ t.etiqueta }}</button>
+        @click="elegir(op.tipo)"
+      >{{ op.etiqueta() }}</button>
     </div>
     <textarea
       ref="campo"
       v-model="texto"
       rows="2"
       maxlength="4000"
-      aria-label="Texto de la nota"
-      placeholder="Anotá algo…"
+      :aria-label="t('terminales.notas.textoDeNota')"
+      :placeholder="t('terminales.notas.phApunteCelu')"
       enterkeyhint="done"
       :readonly="enviando"
       @keydown="onKey"
@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
     />
     <p v-if="error" class="cap-msg cap-error" role="alert">{{ error }}</p>
     <p v-else-if="aviso" class="cap-msg cap-aviso" role="status">{{ aviso }}</p>
-    <div class="campo-pie"><span><kbd>Enter</kbd> guarda · <kbd>Esc</kbd> cierra</span></div>
+    <div class="campo-pie"><span><kbd>{{ t('notch.captura.enter') }}</kbd> {{ t('notch.captura.guarda') }} · <kbd>{{ t('notch.captura.esc') }}</kbd> {{ t('notch.captura.cierra') }}</span></div>
   </div>
 </template>
 

@@ -16,6 +16,7 @@ from orquestador.enchufe.base import NoDisponible, NoExiste, TerminalesError, Ti
 from orquestador.enchufe.guardian import FotoVivo
 from orquestador.enchufe.ids import es_guardian, tipo_de_id
 from orquestador.hardening import MARCA_ORIGEN
+from orquestador.idiomas import idioma_de, traducir
 
 MAX_POR_SESION = 3
 MAX_TOTAL = 8
@@ -180,7 +181,11 @@ async def atender(
     canal = None
     auditoria: AcumuladorAuditoriaVivo | None = None
 
+    idioma = idioma_de(websocket)
+
     async def _enviar(payload: dict) -> None:
+        if idioma != "es" and isinstance(payload.get("mensaje"), str):
+            payload = {**payload, "mensaje": traducir(payload["mensaje"], idioma)}
         await websocket.send_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
     async def _error(codigo: str, mensaje: str, close: int) -> None:

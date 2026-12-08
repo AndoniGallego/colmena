@@ -58,7 +58,7 @@ describe('state/diffComentarios', () => {
     s.setComentariosApi(api)
     s.agregar('s1', base)
     expect(await s.mandar('s1')).toBe(false)
-    expect(s.faseDe('s1')).toEqual({ fase: 'error', error: 'cayó' })
+    expect(s.faseDe('s1')).toEqual({ fase: 'error', error: 'cayó', original: 'cayó' })
     expect(s.pendientes('s1')).toHaveLength(1)
     expect(await s.mandar('s1')).toBe(true)
     expect(api.mock.calls[0][1].id).toBe(api.mock.calls[1][1].id)
@@ -77,6 +77,17 @@ describe('state/diffComentarios', () => {
     s.agregar('s1', base)
     await s.mandar('s1')
     expect(api.mock.calls[0][1].id).not.toBe(api.mock.calls[1][1].id)
+  })
+
+  it('"Ya se mandó" traducido al inglés también cuenta como éxito y guarda el original', async () => {
+    const s = await fresco()
+    s.setComentariosApi(vi.fn().mockRejectedValue(new s.ApiError(409, 'Already sent', null, [], false, undefined, undefined, 'Ya se mandó ese mensaje')))
+    s.agregar('s1', base)
+    expect(await s.mandar('s1')).toBe(true)
+    s.setComentariosApi(vi.fn().mockRejectedValue(new s.ApiError(409, 'The session is no longer open', null, [], false, undefined, undefined, 'La sesión ya no está abierta')))
+    s.agregar('s1', base)
+    expect(await s.mandar('s1')).toBe(false)
+    expect(s.faseDe('s1')).toMatchObject({ error: 'The session is no longer open', original: 'La sesión ya no está abierta' })
   })
 
   it('"Ya se mandó" (409) cuenta como éxito; otro 409 no', async () => {

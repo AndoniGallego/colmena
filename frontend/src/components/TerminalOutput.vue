@@ -2,6 +2,7 @@
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
 import { clavesDeLineas, nuevoReusoClaves, type AnsiLine, type AnsiSpan } from '../lib/ansi'
 import { CLAVES, guardarTexto, leerTexto } from '../lib/storage'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ lines: AnsiLine[]; truncado: boolean }>()
@@ -73,14 +74,14 @@ defineExpose({ toBottom })
 
 <template>
   <div class="tout-wrap">
-    <div ref="scroller" class="tout" tabindex="0" role="log" aria-label="Salida de la terminal" data-noswipe @scroll.passive="onScroll">
-      <p v-if="truncado" class="cut mono">… salida recortada: se muestran las últimas líneas</p>
-      <div v-if="!lines.length" class="empty mono">Sin salida todavía</div>
+    <div ref="scroller" class="tout" tabindex="0" role="log" :aria-label="t('terminales.salida.aria')" data-noswipe @scroll.passive="onScroll">
+      <p v-if="truncado" class="cut mono">{{ t('terminales.salida.recortada') }}</p>
+      <div v-if="!lines.length" class="empty mono">{{ t('terminales.salida.vacia') }}</div>
       <pre v-else class="tpre" :class="{ wrap }"><Linea v-for="(line, i) in lines" :key="claves[i]" :line="line" /></pre>
     </div>
-    <button type="button" class="wrapbtn" :aria-pressed="wrap" @click="toggleWrap"><Icon name="list" :size="13" /><span>Ajustar líneas</span></button>
+    <button type="button" class="wrapbtn" :aria-pressed="wrap" @click="toggleWrap"><Icon name="list" :size="13" /><span>{{ t('terminales.salida.ajustar') }}</span></button>
     <Transition name="jump">
-      <button v-if="showJump" type="button" class="jump" aria-label="Ir al final" @click="toBottom"><Icon name="down" :size="16" /></button>
+      <button v-if="showJump" type="button" class="jump" :aria-label="t('terminales.salida.irAlFinal')" @click="toBottom"><Icon name="down" :size="16" /></button>
     </Transition>
   </div>
 </template>
@@ -121,7 +122,7 @@ defineExpose({ toBottom })
   height: 26px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-2);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: var(--sombra-aro-2);
@@ -144,8 +145,8 @@ defineExpose({ toBottom })
   border-radius: var(--r-circulo);
   display: grid;
   place-items: center;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: var(--shadow-pop);
 }
 .jump-enter-active { transition: transform 0.4s var(--spring), opacity 0.2s; }

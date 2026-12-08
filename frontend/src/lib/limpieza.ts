@@ -1,6 +1,6 @@
 import type { LimpiezaBloqueo, LimpiezaItem, LimpiezaPreviewItem, LimpiezaRazon } from '../api/types'
 
-import { plural } from './formato'
+import { t } from '../i18n'
 
 export const DIAS_MIN = 1
 export const DIAS_MAX = 30
@@ -11,16 +11,16 @@ export const itemKey = (i: { tipo: string; target_id: string }) => `${i.tipo}:${
 export const clampDias = (n: number) => Math.min(DIAS_MAX, Math.max(DIAS_MIN, Math.round(Number.isFinite(n) ? n : DIAS_MIN)))
 
 export function razonLabel(r: LimpiezaRazon): string {
-  if (r.tipo === 'quieto') return `quieta hace ${plural(r.dias, 'día', 'días')}`
-  if (r.tipo === 'sin_claude') return `sin Claude · ${plural(r.dias, 'día', 'días')} sin cambios`
-  return `rama mergeada · ${r.rama}`
+  if (r.tipo === 'quieto') return t('secciones.limpieza.razonQuieta', { n: r.dias }, r.dias)
+  if (r.tipo === 'sin_claude') return t('secciones.limpieza.razonSinClaude', { n: r.dias }, r.dias)
+  return t('secciones.limpieza.razonMergeada', { rama: r.rama })
 }
 
 export const razonIcon = (r: LimpiezaRazon): 'pulse' | 'terminal' | 'check' => (r.tipo === 'quieto' ? 'pulse' : r.tipo === 'sin_claude' ? 'terminal' : 'check')
 
-export const bloqueoLabel = (b: LimpiezaBloqueo): string => (b === 'corriendo' ? 'Tiene un proceso corriendo' : 'Tiene una respuesta sin leer')
+export const bloqueoLabel = (b: LimpiezaBloqueo): string => (b === 'corriendo' ? t('secciones.limpieza.bloqueoProceso') : t('secciones.limpieza.bloqueoSinLeer'))
 
-export const chipLabel = (n: number) => (n === 1 ? '1 sesión quieta' : `${n} sesiones quietas`)
+export const chipLabel = (n: number) => t('compartido.limpieza.chip', n)
 
 export const selectable = (i: LimpiezaItem) => i.bloqueado === null
 
@@ -55,13 +55,13 @@ export function marcasIniciales(items: LimpiezaItem[], preseleccion?: string[] |
 export function motivoRevision(p: LimpiezaPreviewItem): string | null {
   if (p.bloqueantes.length || (p.preview && p.preview.bloqueantes.length)) {
     const only = [...p.bloqueantes, ...(p.preview?.bloqueantes ?? [])].every((b) => b.status === 'unknown')
-    return only ? 'No sé si está trabajando' : 'Está trabajando'
+    return only ? t('secciones.limpieza.motivoNoSe') : t('secciones.limpieza.motivoTrabajando')
   }
   if (p.error || !p.preview) {
-    const e = p.error.toLowerCase()
-    if (!e) return 'Cambió'
-    if (e.includes('cambi')) return 'Cambió'
-    if (e.includes('ya no está')) return 'Ya no está'
+    const e = (p.errorOriginal ?? p.error).toLowerCase()
+    if (!e) return t('secciones.limpieza.motivoCambio')
+    if (e.includes('cambi')) return t('secciones.limpieza.motivoCambio')
+    if (e.includes('ya no está')) return t('secciones.limpieza.motivoYaNoEsta')
     return p.error
   }
   return null

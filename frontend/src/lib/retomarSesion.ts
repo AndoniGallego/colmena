@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import { validarNombreNueva } from './nuevaTerminal'
 
 export type SesionVieja = {
@@ -29,10 +30,10 @@ export function filtrarSesionesViejas(lista: SesionVieja[], q: string): SesionVi
 }
 
 export function mensajeErrorRetomar(status: number, detail: string): string {
-  if (status === 429) return 'Llegaste al tope de pestañas por hora'
-  if (status === 409 && detail.toLowerCase().includes('abierta')) return 'Esa sesión ya está abierta en el tablero'
-  if (status === 400 || status === 404) return 'Esa sesión ya no se puede retomar'
-  return 'No pude retomarla'
+  if (status === 429) return t('hojas.retomarLib.tope')
+  if (status === 409 && detail.toLowerCase().includes('abierta')) return t('hojas.retomarLib.yaAbierta')
+  if (status === 400 || status === 404) return t('hojas.retomarLib.noSePuede')
+  return t('hojas.retomarLib.noPude')
 }
 
 export function armarCuerpoRetomar(

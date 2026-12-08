@@ -3,6 +3,7 @@ import type { PedidoPestana, PedidoPestanaCierre } from '../api/types'
 import {
   PEDIDO_ID_RE,
   botonPedidoPestana,
+  pedidoNoLanzable,
   conteoCierre,
   ariaAceptarPedidoPestana,
   ariaRechazarPedidoPestana,
@@ -89,7 +90,8 @@ describe('lib/pedidosPestana: cierre', () => {
     expect(tituloPedidoPestana(cierre('sesion'))).toBe('Cerrar sesión')
     expect(tituloPedidoPestana(cierre('pestana'))).toBe('Cerrar pestaña')
     expect(tituloPedidoPestana(cierre('tarjeta'))).toBe('Cerrar tarjeta')
-    expect(tituloPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Trabajador Cursor')
+    expect(tituloPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Obrera Cursor')
+    expect(tituloPedidoPestana({ ...abrirBase, accion: 'cursor', cursor: { ia: 'codex' } })).toBe('Obrera Codex')
     expect(tituloPedidoPestana({ ...abrirBase, accion: 'cerrar' })).toBe('Cerrar terminal')
     const tab = { nombre: 'a', tipo: 'terminal' as const, carpeta: '/x' }
     expect(tituloPedidoPestana({ ...abrirBase, pestanas: [tab, tab] })).toBe('Abrir pestañas')
@@ -140,8 +142,16 @@ describe('lib/pedidosPestana: dónde y aria de un cierre', () => {
     expect(ariaAceptarPedidoPestana(cierre('pestana'))).toBe('Cerrar la pestaña')
     expect(ariaAceptarPedidoPestana(cierre('sesion'), trab)).toBe('Cerrar la sesión igual')
     expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cerrar' })).toBe('Cerrar la terminal')
-    expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Lanzar el trabajador Cursor')
+    expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Lanzar la Obrera Cursor')
+    expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cursor', cursor: { ia: 'gemini' } })).toBe('Lanzar la Obrera Gemini')
     expect(ariaAceptarPedidoPestana(abrirBase)).toBe('Abrir pestaña')
+  })
+  it('un pedido de IA desconocida se titula así y no se puede lanzar', () => {
+    const p = { ...abrirBase, accion: 'cursor' as const, cursor: { iaDesconocida: 'zzz' } }
+    expect(tituloPedidoPestana(p)).toBe('Obrera zzz (desconocida)')
+    expect(pedidoNoLanzable(p)).toBe(true)
+    expect(pedidoNoLanzable({ ...abrirBase, accion: 'cursor', cursor: { ia: 'codex' } })).toBe(false)
+    expect(pedidoNoLanzable(abrirBase)).toBe(false)
   })
   it('aria del No dice a qué', () => {
     expect(ariaRechazarPedidoPestana(cierre('tarjeta'))).toBe('No cerrar')
@@ -153,8 +163,8 @@ describe('lib/pedidosPestana: dónde y aria de un cierre', () => {
 describe('tarea sin ticket: sesión en copia aparte', () => {
   const copia: PedidoPestana = { ...abrirBase, accion: 'tarea', tarea: { base: 'mi_rama', rama: 'copia/x-1abc', origen_rama: 'feature/o' } }
   it('se distingue de la tarea de un ticket', () => {
-    expect(tituloPedidoPestana(copia)).toBe('Sesión en copia aparte')
-    expect(tituloPedidoPestana({ ...copia, tarea: { ticket: 'SITE-1' } })).toBe('Tarea de ticket')
+    expect(tituloPedidoPestana(copia)).toBe('Obrera Claude en copia aparte')
+    expect(tituloPedidoPestana({ ...copia, tarea: { ticket: 'SITE-1' } })).toBe('Obrera Claude de ticket')
     expect(ariaAceptarPedidoPestana(copia)).toBe('Crear la copia aparte')
     expect(ariaRechazarPedidoPestana(copia)).toBe('No crear la copia')
     expect(botonPedidoPestana(copia)).toBe('Crear')

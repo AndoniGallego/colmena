@@ -256,3 +256,73 @@ def test_presencia_needs_session_and_origin(pclient, cfg, tmp_path, handoffs, en
                      digests=digests, dist=tmp_path / "nodist", handoffs_dir=handoffs, enchufe=enchufe)
     with TestClient(app, base_url="https://testserver", headers=ORIGIN, client=("127.0.0.1", 5000)) as anon:
         assert anon.post("/api/presencia", json={"visible": True, "device": DEV}).status_code == 401
+
+
+FCM_PC = "https://fcm.googleapis.com/fcm/send/pc-123"
+
+
+def test_endpoints_visibles_solo_de_dispositivos_vigentes(pres, clock):
+    pres.connect(DEV)
+    pres.connect("celu-bbbbbbbb")
+    pres.report(DEV, True, endpoint=FCM_PC)
+    pres.report("celu-bbbbbbbb", False, endpoint=APPLE)
+    assert pres.endpoints_visibles() == {FCM_PC}
+    clock.now += TTL + 1
+    assert pres.endpoints_visibles() == set()
+
+
+def test_desconectar_olvida_el_endpoint(pres):
+    pres.connect(DEV)
+    pres.report(DEV, True, endpoint=FCM_PC)
+    pres.disconnect(DEV)
+    assert pres.endpoints_visibles() == set()
+
+
+def test_visible_sin_endpoint_no_suma_nada(pres):
+    pres.connect(DEV)
+    pres.report(DEV, True)
+    assert pres.present() and pres.endpoints_visibles() == set()
+
+
+def test_presencia_endpoint_guarda_el_push(pclient):
+    c, push, _hub = pclient
+    push.presencia.connect(DEV)
+    assert c.post("/api/presencia", json={"visible": True, "device": DEV, "endpoint": FCM_PC}).status_code == 200
+    assert push.presencia.endpoints_visibles() == {FCM_PC}
+    c.post("/api/presencia", json={"visible": True, "device": DEV, "endpoint": "https://evil.example/x"})
+    assert push.presencia.endpoints_visibles() == set()
+    assert c.post("/api/presencia", json={"visible": True, "device": DEV, "endpoint": "h" * 1025}).status_code == 422
+
+
+def mirando_con(service, endpoint):
+    service.presencia.connect(DEV)
+    service.presencia.report(DEV, True, endpoint=endpoint)
+
+
+def test_dispatch_mr_manda_al_celu_aunque_la_pc_este_mirando(svc):
+    service, sender = svc
+    sub(service)
+    sub(service, FCM_PC, texto=False)
+    mirando_con(service, FCM_PC)
+    assert asyncio.run(service.dispatch_mr("MR !12", "Falló el pipeline", "12:34")) == 1
+    assert [m["body"] for m in sender.sent] == ["Falló el pipeline"]
+    [e] = service.avisos.items
+    assert (e["entregado"], e["motivo"]) == (True, "")
+
+
+def test_dispatch_mr_endpoint_desconocido_no_frena(svc):
+    service, sender = svc
+    sub(service)
+    sub(service, FCM_PC)
+    mirando_con(service, None)
+    assert asyncio.run(service.dispatch_mr("MR !12", "Falló", "12:34")) == 2
+
+
+def test_dispatch_mr_unico_destino_mirando_queda_en_la_app(svc):
+    service, sender = svc
+    sub(service, FCM_PC)
+    mirando_con(service, FCM_PC)
+    assert asyncio.run(service.dispatch_mr("MR !12", "Falló", "12:34")) == 0
+    assert sender.sent == []
+    [e] = service.avisos.items
+    assert (e["entregado"], e["motivo"]) == (False, "en la app")

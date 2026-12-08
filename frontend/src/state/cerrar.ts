@@ -1,4 +1,5 @@
 import { reactive, watch } from 'vue'
+import { t as tr } from '../i18n'
 import { ApiError, type CopiaCierre, type CloseBlocker, type Guardado, type GuardadoAccion, type ClosePreview, type CloseSession, type CloseTipo } from '../api/types'
 import { closeBody, soloUnknown } from '../lib/cerrar'
 import { newId } from '../lib/reply'
@@ -6,7 +7,7 @@ import { haptic } from '../motion'
 import { armarCuerpoRetomar, mensajeErrorRetomar } from '../lib/retomarSesion'
 import { accionGuardado, ALREADY_DONE, boardState, executeClose, guardados, postBorrarCopia, postSesionesViejasRetomar, previewClose } from './app'
 import { avisarAccion } from './avisoAccion'
-import { SE_CORTO, detalleApi } from '../lib/errores'
+import { seCorto, detalleApi } from '../lib/errores'
 
 export interface CloseTarget {
   tipo: CloseTipo
@@ -107,14 +108,14 @@ function avisarVolverAAbrir(sesiones: CloseSession[], grupoId: string, nombreTar
         if (GRUPO_RE.test(out.espacio_id)) grupo = out.espacio_id
         hechas++
       } catch (e) {
-        avisarAccion({ texto: e instanceof ApiError ? mensajeErrorRetomar(e.status, e.detail) : 'No pude retomarla' })
+        avisarAccion({ texto: e instanceof ApiError ? mensajeErrorRetomar(e.status, e.original) : tr('compartido.cerrar.noRetomar') })
       }
     }
-    if (hechas) avisarAccion({ texto: hechas === 1 ? 'Sesión reabierta' : `${hechas} sesiones reabiertas` })
+    if (hechas) avisarAccion({ texto: tr('compartido.cerrar.reabiertas', hechas) })
   }
   avisarAccion({
-    texto: lista.length === 1 ? 'Sesión cerrada' : `${lista.length} sesiones cerradas`,
-    accion: { label: 'Volver a abrir', hacer: () => void retomar() },
+    texto: tr('compartido.cerrar.cerradas', lista.length),
+    accion: { label: tr('compartido.cerrar.volverAbrir'), hacer: () => void retomar() },
     ms: VOLVER_MS,
   })
 }
@@ -123,7 +124,7 @@ function finish(sesiones: CloseSession[], aviso?: string, copias: CopiaCierre[] 
   const t = close.target
   if (!t) return
   haptic([12, 40, 20])
-  close.listoTxt = aviso || (sesiones.length ? '' : t.tipo === 'tab' ? 'Tab cerrado' : 'Workspace cerrado')
+  close.listoTxt = aviso || (sesiones.length ? '' : t.tipo === 'tab' ? tr('compartido.cerrar.tabCerrado') : tr('compartido.cerrar.workspaceCerrado'))
   close.sesiones = sesiones
   close.copias = copias.map((c) => ({ ...c, estado: 'pendiente' as const, error: '' }))
   close.phase = 'done'
@@ -148,14 +149,14 @@ export async function confirmClose(sinGuardar = false, forzar = false): Promise<
   } catch (e) {
     if (!(e instanceof ApiError)) {
       close.phase = 'ready'
-      close.notice = SE_CORTO
+      close.notice = seCorto()
       return
     }
     if (e.status === 401) return dismissClose()
     if (e.status === 409 && ALREADY_DONE.test(e.detail)) return finish([])
     if (e.status === 404) {
       close.phase = 'gone'
-      close.error = 'Ya no está abierto'
+      close.error = tr('compartido.cerrar.yaNoAbierto')
       return
     }
     close.phase = 'ready'
@@ -183,14 +184,14 @@ function applyLote(g: Guardado) {
   if (!target) {
     // lote descartado sin targets (otro dispositivo lo resolvió por otro camino): no seguir esperando
     close.phase = 'ready'
-    close.notice = 'Ese cierre ya se resolvió: revisalo de nuevo'
+    close.notice = tr('compartido.cerrar.yaResuelto')
     void loadPreview()
     return
   }
   if (target.estado === 'cerrado') return finish(target.sesiones, undefined, target.copias)
   if (target.estado === 'cancelado') return dismissClose()
   close.phase = 'ready'
-  close.notice = target.error || 'No se pudo cerrar: revisalo de nuevo'
+  close.notice = target.error || tr('compartido.cerrar.noSePudo')
   void loadPreview()
 }
 

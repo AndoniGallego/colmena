@@ -82,6 +82,10 @@ class NoTomado(TerminalesError):
     pass
 
 
+class Ocupada(TerminalesError):
+    pass
+
+
 class Tiempo(TerminalesError):
     def __init__(self, *args, listo_conocido: bool = False):
         super().__init__(*args)

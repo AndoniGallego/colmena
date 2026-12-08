@@ -21,6 +21,9 @@ KIT_DIR = REPO_ROOT / "kit"
 _LINEA_CONFIG = re.compile(r"^\s*(?:export\s+)?(ANDOKIT_[A-Z_]+)=(.*)$")
 
 
+HOST_NATIVO = "com.anthropic.claude_code_browser_extension.json"
+
+
 class KitInvalido(Exception):
     pass
 
@@ -36,6 +39,9 @@ class Destinos:
     state: Path
     no_reload: bool
     repo_viejo: Path
+    # Navegador de Colmena: perfil propio de Chrome y manifiesto del host nativo de Claude in Chrome.
+    chrome_perfil: Path
+    chrome_host: Path
 
 
 @dataclass(frozen=True)
@@ -112,6 +118,9 @@ def destinos(env: Mapping[str, str], home: Path, kit_dir: Path) -> Destinos:
         state=ruta("ANDOKIT_STATE_DIR", home / ".local" / "state" / "andokit"),
         no_reload=bool(vals.get("ANDOKIT_NO_RELOAD")),
         repo_viejo=ruta("ANDOKIT_REPO_VIEJO", home / "Proyectos" / "andokit"),
+        chrome_perfil=ruta("ANDOKIT_CHROME_PERFIL", home / ".local" / "share" / "colmena" / "chrome"),
+        chrome_host=ruta("ANDOKIT_CHROME_HOST", home / ".config" / "google-chrome" / "NativeMessagingHosts"
+                         / HOST_NATIVO),
     )
 
 
@@ -130,7 +139,7 @@ def items_kit(kit_dir: Path, d: Destinos) -> list[Item]:
     ]
     items += [
         Item(f, d.rules / f.name, "rules")
-        for f in sorted((kit_dir / "reglas").glob("*/*.md"))
+        for f in sorted((kit_dir / "reglas" / "trabajo").glob("*.md"))
     ]
     items += [
         Item(f, d.hooks / f.name, "hooks")
@@ -251,6 +260,17 @@ _STATUSLINE = "andokit-statusline"
 
 def hooks_deseados(hooks_dir: Path) -> dict:
     return {
+        "SessionStart": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": f"{hooks_dir}/andokit-reglas-colmena.sh",
+                        "timeout": 5,
+                    }
+                ]
+            }
+        ],
         "PreToolUse": [
             {
                 "matcher": "AskUserQuestion",
@@ -395,27 +415,64 @@ def _units(
 ) -> bool:
     cambio = False
     for u in units_kit():
-        origen, destino = deploy_dir / u, d.systemd / u
-        if destino.is_file() and filecmp.cmp(origen, destino, shallow=False):
-            if modo == "check":
-                rep.lineas.append(f"OK       {destino}")
-                rep.item("unit", u, "ok")
-            continue
-        existe = os.path.lexists(destino)
-        if modo == "check":
-            rep.lineas.append(f"{'DISTINTA' if existe else 'FALTA   '} {destino}")
-            rep.drift = True
-            rep.item("unit", u, "distinta" if existe else "falta")
-            continue
-        rep.lineas.append(f"unit     {destino}")
-        if modo == "ensayo":
-            continue
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        if existe and not _respaldar(destino, "systemd", respaldo, rep):
-            continue
-        shutil.copyfile(origen, destino)
-        cambio = True
+        cambio |= _copiar_si_cambia(deploy_dir / u, d.systemd / u, "unit", u, modo, respaldo, rep)
     return cambio
+
+
+def _copiar_si_cambia(origen: Path, destino: Path, tipo: str, nombre: str, modo: str, respaldo: Path,
+                     rep: Reporte) -> bool:
+    if destino.is_file() and filecmp.cmp(origen, destino, shallow=False):
+        if modo == "check":
+            rep.lineas.append(f"OK       {destino}")
+            rep.item(tipo, nombre, "ok")
+        return False
+    existe = os.path.lexists(destino)
+    if modo == "check":
+        rep.lineas.append(f"{'DISTINTA' if existe else 'FALTA   '} {destino}")
+        rep.drift = True
+        rep.item(tipo, nombre, "distinta" if existe else "falta")
+        return False
+    rep.lineas.append(f"{tipo:<8} {destino}")
+    if modo == "ensayo":
+        return False
+    destino.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if existe and not _respaldar(destino, "systemd" if tipo == "unit" else "navegador", respaldo, rep):
+        return False
+    shutil.copyfile(origen, destino)
+    return True
+
+
+def _navegador(kit_dir: Path, d: Destinos, modo: str, respaldo: Path, rep: Reporte) -> bool:
+    """Copia el servicio colmena-chrome (sin habilitarlo ni arrancarlo) y el host nativo de Claude in Chrome
+    al perfil propio. Devuelve si cambió alguna unit (para el daemon-reload)."""
+    cambio = False
+    for unit in sorted((kit_dir / "servicios").glob("*.service")):
+        cambio |= _copiar_si_cambia(unit, d.systemd / unit.name, "unit", unit.name, modo, respaldo, rep)
+    if not (kit_dir / "servicios").is_dir():
+        return cambio
+    destino = d.chrome_perfil / "NativeMessagingHosts" / HOST_NATIVO
+    if d.chrome_host.is_file():
+        _copiar_si_cambia(d.chrome_host, destino, "navegador", HOST_NATIVO, modo, respaldo, rep)
+    else:
+        rep.lineas.append(f"INFO     no encontré el host nativo de Claude in Chrome en {d.chrome_host}: "
+                          "corré claude una vez con la extensión instalada y volvé a instalar el kit")
+        rep.item("navegador", HOST_NATIVO, "info", "sin el host nativo de origen")
+    if modo not in ("check", "ensayo"):
+        _perfil_0700(d, rep)
+    return cambio
+
+
+def _perfil_0700(d: Destinos, rep: Reporte) -> None:
+    """mkdir(mode=) solo aplica a la carpeta final y el umask lo recorta: el perfil (cookies, sesiones) va 0700.
+    Un enlace simbólico no se sigue: se avisa y no se cambian permisos de lo que apunta."""
+    if d.chrome_perfil.is_symlink():
+        rep.lineas.append(f"AVISO    {d.chrome_perfil} es un enlace simbólico: no cambié sus permisos, "
+                          "revisá a mano que el perfil de Chrome quede en 0700")
+        rep.item("navegador", "perfil", "aviso", "el perfil es un enlace simbólico")
+        return
+    for carpeta in (d.chrome_perfil, d.chrome_perfil / "NativeMessagingHosts"):
+        if carpeta.is_dir() and not carpeta.is_symlink():
+            carpeta.chmod(0o700)
 
 
 def chequear_kit(
@@ -432,6 +489,7 @@ def chequear_kit(
     _settings(d, "check", d.state / "backup", rep)
     if units:
         _units(deploy_dir, d, "check", d.state / "backup", rep)
+        _navegador(kit_dir, d, "check", d.state / "backup", rep)
     return rep
 
 
@@ -450,6 +508,8 @@ def instalar_kit(
     aplicar_links(items_kit(kit_dir, d), d, modo, rep, respaldo, kit_dir=kit_dir)
     _settings(d, modo, respaldo, rep)
     cambio = _units(deploy_dir, d, modo, respaldo, rep) if units else False
+    if units:
+        cambio |= _navegador(kit_dir, d, modo, respaldo, rep)
     if cambio and modo == "instalar" and not d.no_reload:
         if correr(["systemctl", "--user", "daemon-reload"]) != 0:
             rep.lineas.append(

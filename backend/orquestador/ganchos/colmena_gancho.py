@@ -26,6 +26,8 @@ EVENTOS = frozenset({
     "SubagentStop",
 })
 
+MODOS_VALIDOS = frozenset({"default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"})
+
 _HERRAMIENTAS = frozenset({"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"})
 _SIN_ESPERA = frozenset({"AskUserQuestion"})
 _AGENT_ID = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -164,6 +166,9 @@ def armar_mensaje(entrada: dict, environ: dict) -> dict | None:
     if evento not in EVENTOS:
         return None
 
+    if environ.get("COLMENA_OBRERA_FONDO") == "1":
+        return None
+
     origen = environ.get("COLMENA_GANCHO_ORIGEN", "global")
     if origen == "global" and environ.get("COLMENA_SESION"):
         return None
@@ -175,6 +180,9 @@ def armar_mensaje(entrada: dict, environ: dict) -> dict | None:
     for key in ("cwd", "transcript_path"):
         if key in entrada:
             datos[key] = entrada[key]
+    modo = entrada.get("permission_mode")
+    if isinstance(modo, str) and modo in MODOS_VALIDOS:
+        datos["permission_mode"] = modo
     # Claude Code lo manda solo cuando el evento viene de un subagente: el hilo principal nunca lo trae.
     # Uno inválido descarta el evento: sin el campo pasaría por uno del hilo principal.
     agente = entrada.get("agent_id")
@@ -200,6 +208,10 @@ def armar_mensaje(entrada: dict, environ: dict) -> dict | None:
                 recortado = recortado or rec
             if isinstance(entrada.get("is_interrupt"), bool):
                 datos["is_interrupt"] = entrada["is_interrupt"]
+    elif evento == "UserPromptSubmit":
+        # Solo un booleano: el texto del prompt nunca sale del gancho.
+        prompt = entrada.get("prompt")
+        datos["es_aviso_colmena"] = isinstance(prompt, str) and prompt.startswith("Colmena: ") and "<<<DATOS EXTERNOS" in prompt
     elif evento == "SessionStart":
         if "source" in entrada:
             datos["source"] = entrada["source"]

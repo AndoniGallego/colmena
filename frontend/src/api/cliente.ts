@@ -1,7 +1,8 @@
 import { ApiError, type CloseBlocker, type ConfianzaPreparar } from './types'
 import { normalizeBlockers } from './normalize'
-import { SE_CORTO } from '../lib/errores'
+import { seCorto } from '../lib/errores'
 import { tracked } from '../lib/update'
+import { idioma } from '../i18n'
 
 /**
  * Único lugar donde se hace `fetch` contra la API de Colmena (salvo el aviso de presencia, que va con
@@ -29,6 +30,15 @@ export interface OpcionesPedido {
   sinPin?: boolean
 }
 
+/** Cabecera con la que el servidor sabe en qué idioma contestar sus textos (errores, avisos). */
+export const CABECERA_IDIOMA = 'X-Colmena-Idioma'
+
+function conIdioma(h: HeadersInit | undefined): Record<string, string> {
+  const base: Record<string, string> =
+    h instanceof Headers ? Object.fromEntries(h.entries()) : Array.isArray(h) ? Object.fromEntries(h) : { ...(h ?? {}) }
+  return { ...base, [CABECERA_IDIOMA]: idioma.value }
+}
+
 let alNoAutorizado: (() => void) | null = null
 
 /** Qué hacer cuando la API contesta 401 a un cliente por área (ir al PIN). Lo registra createHttpApi. */
@@ -53,7 +63,7 @@ function normalizarConfianza(c: Record<string, unknown>): ConfianzaPreparar {
   }
 }
 
-type CuerpoError = { detail: string; bloqueantes: CloseBlocker[]; sinCuerpo: boolean; codigo?: string; confianza?: ConfianzaPreparar }
+type CuerpoError = { detail: string; bloqueantes: CloseBlocker[]; sinCuerpo: boolean; codigo?: string; confianza?: ConfianzaPreparar; original?: string }
 
 async function errorBody(res: Response, fallo: string | undefined, motivoError: boolean): Promise<CuerpoError> {
   try {
@@ -64,7 +74,8 @@ async function errorBody(res: Response, fallo: string | undefined, motivoError: 
       const extra = conf
         ? { codigo: 'requiere_confianza', confianza: normalizarConfianza(conf) }
         : body.codigo === 'confirmar_colmena' ? { codigo: 'confirmar_colmena' } : {}
-      return { detail: motivo, bloqueantes: normalizeBlockers(body.bloqueantes), sinCuerpo: false, ...extra }
+      const original = typeof body.detail_original === 'string' && typeof body.detail === 'string' ? body.detail_original : motivo
+      return { detail: motivo, bloqueantes: normalizeBlockers(body.bloqueantes), sinCuerpo: false, original, ...extra }
     }
     // El código puede venir dentro de un detail con forma de objeto ({detail: {codigo, mensaje}}).
     const dentro = body?.detail?.codigo
@@ -89,18 +100,18 @@ export async function request(path: string, init: RequestInit = {}, o: OpcionesP
   const send = (o.f ?? fetch)(path, {
     credentials: 'same-origin',
     ...init,
-    headers: init.body instanceof FormData ? init.headers : { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+    headers: conIdioma(init.body instanceof FormData ? init.headers : { 'Content-Type': 'application/json', ...(init.headers ?? {}) }),
   })
   const res = await (init.method && init.method !== 'GET' && !o.sinPin ? tracked(send) : send)
   if (!res.ok) {
     const ra = Number(res.headers?.get?.('Retry-After'))
-    const { detail, bloqueantes, sinCuerpo, codigo, confianza } = await errorBody(res, o.fallo, o.motivoError === true)
-    throw new ApiError(res.status, detail, Number.isFinite(ra) && ra > 0 ? ra : null, bloqueantes, sinCuerpo, codigo, confianza)
+    const { detail, bloqueantes, sinCuerpo, codigo, confianza, original } = await errorBody(res, o.fallo, o.motivoError === true)
+    throw new ApiError(res.status, detail, Number.isFinite(ra) && ra > 0 ? ra : null, bloqueantes, sinCuerpo, codigo, confianza, original ?? detail)
   }
   return res
 }
 
-/** Para los clientes por área: igual que `request`, más un 401 que lleva al PIN y una red caída como ApiError(0, SE_CORTO). */
+/** Para los clientes por área: igual que `request`, más un 401 que lleva al PIN y una red caída como ApiError(0, seCorto()).*/
 export async function pedir(path: string, init: RequestInit = {}, o: OpcionesPedido = {}): Promise<Response> {
   try {
     return await request(path, init, o)
@@ -109,7 +120,7 @@ export async function pedir(path: string, init: RequestInit = {}, o: OpcionesPed
       if (e.status === 401 && !o.sinPin) alNoAutorizado?.()
       throw e
     }
-    throw new ApiError(0, SE_CORTO)
+    throw new ApiError(0, seCorto())
   }
 }
 

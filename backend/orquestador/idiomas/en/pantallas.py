@@ -1,0 +1,68 @@
+"""Textos que el servidor arma en respuestas exitosas y eventos, y la pantalla muestra tal cual."""
+TEXTOS = {
+    # Subagentes (paso y descripción)
+    "Leyendo {f}": "Reading {f}",
+    "Leyendo un archivo": "Reading a file",
+    "Editando {f}": "Editing {f}",
+    "Editando un archivo": "Editing a file",
+    "Corriendo: {d}": "Running: {d}",
+    "Corriendo un comando": "Running a command",
+    "Buscando en el código": "Searching the code",
+    "Lanzando un agente": "Starting an agent",
+    "Buscando en internet": "Searching the web",
+    "Entregando el resultado": "Handing back the result",
+    "Usando {herramienta}": "Using {herramienta}",
+    "Pensando": "Thinking",
+    "Terminó": "Finished",
+    "Subagente": "Subagent",
+    # Trabas (detalle en el tablero)
+    "{herramienta} repetido {n} veces con lo mismo": "{herramienta} repeated {n} times with the same input",
+    "{comando} falló {n} veces": "{comando} failed {n} times",
+    "{herramienta} sin respuesta hace {n} min": "{herramienta} unanswered for {n} min",
+    "Sin actividad hace {n} min": "No activity for {n} min",
+    # Cierre, limpieza y guardado
+    "Cambió, revisalo de nuevo": "It changed, check it again",
+    "No pude revisarlo": "I couldn't check it",
+    "No se cerró: revisalo": "It wasn't closed: check it",
+    "No pude confirmar que se cerró: revisá el tablero": "I couldn't confirm it closed: check the board",
+    "No pude revisar la copia": "I couldn't check the copy",
+    "la terminal falló: {detalle}": "the terminal failed: {detalle}",
+    "Error inesperado en el servidor": "Unexpected server error",
+    # Copia aparte
+    "La copia ya no está": "The copy is gone",
+    "Tiene cambios sin guardar": "It has unsaved changes",
+    "La rama no está mergeada": "The branch isn't merged",
+    # Cambios
+    "No encontré la rama base: muestro solo lo sin commitear": "I couldn't find the base branch: showing only what isn't committed",
+    "git no quiso leer este repo": "git wouldn't read this repo",
+    "Este repo usa una configuración de git que Colmena no lee por seguridad": "This repo uses a git setup that Colmena doesn't read, for safety",
+    "Hay {n} archivos nuevos sin seguimiento; ¿falta un .gitignore?": "There are {n} new untracked files; is a .gitignore missing?",
+    # Entornos
+    "No encuentro docker en la notebook": "I can't find docker on the laptop",
+    "Docker no responde": "Docker isn't responding",
+    # Biblioteca
+    "Tipo no soportado": "Unsupported type",
+    "Ruta no permitida": "Path not allowed",
+    "Ya no está en disco": "It's no longer on disk",
+    "Demasiado grande para verlo acá": "Too big to view here",
+    "El contenido no coincide con el tipo": "The content doesn't match the type",
+    "Para ver este archivo hace falta LibreOffice": "LibreOffice is needed to view this file",
+    # Mudanza
+    "No hay terminal propia configurada": "No own terminal is set up",
+    "La terminal propia no responde": "The own terminal isn't responding",
+    "No es una sesión de Claude": "It isn't a Claude session",
+    "No sé qué conversación tiene abierta": "I don't know which conversation it has open",
+    "Está trabajando o esperando una respuesta": "It's working or waiting for an answer",
+    "Comparte el tab con otras terminales: cerralas primero": "It shares the tab with other terminals: close them first",
+    "Frené: la terminal propia falló con la anterior": "I stopped: the own terminal failed on the previous one",
+    "No pude confirmar que Claude terminó en Herdr": "I couldn't confirm Claude finished in Herdr",
+    # Visor en vivo (websocket)
+    "El visor en vivo está desactivado.": "The live viewer is turned off.",
+    "Esta sesión no es una terminal propia.": "This session isn't an own terminal.",
+    "Hay demasiados visores abiertos.": "Too many viewers are open.",
+    "Esa sesión ya no existe.": "That session no longer exists.",
+    "La escritura remota está apagada.": "Remote writing is turned off.",
+    "La ventana de escritura venció.": "The writing window expired.",
+    "La ventana de escritura no es válida.": "The writing window isn't valid.",
+    "Las terminales propias no responden.": "The own terminals aren't responding.",
+}

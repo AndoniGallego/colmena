@@ -1,4 +1,4 @@
-"""Vigilar pipelines de las sesiones: modo rápido acotado, fin de pipeline, pedido por falla y solo lectura."""
+"""Vigilar pipelines de las sesiones: modo rápido acotado, fin de pipeline, refresco al fallar y solo lectura."""
 import pytest
 
 from orquestador.mrs import Gitlab, MrsService
@@ -24,13 +24,9 @@ class Reloj:
 class Mundo:
     def __init__(self):
         self.terminados = []
-        self.fallos = []
 
     async def al_terminar(self, ref, resultado):
         self.terminados.append((ref, resultado))
-
-    async def al_fallo(self, info):
-        self.fallos.append(info)
 
 
 @pytest.fixture
@@ -58,7 +54,7 @@ def armado(g, tmp_path, repo):
         return {SID: "7:1"}
 
     s.sesiones = sesiones
-    v = VigilanciaPipelines(s, al_terminar=mundo.al_terminar, al_fallo=mundo.al_fallo, clock=reloj)
+    v = VigilanciaPipelines(s, al_terminar=mundo.al_terminar, clock=reloj)
     run(s.refresh())
     return s, v, mundo, reloj, g
 
@@ -133,6 +129,19 @@ def test_la_vuelta_rapida_solo_pide_los_vigilados_y_avisa_el_fin(armado):
     assert s.item(7, 1)["pipeline"]["estado"] == "ok"
 
 
+def test_vuelta_rapida_fallo_pide_refresco(armado):
+    s, v, _, _, g = armado
+    pedidos = []
+    s.refresh_soon = lambda: pedidos.append(1)
+    _pipe(g, "running", 501)
+    v.vigilar_sesion(SID)
+    run(s.refresh())
+    pedidos.clear()
+    _pipe(g, "failed", 501)
+    run(v.vuelta_rapida())
+    assert pedidos == [1], "la novedad la arma el refresco completo"
+
+
 def test_el_pipeline_viejo_terminado_no_cuenta_como_fin(armado):
     s, v, mundo, _, g = armado
     v.vigilar_sesion(SID)
@@ -143,30 +152,6 @@ def test_el_pipeline_viejo_terminado_no_cuenta_como_fin(armado):
     assert mundo.terminados == [("7:1", "fallo")]
 
 
-def test_falla_arma_un_solo_pedido_con_el_job_que_no_puede_fallar(armado):
-    s, v, mundo, _, g = armado
-    _pipe(g, "running", 501)
-    v.vigilar_sesion(SID)
-    run(s.refresh())
-    _pipe(g, "failed", 501)
-    run(v.vuelta_rapida())
-    run(s.refresh())
-    run(v.vuelta_rapida())
-    [info] = mundo.fallos
-    assert info["ref"] == "7:1" and info["pipeline_id"] == 501 and info["session_id"] == SID
-    assert info["job"] == {"id": 901, "nombre": "unit", "etapa": "test",
-                           "url": "https://gitlab.com/grupo/repo7/-/jobs/901"}
-    assert info["mas"] == 0 and "AssertionError" in info["log"] and info["pane_id"] == "w1:p4"
-    assert info["auto"] is False, "«Mandar solo» no se prende solo"
-
-
-def test_falla_de_un_pipeline_que_no_se_vio_correr_no_arma_pedido(armado):
-    s, v, mundo, _, g = armado
-    _pipe(g, "failed", 777)
-    run(s.refresh())
-    assert mundo.fallos == []
-
-
 def test_ajuste_apagado_sin_modo_rapido_ni_pedidos(armado):
     s, v, mundo, _, g = armado
     v.poner_activo(False)
@@ -174,43 +159,15 @@ def test_ajuste_apagado_sin_modo_rapido_ni_pedidos(armado):
     assert v.vigilar_sesion(SID) is False
     run(s.refresh())
     assert v.intervalo(150.0) == 150.0 and v.vigilados() == []
-    _pipe(g, "failed", 501)
-    run(s.refresh())
-    assert mundo.fallos == []
     assert s.estado["vigilar"] is False
 
 
 def test_ajustes_persisten(armado, tmp_path, g, repo):
     s, v, _, _, _ = armado
     v.poner_activo(False)
-    v.poner_auto_mandar("7:1", True)
     otro = MrsService(tmp_path, gitlab=Gitlab(runner=g), local=FakeGit(repo), ajustes=_ajustes_mrs())
     v2 = VigilanciaPipelines(otro)
-    assert v2.activo is False and v2.auto_mandar("7:1") is True and v2.auto_mandar("7:2") is False
-
-
-def test_mandar_con_la_sesion_trabajando_queda_para_el_stop(armado):
-    s, v, _, _, g = armado
-    _pipe(g, "failed", 501)
-    run(s.refresh())
-    s.board = lambda: _board(_agente(SID, "w1:p4", "working"))
-    out = run(v.mandar(7, 1, 901, SID))
-    assert out == {"ok": True, "pendiente": True} and s.enviar_origen.items == []
-    s.board = lambda: _board(_agente(SID, "w1:p4", "done"))
-    run(v.al_stop(SID))
-    [(pane, texto, _ident, origen)] = s.enviar_origen.items
-    assert pane == "w1:p4" and origen == "mr-job" and "unit" in texto
-    run(v.al_stop(SID))
-    assert len(s.enviar_origen.items) == 1
-
-
-def test_mandar_deja_constancia_de_a_quien_y_cuando(armado):
-    s, v, _, _, g = armado
-    _pipe(g, "failed", 501)
-    run(s.refresh())
-    run(v.mandar(7, 1, 901, SID))
-    marca = s.estado["mandados"]["7:1:901"]
-    assert marca["a"] and marca["ts"] > 0
+    assert v2.activo is False
 
 
 def test_la_vigilancia_nunca_escribe_en_gitlab(armado):
@@ -224,7 +181,7 @@ def test_la_vigilancia_nunca_escribe_en_gitlab(armado):
     run(s.refresh())
     reloj.t += TOPE_RAPIDO + 1
     run(v.vuelta_rapida())
-    assert mundo.fallos and g.writes() == []
+    assert mundo.terminados and g.writes() == []
     assert {c["method"] for c in g.calls} == {"GET"}
 
 
@@ -233,14 +190,10 @@ from test_mrs import claude, glab, mclient, svc  # noqa: F401,E402
 
 def test_api_ajustes_de_vigilancia(mclient, glab, svc):
     lista = mclient.get("/api/mrs").json()
-    assert lista["vigilar"] is True and lista["vigilados"] == [] and lista["auto_mandar"] == []
+    assert lista["vigilar"] is True and lista["vigilados"] == [] and "auto_mandar" not in lista
     r = mclient.post("/api/mrs/vigilar", json={"activo": False})
     assert r.status_code == 200 and r.json() == {"vigilar": False}
     assert svc.estado["vigilar"] is False
     assert mclient.post("/api/mrs/vigilar", json={"activo": "no"}).status_code == 422
-    r = mclient.post("/api/mrs/7/1/auto-mandar", json={"activo": True})
-    assert r.status_code == 200 and r.json() == {"auto_mandar": True}
-    assert mclient.get("/api/mrs").json()["auto_mandar"] == ["7:1"]
-    assert mclient.post("/api/mrs/7/1/auto-mandar", json={"activo": False}).json() == {"auto_mandar": False}
-    assert mclient.post("/api/mrs/7/99/auto-mandar", json={"activo": True}).status_code == 404
+    assert mclient.post("/api/mrs/7/1/auto-mandar", json={"activo": True}).status_code in (404, 405)
     assert glab.writes() == []

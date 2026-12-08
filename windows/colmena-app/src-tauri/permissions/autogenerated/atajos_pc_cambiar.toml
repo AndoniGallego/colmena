@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-atajos-pc-cambiar"
+description = "Enables the atajos_pc_cambiar command without any pre-configured scope."
+commands.allow = ["atajos_pc_cambiar"]
+
+[[permission]]
+identifier = "deny-atajos-pc-cambiar"
+description = "Denies the atajos_pc_cambiar command without any pre-configured scope."
+commands.deny = ["atajos_pc_cambiar"]

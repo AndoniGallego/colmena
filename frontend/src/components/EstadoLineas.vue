@@ -27,7 +27,7 @@ const lineas = computed(() => lineasEstado(props.estado))
   gap: 6px;
   margin: 0;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.45;
   color: var(--text-2);
 }

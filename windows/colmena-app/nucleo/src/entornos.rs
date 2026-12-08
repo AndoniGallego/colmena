@@ -7,11 +7,27 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use url::Url;
 
+use crate::textos::{t, t_con};
 use crate::validar::Destino;
 
 pub const PUERTOS_BLOQUEADOS: [u16; 6] = [8770, 8771, 2375, 2376, 2377, 7437];
 pub const PUERTO_MIN: u16 = 1024;
 pub const MAX_PUERTOS: usize = 30;
+
+/// Dónde se abre un entorno: el navegador del sistema (como siempre) o el Navegador de Colmena.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DestinoApertura {
+    Sistema,
+    Navegador,
+}
+
+pub fn destino_apertura(d: Option<&str>) -> Result<DestinoApertura, String> {
+    match d {
+        None | Some("sistema") => Ok(DestinoApertura::Sistema),
+        Some("navegador") => Ok(DestinoApertura::Navegador),
+        Some(_) => Err("destino de apertura inválido".into()),
+    }
+}
 
 pub fn validar_nombre(nombre: &str) -> bool {
     let b = nombre.as_bytes();
@@ -28,31 +44,31 @@ pub fn validar_pedido(
     origen: Option<&str>,
 ) -> Result<Vec<u16>, String> {
     if !validar_nombre(nombre) {
-        return Err("nombre inválido".into());
+        return Err(t("ent.nombre").into());
     }
     if !(1..=MAX_PUERTOS).contains(&puertos.len()) {
-        return Err("hacen falta entre 1 y 30 puertos".into());
+        return Err(t("ent.cantidad").into());
     }
     for &p in puertos {
         if !(PUERTO_MIN..=65535).contains(&p) {
-            return Err(format!("el puerto {p} está fuera de rango"));
+            return Err(t_con("ent.fuera_rango", &[&p.to_string()]));
         }
     }
     let mut vistos = HashSet::new();
     for &p in puertos {
         if !vistos.insert(p) {
-            return Err(format!("el puerto {p} está repetido"));
+            return Err(t_con("ent.repetido", &[&p.to_string()]));
         }
     }
     let puerto_origen = match origen {
         None => {
-            return Err("falta la dirección de Colmena en la app".into());
+            return Err(t("ent.sin_origen").into());
         }
         Some(o) => {
-            let url = Url::parse(o).map_err(|_| "falta la dirección de Colmena en la app".to_string())?;
+            let url = Url::parse(o).map_err(|_| t("ent.sin_origen").to_string())?;
             match url.port_or_known_default() {
                 Some(p) => p,
-                None => return Err("falta la dirección de Colmena en la app".into()),
+                None => return Err(t("ent.sin_origen").into()),
             }
         }
     };
@@ -62,11 +78,11 @@ pub fn validar_pedido(
     bloqueados.dedup();
     for &p in puertos {
         if bloqueados.binary_search(&p).is_ok() {
-            return Err(format!("el puerto {p} está bloqueado por seguridad"));
+            return Err(t_con("ent.bloqueado", &[&p.to_string()]));
         }
     }
     if !puertos.contains(&principal) {
-        return Err("el puerto principal no está en la lista".into());
+        return Err(t("ent.principal").into());
     }
     let mut ordenados: Vec<u16> = puertos.to_vec();
     ordenados.sort_unstable();
@@ -107,6 +123,25 @@ pub fn url_principal(principal: u16) -> String {
     format!("http://localhost:{principal}/")
 }
 
+/// Túnel abierto que la barra del Navegador ofrece en su selector.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TunelAbierto {
+    pub nombre: String,
+    pub url: String,
+}
+
+/// Los entornos marcados cuyo túnel sigue vivo y todavía lleva su puerto principal.
+pub fn tuneles_abiertos(
+    marcados: &BTreeMap<String, u16>,
+    abiertos: impl Fn(&str) -> Option<Vec<u16>>,
+) -> Vec<TunelAbierto> {
+    marcados
+        .iter()
+        .filter(|(nombre, p)| abiertos(nombre).is_some_and(|ps| ps.contains(p)))
+        .map(|(nombre, p)| TunelAbierto { nombre: nombre.clone(), url: url_principal(*p) })
+        .collect()
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Apertura {
     Abrir,
@@ -140,7 +175,7 @@ pub fn conflicto_con_tuneles(
         }
         for &p in puertos {
             if otro_puertos.contains(&p) {
-                return Some(format!("el puerto {p} ya lo usa el túnel de {otro_nombre}"));
+                return Some(t_con("ent.otro_tunel", &[&p.to_string(), otro_nombre]));
             }
         }
     }
@@ -150,14 +185,14 @@ pub fn conflicto_con_tuneles(
 pub fn mensaje_ocupados(ocupados: &[u16]) -> String {
     match ocupados.len() {
         0 => String::new(),
-        1 => format!("el puerto {} ya está en uso en esta PC", ocupados[0]),
+        1 => t_con("ent.ocupado_1", &[&ocupados[0].to_string()]),
         _ => {
             let lista = ocupados
                 .iter()
                 .map(|p| p.to_string())
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("los puertos {lista} ya están en uso en esta PC")
+            t_con("ent.ocupado_n", &[&lista])
         }
     }
 }
@@ -197,7 +232,7 @@ pub fn esperar_puerto(
             Err(_) => {}
         }
         if inicio.elapsed() >= limite {
-            return Err("la notebook no respondió a tiempo".into());
+            return Err(t("ent.sin_respuesta").into());
         }
         thread::sleep(paso);
     }
@@ -249,6 +284,21 @@ mod tests {
     use std::time::Duration;
 
     const O: Option<&str> = Some("https://pc.ts.net:8444");
+
+    #[test]
+    fn tuneles_abiertos_solo_los_vivos_con_su_principal() {
+        let marcados: BTreeMap<String, u16> =
+            [("tienda".to_string(), 8080), ("panel".to_string(), 9000), ("caido".to_string(), 7000)].into();
+        let abiertos = |n: &str| match n {
+            "tienda" => Some(vec![8080, 3306]),
+            "panel" => Some(vec![9001]),
+            _ => None,
+        };
+        assert_eq!(
+            tuneles_abiertos(&marcados, abiertos),
+            vec![TunelAbierto { nombre: "tienda".into(), url: "http://localhost:8080/".into() }]
+        );
+    }
 
     fn cc() -> Destino {
         Destino {
@@ -532,5 +582,13 @@ mod tests {
             serde_json::to_value(&e).unwrap(),
             serde_json::json!({"estado": "abierto", "puertos": [8080], "error": null})
         );
+    }
+
+    #[test]
+    fn destino_de_apertura() {
+        assert_eq!(destino_apertura(None), Ok(DestinoApertura::Sistema));
+        assert_eq!(destino_apertura(Some("sistema")), Ok(DestinoApertura::Sistema));
+        assert_eq!(destino_apertura(Some("navegador")), Ok(DestinoApertura::Navegador));
+        assert!(destino_apertura(Some("otro")).is_err());
     }
 }

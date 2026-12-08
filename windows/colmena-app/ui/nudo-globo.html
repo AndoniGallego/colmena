@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Nudo</title>
+    <title>Danza</title>
     <style>
       :root {
         color-scheme: dark;
@@ -334,11 +334,12 @@
         <p class="texto"></p>
       </div>
       <div class="botones">
-        <button type="button" class="principal" id="siguiente" hidden>Hecho, siguiente</button>
-        <button type="button" class="principal" id="listo">Listo</button>
-        <button type="button" id="salir">Salir</button>
+        <button type="button" class="principal" id="siguiente" hidden data-i18n="gl.siguiente">Hecho, siguiente</button>
+        <button type="button" class="principal" id="listo" data-i18n="gl.listo">Listo</button>
+        <button type="button" id="salir" data-i18n="gl.salir">Salir</button>
       </div>
     </div>
+    <script src="i18n.js"></script>
     <script>
       const tauri = window.__TAURI__;
       const invoke = tauri ? tauri.core.invoke : () => Promise.reject(new Error('sin programa'));
@@ -421,7 +422,7 @@
         dibujarPanal(g.guia);
         ponerTexto(g.texto.slice(0, 120), enPantalla);
         const aviso = document.getElementById('aviso');
-        aviso.textContent = g.se_ve ? 'Se ve al compartir' : 'No se ve al compartir';
+        aviso.textContent = colmenaI18n.t(g.se_ve ? 'gl.se_ve' : 'gl.no_se_ve');
         aviso.setAttribute('aria-pressed', String(g.se_ve));
         aviso.dataset.seVe = String(g.se_ve);
         // Con guía, los botones los manda el paso; sin guía, todo como siempre.
@@ -440,6 +441,16 @@
           mostrar((await invoke('nudo_pagina_estado')).globo);
         } catch (_) {}
       }
+
+      // Con el idioma ya leído (o cambiado), el globo se vuelve a pintar con los textos que corresponden.
+      colmenaI18n.listo.then(() => {
+        ultimo = null;
+        actualizar();
+      });
+      window.addEventListener('colmena-idioma', () => {
+        ultimo = null;
+        actualizar();
+      });
 
       // Fuera del programa (la página demo de pruebas) el globo se maneja a mano.
       if (!tauri) window.__globo = { mostrar };

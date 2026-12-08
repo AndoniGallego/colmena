@@ -1,5 +1,10 @@
 {
   "identifier": "origen",
-  "windows": ["origen"],
-  "permissions": ["allow-guardar-origen"]
+  "windows": [
+    "origen"
+  ],
+  "permissions": [
+    "allow-guardar-origen",
+    "allow-idioma-leer"
+  ]
 }

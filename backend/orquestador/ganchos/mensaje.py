@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from ..digest import SESSION_ID
 from ..enchufe.ids import GUARDIAN_RE, ID_RE, PANE_RE, valido
 from ..redaccion import redactar
-from .colmena_gancho import EVENTOS
+from .colmena_gancho import EVENTOS, MODOS_VALIDOS
 
 _MAX_ID = 128
 _TOOL_USE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -18,6 +18,10 @@ _VALIDADORES = {
     "herdr_workspace": ID_RE,
     "claude": SESSION_ID,
 }
+
+
+def modo_permiso(valor: object) -> str | None:
+    return valor if isinstance(valor, str) and valor in MODOS_VALIDOS else None
 
 
 @dataclass(frozen=True)

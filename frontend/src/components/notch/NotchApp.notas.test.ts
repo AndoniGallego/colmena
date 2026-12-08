@@ -71,7 +71,7 @@ vi.mock('../../state/notchResumen', () => ({
   iniciarResumenVisible: vi.fn(),
 }))
 vi.mock('../../state/pedidosPestana', () => ({ initPedidosPestana: vi.fn() }))
-vi.mock('../../lib/notchPuente', () => ({ crearPuente: () => ({}), escuchar: async () => false, escucharDato: async () => false }))
+vi.mock('../../lib/notchPuente', () => ({ crearPuente: () => ({}), escuchar: async () => false, escucharDato: async () => false, avisarIdioma: () => {} }))
 
 const { default: NotchApp } = await import('./NotchApp.vue')
 

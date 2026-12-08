@@ -54,3 +54,13 @@ def test_permisos_espera_no_dict():
     c = Config()
     c.permisos = 3  # type: ignore[assignment]
     assert a.permisos_espera(c) == 120
+
+
+@pytest.mark.parametrize("estado,config,esperado,origen", [
+    (True, False, True, "app"), (False, True, False, "app"),
+    (None, True, True, "config"), (None, False, False, "config"),
+])
+def test_desde_app_efectivo(estado, config, esperado, origen):
+    c = Config(permisos={"desde_app": config})
+    assert a.desde_app_efectivo(c, estado) is esperado
+    assert a.origen_desde_app(estado) == origen

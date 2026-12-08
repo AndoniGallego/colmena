@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { t } from '../i18n'
 import { useFocusTrap } from '../lib/focusTrap'
 import Icon from './Icon.vue'
 
@@ -26,7 +27,7 @@ const { onKeydown } = useFocusTrap(panel, () => props.open, {
           <h3 id="cs-t" class="sheet-title">{{ title }}</h3>
           <p id="cs-d"><slot /></p>
           <div class="sheet-actions qs-actions">
-            <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="busy" @click="emit('cancel')">Cancelar</button>
+            <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="busy" @click="emit('cancel')">{{ t('comun.cancelar') }}</button>
             <button type="button" class="btn btn-danger" :disabled="busy" @click="emit('confirm')">
               <Icon name="trash" :size="14" /> {{ busy ? (busyLabel ?? confirmLabel) : confirmLabel }}
             </button>
@@ -39,7 +40,7 @@ const { onKeydown } = useFocusTrap(panel, () => props.open, {
 
 <style scoped>
 .qs-bg {
-  z-index: 90;
+  z-index: var(--z-modal);
 }
 .qs {
   width: 100%;
@@ -59,7 +60,7 @@ const { onKeydown } = useFocusTrap(panel, () => props.open, {
 }
 p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.5;
   color: var(--text-2);
   overflow-wrap: anywhere;

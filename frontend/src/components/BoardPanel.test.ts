@@ -33,10 +33,15 @@ vi.mock('../state/app', () => ({
 }))
 vi.mock('./WorkspaceCard.vue', () => ({
   default: {
-    props: ['ws', 'now', 'reorder'],
+    props: ['ws', 'now', 'reorder', 'hijasDe', 'vivas'],
     emits: ['reorder-move', 'reorder-key', 'grip-down', 'grip-cancel-hold', 'toggle-plegada'],
-    render(this: { ws: Workspace }) {
-      return h('div', { class: 'ws', 'data-ws-id': this.ws.id })
+    render(this: { ws: Workspace; hijasDe?: ReadonlyMap<string, unknown[]>; vivas?: ReadonlySet<string> }) {
+      return h('div', {
+        class: 'ws',
+        'data-ws-id': this.ws.id,
+        'data-hijas': this.hijasDe ? [...this.hijasDe.keys()].join(',') : 'sin',
+        'data-vivas': this.vivas ? [...this.vivas].join(',') : 'sin',
+      })
     },
   },
 }))
@@ -126,6 +131,17 @@ describe('BoardPanel orden manual', () => {
     const html = await renderToString(createSSRApp({ render: () => h(BoardPanel) }))
   const ids = [...html.matchAll(/data-ws-id="([^"]+)"/g)].map((m) => m[1])
     expect(ids).toEqual(['w2', 'w1'])
+  })
+
+  it('pasa a cada tarjeta las hijas y las madres vivas del árbol', async () => {
+    const conHija = mkWorking('w1', 1)
+    const hija = mkWorking('w2', 2)
+    hija.tabs[0]!.agents[0] = { ...hija.tabs[0]!.agents[0]!, session_id: 's-h', origen: { session_id: 's' } }
+    boardRef.value = { ...boardRef.value!, workspaces: [conHija, hija] }
+    const html = await renderToString(createSSRApp({ render: () => h(BoardPanel) }))
+    expect([...html.matchAll(/data-ws-id="([^"]+)"/g)].map((m) => m[1])).toEqual(['w1'])
+    expect(html).toContain('data-hijas="w1:p1"')
+    expect(html).toContain('data-vivas="s"')
   })
 
   it('conecta reorder-move en WorkspaceCard', () => {

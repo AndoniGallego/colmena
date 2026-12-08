@@ -10,9 +10,10 @@ vi.hoisted(() => {
     },
   })
   vi.stubGlobal('location', { search: '', pathname: '/' })
+  vi.stubGlobal('history', { back: () => {}, pushState: () => {}, replaceState: () => {} })
 })
 
-const { cierreSinTransicion, initSessionNav, openSessionId, terminarCierreSinTransicion } = await import('./session')
+const { cerrarSesionPorGesto, cierreSinTransicion, closeSessionChat, initSessionNav, openSessionId, terminarCierreSinTransicion } = await import('./session')
 
 initSessionNav()
 
@@ -57,6 +58,21 @@ describe('volver con el gesto del navegador', () => {
 
   it('abrir con el gesto adelante no desactiva la animacion de entrada', () => {
     popstate({ orqSession: 's3' }, true)
+    expect(cierreSinTransicion.value).toBe(false)
+  })
+})
+
+describe('cerrar con el gesto propio de la app', () => {
+  it('la capa se va sin transicion: el panel interno ya salio', () => {
+    expect(openSessionId.value).toBe('s1')
+    cerrarSesionPorGesto()
+    expect(openSessionId.value).toBeNull()
+    expect(cierreSinTransicion.value).toBe(true)
+  })
+
+  it('el boton de volver sigue deslizando la capa', () => {
+    closeSessionChat()
+    expect(openSessionId.value).toBeNull()
     expect(cierreSinTransicion.value).toBe(false)
   })
 })

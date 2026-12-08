@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { ApiError } from '../api/types'
-import { duracionLabel, MOTIVO_LABEL, type ReunionGuardada } from '../lib/reunion'
+import { duracionLabel, type ReunionGuardada } from '../lib/reunion'
 import { capitalize } from '../lib/formato'
 import { getLibraryCharla } from '../state/app'
+import { t } from '../i18n'
 
 const props = defineProps<{
   data: ReunionGuardada
@@ -32,8 +33,8 @@ async function verCharla() {
   cargando.value = true
   error.value = false
   try {
-    const t = await getLibraryCharla(props.itemId)
-    if (mine === seq) charla.value = t
+    const texto = await getLibraryCharla(props.itemId)
+    if (mine === seq) charla.value = texto
   } catch (e) {
     if (mine === seq) {
       if (e instanceof ApiError && e.status === 404) borrada.value = true
@@ -46,54 +47,55 @@ async function verCharla() {
 </script>
 
 <template>
-  <article class="reunion" :aria-label="`Reunión: ${data.titulo}`">
+  <article class="reunion" :aria-label="t('tarjetas.reunion.aria', { titulo: data.titulo })">
     <header class="cab">
       <span class="ico" aria-hidden="true">🎙️</span>
       <h3 class="tit">{{ data.titulo }}</h3>
     </header>
     <p v-if="data.tema" class="tema">{{ data.tema }}</p>
     <dl class="datos">
-      <div><dt>Duración</dt><dd class="mono">{{ duracionLabel(data.duracion_s) }}</dd></div>
-      <div><dt>Inicio</dt><dd class="mono">{{ data.inicio }}</dd></div>
-      <div><dt>Fin</dt><dd class="mono">{{ data.fin }}</dd></div>
-      <div class="ancho"><dt>Cómo terminó</dt><dd>{{ MOTIVO_LABEL[data.motivo] }}</dd></div>
+      <div><dt>{{ t('tarjetas.reunion.duracion') }}</dt><dd class="mono">{{ duracionLabel(data.duracion_s) }}</dd></div>
+      <div><dt>{{ t('tarjetas.reunion.inicio') }}</dt><dd class="mono">{{ data.inicio }}</dd></div>
+      <div><dt>{{ t('tarjetas.reunion.fin') }}</dt><dd class="mono">{{ data.fin }}</dd></div>
+      <div class="ancho"><dt>{{ t('tarjetas.reunion.comoTermino') }}</dt><dd>{{ t(`tarjetas.reunion.motivo.${data.motivo}`) }}</dd></div>
     </dl>
-    <ul v-if="data.repos.length" class="repos" aria-label="Repos">
+    <ul v-if="data.repos.length" class="repos" :aria-label="t('tarjetas.reunion.repos')">
       <li v-for="r in data.repos" :key="r" class="mono">{{ r }}</li>
     </ul>
 
     <section v-if="data.resumen.length" class="bloque">
-      <h4>Resumen</h4>
+      <h4>{{ t('tarjetas.reunion.resumen') }}</h4>
       <ul class="puntos">
-        <li v-for="(t, i) in data.resumen" :key="i">{{ t }}</li>
+        <li v-for="(x, i) in data.resumen" :key="i">{{ x }}</li>
       </ul>
     </section>
+    <p v-if="data.nota" class="nota-ia">{{ data.nota }}</p>
     <section v-if="data.pendientes.length" class="bloque">
-      <h4>Pendientes</h4>
+      <h4>{{ t('tarjetas.reunion.pendientes') }}</h4>
       <ul class="puntos">
-        <li v-for="(t, i) in data.pendientes" :key="i">{{ t }}</li>
+        <li v-for="(x, i) in data.pendientes" :key="i">{{ x }}</li>
       </ul>
     </section>
     <section v-if="data.tocadas.length" class="bloque">
-      <h4>Lo que se tocó</h4>
+      <h4>{{ t('tarjetas.reunion.tocado') }}</h4>
       <ul class="tocadas">
-        <li v-for="(t, i) in data.tocadas" :key="i" class="tocada">
-          <p class="texto"><b v-if="t.tipo" class="tipo mono">{{ capitalize(t.tipo) }}</b>{{ t.texto }}</p>
-          <p v-if="t.respuesta" class="respuesta"><span>Respuesta</span>{{ t.respuesta }}</p>
-          <p v-if="t.archivos.length" class="archivos mono">{{ t.archivos.join(' · ') }}</p>
+        <li v-for="(x, i) in data.tocadas" :key="i" class="tocada">
+          <p class="texto"><b v-if="x.tipo" class="tipo mono">{{ capitalize(x.tipo) }}</b>{{ x.texto }}</p>
+          <p v-if="x.respuesta" class="respuesta"><span>{{ t('tarjetas.reunion.respuesta') }}</span>{{ x.respuesta }}</p>
+          <p v-if="x.archivos.length" class="archivos mono">{{ x.archivos.join(' · ') }}</p>
         </li>
       </ul>
     </section>
 
     <section class="bloque charla">
-      <h4>Charla</h4>
-      <p v-if="!tieneCharla || borrada" class="vacio">La charla ya se borró (pasaron 90 días)</p>
+      <h4>{{ t('tarjetas.reunion.charla') }}</h4>
+      <p v-if="!tieneCharla || borrada" class="vacio">{{ t('tarjetas.reunion.borrada') }}</p>
       <template v-else>
         <button v-if="charla === null" type="button" class="btn" :disabled="cargando" @click="verCharla">
-          {{ cargando ? 'Cargando…' : 'Ver la charla' }}
+          {{ cargando ? t('tarjetas.reunion.cargando') : t('tarjetas.reunion.ver') }}
         </button>
-        <p v-if="error" class="vacio" role="alert">No pude traer la charla. Probá de nuevo.</p>
-        <pre v-if="charla !== null" class="pre mono" tabindex="0" aria-label="Charla completa">{{ charla }}</pre>
+        <p v-if="error" class="vacio" role="alert">{{ t('tarjetas.reunion.error') }}</p>
+        <pre v-if="charla !== null" class="pre mono" tabindex="0" :aria-label="t('tarjetas.reunion.completa')">{{ charla }}</pre>
       </template>
     </section>
   </article>
@@ -119,12 +121,13 @@ async function verCharla() {
 }
 .tema {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.45;
   color: var(--text-2);
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }
+.nota-ia { margin: 0; font-size: var(--t-sm); color: var(--text-4); text-wrap: pretty; overflow-wrap: anywhere; }
 .tit {
   margin: 0;
   font-family: var(--font-display);
@@ -147,12 +150,12 @@ async function verCharla() {
   grid-column: 1 / -1;
 }
 dt {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 dd {
   margin: 1px 0 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -167,7 +170,7 @@ dd {
 .repos li {
   padding: 2px 9px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-2);
   background: var(--surface);
   box-shadow: var(--sombra-aro);
@@ -175,7 +178,7 @@ dd {
 }
 .bloque h4 {
   margin: 0 0 6px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--text-3);
@@ -191,7 +194,7 @@ dd {
 .puntos li {
   position: relative;
   padding-left: 16px;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.5;
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -204,7 +207,7 @@ dd {
   width: 5px;
   height: 5px;
   border-radius: var(--r-circulo);
-  background: var(--accent);
+  background: var(--accent-marca);
 }
 .tocada {
   padding: 8px 10px;
@@ -215,7 +218,7 @@ dd {
 }
 .tocada p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -234,17 +237,17 @@ dd {
 }
 .respuesta span {
   margin-right: 6px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 .archivos {
   margin-top: 4px !important;
-  font-size: 11px !important;
+  font-size: var(--t-xs) !important;
   color: var(--text-3);
 }
 .vacio {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
 }
 .btn {
@@ -280,7 +283,7 @@ dd {
   padding: 12px;
   overflow: auto;
   overscroll-behavior: contain;
-  font-size: 12px;
+  font-size: var(--t-sm);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

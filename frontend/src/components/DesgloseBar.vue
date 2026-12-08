@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { t as tr } from '../i18n'
 import { fmtTokens } from '../lib/formato'
 import { desglose } from '../lib/tokens'
 import { detalleTokens, fmtUsd, pctLabel, type DesgloseItem } from '../lib/usoClaude'
@@ -11,7 +12,7 @@ const K_COLOR: Record<string, string> = { input: 'var(--k-input)', cache_write: 
 const tramos = computed<DesgloseItem[]>(() => {
   if (props.items) return props.items
   if (!props.tokens) return []
-  return desglose(props.tokens).map((t) => ({ key: t.key, label: t.label, sub: '', n: t.n, pct: t.pct, color: K_COLOR[t.key], tipo: '' as const, tokens: props.tokens! }))
+  return desglose(props.tokens).map((d) => ({ key: d.key, label: d.label, sub: '', n: d.n, pct: d.pct, color: K_COLOR[d.key], tipo: '' as const, tokens: props.tokens! }))
 })
 const rich = computed(() => !!props.items)
 const hover = ref<string | null>(null)
@@ -26,7 +27,7 @@ onMounted(() => requestAnimationFrame(() => requestAnimationFrame(() => (ready.v
 
 <template>
   <div class="db" :data-ready="ready" :data-rich="rich" :data-hover="hover ?? undefined">
-    <div class="bar" role="img" :aria-label="label ?? 'Desglose del uso de hoy'">
+    <div class="bar" role="img" :aria-label="label ?? tr('secciones.desglose.hoy')">
       <i
         v-for="(t, i) in tramos"
         :key="t.key"
@@ -54,7 +55,7 @@ onMounted(() => requestAnimationFrame(() => requestAnimationFrame(() => (ready.v
           </span>
           <span class="nums">
             <b class="mono">{{ fmtTokens(t.n) }}</b>
-            <small v-if="rich" class="usd mono" :title="t.usdParcial ? 'Falta el precio de algún modelo' : 'Equivalente en la API, no lo que pagás con el plan'">≈ {{ fmtUsd(t.usd) }}{{ t.usdParcial ? '+' : '' }}</small>
+            <small v-if="rich" class="usd mono" :title="t.usdParcial ? tr('secciones.uso.faltaPrecio') : tr('secciones.desglose.equivalente')">≈ {{ fmtUsd(t.usd) }}{{ t.usdParcial ? '+' : '' }}</small>
           </span>
           <span class="p mono">{{ pctLabel(t.pct, t.n) }}%</span>
         </component>
@@ -78,14 +79,14 @@ onMounted(() => requestAnimationFrame(() => requestAnimationFrame(() => (ready.v
   min-width: 0;
 }
 :root[data-theme='light'] .db { --k-output: #7a5bd6; --k-cache_write: #b98414; }
-.bar { display: flex; gap: 3px; height: 14px; padding: 2px; border-radius: var(--r-99); background: var(--bg-2); box-shadow: var(--sombra-aro); overflow: hidden; }
-.bar i { flex: 0 0 auto; width: 0; min-width: 0; border-radius: var(--r-99); background: var(--c); transition: width 1s var(--ease-out) var(--d), opacity 0.25s, filter 0.25s; }
+.bar { display: flex; gap: 3px; height: 14px; padding: 2px; border-radius: var(--r-pill); background: var(--bg-2); box-shadow: var(--sombra-aro); overflow: hidden; }
+.bar i { flex: 0 0 auto; width: 0; min-width: 0; border-radius: var(--r-pill); background: var(--c); transition: width 1s var(--ease-out) var(--d), opacity 0.25s, filter 0.25s; }
 .db[data-ready='true'] .bar i { width: max(var(--w), 0px); }
 .bar i.z { display: none; }
 .db[data-hover] .bar i:not(.lit) { opacity: 0.35; }
 .bar i.lit { filter: brightness(1.15); }
 .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.legend li { position: relative; font-size: 13px; color: var(--text-2); }
+.legend li { position: relative; font-size: var(--t-md); color: var(--text-2); }
 .legend li:not(:last-child) { border-bottom: 1px solid var(--line); }
 .li-main { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 44px; align-items: center; gap: 9px; padding: 5px 0; text-align: left; font: inherit; color: inherit; }
 .db[data-rich='true'] .li-main { padding: 8px 4px; cursor: pointer; border-radius: var(--r-sm); transition: background 0.2s, scale 0.3s var(--spring); }
@@ -99,7 +100,7 @@ li[data-tipo='otras'] .nm { color: var(--text-3); }
 .sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); color: var(--text-4); }
 b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .nums { display: grid; justify-items: end; gap: 1px; }
-.usd { font-size: 11px; line-height: 1.2; color: var(--text-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usd { font-size: var(--t-xs); line-height: 1.2; color: var(--text-4); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .p { text-align: right; font-size: var(--t-sm); color: var(--text-4); }
 .more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.35s var(--ease-out); }
 .more p { overflow: hidden; margin: 0; padding: 0 4px 0 23px; font-size: var(--t-sm); line-height: 1.5; color: var(--text-3); }

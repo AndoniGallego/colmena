@@ -264,8 +264,8 @@ def test_lista_arma_items(svc, glab):
 def test_avisos_siembra_y_despues_avisa(svc, glab):
     avisos = []
 
-    async def avisar(titulo, cuerpo, ref):
-        avisos.append((titulo, ref))
+    async def avisar(ev):
+        avisos.append((ev.titulo, ev.ref))
 
     svc.avisar = avisar
     run(svc.refresh())
@@ -297,8 +297,8 @@ def test_estado_persistido_sobrevive_reinicio(tmp_path, svc, glab, repo):
     otro = MrsService(tmp_path, gitlab=Gitlab(runner=glab), local=FakeGit(repo), ajustes=_ajustes_mrs())
     avisos = []
 
-    async def avisar(titulo, cuerpo, ref):
-        avisos.append(titulo)
+    async def avisar(ev):
+        avisos.append(ev.titulo)
 
     otro.avisar = avisar
     run(otro.refresh())
@@ -328,7 +328,7 @@ def test_timer_duerme_mas_sin_presencia(svc, monkeypatch):
     svc.presente = lambda: True
     with pytest.raises(asyncio.CancelledError):
         run(svc.run())
-    assert waits == [mrs_mod.INTERVALO_AUSENTE, mrs_mod.INTERVALO_PRESENTE]
+    assert waits == [180.0, 150.0]
 
 
 # ---------- API ----------
@@ -426,31 +426,6 @@ def test_reintentar_solo_del_pipeline_del_mr(mclient, glab):
     assert mclient.post("/api/mrs/7/1/reintentar", json={"job_id": 900}).status_code == 200
     assert mclient.post("/api/mrs/7/1/reintentar", json={"pipeline_id": 500}).status_code == 200
     assert [c["path"] for c in glab.writes()] == ["projects/7/jobs/900/retry", "projects/7/pipelines/500/retry"]
-
-
-def test_detalle(mclient, glab):
-    mclient.get("/api/mrs")
-    data = mclient.get("/api/mrs/7/1").json()
-    assert data["jobs"][0]["reintentable"] is True
-    assert data["archivos"][0]["path"] == "a.py"
-    assert data["actividad"] == []
-
-
-def test_detalle_separa_notas_de_sistema(mclient, glab):
-    glab.discussions["projects/7/merge_requests/1/discussions"] = [
-        {"id": "d1", "notes": [{"id": 60, "body": "added 2 commits", "author": MATI, "system": True,
-                                "created_at": "2026-11-01T10:00:00Z"}]},
-        {"id": "d2", "notes": [{"id": 61, "body": "x" * 2000, "author": MATI, "system": True},
-                               {"id": 62, "body": "**ojo** acá", "author": MATI}]},
-    ]
-    mclient.get("/api/mrs")
-    data = mclient.get("/api/mrs/7/1").json()
-    assert [h["id"] for h in data["hilos"]] == ["d2"]
-    assert [n["id"] for n in data["hilos"][0]["notas"]] == [62]
-    assert [a["id"] for a in data["actividad"]] == [60, 61]
-    assert data["actividad"][0]["autor"]["username"] == MATI["username"]
-    assert data["actividad"][0]["mio"] is False
-    assert len(data["actividad"][1]["cuerpo"]) == mrs_mod.MAX_ACTIVIDAD_TEXTO
 
 
 # ---------- crear ----------
@@ -682,7 +657,7 @@ def test_api_mrs_apagados_no_llama_gitlab(mclient_sin_mrs, glab):
     assert lista.json()["habilitado"] is False
     calls_antes = len(glab.calls)
     assert mclient_sin_mrs.get("/api/mrs/crear/opciones").status_code == 503
-    assert mclient_sin_mrs.get("/api/mrs/7/1").status_code == 503
+    assert mclient_sin_mrs.post("/api/mrs/7/1/descartar", json={"clave": "x"}).status_code == 503
     assert mclient_sin_mrs.post("/api/mrs/crear/redactar", json={"repo": "/r", "rama": "feature/x", "target": "main"}).status_code == 503
     assert len(glab.calls) == calls_antes
 
@@ -995,3 +970,379 @@ def test_redactar_ignora_el_uso_de_la_reunion_en_el_tope(mclient, claude, repo):
     mclient.redactor.uso.add("reunion", {"input": 10**9})
     r = mclient.post("/api/mrs/crear/redactar", json={"repo": str(repo), "rama": "feature/x", "target": "main"})
     assert r.status_code == 200
+
+
+def test_error_429_pide_esperar_y_es_reintentable():
+    err = mrs_mod._error_from(1, b'{"message":"slow down"}', b"glab: 429 Too Many Requests")
+    assert (err.status, err.detail, err.reintentable) == (503, "GitLab pide esperar", True)
+    assert mrs_mod._error_from(1, b"", b"glab: 502 Bad Gateway").reintentable
+    assert not mrs_mod._error_from(1, b"", b"glab: 401 Unauthorized").reintentable
+    assert not mrs_mod._error_from(127, b"", b"executable file not found").reintentable
+
+
+def test_timer_no_retrocede_sin_sesion_de_glab(svc, glab, monkeypatch):
+    waits = []
+
+    async def fake_wait_for(aw, timeout):
+        waits.append(timeout)
+        aw.close()
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(mrs_mod.asyncio, "wait_for", fake_wait_for)
+    svc.presente = lambda: True
+    glab.fail["merge_requests"] = 401
+    with pytest.raises(asyncio.CancelledError):
+        run(svc.run())
+    assert waits == [150.0]
+
+
+def test_con_retroceso_la_app_abierta_no_adelanta_el_refresco(svc, glab):
+    ahora = [1000.0]
+    svc.clock = lambda: ahora[0]
+    glab.fail["merge_requests"] = 429
+    run(svc.refresh())
+    run(svc.refresh())
+    assert svc.fallas_seguidas == 2
+    ahora[0] += 200
+    assert not svc.viejo()
+    ahora[0] += 400
+    assert svc.viejo()
+
+
+def test_con_retroceso_no_hay_vuelta_rapida(svc, glab, monkeypatch):
+    llamadas = []
+
+    class Vigilancia:
+        def rapido(self):
+            return True
+
+        async def vuelta_rapida(self):
+            llamadas.append("rapida")
+
+        def intervalo(self, normal):
+            return normal
+
+        async def tras_refresh(self):
+            pass
+
+    vueltas = []
+
+    async def fake_wait_for(aw, timeout):
+        aw.close()
+        vueltas.append(1)
+        if len(vueltas) >= 2:
+            raise asyncio.CancelledError
+        raise asyncio.TimeoutError
+
+    llamadas_refresh = []
+    original = svc._refresh
+
+    async def contar():
+        llamadas_refresh.append(1)
+        await original()
+
+    monkeypatch.setattr(mrs_mod.asyncio, "wait_for", fake_wait_for)
+    monkeypatch.setattr(svc, "_refresh", contar)
+    svc.vigilancia = Vigilancia()
+    svc.presente = lambda: True
+    glab.fail["merge_requests"] = 503
+    with pytest.raises(asyncio.CancelledError):
+        run(svc.run())
+    assert llamadas == [] and len(llamadas_refresh) == 2
+
+
+def test_timer_retrocede_con_fallas_y_vuelve_al_normal(svc, glab, monkeypatch):
+    waits = []
+
+    async def fake_wait_for(aw, timeout):
+        waits.append(timeout)
+        aw.close()
+        if len(waits) == 3:
+            glab.fail.clear()
+        if len(waits) == 4:
+            raise asyncio.CancelledError
+        raise asyncio.TimeoutError
+
+    monkeypatch.setattr(mrs_mod.asyncio, "wait_for", fake_wait_for)
+    svc.presente = lambda: True
+    glab.fail["merge_requests"] = 429
+    with pytest.raises(asyncio.CancelledError):
+        run(svc.run())
+    assert waits == [300.0, 600.0, 900.0, 150.0]
+
+
+def test_timer_no_retrocede_por_un_404(svc, glab, monkeypatch):
+    waits = []
+
+    async def fake_wait_for(aw, timeout):
+        waits.append(timeout)
+        aw.close()
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(mrs_mod.asyncio, "wait_for", fake_wait_for)
+    svc.presente = lambda: True
+    glab.fail["merge_requests"] = 404
+    with pytest.raises(asyncio.CancelledError):
+        run(svc.run())
+    assert waits == [150.0]
+
+
+def _juntar_avisos(svc):
+    avisos = []
+
+    async def avisar(ev):
+        avisos.append((ev.titulo, ev.ref))
+
+    svc.avisar = avisar
+    return avisos
+
+
+def test_aviso_de_conflictos_una_vez_por_transicion(svc, glab):
+    avisos = _juntar_avisos(svc)
+    run(svc.refresh())
+    glab.mine[0]["has_conflicts"] = True
+    glab.review[0]["has_conflicts"] = True
+    run(svc.refresh())
+    run(svc.refresh())
+    assert [a for a in avisos if a[0] == "Tu MR tiene conflictos"] == [("Tu MR tiene conflictos", "7:1")]
+    glab.mine[0]["has_conflicts"] = False
+    run(svc.refresh())
+    glab.mine[0]["has_conflicts"] = True
+    run(svc.refresh())
+    assert [a for a in avisos if a[0] == "Tu MR tiene conflictos"] == [("Tu MR tiene conflictos", "7:1")] * 2
+
+
+def test_conflictos_no_se_reavisan_mientras_gitlab_recalcula(svc, glab):
+    avisos = _juntar_avisos(svc)
+    run(svc.refresh())
+    glab.mine[0]["has_conflicts"] = True
+    glab.mine[0]["detailed_merge_status"] = "conflict"
+    run(svc.refresh())
+    glab.mine[0]["has_conflicts"] = False
+    glab.mine[0]["detailed_merge_status"] = "checking"
+    run(svc.refresh())
+    glab.mine[0]["has_conflicts"] = True
+    glab.mine[0]["detailed_merge_status"] = "conflict"
+    run(svc.refresh())
+    assert [a for a in avisos if a[0] == "Tu MR tiene conflictos"] == [("Tu MR tiene conflictos", "7:1")]
+
+
+def test_conflictos_en_la_siembra_no_avisan(svc, glab):
+    avisos = _juntar_avisos(svc)
+    glab.mine[0]["has_conflicts"] = True
+    run(svc.refresh())
+    run(svc.refresh())
+    assert avisos == []
+
+
+def test_conflictos_previos_al_deploy_no_avisan(tmp_path, glab, repo):
+    viejo = MrsService(tmp_path, gitlab=Gitlab(runner=glab), local=FakeGit(repo), repos_fijos=lambda: [repo],
+                       flow_bin="/fake/mi-flow.sh", ajustes=_ajustes_mrs())
+    run(viejo.refresh())
+    data = json.loads(viejo.path.read_text())
+    data.pop("conflictos", None)
+    data.pop("conflictos_sembrado", None)
+    viejo.path.write_text(json.dumps(data))
+    glab.mine[0]["has_conflicts"] = True
+    nuevo = MrsService(tmp_path, gitlab=Gitlab(runner=glab), local=FakeGit(repo), repos_fijos=lambda: [repo],
+                       flow_bin="/fake/mi-flow.sh", ajustes=_ajustes_mrs())
+    avisos = _juntar_avisos(nuevo)
+    run(nuevo.refresh())
+    assert avisos == []
+
+
+# ---------- Entrega 2: eventos con tipo y comentarios por hilo ----------
+BOT = {"id": 99, "username": "project_7_bot_abc", "name": "CodeRabbit", "bot": True}
+
+
+def _eventos_de(svc):
+    evs = []
+
+    async def avisar(ev):
+        evs.append(ev)
+
+    svc.avisar = avisar
+    return evs
+
+
+def _disc(hid, notas, resolvable=True, resolved=False):
+    return {"id": hid, "notes": [{"id": i, "body": b, "author": a, "resolvable": resolvable, "resolved": resolved}
+                                 for i, a, b in notas]}
+
+
+def _con_hilos(glab, hilos, count):
+    glab.mine[0]["user_notes_count"] = count
+    glab.discussions["projects/7/merge_requests/1/discussions"] = hilos
+
+
+HA = "a" * 40
+HB = "b" * 40
+
+
+def test_eventos_traen_tipo(svc, glab):
+    evs = _eventos_de(svc)
+    run(svc.refresh())
+    glab.mine[0]["head_pipeline"] = {"id": 777, "status": "failed", "web_url": "https://gitlab.com/p/-/pipelines/777"}
+    glab.mine[0]["has_conflicts"] = True
+    run(svc.refresh())
+    tipos = {e.tipo: e for e in evs}
+    assert tipos["pipeline"].datos == {"pipeline_id": 777} and tipos["pipeline"].rol == "autor"
+    assert tipos["conflicto"].datos == {"target": "main"}
+
+
+def test_comentario_agrupa_por_hilo(svc, glab):
+    evs = _eventos_de(svc)
+    _con_hilos(glab, [_disc(HA, [(10, MATI, "viejo")])], 1)
+    run(svc.refresh())
+    assert evs == []
+    _con_hilos(glab, [_disc(HA, [(10, MATI, "viejo"), (11, MATI, "uno"), (12, MATI, "dos")]),
+                      _disc(HB, [(13, MATI, "otro")])], 4)
+    run(svc.refresh())
+    com = [e for e in evs if e.tipo == "comentario"]
+    assert len(com) == 1
+    assert com[0].datos["hilos"] == {HA: 10, HB: 0}
+    assert com[0].datos["bot"] is False
+    evs.clear()
+    run(svc.refresh())
+    assert [e for e in evs if e.tipo == "comentario"] == []
+
+
+def test_hilo_respondido_por_mi_no_viaja(svc, glab):
+    evs = _eventos_de(svc)
+    run(svc.refresh())
+    _con_hilos(glab, [_disc(HA, [(11, MATI, "ojo"), (12, YO, "ya lo miro")]), _disc(HB, [(13, MATI, "x")])], 3)
+    run(svc.refresh())
+    com = [e for e in evs if e.tipo == "comentario"]
+    assert com[0].datos["hilos"] == {HB: 0}
+
+
+def test_hilo_resuelto_no_viaja(svc, glab):
+    evs = _eventos_de(svc)
+    run(svc.refresh())
+    _con_hilos(glab, [_disc(HA, [(11, MATI, "ojo")], resolved=True)], 1)
+    run(svc.refresh())
+    assert all(not e.datos.get("hilos") for e in evs if e.tipo == "comentario")
+
+
+def test_bot_cuenta_y_marca_bot(svc, glab):
+    evs = _eventos_de(svc)
+    run(svc.refresh())
+    _con_hilos(glab, [_disc(HA, [(11, BOT, "sugerencia")])], 1)
+    run(svc.refresh())
+    com = [e for e in evs if e.tipo == "comentario"]
+    assert len(com) == 1 and com[0].datos == {"hilos": {HA: 0}, "bot": True}
+
+
+def test_hilos_sembrado_no_manda_lo_viejo(tmp_path, glab, repo):
+    _con_hilos(glab, [_disc(HA, [(11, MATI, "viejo")])], 1)
+    viejo = MrsService(tmp_path, gitlab=Gitlab(runner=glab), local=FakeGit(repo), repos_fijos=lambda: [repo],
+                       flow_bin="/fake/mi-flow.sh", ajustes=_ajustes_mrs())
+    run(viejo.refresh())
+    data = json.loads(viejo.path.read_text())
+    data.pop("hilos_mandados", None)
+    viejo.path.write_text(json.dumps(data))
+    nuevo = MrsService(tmp_path, gitlab=Gitlab(runner=glab), local=FakeGit(repo), repos_fijos=lambda: [repo],
+                       flow_bin="/fake/mi-flow.sh", ajustes=_ajustes_mrs())
+    evs = _eventos_de(nuevo)
+    run(nuevo.refresh())
+    assert [e for e in evs if e.tipo == "comentario"] == []
+
+
+# ---------- redactor con IA elegible ----------
+
+def _conf_ia(ia, modelo=""):
+    return type("C", (), {"de": staticmethod(lambda trabajo: (ia, modelo))})()
+
+
+class _Cli:
+    def __init__(self, texto):
+        self.texto = texto
+
+    async def __call__(self, argv, stdin, cwd, entorno, timeout):
+        if self.texto is None:
+            return 1, b"", b""
+        from pathlib import Path
+        if "--output-last-message" in argv:
+            Path(argv[argv.index("--output-last-message") + 1]).write_text(self.texto)
+        return 0, json.dumps({"response": self.texto}).encode(), b""
+
+
+def _redactor_ia(tmp_path, cfg, ia, cli, claude, modelo=""):
+    from orquestador.textos import Textos
+    cfg.mrs_tope_diario_tokens = 100
+    uso = UsoStore(tmp_path)
+    uso.add("mrs", {"input": 5000, "output": 0})
+    textos = Textos(_conf_ia(ia, modelo), tmp_path / "t", buscar=lambda i: "/b/" + i, runner=cli)
+    return Redactor(cfg, uso, None, tmp_path / "rc", runner=claude, textos=textos)
+
+
+CTX = {"proyecto": "p", "log": "l", "stat": "s", "diff": "d", "truncado": False}
+
+
+def test_redactar_con_codex_no_cobra_tope_y_marca_respaldo(tmp_path, cfg, claude):
+    # tope diario agotado: con Codex que anda, redacta igual
+    r = _redactor_ia(tmp_path, cfg, "codex", _Cli('{"titulo": "feat: x", "descripcion": "Hace x."}'), claude)
+    assert run(r.redactar(CTX, "r", "main")) == {"titulo": "feat: x", "descripcion": "Hace x.", "nota": ""}
+    assert claude.calls == []
+
+
+def test_redactar_respaldo_con_claude_respeta_el_tope(tmp_path, cfg, claude):
+    r = _redactor_ia(tmp_path, cfg, "codex", _Cli(None), claude)
+    with pytest.raises(GitlabError) as e:
+        run(r.redactar(CTX, "r", "main"))
+    assert e.value.status == 429 and claude.calls == []
+
+
+def test_redactar_codex_falla_y_claude_redacta(tmp_path, cfg, claude):
+    r = _redactor_ia(tmp_path, cfg, "codex", _Cli(None), claude)
+    cfg.mrs_tope_diario_tokens = 0
+    out = run(r.redactar(CTX, "r", "main"))
+    assert out["nota"] == "Lo hizo Claude porque Codex falló" and out["titulo"] == "feat: algo"
+
+
+def test_redactar_sin_titulo_de_gemini_cae_a_claude(tmp_path, cfg, claude):
+    r = _redactor_ia(tmp_path, cfg, "gemini", _Cli('{"descripcion": "sin titulo"}'), claude)
+    cfg.mrs_tope_diario_tokens = 0
+    out = run(r.redactar(CTX, "r", "main"))
+    assert out["nota"] == "Lo hizo Claude porque Gemini falló" and out["titulo"] == "feat: algo"
+
+
+def test_redactar_con_claude_sigue_con_su_tope(tmp_path, cfg, claude):
+    r = _redactor_ia(tmp_path, cfg, "claude", _Cli("x"), claude)
+    with pytest.raises(GitlabError) as e:
+        run(r.redactar(CTX, "r", "main"))
+    assert e.value.status == 429 and claude.calls == []
+
+
+def test_redactar_con_claude_devuelve_nota_vacia(tmp_path, cfg, claude):
+    cfg.mrs_tope_diario_tokens = 0
+    r = Redactor(cfg, UsoStore(tmp_path), None, tmp_path / "rc", runner=claude)
+    assert run(r.redactar(CTX, "r", "main"))["nota"] == ""
+
+
+def _modelo_de(args):
+    return args[args.index("--model") + 1]
+
+
+def test_redactar_con_claude_y_modelo_en_ias_usa_ese_modelo(tmp_path, cfg, claude):
+    cfg.mrs_modelo = "opus"
+    r = _redactor_ia(tmp_path, cfg, "claude", _Cli("x"), claude, modelo="haiku")
+    cfg.mrs_tope_diario_tokens = 0
+    run(r.redactar(CTX, "r", "main"))
+    assert _modelo_de(claude.calls[0][0]) == "haiku"
+
+
+def test_redactar_con_claude_y_modelo_vacio_usa_el_de_mrs(tmp_path, cfg, claude):
+    cfg.mrs_modelo = "opus"
+    r = _redactor_ia(tmp_path, cfg, "claude", _Cli("x"), claude)
+    cfg.mrs_tope_diario_tokens = 0
+    run(r.redactar(CTX, "r", "main"))
+    assert _modelo_de(claude.calls[0][0]) == "opus"
+
+
+def test_redactar_respaldo_de_codex_no_usa_el_modelo_de_codex(tmp_path, cfg, claude):
+    cfg.mrs_modelo = "opus"
+    r = _redactor_ia(tmp_path, cfg, "codex", _Cli(None), claude, modelo="gpt-5")
+    cfg.mrs_tope_diario_tokens = 0
+    run(r.redactar(CTX, "r", "main"))
+    assert _modelo_de(claude.calls[0][0]) == "opus"

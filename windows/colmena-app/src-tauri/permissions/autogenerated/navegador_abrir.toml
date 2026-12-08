@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-navegador-abrir"
+description = "Enables the navegador_abrir command without any pre-configured scope."
+commands.allow = ["navegador_abrir"]
+
+[[permission]]
+identifier = "deny-navegador-abrir"
+description = "Denies the navegador_abrir command without any pre-configured scope."
+commands.deny = ["navegador_abrir"]

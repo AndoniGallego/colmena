@@ -6,7 +6,7 @@ import type { Programa, Programadas } from '../api/programadasApi'
 import { alternarPausa, borrar, cargarTareas, closeTareas, correr, guardar, interruptor, openTareas, resetTareas, setTareasApi, tareas, tareasOpen } from './tareas'
 
 const prog = (o: Partial<Programa> = {}): Programa => ({ id: 'a'.repeat(32), nombre: 'T', repo: '/r', pedido: 'p', agente: 'claude', modelo: '', cuando: { tipo: 'diaria', hora: '09:00' }, pausada: true, proxima: null, ...o })
-const datos = (o: Partial<Programadas> = {}): Programadas => ({ habilitado: false, programas: [prog()], cursor_disponible: false, ...o })
+const datos = (o: Partial<Programadas> = {}): Programadas => ({ habilitado: false, programas: [prog()], cursor_disponible: false, obreras_disponibles: { cursor: false }, ...o })
 
 const api = { get: vi.fn(), historial: vi.fn(), crear: vi.fn(), editar: vi.fn(), borrar: vi.fn(), pausar: vi.fn(), correr: vi.fn(), habilitar: vi.fn() }
 

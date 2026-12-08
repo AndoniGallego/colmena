@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /** Cierre de un mensaje de Claude: qué hizo, qué falta y qué le pide al usuario. Todo texto plano. */
 export interface Estado {
   hizo?: string
@@ -37,7 +39,7 @@ export function toEstado(value: unknown): Estado | null {
 export function lineasEstado(estado: Estado): LineaEstado[] {
   const out: LineaEstado[] = []
   if (estado.hizo) out.push({ clave: 'hizo', marca: '✓', texto: estado.hizo })
-  if (estado.falta) out.push({ clave: 'falta', marca: '…', texto: `Falta: ${estado.falta}` })
+  if (estado.falta) out.push({ clave: 'falta', marca: '…', texto: t('compartido.estado.falta', { texto: estado.falta }) })
   if (estado.pide) out.push({ clave: 'pide', marca: '?', texto: estado.pide })
   return out
 }

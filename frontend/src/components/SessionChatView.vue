@@ -4,15 +4,16 @@ import { PLAN_ULTIMOS, vigentesDePlan, versionesDePlan } from '../lib/plan'
 import { plainPreview } from '../lib/preview'
 import { estadoEfectivo, pillSesion } from '../lib/fondo'
 import { groupThread, type IndexedItem } from '../lib/transcript'
-import { BLOCKED_REPLY } from '../lib/reply'
+import { t } from '../i18n'
 import { abrirEnPc } from '../state/app'
 import { irAPcAviso, irAPcEnviando, irAPcSesion } from '../state/irAPc'
 import { debeAutofocoAlAbrir, estaEditando } from '../lib/autofocoChat'
 import { useSaltoMensaje } from './useSaltoMensaje'
 import { composerRequest, dlg } from '../state/dialogo'
-import { activeId, atenderSesion, chat, closeSessionChat, coldLink, currentSession, discardPending, loadOlder, openSessionId, retryLoad, retryPending, sendFromSession, settledIdx, threadItems } from '../state/session'
+import { activeId, atenderSesion, cerrarSesionPorGesto, chat, closeSessionChat, coldLink, currentSession, discardPending, loadOlder, openSessionId, retryLoad, retryPending, sendFromSession, settledIdx, threadItems } from '../state/session'
 import { resizeAction } from '../lib/pegado'
-import { gsap, haptic, isSoft, useGsap } from '../motion'
+import { gsap, isSoft, useGsap } from '../motion'
+import { useVolverSwipe } from '../lib/useVolverSwipe'
 import Icon from './Icon.vue'
 import ViewHeader from './ViewHeader.vue'
 import LogoLoader from './LogoLoader.vue'
@@ -38,6 +39,7 @@ import { cambios, cargarCambios, limpiarCambios } from '../state/cambios'
 import { esSesionTerminal, esTerminalPropia } from '../lib/terminalPropia'
 import { abrirVivo, loadTerminalConfig, vivoHabilitado } from '../state/terminalVivo'
 import { tconfig } from '../state/terminalActions'
+import { recortarRuta } from '../lib/recortarRuta'
 
 const props = defineProps<{ desktop: boolean }>()
 const seguirDesde = ref<InstanceType<typeof SeguirDesde> | null>(null)
@@ -57,11 +59,11 @@ const baseline = ref(-1)
 const cur = computed(() => currentSession())
 const agent = computed(() => cur.value?.agent ?? null)
 const status = computed(() => (agent.value ? estadoEfectivo(agent.value) : chat.head.status))
-const title = computed(() => plainPreview(agent.value?.title ?? chat.head.title) || plainPreview(agent.value?.doing ?? '') || 'Sesión')
+const title = computed(() => plainPreview(agent.value?.title ?? chat.head.title) || plainPreview(agent.value?.doing ?? '') || t('chat.sesion'))
 /** A bare number ("1") says nothing on its own: it reads as "Pestaña 1". */
 const tabName = computed(() => {
   const l = cur.value?.tab.label?.trim() ?? ''
-  return /^(tab\s*)?\d+$/i.test(l) ? `Pestaña ${l.replace(/\D/g, '')}` : l
+  return /^(tab\s*)?\d+$/i.test(l) ? t('chat.pestana', { n: l.replace(/\D/g, '') }) : l
 })
 const where = computed(() => (cur.value ? [cur.value.ws.label, tabName.value].filter(Boolean).join(' › ') : ''))
 const paneId = computed(() => agent.value?.pane_id || chat.head.paneId || '')
@@ -190,8 +192,8 @@ function watchSentinel() {
 function onEsc(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented || !props.desktop || !openSessionId.value) return
   if (document.querySelector('[aria-modal="true"]')) return
-  const t = e.target as HTMLElement | null
-  if (t?.closest?.('textarea, input, select, [contenteditable="true"]')) return
+  const el = e.target as HTMLElement | null
+  if (el?.closest?.('textarea, input, select, [contenteditable="true"]')) return
   e.preventDefault()
   closeSessionChat()
 }
@@ -215,9 +217,9 @@ async function pedirAbrirEnPc() {
   abriendoEnPc.value = true
   try {
     const r = await abrirEnPc(paneId.value, title.value)
-    mostrarAvisoPc(r.ok ? 'Listo, se abrió en la PC' : 'No hay ninguna Colmena abierta en la PC')
+    mostrarAvisoPc(r.ok ? t('chat.avisoAbierto') : t('chat.avisoSinColmena'))
   } catch {
-    mostrarAvisoPc('No pude abrirla en la PC')
+    mostrarAvisoPc(t('chat.avisoNoPude'))
   } finally {
     abriendoEnPc.value = false
   }
@@ -314,57 +316,11 @@ function enter() {
   })
 }
 
-let g: { id: number; x0: number; y0: number; lock: 'x' | 'y' | null; w: number; lx: number; lt: number; v: number } | null = null
-
 function onAtender() {
   atenderSesion()
 }
 
-function onPointerDown(e: PointerEvent) {
-  onAtender()
-  onDown(e)
-}
-
-function onDown(e: PointerEvent) {
-  if (props.desktop || e.pointerType === 'mouse' || !root.value) return
-  if ((e.target as Element).closest(NOSWIPE)) return
-  g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, lock: null, w: root.value.clientWidth, lx: e.clientX, lt: e.timeStamp, v: 0 }
-}
-function onMove(e: PointerEvent) {
-  if (!g || e.pointerId !== g.id || !root.value) return
-  const dx = e.clientX - g.x0
-  const dy = e.clientY - g.y0
-  if (!g.lock) {
-    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-    g.lock = Math.abs(dx) > Math.abs(dy) * 1.4 && dx > 0 ? 'x' : 'y'
-    if (g.lock === 'x') root.value.setPointerCapture(e.pointerId)
-  }
-  if (g.lock !== 'x') return
-  const dt = Math.max(1, e.timeStamp - g.lt)
-  g.v = (e.clientX - g.lx) / dt
-  g.lx = e.clientX
-  g.lt = e.timeStamp
-  gsap.set(root.value, { x: Math.max(0, dx) })
-}
-function onUp(e: PointerEvent) {
-  const s = g
-  g = null
-  const el = root.value
-  if (!s || !el || s.lock !== 'x') return
-  const dx = Math.max(0, e.clientX - s.x0)
-  const go = dx > s.w * 0.35 || s.v > 0.6
-  if (isSoft()) {
-    gsap.set(el, { x: 0 })
-    if (go) closeSessionChat()
-    return
-  }
-  if (go) {
-    haptic(8)
-    gsap.to(el, { x: s.w, duration: 0.28, ease: 'power3.out', onComplete: closeSessionChat })
-  } else {
-    gsap.to(el, { x: 0, duration: 0.25, ease: 'power3.out', clearProps: 'transform' })
-  }
-}
+useVolverSwipe(root, { desktop: () => props.desktop, onVolver: cerrarSesionPorGesto, noSwipe: NOSWIPE })
 
 </script>
 
@@ -373,18 +329,15 @@ function onUp(e: PointerEvent) {
     ref="root"
     class="sess"
     :class="{ desktop }"
-    aria-label="Chat de la sesión"
-    @pointerdown="onPointerDown"
+    :aria-label="t('chat.aria')"
+    @pointerdown="onAtender"
     @keydown="onAtender"
     @wheel.passive="onAtender"
     @touchstart.passive="onAtender"
-    @pointermove="onMove"
-    @pointerup="onUp"
-    @pointercancel="onUp"
   >
-    <nav v-if="desktop" class="crumb" aria-label="Dónde estás">
-      <button type="button" class="crumb-back hit" title="Volver (Esc)" @click="closeSessionChat">
-        <Icon name="back" :size="14" /><span>Volver</span>
+    <nav v-if="desktop" class="crumb" :aria-label="t('chat.dondeEstas')">
+      <button type="button" class="crumb-back hit" :title="t('chat.volverEsc')" @click="closeSessionChat">
+        <Icon name="back" :size="14" /><span>{{ t('chat.volver') }}</span>
       </button>
       <ol v-if="cur" class="crumb-path">
         <li v-if="cur.ws.label" class="crumb-ws">{{ cur.ws.label }}</li>
@@ -397,7 +350,7 @@ function onUp(e: PointerEvent) {
           v-if="!desktop"
           type="button"
           class="btn btn-back back"
-          aria-label="Volver"
+          :aria-label="t('chat.volver')"
           @click="closeSessionChat"
         >
           <Icon name="back" :size="19" />
@@ -413,7 +366,7 @@ function onUp(e: PointerEvent) {
           class="who who-btn"
           data-meta-toggle
           :aria-expanded="metaOpen"
-          :aria-label="metaOpen ? 'Ocultar detalles de la sesión' : 'Ver detalles de la sesión'"
+          :aria-label="metaOpen ? t('chat.ocultarDetalles') : t('chat.verDetalles')"
           @click="metaOpen = !metaOpen"
         >
           <h1 :title="title">{{ title }}</h1>
@@ -428,49 +381,49 @@ function onUp(e: PointerEvent) {
           type="button"
           class="term-act"
           :class="{ on: verCambios }"
-          aria-label="Ver cambios de la sesión"
+          :aria-label="t('chat.verCambios')"
           :aria-pressed="verCambios"
           @click="verCambios = !verCambios"
         >
-          <Icon name="branch" :size="14" /><span>Cambios</span><span v-if="cambiosN" class="cnt mono">{{ cambiosN }}</span>
+          <Icon name="branch" :size="14" /><span>{{ t('chat.cambios') }}</span><span v-if="cambiosN" class="cnt mono">{{ cambiosN }}</span>
         </button>
         <button
           v-if="showVivo"
           type="button"
           class="term-act vivo"
-          aria-label="Abrir terminal en vivo"
+          :aria-label="t('chat.abrirTerminalVivo')"
           @click="abrirTerminalConPin"
         >
-          <Icon name="terminal" :size="14" /><span>Abrir terminal</span>
+          <Icon name="terminal" :size="14" /><span>{{ t('chat.abrirTerminal') }}</span>
         </button>
         <button
           v-if="showVivo && !desktop"
           type="button"
           class="term-act pc"
-          aria-label="Abrir en la PC"
+          :aria-label="t('chat.abrirEnPc')"
           :disabled="abriendoEnPc"
           :aria-busy="abriendoEnPc"
           @click="pedirAbrirEnPc"
         >
-          <Icon name="monitor" :size="14" /><span>Abrir en la PC</span>
+          <Icon name="monitor" :size="14" /><span>{{ t('chat.abrirEnPc') }}</span>
         </button>
         <button
           v-if="showIrAPc"
           type="button"
           class="term-act pc"
-          aria-label="Ir a PC"
-          title="Abre una terminal en la notebook"
+          :aria-label="t('chat.irAPc')"
+          :title="t('chat.irAPcTitulo')"
           :disabled="!!irAPcEnviando[openSessionId!]"
           :aria-busy="!!irAPcEnviando[openSessionId!]"
           @click="irAPcSesion(openSessionId!)"
         >
-          <Icon name="terminal" :size="14" /><span>Ir a PC</span>
+          <Icon name="terminal" :size="14" /><span>{{ t('chat.irAPc') }}</span>
         </button>
       </template>
     </ViewHeader>
     <p v-if="avisoIrAPc" class="pc-aviso mono" :class="{ err: !avisoIrAPc.ok }" role="status">{{ avisoIrAPc.texto }}</p>
     <p v-if="avisoPc" class="pc-aviso mono" role="status">{{ avisoPc }}</p>
-    <div v-if="!desktop && metaOpen && where" class="where-row">{{ where }}</div>
+    <div v-if="!desktop && metaOpen && where" class="where-row" :title="where">{{ recortarRuta(where, 60) }}</div>
     <StatusLine v-if="chat.loaded && (desktop || metaOpen)" class="statline" :line="chat.statusLine" :ctx="agent?.ctx ?? null" />
 
     <PlanBarra v-if="vigentes.length && !verCambios" class="plan-barra" :vigentes="vigentes" />
@@ -480,24 +433,24 @@ function onUp(e: PointerEvent) {
     <div v-show="!verCambios" ref="scroller" class="scroll" @scroll.passive="onScroll">
       <div ref="content" class="thread">
         <div ref="sentinel" class="sentinel" aria-hidden="true">
-          <span v-if="chat.loadingOlder" class="older mono"><i class="spin" /> Cargando mensajes anteriores</span>
+          <span v-if="chat.loadingOlder" class="older mono"><i class="spin" /> {{ t('chat.cargandoAnteriores') }}</span>
         </div>
 
         <div v-if="chat.missing" class="state">
-          <p class="kicker">Sin rastro</p>
-          <h2>Esa sesión ya no está en el tablero</h2>
-          <p class="sub">{{ desktop ? 'Se cerró o todavía no la veo. Elegí otra en el tablero.' : 'Se cerró o todavía no la veo. Volvé al tablero y abrí otra.' }}</p>
-          <button class="btn" @click="closeSessionChat"><Icon name="back" :size="14" /> Volver</button>
+          <p class="kicker">{{ t('chat.sinRastro') }}</p>
+          <h2>{{ t('chat.sinRastroTitulo') }}</h2>
+          <p class="sub">{{ desktop ? t('chat.sinRastroEscritorio') : t('chat.sinRastroCelu') }}</p>
+          <button class="btn" @click="closeSessionChat"><Icon name="back" :size="14" /> {{ t('chat.volver') }}</button>
         </div>
 
         <div v-else-if="chat.error" class="state">
-          <p class="kicker err">No pude leerla</p>
+          <p class="kicker err">{{ t('chat.noPudeLeerla') }}</p>
           <h2>{{ chat.error }}</h2>
-          <button class="btn hit" @click="retryLoad"><Icon name="refresh" :size="14" /> Reintentar</button>
+          <button class="btn hit" @click="retryLoad"><Icon name="refresh" :size="14" /> {{ t('chat.reintentar') }}</button>
         </div>
 
         <template v-else-if="chat.loaded">
-          <p v-if="!entries.length" class="blank mono">Todavía no escribió nada.</p>
+          <p v-if="!entries.length" class="blank mono">{{ t('chat.vacio') }}</p>
           <template v-for="e in entries" :key="e.key">
             <ToolGroup v-if="e.type === 'tools'" :tools="e.tools" :live="working && e.key === lastKey" :quiet="quiet(e.tools[e.tools.length - 1])" />
             <ChatFotos v-else-if="e.item.kind === 'imagenes' && e.item.fotos?.length" :fotos="e.item.fotos" :quiet="quiet(e.item)" />
@@ -519,17 +472,17 @@ function onUp(e: PointerEvent) {
           <div v-for="{ p, item } in pendingItems" :key="p.key" class="pend" :class="p.phase">
             <SessionMessage :item="item" />
             <p v-if="p.phase === 'failed'" class="pend-err" role="alert">
-              <Icon name="warn" :size="12" /> <span>{{ p.error || 'No se envió' }}</span>
-              <button class="hit" @click="retryPending(p)">Reintentar</button>
-              <button class="hit" @click="discardPending(p)">Descartar</button>
+              <Icon name="warn" :size="12" /> <span>{{ p.error || t('chat.noSeEnvio') }}</span>
+              <button class="hit" @click="retryPending(p)">{{ t('chat.reintentar') }}</button>
+              <button class="hit" @click="discardPending(p)">{{ t('chat.descartar') }}</button>
             </p>
-            <p v-else-if="p.queued" class="pend-queue" role="status">En cola</p>
+            <p v-else-if="p.queued" class="pend-queue" role="status">{{ t('chat.enCola') }}</p>
           </div>
           <DialogCard v-if="openSessionId" :session-id="openSessionId" :status="status" :tab-id="cur?.tab.id" :vivo="showVivo" @vivo="abrirTerminalConPin" />
           <PedidosPestanaChat v-if="openSessionId" :session-id="openSessionId" />
           <Transition name="work">
             <p v-if="working && chat.loaded" class="working mono" role="status">
-              <span class="bars" aria-hidden="true"><i /><i /><i /></span> Trabajando
+              <span class="bars" aria-hidden="true"><i /><i /><i /></span> {{ t('chat.trabajando') }}
             </p>
           </Transition>
         </template>
@@ -544,10 +497,10 @@ function onUp(e: PointerEvent) {
 
     <div v-show="!verCambios" class="dock">
       <Transition name="jump">
-        <button v-if="showJump" class="jump hit" aria-label="Ir al final" @click="toBottom(true)"><Icon name="down" :size="14" /> Ir al final</button>
+        <button v-if="showJump" class="jump hit" :aria-label="t('chat.irAlFinal')" @click="toBottom(true)"><Icon name="down" :size="14" /> {{ t('chat.irAlFinal') }}</button>
       </Transition>
       <Transition name="rise">
-        <p v-if="blocked && !answerable" class="banner" role="status"><Icon name="lock" :size="14" /> {{ BLOCKED_REPLY }}</p>
+        <p v-if="blocked && !answerable" class="banner" role="status"><Icon name="lock" :size="14" /> {{ t('chat.bloqueado') }}</p>
       </Transition>
       <SubagentesStrip v-if="chat.loaded" :key="openSessionId || ''" :items="subagentes" />
       <PreguntasDock
@@ -657,7 +610,7 @@ h1 {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--t-base);
   letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -725,7 +678,7 @@ h1 {
   box-shadow: var(--sombra-aro-accent);
 }
 .term-act .cnt {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3, var(--text-2));
 }
 .term-act:active:not(:disabled) {
@@ -820,7 +773,7 @@ h1 {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-4);
 }
 .spin {
@@ -863,7 +816,7 @@ h1 {
 .btn {
   height: 34px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   box-shadow: var(--sombra-aro-2);
   transition: color 0.2s, background 0.2s, scale 0.35s var(--spring);
@@ -878,7 +831,7 @@ h1 {
 .blank {
   margin: 8vh 0;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-4);
 }
 
@@ -895,7 +848,7 @@ h1 {
   justify-content: flex-end;
   gap: 6px;
   margin: 0 0 8px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--danger);
 }
 .pend-err span {
@@ -1006,7 +959,7 @@ h1 {
   margin: 0 0 8px;
   padding: 9px 12px;
   border-radius: var(--r-12);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--st-blocked);
   background: var(--st-blocked-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--st-blocked) 28%, transparent);
@@ -1026,7 +979,7 @@ h1 {
   height: 30px;
   padding: 0 12px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: var(--t-sm);
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   color: var(--text-2);

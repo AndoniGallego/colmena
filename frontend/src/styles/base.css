@@ -5,20 +5,24 @@
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --spring: linear(
-    0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%,
-    1.108 26%, 1.103, 1.085 30.8%, 1.027 37.4%, 1.002 41.6%, 0.988 46.4%, 0.987 51.2%, 0.997 64.3%, 1
-  );
+  --mov-entra: cubic-bezier(0.22, 1, 0.36, 1);
+  --mov-sale: cubic-bezier(0.4, 0, 1, 1);
+  --mov-asienta: linear(0, 0.06 3%, 0.33 9.6%, 0.75 18.5%, 0.96 25.5%, 1.03 31%, 1.03 36%, 1.02 44%, 1.004 56%, 0.998 70%, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 520ms;
+  --spring: var(--mov-asienta);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --press-scale: 0.96;
-  --spring-soft: linear(0, 0.06 3%, 0.33 9.6%, 0.75 18.5%, 0.96 25.5%, 1.03 31%, 1.045 36%, 1.03 44%, 1.005 56%, 0.998 70%, 1);
+  --spring-soft: var(--mov-asienta);
 
   --r-xs: 6px;
   --r-sm: 8px;
   --r-md: 10px;
   --r-lg: 14px;
   --r-xl: 20px;
-  --r-btn: 10px;
+  --r-btn: var(--r-md);
   --r-card: 16px;
   --r-pill: 999px;
   --r-2: 2px;
@@ -28,17 +32,18 @@
   --r-7: 7px;
   --r-12: 12px;
   --r-18: 18px;
-  --r-99: 99px;
   --r-circulo: 50%;
   --r-hoja: 20px 20px 0 0;
 
   --sombra-aro: inset 0 0 0 1px var(--line);
   --sombra-aro-2: inset 0 0 0 1px var(--line-2);
   --sombra-aro-accent: inset 0 0 0 1px var(--accent-line);
+  --sombra-aro-fill: inset 0 0 0 1px var(--accent-fill-line);
   --sombra-aro-accent-45: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
   --sombra-aro-bloqueado: inset 0 0 0 1px color-mix(in srgb, var(--st-blocked) 40%, transparent);
   --sombra-marca-15: inset 0 0 0 1.5px var(--accent);
   --sombra-marca-2: inset 0 0 0 2px var(--accent);
+  --sombra-peligro-15: inset 0 0 0 1.5px var(--danger);
   --sombra-borde-2: 0 0 0 1px var(--line-2);
   --sombra-borde-accent-18: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
   --sombra-foco: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
@@ -54,6 +59,17 @@
   --h-md: 36px;
   --h-lg: 44px;
 
+  --z-barra: 40;
+  --z-hoja: 50;
+  --z-hoja-2: 60;
+  --z-vista: 80;
+  --z-modal: 90;
+  --z-aviso: 95;
+  --z-grano: 100;
+  --z-flotante: 400;
+  --z-top: 500;
+  --z-paleta: 600;
+
   --gutter: 16px;
   --view-max: 760px;
   --read-max: 880px;
@@ -68,12 +84,13 @@
   --t-view-size: 13px;
   --t-view-weight: 600;
   --t-view-track: 0.12em;
-  --t-sub-size: 11.5px;
+  --t-sub-size: var(--t-xs);
   --t-2xs: 10px;
   --t-xs: 11px;
   --t-sm: 12px;
   --t-md: 13px;
   --t-lg: 14px;
+  --t-base: 15px;
 
   --head-blur: 14px;
 }
@@ -101,6 +118,10 @@
   --accent-ink: #12160a;
   --accent-soft: rgba(198, 242, 94, 0.12);
   --accent-line: rgba(198, 242, 94, 0.4);
+  --accent-marca: var(--accent);
+  --accent-fill: #c6f25e;
+  --accent-fill-ink: #12160a;
+  --accent-fill-line: #c6f25e;
 
   --st-idle: #7c827c;
   --st-working: #6ad6f2;
@@ -153,6 +174,10 @@
   --accent-ink: #f7fbe9;
   --accent-soft: rgba(110, 150, 0, 0.12);
   --accent-line: rgba(77, 107, 0, 0.45);
+  --accent-marca: var(--accent);
+  --accent-fill: #c6f25e;
+  --accent-fill-ink: #12160a;
+  --accent-fill-line: #6b8a00;
 
   --st-idle: #858b85;
   --st-working: #0a7fa3;
@@ -199,17 +224,28 @@ p {
 
 html,
 body {
+  overscroll-behavior: none;
   margin: 0;
   height: 100%;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: var(--t-base);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-feature-settings: 'ss01', 'cv11';
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+button, [role='button'], .btn-primary, .btn-ghost, .btn-danger, .btn-back, .btn-link {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 body {
@@ -222,7 +258,7 @@ body::after {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 100;
+  z-index: var(--z-grano);
   opacity: var(--grain-opacity);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
@@ -251,6 +287,62 @@ label {
   touch-action: manipulation;
 }
 
+/* Selects: la misma flecha en toda la app; cada pantalla pone la caja. Los !important ganan a los `background:` de cada componente. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 34px !important;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-3) 50%),
+    linear-gradient(135deg, var(--text-3) 50%, transparent 50%) !important;
+  background-position: calc(100% - 19px) 50%, calc(100% - 14px) 50% !important;
+  background-size: 5px 5px, 5px 5px !important;
+  background-repeat: no-repeat !important;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:disabled { cursor: not-allowed; }
+select option { color: var(--text); background-color: var(--surface); }
+
+/* Chromium (app de Windows y Chrome): también la lista que se despliega. Safari sigue con la del sistema. */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]) { display: inline-flex; align-items: center; }
+  select:not([multiple]):not([size]),
+  ::picker(select) { appearance: base-select; }
+  select::picker-icon { display: none; }
+  ::picker(select) {
+    margin-block: 6px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-12);
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+    opacity: 0;
+    translate: 0 -4px;
+    transition: opacity 0.14s ease-out, translate 0.14s ease-out, overlay 0.14s allow-discrete, display 0.14s allow-discrete;
+  }
+  select:open::picker(select) { opacity: 1; translate: 0 0; }
+  @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -4px; } }
+  select option {
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: var(--r-md);
+    color: var(--text-2);
+    background: transparent;
+    cursor: pointer;
+  }
+  select option::checkmark { display: none; }
+  select option:checked { color: var(--text); font-weight: 560; background: var(--accent-soft); }
+  select option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  select option:disabled { color: var(--text-4); cursor: not-allowed; }
+  @media (hover: hover) and (pointer: fine) {
+    select option:not(:disabled):hover { color: var(--text); background: var(--surface-hover); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    ::picker(select) { transition: none; translate: none; }
+  }
+}
+
 button:focus-visible,
 a:focus-visible,
 textarea:focus-visible,
@@ -261,8 +353,8 @@ input:focus-visible,
 }
 
 ::selection {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
 }
 
 .mono {
@@ -452,7 +544,7 @@ input:focus-visible,
   right: calc(100% + 0.45em);
   transform: translateY(-50%);
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 500;
   letter-spacing: 0.01em;
   color: var(--text-2);
@@ -638,7 +730,6 @@ input:focus-visible,
 }
 
 @media (display-mode: standalone), (display-mode: window-controls-overlay) {
-  html, body { overscroll-behavior: none; }
   body { user-select: none; -webkit-user-select: none; }
   input, textarea, [contenteditable], pre, code, .msg, .md,
   .err, .error, .problem, .note.err, .exec.err, .kicker.err, .mono, [data-copiable] {
@@ -652,7 +743,7 @@ input:focus-visible,
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 95;
+  z-index: var(--z-aviso);
   overflow: hidden;
   contain: strict;
 }

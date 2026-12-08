@@ -3,11 +3,12 @@ use std::time::{Duration, Instant};
 
 use colmena_nucleo::entornos::{
     Apertura, EstadoEntornos, EstadoTunel, FaseTunel, argv_ssh, conflicto_con_tuneles,
-    decidir_apertura, mensaje_ocupados, puertos_ocupados, esperar_puerto, ruta_ssh, url_principal,
+    decidir_apertura, destino_apertura, mensaje_ocupados, DestinoApertura, puertos_ocupados, esperar_puerto, ruta_ssh, url_principal,
     validar_nombre, validar_pedido,
 };
 use colmena_nucleo::config::{escribir_config, Destino};
 use colmena_nucleo::registro::{Nivel, Origen};
+use colmena_nucleo::textos::t;
 use colmena_nucleo::validar::{es_url_local, url_entornos};
 use colmena_nucleo::validar::validar_destino;
 use tauri::{AppHandle, State, WebviewWindow};
@@ -42,7 +43,22 @@ fn ms_desde(inicio: Instant) -> u64 {
     inicio.elapsed().as_millis() as u64
 }
 
-const SIN_NOTEBOOK: &str = "Configurá la notebook primero: tocá \"cambiar\" arriba y guardá su dirección.";
+fn sin_notebook() -> &'static str {
+    t("ent.sin_notebook")
+}
+
+/// Abre la página principal del túnel en el navegador del sistema o en el Navegador de Colmena.
+fn mostrar(app: &AppHandle, destino: DestinoApertura, principal: u16) -> Result<(), String> {
+    match destino {
+        DestinoApertura::Sistema => app
+            .opener()
+            .open_url(url_principal(principal), None::<&str>)
+            .map_err(|e| fallo_abrir(e.to_string())),
+        DestinoApertura::Navegador => {
+            crate::navegador::abrir(app, Some(url_principal(principal))).map_err(fallo_abrir)
+        }
+    }
+}
 
 #[tauri::command]
 pub async fn entorno_abrir(
@@ -52,8 +68,10 @@ pub async fn entorno_abrir(
     nombre: String,
     puertos: Vec<u16>,
     principal: u16,
+    destino: Option<String>,
 ) -> Result<EstadoTunel, String> {
     let origen = exige_colmena(&window, &estado)?;
+    let destino_ap = destino_apertura(destino.as_deref()).map_err(fallo_abrir)?;
     let ruta_config = estado.ruta_config.clone();
     let tuneles = estado.tuneles.clone();
     let ordenados = validar_pedido(&nombre, &puertos, principal, Some(origen.as_str()))
@@ -61,10 +79,8 @@ pub async fn entorno_abrir(
 
     match decidir_apertura(tuneles.abiertos(&nombre).as_deref(), &ordenados) {
         Apertura::SoloNavegador => {
-            app
-                .opener()
-                .open_url(url_principal(principal), None::<&str>)
-                .map_err(|e| fallo_abrir(e.to_string()))?;
+            tuneles.marcar_principal(&nombre, principal);
+            mostrar(&app, destino_ap, principal)?;
             return Ok(EstadoTunel {
                 estado: FaseTunel::Abierto,
                 puertos: ordenados.clone(),
@@ -77,7 +93,7 @@ pub async fn entorno_abrir(
 
     let destino = leer_config_archivo(&ruta_config)
         .destino()
-        .ok_or_else(|| fallo_abrir(SIN_NOTEBOOK.to_string()))?;
+        .ok_or_else(|| fallo_abrir(sin_notebook().to_string()))?;
 
     let otros = tuneles.otros(&nombre);
     if let Some(msg) = conflicto_con_tuneles(&nombre, &ordenados, &otros) {
@@ -91,7 +107,7 @@ pub async fn entorno_abrir(
     let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
     let ruta_ssh_exe = PathBuf::from(ruta_ssh(&system_root));
     if !ruta_ssh_exe.exists() {
-        return Err(fallo_abrir("falta el cliente SSH de Windows".into()));
+        return Err(fallo_abrir(t("ent.sin_ssh").into()));
     }
 
     let argv = argv_ssh(&destino, &ordenados);
@@ -122,11 +138,9 @@ pub async fn entorno_abrir(
     let abierto = format!("túnel {nombre} abierto en {principal}");
     registro::anotar(Nivel::Info, Origen::Tuneles, &abierto);
     registro::anotar_evento("tuneles", "tunel_abierto", true, None, Some(ms_desde(inicio)));
+    tuneles.marcar_principal(&nombre, principal);
 
-    app
-        .opener()
-        .open_url(url_principal(principal), None::<&str>)
-        .map_err(|e| fallo_abrir(e.to_string()))?;
+    mostrar(&app, destino_ap, principal)?;
 
     Ok(EstadoTunel {
         estado: FaseTunel::Abierto,

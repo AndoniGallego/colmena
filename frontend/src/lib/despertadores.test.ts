@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHIPS, disparoDe, estadoDespertador, relojDe, vivo } from './despertadores'
+import { chips, disparoDe, estadoDespertador, relojDe, vivo } from './despertadores'
 import type { Despertador } from '../api/despertadoresApi'
 
 const d = (p: Partial<Despertador>): Despertador => ({
@@ -9,7 +9,7 @@ const d = (p: Partial<Despertador>): Despertador => ({
 
 describe('chips del despertador', () => {
   it('ofrece 15 min · 30 min · 1 h · 2 h · Hora… · Cuando termine…', () => {
-    expect(CHIPS.map((c) => c.label)).toEqual(['15 min', '30 min', '1 h', '2 h', 'Hora…', 'Cuando termine…'])
+    expect(chips().map((c) => c.label)).toEqual(['15 min', '30 min', '1 h', '2 h', 'Hora…', 'Cuando termine…'])
   })
 
   it('cada chip de tiempo arma un disparo «en» con sus minutos', () => {

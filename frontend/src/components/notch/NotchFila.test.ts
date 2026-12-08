@@ -289,7 +289,7 @@ describe('NotchFila con pedido', () => {
   })
 
   it('un cierre trabajando muestra el aviso y Cerrar igual en rojo', async () => {
-    const w = await montar(pedido({ titulo: 'Cerrar pestaña', boton: 'Cerrar igual', aviso: 'Está trabajando' }))
+    const w = await montar(pedido({ titulo: 'Cerrar pestaña', cierra: true, boton: 'Cerrar igual', aviso: 'Está trabajando' }))
     expect(w.text()).toContain('Está trabajando')
     const b = w.findAll('button').find((x) => x.text() === 'Cerrar igual')!
     expect(b.classes()).toContain('peligro')

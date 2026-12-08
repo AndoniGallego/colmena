@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
-  abrirSesionDesdeAvisoSimple,
+  toqueAviso,
   crearControlCierreDone,
   DURACION_TERMINO_S,
   esPedidoPestanaNotch,
@@ -43,7 +44,7 @@ const { aviso, sesion, now } = defineProps<{
   now: number
 }>()
 
-const emit = defineEmits<{ cerrar: []; 'abrir-sesion': [sid: string] }>()
+const emit = defineEmits<{ cerrar: []; 'abrir-sesion': [sid: string]; 'abrir-colmena': [] }>()
 const avisosDePiezas = piezas().flatMap((p) => (p.avisos ? [p.avisos] : []))
 
 const root = ref<HTMLElement | null>(null)
@@ -56,7 +57,7 @@ const esPestana = computed(() => esPedidoPestanaNotch(aviso))
 const pedidoPestana = computed(() => (aviso.pedido ? pedidoPestanaPorId(aviso.pedido) : undefined))
 const nombre = computed(() => nombreAviso(aviso.titulo, aviso.kind))
 
-async function onAbrirPestana(id: string, opciones?: { session_id: string } | { confirmo_colmena: true }) {
+async function onAbrirPestana(id: string, opciones?: { confirmo_colmena: true }) {
   await abrirPedidoPestana(id, opciones)
   cerrarAviso()
 }
@@ -111,7 +112,7 @@ onMounted(() => {
       gsap.fromTo(
         ico.value,
         { scale: 0.6, opacity: 0 },
-        { scale: 1, opacity: 1, duration: 0.5, delay: 0.15, ease: 'back.out(2.2)' },
+        { scale: 1, opacity: 1, duration: 0.5, delay: 0.15, ease: 'orq.spring' },
       )
     }
   })
@@ -128,8 +129,9 @@ function onCerrar() {
 }
 
 function onMainAbrir() {
-  const sid = abrirSesionDesdeAvisoSimple(aviso.session_id)
-  if (sid) emit('abrir-sesion', sid)
+  const toque = toqueAviso(aviso)
+  if (toque?.abrir === 'colmena') emit('abrir-colmena')
+  else if (toque) emit('abrir-sesion', toque.sid)
 }
 
 function onMainKey(e: KeyboardEvent) {
@@ -212,7 +214,7 @@ function onAbrir(sid: string) {
         class="main"
         role="button"
         tabindex="0"
-        aria-label="Abrir sesión"
+        :aria-label="t('notch.aviso.abrirSesion')"
         @click="onMainAbrir"
         @keydown="onMainKey"
       >
@@ -234,12 +236,12 @@ function onAbrir(sid: string) {
               stroke-linejoin="round"
             />
           </svg>
-          <span class="when">ahora</span>
+          <span class="when">{{ t('notch.aviso.ahora') }}</span>
         </div>
         <p>{{ aviso.cuerpo }}</p>
       </div>
     </template>
-    <button type="button" class="x" aria-label="Cerrar aviso" @click.stop="onCerrar">
+    <button type="button" class="x" :aria-label="t('notch.aviso.cerrar')" @click.stop="onCerrar">
       <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
         <path
           d="M3 3l6 6M9 3L3 9"

@@ -62,7 +62,7 @@ describe('consumo en el celu', () => {
   const vue = (nombre: string) => rawVue[`../components/${nombre}`]
 
   it('las barras fijas no difuminan lo de atrás en pantallas táctiles', () => {
-    for (const nombre of ['TopBar.vue', 'MobileTabs.vue', 'ViewFrame.vue', 'ViewHeader.vue']) {
+    for (const nombre of ['TopBar.vue', 'MobileTabs.vue', 'ViewFrame.vue', 'ViewHeader.vue', 'BibViewer.vue', 'PreguntasDock.vue']) {
       expect(vue(nombre), nombre).toMatch(/@media\s*\(pointer:\s*coarse\)\s*\{[^@]*backdrop-filter:\s*none/)
     }
   })

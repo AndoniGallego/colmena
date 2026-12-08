@@ -795,7 +795,7 @@ def test_mostrar_ocupado_es_409(h):
     _mostrar(h, rid)
     with pytest.raises(ReunionError) as e:
         _mostrar(h, rid)
-    assert e.value.status == 409 and e.value.mensaje == "El Copiloto está ocupado."
+    assert e.value.status == 409 and e.value.mensaje == "El Zumbido está ocupado."
     assert len(h.fotos) == 1
 
 
@@ -817,7 +817,7 @@ def test_mostrar_device_ajeno_o_sin_copiloto_es_409(h):
     rid2 = h2.empezar()
     with pytest.raises(ReunionError) as e:
         go(h2.store.mostrar(rid2, "pc1", "hola", FOTO, IMG))
-    assert e.value.status == 409 and e.value.mensaje == "El Copiloto no está listo."
+    assert e.value.status == 409 and e.value.mensaje == "El Zumbido no está listo."
 
 
 def test_mostrar_sin_pregunta_ni_charla_es_422(h):
@@ -1050,7 +1050,7 @@ def test_tocar_linea_clave_es_409_y_no_pregunta(h):
     rid, lin = _con_clave(h)
     with pytest.raises(ReunionError) as e:
         go(h.store.tocar(rid, lin["id"]))
-    assert e.value.status == 409 and e.value.mensaje == "Un punto clave no se le pregunta al Copiloto."
+    assert e.value.status == 409 and e.value.mensaje == "Un punto clave no se le pregunta al Zumbido."
     assert h.puente.preguntas == []
 
 
@@ -1131,7 +1131,7 @@ def test_memoria_incluye_la_respuesta_del_copiloto_marcada(h):
     h.store.al_stop("w1:p1", '```copiloto\n{"linea": "%s", "texto": "Sí, hay parciales", "archivos": []}\n```' % l1)
     go(h.store.anotar(rid, l1))
     go(h.store.guardar_en_memoria(rid, l1))
-    assert "\nRespuesta del Copiloto (sin verificar): " in h.memoria.guardados[0][1]
+    assert "\nRespuesta del Zumbido (sin verificar): " in h.memoria.guardados[0][1]
 
 
 def test_memoria_dos_veces_guarda_una_sola(h):

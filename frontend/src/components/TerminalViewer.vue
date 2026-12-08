@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { findTerminal, ESTADO_LABEL, terminalTitle } from '../lib/terminales'
+import { findTerminal, ESTADO_LABEL, sesionDePane } from '../lib/terminales'
 import { boardState } from '../state/app'
+import { t } from '../i18n'
 import { closeTerminal, lines, openTerminalId, stopWatching, view, watchTerminal } from '../state/terminales'
 import { gsap, isSoft, useGsap } from '../motion'
+import { recortarRuta } from '../lib/recortarRuta'
 import Icon from './Icon.vue'
 import ViewHeader from './ViewHeader.vue'
 import LogoLoader from './LogoLoader.vue'
@@ -13,17 +15,23 @@ import TerminalComposer from './TerminalComposer.vue'
 import TerminalOutput from './TerminalOutput.vue'
 import type { TerminalMotivo } from '../api/types'
 import { loadTerminalConfig, openAccion, tconfig } from '../state/terminalActions'
+import { pasarASesion } from '../state/irAPane'
 
 defineProps<{ desktop: boolean }>()
 
 const { run } = useGsap()
 const root = ref<HTMLElement | null>(null)
 const ref_ = computed(() => findTerminal(boardState.value.board, openTerminalId.value))
-const title = computed(() => (ref_.value ? terminalTitle(ref_.value.terminal) : 'Terminal'))
+const title = computed(() => (ref_.value ? (ref_.value.terminal.titulo || ref_.value.terminal.proceso || t('terminales.terminal')) : t('terminales.terminal')))
 const where = computed(() => (ref_.value ? [ref_.value.ws.label, ref_.value.tab.label].filter(Boolean).join(' · ') : ''))
 const missing = computed(() => !!view.gone || (!ref_.value && view.loaded))
 const estado = computed(() => view.estado)
+const etiquetaEstado = computed(() => (ESTADO_LABEL[estado.value] ? t(`terminales.visor.estado.${estado.value}`) : ''))
 const proceso = computed(() => view.proceso || ref_.value?.terminal.proceso || '')
+
+// Una sesión de Claude no se mira como terminal: apenas el tablero la reconoce, se abre su conversación.
+const sesion = computed(() => sesionDePane(boardState.value.board, openTerminalId.value))
+watch(sesion, (sid) => sid && pasarASesion(sid), { immediate: true })
 
 let stop: (() => void) | null = null
 watch(
@@ -57,51 +65,51 @@ onMounted(() => void loadTerminalConfig())
 </script>
 
 <template>
-  <section ref="root" class="tv" :class="{ desktop, writable: canWrite && !missing, conaviso: !!motivo }" aria-label="Terminal">
+  <section ref="root" class="tv" :class="{ desktop, writable: canWrite && !missing, conaviso: !!motivo }" :aria-label="t('terminales.terminal')">
     <ViewHeader compact class="head thead">
       <template #back>
-        <button v-if="!desktop" type="button" class="btn btn-back btn-icon" aria-label="Volver" @click="closeTerminal"><Icon name="back" :size="19" /></button>
+        <button v-if="!desktop" type="button" class="btn btn-back btn-icon" :aria-label="t('terminales.visor.volver')" @click="closeTerminal"><Icon name="back" :size="19" /></button>
       </template>
       <template #title>
         <div class="who">
           <h1 :title="title">{{ title }}</h1>
-          <p class="where">{{ [where, view.cwd].filter(Boolean).join(' · ') }}</p>
+          <p class="where" :title="[where, view.cwd].filter(Boolean).join(' · ')">{{ [where, recortarRuta(view.cwd ?? '', 48)].filter(Boolean).join(' · ') }}</p>
         </div>
       </template>
       <template #actions>
-        <span class="chip" :class="estado"><i class="dot" />{{ estado === 'prompt' ? 'en el prompt' : proceso || ESTADO_LABEL[estado] }}</span>
-        <button v-if="desktop" type="button" class="btn btn-icon btn-ghost x" aria-label="Cerrar visor" @click="closeTerminal"><Icon name="close" :size="16" /></button>
+        <span v-if="!missing" class="chip" :class="estado"><i class="dot" />{{ estado === 'prompt' ? t('terminales.visor.enElPrompt') : proceso || etiquetaEstado }}</span>
+        <button v-if="desktop" type="button" class="btn btn-icon btn-ghost x" :aria-label="t('terminales.visor.cerrarVisor')" @click="closeTerminal"><Icon name="close" :size="16" /></button>
       </template>
     </ViewHeader>
 
-    <div v-if="(canWrite || canClose) && !missing" class="tools" role="toolbar" aria-label="Acciones de la terminal">
+    <div v-if="(canWrite || canClose) && !missing" class="tools" role="toolbar" :aria-label="t('terminales.visor.acciones')">
       <template v-if="canWrite">
         <button type="button" class="tool danger" :disabled="estado !== 'corriendo'" @click="openAccion('ctrl-c', openTerminalId!)">
-          <Icon name="stop" :size="13" /><span>Ctrl+C</span>
+          <Icon name="stop" :size="13" /><span data-i18n-ignorar>Ctrl+C</span>
         </button>
         <button type="button" class="tool" :disabled="estado !== 'prompt'" @click="openAccion('repetir', openTerminalId!)">
-          <Icon name="refresh" :size="13" /><span>Repetir</span>
+          <Icon name="refresh" :size="13" /><span>{{ t('terminales.visor.repetir') }}</span>
         </button>
       </template>
-      <button v-if="canClose" type="button" class="tool danger cerrar hit" aria-label="Cerrar terminal" title="Cerrar terminal" @click="openAccion('cerrar', openTerminalId!)">
-        <Icon name="close" :size="13" /><span class="cerrar-txt">Cerrar terminal</span>
+      <button v-if="canClose" type="button" class="tool danger cerrar hit" :aria-label="t('terminales.visor.cerrarTerminal')" :title="t('terminales.visor.cerrarTerminal')" @click="openAccion('cerrar', openTerminalId!)">
+        <Icon name="close" :size="13" /><span class="cerrar-txt">{{ t('terminales.visor.cerrarTerminal') }}</span>
       </button>
       <button v-if="canWrite" type="button" class="tool quiet" :aria-pressed="showActivity" @click="showActivity = !showActivity">
-        <Icon name="list" :size="13" /><span>Actividad</span>
+        <Icon name="list" :size="13" /><span>{{ t('terminales.visor.actividad') }}</span>
       </button>
     </div>
 
     <div v-if="missing" class="state">
-      <p class="kicker mono">sin rastro</p>
-      <h2>{{ view.gone || 'Esa terminal ya no está en el tablero' }}</h2>
-      <button class="btn" @click="closeTerminal"><Icon name="back" :size="14" /> Volver</button>
+      <p class="kicker mono">{{ view.esSesion ? t('terminales.visor.sesionClaude') : t('terminales.visor.sinRastro') }}</p>
+      <h2>{{ view.gone || t('terminales.visor.yaNoEsta') }}</h2>
+      <button class="btn" @click="closeTerminal"><Icon name="back" :size="14" /> {{ t('terminales.visor.volver') }}</button>
     </div>
     <template v-else>
       <div v-if="!view.loaded && !view.error" class="wait"><LogoLoader /></div>
       <TerminalOutput v-else :lines="lines" :truncado="view.truncado" />
       <Transition name="rise">
-        <p v-if="view.error" class="note err" role="status"><Icon name="warn" :size="14" /> {{ view.error }}. Sigo intentando.</p>
-        <p v-else-if="view.paused" class="note" role="status"><Icon name="pause" :size="14" /> En pausa mientras no miras la pantalla</p>
+        <p v-if="view.error" class="note err" role="status"><Icon name="warn" :size="14" /> {{ t('terminales.visor.sigoIntentando', { error: view.error }) }}</p>
+        <p v-else-if="view.paused" class="note" role="status"><Icon name="pause" :size="14" /> {{ t('terminales.visor.enPausa') }}</p>
       </Transition>
     </template>
     <Transition name="rise"><TerminalActivity v-if="showActivity" @close="showActivity = false" /></Transition>
@@ -128,8 +136,8 @@ onMounted(() => void loadTerminalConfig())
 }
 .x:active { scale: var(--press-scale); }
 .who { flex: 1; min-width: 0; }
-h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 15px; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.where { margin: 1px 0 0; font-size: 11px; color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: var(--t-base); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where { margin: 1px 0 0; font-size: var(--t-xs); color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip {
   flex: none;
   max-width: 170px;
@@ -139,7 +147,7 @@ h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1
   height: 24px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-2);
   background: var(--st-idle-soft);
   overflow: hidden;
@@ -185,7 +193,7 @@ h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 1
 }
 .wait { flex: 1; display: grid; place-items: center; }
 .state { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 10px; padding: 24px; max-width: 520px; margin: 0 auto; }
-.kicker { margin: 0; font-size: 12px; letter-spacing: 0.01em; color: var(--st-blocked); }
+.kicker { margin: 0; font-size: var(--t-sm); letter-spacing: 0.01em; color: var(--st-blocked); }
 h2 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 24px; letter-spacing: -0.02em; }
 .btn { gap: 8px; padding: 9px 16px; border-radius: var(--r-pill); border: 1px solid var(--line-2); }
 .note {
@@ -200,7 +208,7 @@ h2 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 2
   max-width: calc(100% - 32px);
   padding: 9px 16px;
   border-radius: var(--r-pill);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text);
   background: var(--surface);
   box-shadow: var(--shadow-pop);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { EstadoReunionFront } from '../../state/reunion'
 import { ALTO_BARRA, CONFIRMAR_MS, pasoTerminar, transcurrido } from '../../lib/reunionBarra'
@@ -70,16 +71,16 @@ const etiquetaVisible = computed(() => props.claseEstado !== 'escuchando')
 <template>
   <header class="barra" :style="{ '--alto-barra': `${ALTO_BARRA}px` }">
     <span class="punto loop" :class="`e-${claseEstado}`" aria-hidden="true" />
-    <h3>Reunión</h3>
-    <span v-if="tiempo" class="tiempo" :title="'Duración de la reunión'">{{ tiempo }}</span>
+    <h3>{{ t('notch.reunion.titulo') }}</h3>
+    <span v-if="tiempo" class="tiempo" :title="t('notch.reunion.barra.duracion')">{{ tiempo }}</span>
     <span v-if="etiqueta" class="etiqueta" :class="{ 'solo-lector': !etiquetaVisible }" role="status">{{ etiqueta }}</span>
-    <div v-if="enCurso" class="botones" role="group" aria-label="Controles de la reunión">
+    <div v-if="enCurso" class="botones" role="group" :aria-label="t('notch.reunion.barra.controles')">
       <button
         v-if="estado === 'pausada'"
         type="button"
         class="ico"
-        aria-label="Seguir"
-        title="Seguir"
+        :aria-label="t('notch.reunion.barra.seguir')"
+        :title="t('notch.reunion.barra.seguir')"
         @click="emit('seguir')"
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -90,8 +91,8 @@ const etiquetaVisible = computed(() => props.claseEstado !== 'escuchando')
         v-else
         type="button"
         class="ico"
-        aria-label="Pausar"
-        title="Pausar"
+        :aria-label="t('notch.reunion.barra.pausar')"
+        :title="t('notch.reunion.barra.pausar')"
         :disabled="estado !== 'escuchando'"
         @click="emit('pausar')"
       >
@@ -103,14 +104,14 @@ const etiquetaVisible = computed(() => props.claseEstado !== 'escuchando')
         type="button"
         class="ico terminar"
         :class="{ confirmando, principal: llena }"
-        :aria-label="confirmando ? 'Confirmar terminar' : 'Terminar'"
-        :title="confirmando ? 'Tocá de nuevo para terminar' : 'Terminar'"
+        :aria-label="confirmando ? t('notch.reunion.barra.confirmarTerminar') : t('notch.reunion.barra.terminar')"
+        :title="confirmando ? t('notch.reunion.barra.tocaDeNuevo') : t('notch.reunion.barra.terminar')"
         :disabled="!puedeTerminar"
         @click="tocarTerminar"
         @keydown.esc="desarmar"
         @blur="desarmar"
       >
-        <span v-if="confirmando" class="confirmar">¿Terminar?</span>
+        <span v-if="confirmando" class="confirmar">{{ t('notch.reunion.barra.preguntaTerminar') }}</span>
         <svg v-else width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1.75" stroke="currentColor" stroke-width="1.6" />
         </svg>
@@ -119,8 +120,8 @@ const etiquetaVisible = computed(() => props.claseEstado !== 'escuchando')
         v-if="achicable"
         type="button"
         class="ico"
-        :aria-label="achicada ? 'Agrandar' : 'Achicar'"
-        :title="achicada ? 'Agrandar' : 'Achicar'"
+        :aria-label="achicada ? t('notch.reunion.barra.agrandar') : t('notch.reunion.barra.achicar')"
+        :title="achicada ? t('notch.reunion.barra.agrandar') : t('notch.reunion.barra.achicar')"
         :aria-expanded="!achicada"
         @click="emit('achicar')"
       >
@@ -131,7 +132,7 @@ const etiquetaVisible = computed(() => props.claseEstado !== 'escuchando')
           <path d="M5 3.25 8 6.25l3-3M5 12.75l3-3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-      <button v-if="guardable" type="button" class="ico" aria-label="Guardar en el notch" title="Guardar en el notch" @click="emit('al-notch')">
+      <button v-if="guardable" type="button" class="ico" :aria-label="t('notch.reunion.barra.guardarEnNotch')" :title="t('notch.reunion.barra.guardarEnNotch')" @click="emit('al-notch')">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <rect x="3" y="1.75" width="10" height="4" rx="2" stroke="currentColor" stroke-width="1.5" />
           <path d="M8 14.25V8.5M5.6 10.6 8 8.2l2.4 2.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />

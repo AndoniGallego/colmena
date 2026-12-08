@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cerradoPorRespuesta, faltan, FORMULARIO_LIMITES, guardarBorrador, leerBorrador, respuestaFormulario, signatureFormulario, toFormulario } from './formulario'
+import { cerradoPorRespuesta, resumenRespuesta, faltan, FORMULARIO_LIMITES, guardarBorrador, leerBorrador, respuestaFormulario, signatureFormulario, toFormulario } from './formulario'
 
 const base = {
   titulo: 'Arranque',
@@ -123,4 +123,24 @@ describe('cerradoPorRespuesta', () => {
   it('cierra con su propia respuesta', () => expect(cerradoPorRespuesta(f, 'Formulario «Uno»:\n- a: x')).toBe(true))
   it('no cierra con la respuesta de otro formulario', () => expect(cerradoPorRespuesta(f, 'Formulario «Dos»:\n- a: x')).toBe(false))
   it('cualquier otro texto lo cierra como antes', () => expect(cerradoPorRespuesta(f, 'mejor hacelo así')).toBe(true))
+})
+
+describe('resumenRespuesta', () => {
+  const f = toFormulario({ titulo: 'T', campos: [
+    { id: 'a', pregunta: '¿Rama?', opciones: [{ label: 'main' }, { label: 'develop' }] },
+    { id: 'b', pregunta: 'Nota', texto: true, opcional: true },
+  ] })!
+
+  it('arma pregunta y respuesta desde el mensaje enviado, sin el número de opción', () => {
+    expect(resumenRespuesta(f, 'Formulario «T»:\n- a: 2. develop\n- b: (sin respuesta)')).toEqual([
+      { pregunta: '¿Rama?', respuesta: 'develop' },
+      { pregunta: 'Nota', respuesta: '' },
+    ])
+  })
+
+  it('null si la respuesta no es de este formulario', () => {
+    expect(resumenRespuesta(f, 'otra cosa')).toBeNull()
+    expect(resumenRespuesta(f, 'Formulario «Otro»:\n- a: 1. main')).toBeNull()
+    expect(resumenRespuesta(f, null)).toBeNull()
+  })
 })

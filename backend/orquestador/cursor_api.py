@@ -18,13 +18,14 @@ def build_router(runner) -> APIRouter:
     def _tid(tid: str) -> dict:
         t = runner.get(tid) if TID_RE.fullmatch(tid or "") else None
         if not t:
-            raise HTTPException(status_code=404, detail="trabajador no encontrado")
+            raise HTTPException(status_code=404, detail="Obrera no encontrada")
         return t
 
     @router.get("/cursor/estado")
     async def cursor_estado():
         return JSONResponse({"disponible": runner.disponible(), "corriendo": runner.corriendo(),
-                             "max_simultaneos": runner.MAX_SIMULTANEOS}, headers=NO_STORE)
+                             "max_simultaneos": runner.MAX_SIMULTANEOS,
+                             "disponibles": runner.disponibles()}, headers=NO_STORE)
 
     @router.get("/cursor/trabajadores")
     async def cursor_trabajadores():
@@ -40,7 +41,7 @@ def build_router(runner) -> APIRouter:
     async def cursor_cancelar(tid: str):
         _tid(tid)
         if not runner.cancelar(tid):
-            raise HTTPException(status_code=409, detail="el trabajador ya no está corriendo")
+            raise HTTPException(status_code=409, detail="la Obrera ya no está corriendo")
         return JSONResponse({"ok": True}, headers=NO_STORE)
 
     return router

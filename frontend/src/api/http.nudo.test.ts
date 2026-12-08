@@ -31,11 +31,15 @@ describe('subscribeBoard nudo', () => {
 
   it('con pcNudo la URL lleva pc=1', () => {
     createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn() }, { presencia: false, pcNudo: true })()
-    expect(FakeES.last!.url).toBe('/api/events?cid=dev-1&pc=1')
+    expect(FakeES.last!.url).toBe('/api/events?cid=dev-1&pc=1&idioma=es')
+  })
+  it('la vista de reunión marca la URL para no ser destino de atajos ni navegador', () => {
+    createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn() }, { presencia: false, pcNudo: true, vistaReunion: true })()
+    expect(FakeES.last!.url).toBe('/api/events?cid=dev-1&pc=1&vista=reunion&idioma=es')
   })
   it('sin la opción no lleva pc', () => {
     createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn() }, { presencia: false })()
-    expect(FakeES.last!.url).toBe('/api/events?cid=dev-1')
+    expect(FakeES.last!.url).toBe('/api/events?cid=dev-1&idioma=es')
   })
   it('el evento nudo llama onNudo con los datos y el device', () => {
     const onNudo = vi.fn()
@@ -43,10 +47,28 @@ describe('subscribeBoard nudo', () => {
     FakeES.last!.emit('nudo', JSON.stringify({ id: 'abcdefgh', op: 'estado' }))
     expect(onNudo).toHaveBeenCalledWith({ id: 'abcdefgh', op: 'estado' }, 'dev-1')
   })
+  it('el evento navegador llama onNavegador con los datos y el device', () => {
+    const onNavegador = vi.fn()
+    createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn(), onNavegador }, { presencia: false, pcNudo: true })()
+    FakeES.last!.emit('navegador', JSON.stringify({ id: 'abcdefgh', op: 'leer' }))
+    expect(onNavegador).toHaveBeenCalledWith({ id: 'abcdefgh', op: 'leer' }, 'dev-1')
+  })
   it('el evento guia llama onGuia con los datos y el device', () => {
     const onGuia = vi.fn()
     createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn(), onGuia }, { presencia: false, pcNudo: true })()
     FakeES.last!.emit('guia', JSON.stringify({ guia: 1, estado: 'mirando', paso: 0, total: 0, texto: '' }))
     expect(onGuia).toHaveBeenCalledWith({ guia: 1, estado: 'mirando', paso: 0, total: 0, texto: '' }, 'dev-1')
+  })
+  it('el evento atajos_pc_pedido llama onAtajosPcPedido con el device', () => {
+    const onAtajosPcPedido = vi.fn()
+    createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn(), onAtajosPcPedido }, { presencia: false, pcNudo: true })()
+    FakeES.last!.emit('atajos_pc_pedido', JSON.stringify({ id: 'abcdefgh', token: 'tok_12345', accion: 'notas', atajo: 'Ctrl+Alt+K' }))
+    expect(onAtajosPcPedido).toHaveBeenCalledWith({ id: 'abcdefgh', token: 'tok_12345', accion: 'notas', atajo: 'Ctrl+Alt+K' }, 'dev-1')
+  })
+  it('el evento atajos_pc llama onAtajosPc también sin pc', () => {
+    const onAtajosPc = vi.fn()
+    createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn(), onAtajosPc }, { presencia: false })()
+    FakeES.last!.emit('atajos_pc', JSON.stringify({ conectada: false, atajos: null }))
+    expect(onAtajosPc).toHaveBeenCalledWith({ conectada: false, atajos: null })
   })
 })

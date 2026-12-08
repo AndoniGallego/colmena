@@ -1,6 +1,8 @@
 import { ApiError } from './types'
 import { pedir } from './cliente'
 
+import { IAS, type Ia } from '../lib/ias'
+
 export type EstadoTrabajador = 'corriendo' | 'ok' | 'error' | 'vencido' | 'cancelado' | 'interrumpido'
 
 export interface OrigenTrabajador {
@@ -27,12 +29,18 @@ export interface TrabajadorCursor {
   pedido: string
   origen: OrigenTrabajador
   log_recortado: boolean
+  /** Un trabajador viejo sin `ia` es de Cursor. */
+  ia?: Ia
+  /** La IA que mandó el backend si el front no la conoce: no se hace pasar por Cursor. */
+  iaDesconocida?: string
+  tipo?: 'obrera' | 'revisor'
 }
 
 export interface CursorEstado {
   disponible: boolean
   corriendo: number
   max_simultaneos: number
+  disponibles: Record<string, boolean>
 }
 
 export interface CursorApi {
@@ -49,6 +57,11 @@ const CLAVES_ORIGEN = ['nombre', 'session_id', 'pane_id', 'programa_id', 'corrid
 
 const str = (v: unknown, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '')
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+function iaDeTrabajador(ia: unknown): { ia?: Ia; iaDesconocida?: string } {
+  if (ia === undefined || ia === null || ia === '') return { ia: 'cursor' }
+  return IAS.includes(ia as Ia) ? { ia: ia as Ia } : { iaDesconocida: String(ia).slice(0, 40) }
+}
 
 export function normalizarTrabajador(raw: any): TrabajadorCursor | null {
   if (!raw || typeof raw !== 'object') return null
@@ -75,6 +88,8 @@ export function normalizarTrabajador(raw: any): TrabajadorCursor | null {
     pedido: str(raw.pedido, 200),
     origen,
     log_recortado: raw.log_recortado === true,
+    ...iaDeTrabajador(raw.ia),
+    tipo: raw.tipo === 'revisor' ? 'revisor' : 'obrera',
   }
 }
 
@@ -94,6 +109,7 @@ export async function getCursorEstado(f: typeof fetch = fetch): Promise<CursorEs
     disponible: raw?.disponible === true,
     corriendo: num(raw?.corriendo) ?? 0,
     max_simultaneos: num(raw?.max_simultaneos) ?? 0,
+    disponibles: Object.fromEntries(Object.entries(raw?.disponibles && typeof raw.disponibles === 'object' ? raw.disponibles : {}).filter(([, v]) => typeof v === 'boolean')) as Record<string, boolean>,
   }
 }
 

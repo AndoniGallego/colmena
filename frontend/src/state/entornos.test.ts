@@ -3,6 +3,7 @@ import type { PuenteEntornos } from '../lib/entornosPuente'
 import { ErrorUsuario } from '../lib/errores'
 import {
   abrirEntorno,
+  abrirEnNavegador,
   abrirPuerto,
   cargarEntornos,
   cambiarNotebook,
@@ -69,6 +70,12 @@ describe('entornos state', () => {
     expect(p.abrir).toHaveBeenCalledWith('tienda', [8080, 8092, 8093], 8080)
     expect(p.estado).toHaveBeenCalled()
     expect(entornos.abriendo).toEqual([])
+  })
+
+  it('abrir en el Navegador de Colmena usa el principal y el destino', async () => {
+    const p = fake()
+    await abrirEnNavegador(tienda)
+    expect(p.abrir).toHaveBeenCalledWith('tienda', [8080, 8092, 8093], 8080, 'navegador')
   })
 
   it('un puerto abre el navegador en ese puerto', async () => {

@@ -1,8 +1,9 @@
 import { coincideCtrlOCmd } from './teclas'
 import type { Workspace } from '../api/types'
+import { t as tr } from '../i18n'
 import { CLAVES, guardarTexto, leerTexto } from './storage'
 
-export type CarpetaItem = { ruta: string; real?: string; nombre: string; repo?: boolean }
+export type CarpetaItem = { ruta: string; real?: string; nombre: string; repo?: boolean; copia?: boolean }
 
 export type GrupoItem = { id: string; nombre: string; carpeta: string | null }
 
@@ -29,8 +30,8 @@ export function filtrarCarpetas(carpetas: CarpetaItem[], q: string): CarpetaItem
 export function validarNombreNueva(raw: string): string {
   const t = raw.trim()
   if (!t) return ''
-  if (t.length > 60) return 'Máximo 60 caracteres'
-  if (CONTROL.test(t)) return 'Tiene caracteres no permitidos'
+  if (t.length > 60) return tr('hojas.nuevaLib.max60')
+  if (CONTROL.test(t)) return tr('hojas.nuevaLib.caracteres')
   return ''
 }
 
@@ -118,7 +119,11 @@ export function guardarUltimoRepo(ruta: string): void {
 }
 
 export function soloRepos(carpetas: CarpetaItem[]): CarpetaItem[] {
-  return carpetas.filter((c) => c.repo === true)
+  return carpetas.filter((c) => c.repo === true && c.copia !== true)
+}
+
+export function separarCopias(carpetas: CarpetaItem[]): { propias: CarpetaItem[]; copias: CarpetaItem[] } {
+  return { propias: carpetas.filter((c) => c.copia !== true), copias: carpetas.filter((c) => c.copia === true) }
 }
 
 export function repoInicial(repos: CarpetaItem[], ultimo: string, grupoCarpeta: string | null): CarpetaItem | null {
@@ -129,7 +134,7 @@ export function repoInicial(repos: CarpetaItem[], ultimo: string, grupoCarpeta: 
 export function validarTicket(raw: string): string {
   const t = raw.trim()
   if (!t) return ''
-  return TICKET_RE.test(t.toUpperCase()) ? '' : 'Ese ticket no tiene forma de clave de Jira (p. ej. ABC-123)'
+  return TICKET_RE.test(t.toUpperCase()) ? '' : tr('hojas.nuevaLib.ticket')
 }
 
 export function ramaDeTicket(raw: string): string {
@@ -139,9 +144,9 @@ export function ramaDeTicket(raw: string): string {
 
 export function validarTarea(raw: string, ticket = ''): string {
   const t = raw.trim()
-  if (!t && !ramaDeTicket(ticket)) return 'Contá qué hay que hacer'
+  if (!t && !ramaDeTicket(ticket)) return tr('hojas.nuevaLib.queHacer')
   const tope = ramaDeTicket(ticket) ? MAX_NOTA_TICKET : MAX_TAREA
-  if (t.length > tope) return `Máximo ${tope} caracteres`
+  if (t.length > tope) return tr('hojas.nuevaLib.max', { n: tope })
   return ''
 }
 
@@ -150,7 +155,7 @@ export function validarRamaNueva(raw: string): string {
   if (!t) return ''
   const malo =
     !RAMA_RE.test(t) || t.includes('..') || t.includes('//') || t.endsWith('/') || t.endsWith('.') || t.split('/').some((p) => p.startsWith('.') || p.endsWith('.lock'))
-  return malo ? 'Usá letras, números, guiones y barras' : ''
+  return malo ? tr('hojas.nuevaLib.rama') : ''
 }
 
 export function armarCuerpoTarea(repo: CarpetaItem, tarea: string, nombre: string, rama: string, id: string, ticket = '', grupo = '', basePane = ''): NuevaTareaBody {

@@ -41,7 +41,7 @@ MARGEN_ESPERA_S = 15.0
 SESION_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 
 MENSAJES = {
-    "apagado": "El nudo está apagado en la PC.",
+    "apagado": "La Danza está apagada en la PC.",
     "sin_pc": "La app de Colmena en la PC no está conectada.",
     "sin_ventana": "No hay una ventana para leer.",
     "sin_controles": "No encontré controles en la ventana.",

@@ -16,9 +16,10 @@ class Presencia:
         self.streams: dict = {}
         self.sesiones: dict = {}
         self.escritorio: set[str] = set()
+        self.endpoints: dict = {}
 
     def report(self, device: str, visible: bool, mirando: Optional[str] = None,
-               escritorio: Optional[bool] = None) -> None:
+               escritorio: Optional[bool] = None, endpoint: Optional[str] = None) -> None:
         if escritorio is True:
             if device not in self.escritorio and len(self.escritorio) >= MAX_CLIENTS:
                 for d in list(self.escritorio):
@@ -29,10 +30,13 @@ class Presencia:
         elif escritorio is False:
             self.escritorio.discard(device)
         if not visible:
-            self.visible.pop(device, None)
-            self.sesiones.pop(device, None)
+            self._olvidar(device)
         elif device in self.visible or len(self.visible) < MAX_CLIENTS:
             self.visible[device] = self.clock()
+            if endpoint:
+                self.endpoints[device] = endpoint
+            else:
+                self.endpoints.pop(device, None)
             if mirando:
                 self.sesiones[device] = mirando
             else:
@@ -50,14 +54,17 @@ class Presencia:
             self.streams[device] = left
             return
         self.streams.pop(device, None)
+        self._olvidar(device)
+
+    def _olvidar(self, device: str) -> None:
         self.visible.pop(device, None)
         self.sesiones.pop(device, None)
+        self.endpoints.pop(device, None)
 
     def _vigentes(self) -> list:
         limit = self.clock() - TTL
         for device in [d for d, at in self.visible.items() if at < limit]:
-            del self.visible[device]
-            self.sesiones.pop(device, None)
+            self._olvidar(device)
         return [d for d in self.visible if d in self.streams]
 
     def present(self) -> bool:
@@ -65,3 +72,6 @@ class Presencia:
 
     def mirando(self, session_id: str) -> bool:
         return bool(session_id) and any(self.sesiones.get(d) == session_id for d in self._vigentes())
+
+    def endpoints_visibles(self) -> set[str]:
+        return {self.endpoints[d] for d in self._vigentes() if d in self.endpoints}

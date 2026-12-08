@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive, shallowRef } from 'vue'
 import { ApiError, type TerminalEstado, type TerminalMotivo } from '../api/types'
 import type { AnsiLine } from '../lib/ansi'
@@ -6,6 +7,7 @@ import { getTerminalSalida } from './app'
 import { desktop } from '../lib/viewport'
 
 export const POLL_MS = 1500
+const ES_SESION = 'es una sesión de agente'
 export const BACKOFF = [3000, 6000, 12000]
 export const BACKOFF_MAX = 15000
 
@@ -21,6 +23,8 @@ export interface TerminalView {
   motivo: TerminalMotivo | null
   error: string | null
   gone: string | null
+  /** El servidor la rechazó por ser una sesión de Claude: se mira como conversación. */
+  esSesion: boolean
   paused: boolean
 }
 
@@ -30,7 +34,7 @@ const cacheAnsi = nuevoCacheAnsi()
 export const lines = shallowRef<AnsiLine[]>([])
 
 function blank(paneId: string): TerminalView {
-  return { paneId, rev: '', loaded: false, truncado: false, cwd: '', proceso: '', estado: 'desconocido', puedeEscribir: null, motivo: null, error: null, gone: null, paused: false }
+  return { paneId, rev: '', loaded: false, truncado: false, cwd: '', proceso: '', estado: 'desconocido', puedeEscribir: null, motivo: null, error: null, gone: null, esSesion: false, paused: false }
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -70,8 +74,14 @@ export async function poll(): Promise<void> {
     schedule(POLL_MS)
   } catch (e) {
     if (active !== paneId || mine.signal.aborted) return
+    if (e instanceof ApiError && e.status === 403 && e.original === ES_SESION) {
+      view.esSesion = true
+      view.gone = tr('compartido.terminalesEstado.esSesion')
+      stopWatching()
+      return
+    }
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
-      view.gone = e.status === 404 ? 'La terminal ya no está' : e.detail || 'No se puede ver esta terminal'
+      view.gone = e.status === 404 ? tr('compartido.terminalesEstado.yaNoEsta') : e.detail || tr('compartido.terminalesEstado.noSePuede')
       stopWatching()
       return
     }
@@ -79,7 +89,7 @@ export async function poll(): Promise<void> {
       schedule(Math.max(POLL_MS, (e.retryAfter ?? 2) * 1000))
       return
     }
-    view.error = e instanceof ApiError && e.status !== 0 ? e.detail : 'No llego al servidor'
+    view.error = e instanceof ApiError && e.status !== 0 ? e.detail : tr('compartido.terminalesEstado.noLlego')
     schedule(Math.min(BACKOFF_MAX, BACKOFF[Math.min(failures, BACKOFF.length - 1)]))
     failures++
   }
@@ -139,6 +149,14 @@ export function openTerminal(paneId: string) {
     writeUrl(paneId, 'push')
     pushed = true
   }
+}
+
+/** Suelta el visor sin tocar el historial (otra vista toma su lugar); dice si el visor había sumado una entrada. */
+export function soltarTerminal(): boolean {
+  const habia = pushed
+  pushed = false
+  openTerminalId.value = null
+  return habia
 }
 
 export function closeTerminal() {

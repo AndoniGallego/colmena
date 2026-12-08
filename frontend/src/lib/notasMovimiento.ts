@@ -1,5 +1,6 @@
 import { nextTick } from 'vue'
 import { Flip, gsap, isSoft } from '../motion'
+import { CAPAS } from './capas'
 
 /** La tarjeta se pliega en celda hexagonal mientras vuela al frasco de Hechas. */
 const HEX = 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)'
@@ -20,7 +21,7 @@ export function entrarNota(el: Element): void {
   gsap.fromTo(
     el,
     { y: -70, scale: 0.3, rotation: -60, opacity: 0 },
-    { y: 0, scale: 1, rotation: 0, opacity: 1, duration: 1, ease: 'elastic.out(1,.55)', delay: 0.15, clearProps: 'transform,opacity' },
+    { y: 0, scale: 1, rotation: 0, opacity: 1, duration: 0.6, ease: 'power3.out', delay: 0.15, clearProps: 'transform,opacity' },
   )
   const brillo = q(el, '.nota-brillo')
   if (brillo) gsap.fromTo(brillo, { opacity: 1 }, { opacity: 0, duration: 1.2, delay: 0.9 })
@@ -128,7 +129,7 @@ export function completarNota(el: Element, destino: Element): Promise<void> {
         width: `${r.width}px`,
         height: `${r.height}px`,
         margin: '0',
-        zIndex: '60',
+        zIndex: String(CAPAS.hoja2),
         pointerEvents: 'none',
         transform: 'none',
       })
@@ -182,12 +183,12 @@ export async function reacomodar(contenedor: Element, cambio: () => void | Promi
     targets: [...contenedor.children],
     scale: true,
     duration: celu ? 0.4 : 0.6,
-    ease: celu ? 'power2.out' : 'back.out(1.3)',
+    ease: celu ? 'power2.out' : 'orq.spring',
     stagger: celu ? 0.02 : 0.03,
     onEnter: (els) =>
       celu
         ? gsap.fromTo(els, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.3, ease: 'power2.out', clearProps: 'transform,opacity' })
-        : gsap.fromTo(els, { opacity: 0, scale: 0.2, rotation: -60 }, { opacity: 1, scale: 1, rotation: 0, duration: 0.5, ease: 'back.out(1.6)', clearProps: 'transform,opacity' }),
+        : gsap.fromTo(els, { opacity: 0, scale: 0.2, rotation: -60 }, { opacity: 1, scale: 1, rotation: 0, duration: 0.5, ease: 'orq.spring', clearProps: 'transform,opacity' }),
   })
 }
 
@@ -205,7 +206,7 @@ export function pulsarMarca(marca: Element | null): void {
     gsap.fromTo(marca, { opacity: 0 }, { opacity: 1, duration: FUNDIDO, clearProps: 'opacity' })
     return
   }
-  gsap.fromTo(marca, { scale: 1.5 }, { scale: 1, duration: 0.5, ease: 'back.out(2)', clearProps: 'transform' })
+  gsap.fromTo(marca, { scale: 1.5 }, { scale: 1, duration: 0.5, ease: 'orq.spring', clearProps: 'transform' })
 }
 
 /**
@@ -238,7 +239,7 @@ export function guardarEnNotas(origen: Element, destino: Element | null, marca?:
     height: `${alto}px`,
     overflow: 'hidden',
     margin: '0',
-    zIndex: '60',
+    zIndex: String(CAPAS.hoja2),
     pointerEvents: 'none',
     boxSizing: 'border-box',
     padding: '10px 12px',

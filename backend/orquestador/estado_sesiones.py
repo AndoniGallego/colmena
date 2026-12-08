@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .enchufe.ids import es_guardian
 from .ganchos.ajustes import FUENTES
-from .ganchos.mensaje import Ids, MensajeGancho
+from .ganchos.mensaje import Ids, MensajeGancho, modo_permiso
 from .digest import estados_todos_validos, quitar_estado
 from .opciones import analizar
 from .redaccion import redactar
@@ -43,6 +43,10 @@ class RegistroSesion:
     herramientas_previas_stop: set[str] = field(default_factory=set)
     # Permisos pendientes de subagentes: agent_id -> tool_use_id ("" si no vino).
     permisos_sub: dict[str, set[str]] = field(default_factory=dict)
+    # Último permission_mode válido que informó Claude; la ausencia no lo pisa.
+    modo: str | None = None
+    # Si el último prompt fue un aviso automático de Colmena (el gancho manda solo el booleano; None: no vino).
+    es_aviso: bool | None = None
 
     @property
     def estado(self) -> str:
@@ -171,6 +175,11 @@ class EstadoSesiones:
             reg.session_id = msg.ids.claude
         return reg
 
+    def fijar_modo(self, pane_id: str, modo: str) -> None:
+        reg = self._registros.get(pane_id)
+        if reg is not None:
+            reg.modo = modo
+
     def recibir(self, msg: MensajeGancho, pane_id: str | None) -> bool:
         if not self._registrar_visto(msg, pane_id):
             return False
@@ -198,6 +207,9 @@ class EstadoSesiones:
 
         reg = self._obtener_o_crear(pane_id, msg)
         reg.ultimo_evento = ahora
+        modo = modo_permiso(msg.datos.get("permission_mode"))
+        if modo and msg.agent_id is None:
+            reg.modo = modo
 
         evento = msg.evento
         agente = msg.agent_id
@@ -211,10 +223,14 @@ class EstadoSesiones:
         if evento in _ACTIVIDAD:
             self._cancelar_espera(pane_id)
         if evento == "SessionStart":
-            reg.estado = "idle"
+            # Compactar no es una sesión nueva: si cortara el turno, volvería a avisar la última pregunta ya contestada.
+            if msg.datos.get("source") != "compact":
+                reg.estado = "idle"
             reg.permisos_sub.clear()
         elif evento == "UserPromptSubmit":
             reg.estado = "working"
+            marca = msg.datos.get("es_aviso_colmena")
+            reg.es_aviso = marca if isinstance(marca, bool) else None
             reg.permisos_sub.clear()
             reg.herramientas_previas_stop.clear()
             reg.herramientas_en_turno = False
@@ -399,6 +415,8 @@ def _aplicar_ganchos_guardian(out: dict, por_pane: dict[str, RegistroSesion]) ->
         reg = por_pane.get(pane_id)
         if reg is None:
             continue
+        if reg.modo is not None:
+            agent["modo"] = reg.modo
         if agent.get("status") == "blocked" and reg.estado == "idle":
             continue
         agent["status"] = reg.estado
@@ -437,6 +455,8 @@ def aplicar_fuente(board: dict, estados: EstadoSesiones | None, fuente: str) -> 
             agent["status"] = reg.estado
             if reg.usando is not None:
                 agent["usando"] = reg.usando
+            if reg.modo is not None:
+                agent["modo"] = reg.modo
 
     for ws in out.get("workspaces", []):
         statuses = []

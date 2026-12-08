@@ -31,7 +31,7 @@ const layout = computed(() => (kb.open.value && kb.height.value ? { height: `${k
 </template>
 
 <style scoped>
-.dcs-root { z-index: 60; }
+.dcs-root { z-index: var(--z-hoja-2); }
 .dcs { box-sizing: border-box; display: grid; gap: 12px; max-height: min(94dvh, 720px, 100%); overflow-y: auto; overscroll-behavior: contain; padding-bottom: max(18px, env(safe-area-inset-bottom)); touch-action: pan-y; }
 .dcs-enter-active { transition: opacity 0.22s; }
 .dcs-enter-active .dcs { transition: transform 0.48s var(--ease-sheet); }

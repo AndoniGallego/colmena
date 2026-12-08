@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { LibItem } from '../api/types'
+import { t } from '../i18n'
 import { groupByDay, groupIndex, isFiltering, isTyping, neighbours, pathLabel, pickIds, quitarLabel, safeClaudeUrl, shortcutFor, TYPE_GROUPS, type ShortcutAction } from '../lib/biblioteca'
 import { copyText } from '../lib/clipboard'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
@@ -35,7 +36,7 @@ const near = computed(() => (selected.value ? neighbours(flat.value, selected.va
 const filtering = computed(() => isFiltering(libFilters))
 const popActive = computed(() => !!libFilters.session || !!libFilters.desde || !!libFilters.hasta)
 const activeGroup = computed(() => groupIndex(libFilters.tipo))
-const count = computed(() => `${lib.total} ${lib.total === 1 ? 'resultado' : 'resultados'}`)
+const count = computed(() => t('biblioteca.resultados', lib.total))
 
 // ---------- search ----------
 const q = ref(libFilters.q)
@@ -342,8 +343,8 @@ function act(a: ShortcutAction, e: KeyboardEvent): boolean {
     case 'copy':
       if (it) {
         void copyText(pathLabel(it)).then((ok) => {
-          if (ok) lib.aviso = 'Ruta copiada'
-          else lib.aviso = 'No se pudo copiar la ruta'
+          if (ok) lib.aviso = t('biblioteca.rutaCopiada')
+          else lib.aviso = t('biblioteca.noCopiarRuta')
         })
       }
       return !!it
@@ -469,33 +470,33 @@ onBeforeUnmount(() => {
   clearTimeout(hoverTimer)
 })
 
-const SHORTCUTS: [string, string][] = [
-  ['/', 'Buscar'], ['← → ↑ ↓  ·  h j k l', 'Mover la selección'], ['Enter', 'Abrir; con el panel abierto, pantalla completa'],
-  ['Espacio', 'Vista rápida'], ['[  ]', 'Anterior / siguiente'], ['F', 'Pantalla completa'], ['Esc', 'Salir, cerrar, limpiar búsqueda'],
-  ['Supr', 'Quitar de la Biblioteca (con Deshacer)'], ['O', 'Abrir en claude.ai'], ['S', 'Ir a la sesión'], ['C', 'Copiar la ruta'], ['R', 'Recargar el visor'],
-  ['1 … 6', 'Todo · Páginas · Imágenes · PDF · Diagramas · Otros'], ['G', 'Grilla / lista'], ['?', 'Esta hoja'],
-]
+const SHORTCUTS = computed<[string, string][]>(() => [
+  ['/', t('biblioteca.atajos.buscar')], ['← → ↑ ↓  ·  h j k l', t('biblioteca.atajos.mover')], ['Enter', t('biblioteca.atajos.enter')],
+  [t('biblioteca.atajos.teclaEspacio'), t('biblioteca.atajos.vistaRapida')], ['[  ]', t('biblioteca.atajos.anteriorSiguiente')], ['F', t('biblioteca.atajos.pantallaCompleta')], ['Esc', t('biblioteca.atajos.esc')],
+  [t('biblioteca.atajos.teclaSupr'), t('biblioteca.atajos.supr')], ['O', t('biblioteca.atajos.claude')], ['S', t('biblioteca.atajos.sesion')], ['C', t('biblioteca.atajos.copiar')], ['R', t('biblioteca.atajos.recargar')],
+  ['1 … 6', t('biblioteca.atajos.tipos')], ['G', t('biblioteca.atajos.vista')], ['?', t('biblioteca.atajos.ayuda')],
+])
 </script>
 
 <template>
   <div ref="root" class="bib" :class="{ desktop, 'has-viewer': !!selected, resizing, list: lib.layout === 'list' }" :style="{ '--panel': `${lib.panel}%` }">
     <div class="main" :inert="!desktop && !!selected">
-      <ViewFrame class="bib-vf" :title="desktop || !searchOpen ? 'Biblioteca' : undefined" aria-label="Biblioteca">
+      <ViewFrame class="bib-vf" :title="desktop || !searchOpen ? t('biblioteca.titulo') : undefined" :aria-label="t('biblioteca.titulo')">
         <template v-if="desktop || !searchOpen" #meta>
           <span class="count mono" aria-live="polite">{{ count }}</span>
-          <span v-if="lib.indexando" class="indexing"><i class="spin" /> Indexando sesiones</span>
+          <span v-if="lib.indexando" class="indexing"><i class="spin" /> {{ t('biblioteca.indexando') }}</span>
         </template>
         <template #toolbar>
         <label class="search" :class="{ open: desktop || searchOpen }">
-          <button v-if="!desktop && !searchOpen" type="button" class="s-ic" aria-label="Buscar" @click="openSearch"><Icon name="search" :size="17" /></button>
+          <button v-if="!desktop && !searchOpen" type="button" class="s-ic" :aria-label="t('biblioteca.buscar')" @click="openSearch"><Icon name="search" :size="17" /></button>
           <template v-else>
             <Icon name="search" :size="15" />
             <input
               ref="searchEl"
               v-model="q"
               type="search"
-              placeholder="Buscar páginas, imágenes, sesiones…"
-              aria-label="Buscar en la Biblioteca"
+              :placeholder="t('biblioteca.buscarPlaceholder')"
+              :aria-label="t('biblioteca.buscarEn')"
               enterkeyhint="search"
               @input="onSearch"
               @blur="!q && !desktop && (searchOpen = false)"
@@ -503,49 +504,49 @@ const SHORTCUTS: [string, string][] = [
             <kbd v-if="desktop && !q">/</kbd>
           </template>
         </label>
-        <div class="types" role="tablist" aria-label="Tipo">
+        <div class="types" role="tablist" :aria-label="t('biblioteca.tipoAria')">
           <button
-            v-for="(t, i) in TYPE_GROUPS"
-            :key="t.key"
+            v-for="(tg, i) in TYPE_GROUPS"
+            :key="tg.key"
             role="tab"
             class="type"
             :class="{ on: i === activeGroup }"
             :aria-selected="i === activeGroup"
-            :title="desktop ? `${t.label} (${t.key})` : t.label"
+            :title="desktop ? `${tg.label} (${tg.key})` : tg.label"
             @click="pickGroup(i)"
           >
-            {{ t.label }}
+            {{ tg.label }}
           </button>
         </div>
         <div v-if="desktop" class="filters">
           <div ref="datesWrap" class="dates-wrap">
             <button type="button" class="fbtn" :class="{ on: datesOpen || popActive }" aria-haspopup="dialog" :aria-expanded="datesOpen" @click="datesOpen = !datesOpen">
-              <Icon name="target" :size="14" /> Filtros<i v-if="popActive" class="pip" />
+              <Icon name="target" :size="14" /> {{ t('biblioteca.filtros') }}<i v-if="popActive" class="pip" />
             </button>
             <Transition name="drop">
-              <div v-if="datesOpen" class="pop" role="dialog" aria-label="Filtros" @keydown.esc.stop="datesOpen = false">
-                <label class="wide">Sesión
+              <div v-if="datesOpen" class="pop" role="dialog" :aria-label="t('biblioteca.filtros')" @keydown.esc.stop="datesOpen = false">
+                <label class="wide">{{ t('biblioteca.sesion') }}
                   <select :value="libFilters.session" @change="setFilters({ session: ($event.target as HTMLSelectElement).value })">
-                    <option value="">Todas las sesiones</option>
+                    <option value="">{{ t('biblioteca.todasSesiones') }}</option>
                     <option v-for="s in libSessions" :key="s.session_id" :value="s.session_id">{{ s.titulo }} ({{ s.n }})</option>
                   </select>
                 </label>
-                <label>Desde<input type="date" :value="libFilters.desde" @change="setFilters({ desde: ($event.target as HTMLInputElement).value })" /></label>
-                <label>Hasta<input type="date" :value="libFilters.hasta" @change="setFilters({ hasta: ($event.target as HTMLInputElement).value })" /></label>
+                <label>{{ t('biblioteca.desde') }}<input type="date" :value="libFilters.desde" @change="setFilters({ desde: ($event.target as HTMLInputElement).value })" /></label>
+                <label>{{ t('biblioteca.hasta') }}<input type="date" :value="libFilters.hasta" @change="setFilters({ hasta: ($event.target as HTMLInputElement).value })" /></label>
               </div>
             </Transition>
           </div>
-          <button class="clear" :class="{ idle: !filtering }" :disabled="!filtering" :tabindex="filtering ? 0 : -1" @click="clearFilters">Limpiar</button>
+          <button class="clear" :class="{ idle: !filtering }" :disabled="!filtering" :tabindex="filtering ? 0 : -1" @click="clearFilters">{{ t('biblioteca.limpiar') }}</button>
         </div>
-        <button v-else class="filter-btn" :class="{ on: !!libFilters.session || !!libFilters.desde || !!libFilters.hasta }" aria-label="Filtros" @click="filtersOpen = true">
+        <button v-else class="filter-btn" :class="{ on: !!libFilters.session || !!libFilters.desde || !!libFilters.hasta }" :aria-label="t('biblioteca.filtros')" @click="filtersOpen = true">
           <Icon name="dots" :size="17" />
         </button>
-        <div v-if="desktop" class="layout" role="group" aria-label="Vista">
-          <button :class="{ on: lib.layout === 'grid' }" aria-label="Grilla" title="Grilla (G)" @click="toggleLayout('grid')"><Icon name="grid" :size="15" /></button>
-          <button :class="{ on: lib.layout === 'list' }" aria-label="Lista" title="Lista (G)" @click="toggleLayout('list')"><Icon name="list" :size="15" /></button>
+        <div v-if="desktop" class="layout" role="group" :aria-label="t('biblioteca.vistaAria')">
+          <button :class="{ on: lib.layout === 'grid' }" :aria-label="t('biblioteca.grilla')" :title="t('biblioteca.grillaTip')" @click="toggleLayout('grid')"><Icon name="grid" :size="15" /></button>
+          <button :class="{ on: lib.layout === 'list' }" :aria-label="t('biblioteca.lista')" :title="t('biblioteca.listaTip')" @click="toggleLayout('list')"><Icon name="list" :size="15" /></button>
         </div>
-        <button v-if="items.length || selecting" type="button" class="selbtn" :class="{ on: selecting }" :aria-pressed="selecting" :aria-label="selecting ? 'Salir de la selección' : 'Seleccionar'" @click="toggleSelecting()">
-          <Icon name="check" :size="15" /><span v-if="desktop">{{ selecting ? 'Listo' : 'Seleccionar' }}</span>
+        <button v-if="items.length || selecting" type="button" class="selbtn" :class="{ on: selecting }" :aria-pressed="selecting" :aria-label="selecting ? t('biblioteca.salirSeleccion') : t('biblioteca.seleccionar')" @click="toggleSelecting()">
+          <Icon name="check" :size="15" /><span v-if="desktop">{{ selecting ? t('biblioteca.listo') : t('biblioteca.seleccionar') }}</span>
         </button>
         </template>
 
@@ -553,12 +554,12 @@ const SHORTCUTS: [string, string][] = [
         <SkeletonList v-if="lib.loading && !items.length" variant="card" :count="8" :rows="1" class="skeletons" />
         <EmptyState v-else-if="lib.error && !items.length" icon="warn" :title="lib.error">
           <template #action>
-            <button type="button" class="btn btn-ghost" @click="loadLibrary"><Icon name="refresh" :size="14" /> Reintentar</button>
+            <button type="button" class="btn btn-ghost" @click="loadLibrary"><Icon name="refresh" :size="14" /> {{ t('biblioteca.reintentar') }}</button>
           </template>
         </EmptyState>
-        <EmptyState v-else-if="!items.length && filtering" title="No hay nada con esos filtros.">
+        <EmptyState v-else-if="!items.length && filtering" :title="t('biblioteca.sinResultados')">
           <template #action>
-            <button v-if="!desktop" type="button" class="btn btn-ghost" @click="clearFilters">Limpiar filtros</button>
+            <button v-if="!desktop" type="button" class="btn btn-ghost" @click="clearFilters">{{ t('biblioteca.limpiarFiltros') }}</button>
           </template>
         </EmptyState>
         <EmptyState v-else-if="!items.length">
@@ -570,7 +571,7 @@ const SHORTCUTS: [string, string][] = [
               <path d="m70 62 10-12 8 8 5-5" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </template>
-          Todavía no hay nada. Cuando una sesión publique una página o te mande un archivo, aparece acá.
+          {{ t('biblioteca.vacio') }}
         </EmptyState>
         <template v-else>
           <section v-for="grp in groups" :key="grp.key" class="day">
@@ -601,10 +602,10 @@ const SHORTCUTS: [string, string][] = [
         </template>
       </div>
       <Transition name="selbar">
-        <div v-if="selecting" class="selbar" role="toolbar" aria-label="Selección">
-          <span class="sel-n mono" aria-live="polite">{{ picked.length }} {{ picked.length === 1 ? 'elegida' : 'elegidas' }}</span>
-          <button type="button" class="sel-link" @click="pickAll">{{ picked.length === flat.length && flat.length ? 'Ninguna' : 'Todas' }}</button>
-          <button type="button" class="sel-btn" @click="toggleSelecting(false)">Cancelar</button>
+        <div v-if="selecting" class="selbar" role="toolbar" :aria-label="t('biblioteca.seleccion')">
+          <span class="sel-n mono" aria-live="polite">{{ t('biblioteca.elegidas', picked.length) }}</span>
+          <button type="button" class="sel-link" @click="pickAll">{{ picked.length === flat.length && flat.length ? t('biblioteca.ninguna') : t('biblioteca.todas') }}</button>
+          <button type="button" class="sel-btn" @click="toggleSelecting(false)">{{ t('comun.cancelar') }}</button>
           <button type="button" class="sel-btn danger" :disabled="!picked.length" @click="askQuitar(picked)"><Icon name="trash" :size="14" /> {{ quitarLabel(picked.length) }}</button>
         </div>
       </Transition>
@@ -617,7 +618,7 @@ const SHORTCUTS: [string, string][] = [
       </Transition>
       <Transition name="panel">
         <div v-if="selected" class="side" :class="{ resizing }">
-          <div class="resizer" role="separator" aria-orientation="vertical" aria-label="Ancho del visor" tabindex="0" @pointerdown.prevent="startResize" @keydown="resizeKey" />
+          <div class="resizer" role="separator" aria-orientation="vertical" :aria-label="t('biblioteca.anchoVisor')" tabindex="0" @pointerdown.prevent="startResize" @keydown="resizeKey" />
           <BibViewer
             ref="viewerRef"
             :item="selected"
@@ -640,8 +641,8 @@ const SHORTCUTS: [string, string][] = [
       </Transition>
       <Transition name="fade">
         <div v-if="help" class="quick" @click.self="help = false">
-          <div class="help" role="dialog" aria-label="Atajos de teclado">
-            <h3><Icon name="keyboard" :size="16" /> Atajos</h3>
+          <div class="help" role="dialog" :aria-label="t('biblioteca.atajosAria')">
+            <h3><Icon name="keyboard" :size="16" /> {{ t('biblioteca.atajosTitulo') }}</h3>
             <dl>
               <template v-for="[k, d] in SHORTCUTS" :key="k"><dt class="mono">{{ k }}</dt><dd>{{ d }}</dd></template>
             </dl>
@@ -669,22 +670,22 @@ const SHORTCUTS: [string, string][] = [
       <Transition name="sheet">
         <div v-if="filtersOpen" class="sheet-root sheet-bg" @click.self="filtersOpen = false">
           <div class="sheet-scrim" aria-hidden="true" @click="filtersOpen = false" />
-          <div ref="filtersPanel" class="sheet-panel sheet" role="dialog" aria-label="Filtros">
+          <div ref="filtersPanel" class="sheet-panel sheet" role="dialog" :aria-label="t('biblioteca.filtros')">
             <i class="sheet-grip" aria-hidden="true" />
-            <h3 class="sheet-title">Filtros</h3>
-            <label>Sesión
+            <h3 class="sheet-title">{{ t('biblioteca.filtros') }}</h3>
+            <label>{{ t('biblioteca.sesion') }}
               <select :value="libFilters.session" @change="setFilters({ session: ($event.target as HTMLSelectElement).value })">
-                <option value="">Todas las sesiones</option>
+                <option value="">{{ t('biblioteca.todasSesiones') }}</option>
                 <option v-for="s in libSessions" :key="s.session_id" :value="s.session_id">{{ s.titulo }} ({{ s.n }})</option>
               </select>
             </label>
             <div class="dates">
-              <label>Desde<input type="date" :value="libFilters.desde" @change="setFilters({ desde: ($event.target as HTMLInputElement).value })" /></label>
-              <label>Hasta<input type="date" :value="libFilters.hasta" @change="setFilters({ hasta: ($event.target as HTMLInputElement).value })" /></label>
+              <label>{{ t('biblioteca.desde') }}<input type="date" :value="libFilters.desde" @change="setFilters({ desde: ($event.target as HTMLInputElement).value })" /></label>
+              <label>{{ t('biblioteca.hasta') }}<input type="date" :value="libFilters.hasta" @change="setFilters({ hasta: ($event.target as HTMLInputElement).value })" /></label>
             </div>
             <div class="sheet-actions">
-              <button type="button" class="btn btn-ghost" @click="clearFilters(); filtersOpen = false">Limpiar</button>
-              <button type="button" class="btn btn-primary" @click="filtersOpen = false">Listo</button>
+              <button type="button" class="btn btn-ghost" @click="clearFilters(); filtersOpen = false">{{ t('biblioteca.limpiar') }}</button>
+              <button type="button" class="btn btn-primary" @click="filtersOpen = false">{{ t('biblioteca.listo') }}</button>
             </div>
           </div>
         </div>
@@ -736,14 +737,14 @@ const SHORTCUTS: [string, string][] = [
   flex-wrap: wrap;
 }
 .count {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-4);
 }
 .indexing {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 .search {
@@ -808,8 +809,8 @@ const SHORTCUTS: [string, string][] = [
   color: var(--text);
 }
 .type.on {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
 }
 .type:active {
   scale: var(--press-scale);
@@ -882,7 +883,7 @@ input[type='date']:focus {
   width: 6px;
   height: 6px;
   border-radius: var(--r-circulo);
-  background: var(--accent);
+  background: var(--accent-marca);
 }
 .pop {
   position: absolute;
@@ -970,7 +971,7 @@ input[type='date']:focus {
   margin: 0 calc(-1 * var(--gutter-end)) 12px calc(-1 * var(--gutter));
   padding: 16px var(--gutter-end) 8px var(--gutter);
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 580;
   letter-spacing: 0.01em;
   color: var(--text-2);
@@ -1077,7 +1078,7 @@ input[type='date']:focus {
   height: 36px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  font-size: 13px;
+  font-size: var(--t-md);
   white-space: nowrap;
   color: var(--text);
   box-shadow: var(--sombra-aro-2);
@@ -1147,7 +1148,7 @@ input[type='date']:focus {
 .resizer:hover::after,
 .resizer:focus-visible::after,
 .side.resizing .resizer::after {
-  background: var(--accent);
+  background: var(--accent-marca);
   height: 72px;
 }
 .resizing {
@@ -1214,7 +1215,7 @@ input[type='date']:focus {
   grid-template-columns: auto 1fr;
   gap: 8px 18px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
 }
 .help dt {
   color: var(--accent);
@@ -1320,7 +1321,7 @@ input[type='date']:focus {
 .m-viewer {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: calc(var(--z-hoja-2) + 10);
   background: var(--bg);
   touch-action: pan-y;
 }
@@ -1334,7 +1335,7 @@ input[type='date']:focus {
 .mview-leave-to { opacity: 0; }
 :root[data-motion='soft'] .mview-enter-from { transform: none; }
 .sheet-bg {
-  z-index: 75;
+  z-index: calc(var(--z-vista) - 5);
 }
 .sheet {
   width: 100%;
@@ -1348,7 +1349,7 @@ input[type='date']:focus {
 .sheet label {
   display: grid;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .sheet select,

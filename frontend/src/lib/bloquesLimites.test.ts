@@ -5,6 +5,10 @@ import { FORMULARIO_LIMITES } from './formulario'
 import { PLAN_LIMITES } from './plan'
 import { MAX_DETALLE, MAX_LABEL, MAX_OPCIONES, MAX_PREGUNTA } from './opciones'
 import { PRUEBAS_LIMITES } from './pruebas'
+import { KANBAN_LIMITES } from './kanban'
+import { TIMELINE_LIMITES } from './timeline'
+import { GRAFICO_LIMITES, TIPOS_GRAFICO } from './grafico'
+import { ESTADOS_HITO } from './timeline'
 import limites from '../../../backend/orquestador/bloques_limites.json?raw'
 
 /** Contrato con el backend: backend/orquestador/bloques_limites.json se genera de bloques.LIMITES. */
@@ -32,6 +36,19 @@ describe('límites de bloques: el front coincide con el backend', () => {
   it('plan', () => {
     const { pasos, texto, titulo } = PLAN_LIMITES
     expect({ pasos, texto, titulo }).toEqual(back.plan)
+  })
+  it('kanban', () => {
+    expect(KANBAN_LIMITES).toEqual(back.kanban)
+  })
+  it('timeline', () => {
+    const { estados, ...numeros } = back.timeline
+    expect(TIMELINE_LIMITES).toEqual(numeros)
+    expect(ESTADOS_HITO).toEqual(estados)
+  })
+  it('grafico', () => {
+    const { tipos, ...numeros } = back.grafico
+    expect(GRAFICO_LIMITES).toEqual(numeros)
+    expect(TIPOS_GRAFICO).toEqual(tipos)
   })
 })
 // Diagrama: el front (diagrama.ts LIM/MAX_CONEXIONES) y el back (bloques.LIMITES) tienen límites distintos

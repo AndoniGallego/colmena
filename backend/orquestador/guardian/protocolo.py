@@ -11,6 +11,10 @@ INVALIDO = "invalido"
 TIEMPO = "tiempo"
 NO_TOMADO = "no_tomado"
 INTERNO = "interno"
+OCUPADA = "ocupada"
+
+MSG_VOLVIO_MODO_ANTERIOR = "no se pudo pasar a automático: la sesión volvió al modo anterior"
+MSG_CLAUDE_CERRADO = "no se pudo pasar a automático: Claude quedó cerrado"
 
 OPERACIONES = frozenset(
     {
@@ -19,6 +23,7 @@ OPERACIONES = frozenset(
         "crear_espacio",
         "crear_linea",
         "arrancar_claude",
+        "subir_a_auto",
         "renombrar",
         "cerrar",
         "leer",

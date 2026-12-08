@@ -1,12 +1,11 @@
+import { t } from '../i18n'
 import type { Diagrama, Direccion } from './diagrama'
 import { layoutDiagrama } from './diagramaLayout'
 import { medirAprox, type Escena, type Medir } from './escena'
 import { escenaProceso, escenaSecuencia } from './pasosEscena'
 
-const NOMBRE_TIPO = { estructura: 'Diagrama', secuencia: 'Secuencia', proceso: 'Proceso' } as const
-
 /** The label of a diagram's kind: "Diagrama", "Secuencia" or "Proceso". */
-export const etiquetaDe = (d: Diagrama) => NOMBRE_TIPO[d.tipo]
+export const etiquetaDe = (d: Diagrama) => t(`biblioteca.diagrama.tipo.${d.tipo}`)
 
 export const tituloDe = (d: Diagrama) => d.titulo || etiquetaDe(d)
 

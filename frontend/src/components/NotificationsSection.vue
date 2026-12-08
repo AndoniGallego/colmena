@@ -6,6 +6,7 @@ import { gsap, isSoft, ring, useGsap } from '../motion'
 import Icon from './Icon.vue'
 import InlineAlert from './InlineAlert.vue'
 import { DEMO } from '../lib/demoActual'
+import { t } from '../i18n'
 
 const { run } = useGsap()
 const root = ref<HTMLElement | null>(null)
@@ -23,16 +24,16 @@ type FilaPrueba = { kind: KindPruebaAviso; label: string }
 
 const filasPrueba = computed((): FilaPrueba[] => {
   const base: FilaPrueba[] = [
-    { kind: 'asks', label: 'Te pregunta' },
-    { kind: 'blocked', label: 'Necesita permiso' },
-    { kind: 'done', label: 'Terminó' },
-    { kind: 'terminal', label: 'Terminal' },
+    { kind: 'asks', label: t('secciones.avisos.prueba.asks') },
+    { kind: 'blocked', label: t('secciones.avisos.prueba.blocked') },
+    { kind: 'done', label: t('secciones.avisos.prueba.done') },
+    { kind: 'terminal', label: t('secciones.avisos.prueba.terminal') },
     ...notifPiezas.map((n) => n.filaPrueba),
-    { kind: 'cierre', label: 'Cierre del día' },
-    { kind: 'encadenar', label: 'Encadenar' },
-    { kind: 'vigia', label: 'Vigía' },
-    { kind: 'mr', label: 'MR' },
-    { kind: 'entorno', label: 'Entornos' },
+    { kind: 'cierre', label: t('secciones.avisos.prueba.cierre') },
+    { kind: 'encadenar', label: t('secciones.avisos.prueba.encadenar') },
+    { kind: 'vigia', label: t('secciones.avisos.prueba.vigia') },
+    { kind: 'mr', label: t('secciones.avisos.prueba.mr') },
+    { kind: 'entorno', label: t('secciones.avisos.prueba.entorno') },
   ]
   return base
 })
@@ -54,7 +55,7 @@ async function enviarPrueba(kind: KindPruebaAviso, dest: 'notch' | 'celu') {
   feedbackPrueba.value = { ...feedbackPrueba.value, [kind]: { ...prev, [dest]: '' } }
   try {
     const r = await runProbarAviso(kind, dest)
-    const msg = r.ok ? 'Enviado' : r.message
+    const msg = r.ok ? t('secciones.avisos.enviado') : r.message
     const cur = feedbackPrueba.value[kind] ?? {}
     feedbackPrueba.value = { ...feedbackPrueba.value, [kind]: { ...cur, [dest]: msg } }
   } finally {
@@ -68,15 +69,15 @@ function muestraNotch(kind: KindPruebaAviso): boolean {
 
 const rows = computed(() => {
   const all: { key: string; label: string; hint: string; probar?: () => Promise<boolean>; probarEtiqueta?: string }[] = [
-    { key: 'asks', label: 'Te pregunta', hint: 'Una sesión espera tu respuesta' },
-    { key: 'blocked', label: 'Espera aprobación', hint: 'Está frenada en la terminal' },
-    { key: 'done', label: 'Terminó', hint: 'Después de trabajar un rato' },
+    { key: 'asks', label: t('secciones.avisos.fila.asks'), hint: t('secciones.avisos.fila.asksHint') },
+    { key: 'blocked', label: t('secciones.avisos.fila.blocked'), hint: t('secciones.avisos.fila.blockedHint') },
+    { key: 'done', label: t('secciones.avisos.fila.done'), hint: t('secciones.avisos.fila.doneHint') },
     ...notifPiezas.map((n) => ({ ...n.pref, probar: () => probarEnvio(n.probar), probarEtiqueta: n.probarEtiqueta })),
-    { key: 'cierre', label: 'Cierre del día', hint: 'Lun a vie a las 17:30 con lo que terminó, lo que te espera y ramas sin integrar', probar: testCierre, probarEtiqueta: 'Probar el cierre del día' },
-    { key: 'mrs', label: 'Merge requests', hint: 'Falla un pipeline, te aprueban, te comentan o te piden revisión' },
-    { key: 'entornos', label: 'Entornos', hint: 'Si un contenedor se cae solo o queda con problemas' },
-    { key: 'pestana', label: 'Pedidos de pestaña', hint: 'Cuando una sesión quiere abrir una pestaña nueva en otra carpeta' },
-    { key: 'trabada', label: 'Sesión trabada', hint: 'Si una sesión se queda en loop, repite el mismo error o no responde hace rato' },
+    { key: 'cierre', label: t('secciones.avisos.fila.cierre'), hint: t('secciones.avisos.fila.cierreHint'), probar: testCierre, probarEtiqueta: t('secciones.avisos.fila.cierreProbar') },
+    { key: 'mrs', label: t('secciones.avisos.fila.mrs'), hint: t('secciones.avisos.fila.mrsHint') },
+    { key: 'entornos', label: t('secciones.avisos.fila.entornos'), hint: t('secciones.avisos.fila.entornosHint') },
+    { key: 'pestana', label: t('secciones.avisos.fila.pestana'), hint: t('secciones.avisos.fila.pestanaHint') },
+    { key: 'trabada', label: t('secciones.avisos.fila.trabada'), hint: t('secciones.avisos.fila.trabadaHint') },
   ]
   return all
 })
@@ -120,7 +121,7 @@ onMounted(() => void refreshPush())
 </script>
 
 <template>
-  <section ref="root" class="notif" aria-label="Notificaciones">
+  <section ref="root" class="notif" :aria-label="t('secciones.avisos.titulo')">
     <header class="n-head">
       <span ref="bell" class="n-bell" :data-on="pushState.status === 'on'" aria-hidden="true">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -129,8 +130,8 @@ onMounted(() => void refreshPush())
           <path v-if="pushState.status !== 'on'" class="n-slash" d="M4 4l16 16" />
         </svg>
       </span>
-      <span class="n-title">Notificaciones</span>
-      <span v-if="pushState.status === 'on'" class="n-chip">Activadas</span>
+      <span class="n-title">{{ t('secciones.avisos.titulo') }}</span>
+      <span v-if="pushState.status === 'on'" class="n-chip">{{ t('secciones.avisos.activadas') }}</span>
     </header>
 
     <Transition name="nswap" mode="out-in">
@@ -138,35 +139,35 @@ onMounted(() => void refreshPush())
         <p v-if="pushState.status === 'checking'" class="n-skel sk-sweep" aria-hidden="true" />
 
         <p v-else-if="pushState.status === 'unsupported'" class="n-note">
-          <template v-if="DEMO">La demo no manda avisos al dispositivo.</template>
-          <template v-else>Este navegador no puede recibir avisos. Hace falta abrir Colmena por HTTPS desde un navegador compatible.</template>
+          <template v-if="DEMO">{{ t('secciones.avisos.demo') }}</template>
+          <template v-else>{{ t('secciones.avisos.noSoporta') }}</template>
         </p>
 
         <div v-else-if="pushState.status === 'install'" class="n-card">
           <span class="n-card-ico" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4" /><path d="M6 11H5v9h14v-9h-1" /></svg>
           </span>
-          <p>Agregala a la pantalla de inicio para recibir avisos.<small>Compartir, después «Agregar a inicio». Abrila desde ahí y volvé a este menú.</small></p>
+          <p>{{ t('secciones.avisos.instalar') }}<small>{{ t('secciones.avisos.instalarNota') }}</small></p>
         </div>
 
         <p v-else-if="pushState.status === 'denied'" class="n-note">
-          Bloqueaste los avisos para este sitio. Habilitalos desde los ajustes del navegador (en iPhone, Ajustes, Notificaciones, Colmena) y volvé a abrir este menú.
+          {{ t('secciones.avisos.bloqueados') }}
         </p>
 
         <p v-else-if="pushState.status === 'programa'" class="n-note">
-          En el programa de Windows los avisos salen del notch.
+          {{ t('secciones.avisos.programa') }}
         </p>
 
         <template v-else-if="pushState.status === 'off'">
           <button class="n-cta" :disabled="pushState.busy" @click="enable">
             <span v-if="pushState.busy" class="n-spin" aria-hidden="true" />
-            {{ pushState.busy ? 'Activando…' : 'Activar en este dispositivo' }}
+            {{ pushState.busy ? t('secciones.avisos.activando') : t('secciones.avisos.activar') }}
           </button>
-          <p class="n-hint">Te avisa cuando una sesión pregunta, se frena o termina. Dispositivo: {{ pushState.device }}.</p>
+          <p class="n-hint">{{ t('secciones.avisos.hint', { dispositivo: pushState.device }) }}</p>
         </template>
 
         <template v-else>
-          <div class="n-rows" role="group" aria-label="Qué avisar">
+          <div class="n-rows" role="group" :aria-label="t('secciones.avisos.queAvisar')">
             <template v-for="r in rows" :key="r.key">
               <div v-if="r.probar" class="n-split">
                 <button class="n-row" role="switch" :aria-checked="pushState.prefs[r.key]" @click="setPushPref(r.key, !pushState.prefs[r.key])">
@@ -181,8 +182,8 @@ onMounted(() => void refreshPush())
                   @click="probarFila(r.key, r.probar)"
                 >
                   <Transition name="nlbl" mode="out-in">
-                    <span v-if="probado[r.key]" key="ok" class="n-lbl"><Icon name="check" :size="12" /> Enviado</span>
-                    <span v-else key="t" class="n-lbl">Probar</span>
+                    <span v-if="probado[r.key]" key="ok" class="n-lbl"><Icon name="check" :size="12" /> {{ t('secciones.avisos.enviado') }}</span>
+                    <span v-else key="t" class="n-lbl">{{ t('secciones.avisos.probar') }}</span>
                   </Transition>
                 </button>
               </div>
@@ -192,29 +193,29 @@ onMounted(() => void refreshPush())
               </button>
             </template>
             <button class="n-row n-row-text" role="switch" :aria-checked="pushState.prefs.texto" @click="setPushPref('texto', !pushState.prefs.texto)">
-              <span class="n-row-txt">Mostrar texto<small>El pendiente de la sesión en el aviso</small></span>
+              <span class="n-row-txt">{{ t('secciones.avisos.mostrarTexto') }}<small>{{ t('secciones.avisos.mostrarTextoHint') }}</small></span>
               <i class="n-sw" aria-hidden="true" />
             </button>
           </div>
           <div class="n-actions">
             <button class="n-btn" :disabled="pushState.busy" :data-done="tested" @click="test">
               <Transition name="nlbl" mode="out-in">
-                <span v-if="tested" key="ok" class="n-lbl"><Icon name="check" :size="13" /> Enviado</span>
-                <span v-else key="t" class="n-lbl">Probar</span>
+                <span v-if="tested" key="ok" class="n-lbl"><Icon name="check" :size="13" /> {{ t('secciones.avisos.enviado') }}</span>
+                <span v-else key="t" class="n-lbl">{{ t('secciones.avisos.probar') }}</span>
               </Transition>
             </button>
-            <button class="n-btn quiet" :disabled="pushState.busy" @click="disablePush">Desactivar</button>
+            <button class="n-btn quiet" :disabled="pushState.busy" @click="disablePush">{{ t('secciones.avisos.desactivar') }}</button>
           </div>
         </template>
 
         <InlineAlert v-if="pushState.error" :detalle="pushState.errorDetalle">{{ pushState.error }}</InlineAlert>
 
-        <div class="n-probar-wrap" role="region" aria-label="Probar avisos">
-          <p class="n-probar-title">Probar avisos</p>
+        <div class="n-probar-wrap" role="region" :aria-label="t('secciones.avisos.probarAvisos')">
+          <p class="n-probar-title">{{ t('secciones.avisos.probarAvisos') }}</p>
           <div class="n-probar-ctl">
             <label class="n-probar-sel">
-              <span class="n-probar-label">Aviso</span>
-              <select v-model="pruebaKind" aria-label="Qué aviso probar">
+              <span class="n-probar-label">{{ t('secciones.avisos.aviso') }}</span>
+              <select v-model="pruebaKind" :aria-label="t('secciones.avisos.queProbar')">
                 <option v-for="f in filasPrueba" :key="f.kind" :value="f.kind" :data-kind="f.kind">{{ f.label }}</option>
               </select>
             </label>
@@ -227,7 +228,7 @@ onMounted(() => void refreshPush())
                 :aria-busy="enviandoPrueba[claveEnvio(pruebaKind, 'notch')]"
                 @click="enviarPrueba(pruebaKind, 'notch')"
               >
-                En el notch
+                {{ t('secciones.avisos.enElNotch') }}
               </button>
               <button
                 type="button"
@@ -236,17 +237,17 @@ onMounted(() => void refreshPush())
                 :aria-busy="enviandoPrueba[claveEnvio(pruebaKind, 'celu')]"
                 @click="enviarPrueba(pruebaKind, 'celu')"
               >
-                Al celu
+                {{ t('secciones.avisos.alCelu') }}
               </button>
             </div>
           </div>
           <p v-if="feedbackPrueba[pruebaKind]?.notch || feedbackPrueba[pruebaKind]?.celu" class="n-probar-fb" role="status">
             <template v-if="feedbackPrueba[pruebaKind]?.notch">
-              <span>Notch: {{ feedbackPrueba[pruebaKind]!.notch }}</span>
+              <span>{{ t('secciones.avisos.fbNotch', { msg: feedbackPrueba[pruebaKind]!.notch }) }}</span>
             </template>
             <template v-if="feedbackPrueba[pruebaKind]?.celu">
               <span v-if="feedbackPrueba[pruebaKind]?.notch"> · </span>
-              <span>Celu: {{ feedbackPrueba[pruebaKind]!.celu }}</span>
+              <span>{{ t('secciones.avisos.fbCelu', { msg: feedbackPrueba[pruebaKind]!.celu }) }}</span>
             </template>
           </p>
         </div>
@@ -266,7 +267,7 @@ onMounted(() => void refreshPush())
   align-items: center;
   gap: 9px;
   padding: 0 6px 8px 6px;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
 }
 .n-bell {
@@ -286,7 +287,7 @@ onMounted(() => void refreshPush())
   display: inline-flex;
   align-items: center;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
@@ -295,7 +296,7 @@ onMounted(() => void refreshPush())
 .n-body { display: grid; gap: 8px; padding: 0 6px; }
 .n-note, .n-hint, .n-err {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   line-height: 1.45;
   color: var(--text-3);
 }
@@ -331,11 +332,12 @@ onMounted(() => void refreshPush())
   gap: 8px;
   height: 36px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   transition: scale 0.3s var(--spring), opacity 0.2s, filter 0.2s;
+  box-shadow: var(--sombra-aro-fill);
 }
 .n-cta:hover { filter: brightness(1.08); }
 .n-cta:active { scale: var(--press-scale); }
@@ -344,8 +346,8 @@ onMounted(() => void refreshPush())
   width: 13px;
   height: 13px;
   border-radius: var(--r-circulo);
-  border: 2px solid color-mix(in srgb, var(--accent-ink) 30%, transparent);
-  border-top-color: var(--accent-ink);
+  border: 2px solid color-mix(in srgb, var(--accent-fill-ink) 30%, transparent);
+  border-top-color: var(--accent-fill-ink);
   animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { rotate: 360deg; } }
@@ -361,14 +363,14 @@ onMounted(() => void refreshPush())
   width: calc(100% + 12px);
   border-radius: var(--r-sm);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   transition: background 0.2s, color 0.2s;
 }
 .n-row:hover { background: var(--surface-hover); color: var(--text); }
 .n-row-text { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-top: 10px; }
 .n-row-txt { display: grid; gap: 1px; }
-.n-row-txt small { font-size: 11px; color: var(--text-4); }
+.n-row-txt small { font-size: var(--t-xs); color: var(--text-4); }
 .n-sw {
   position: relative;
   flex: none;
@@ -390,8 +392,8 @@ onMounted(() => void refreshPush())
   background: var(--text-3);
   transition: translate 0.45s var(--spring), background 0.3s;
 }
-.n-row[aria-checked='true'] .n-sw { background: var(--accent); box-shadow: none; }
-.n-row[aria-checked='true'] .n-sw::after { translate: 14px 0; background: var(--accent-ink); }
+.n-row[aria-checked='true'] .n-sw { background: var(--accent-fill); box-shadow: none; }
+.n-row[aria-checked='true'] .n-sw::after { translate: 14px 0; background: var(--accent-fill-ink); }
 .n-row:active .n-sw::after { scale: 1.15 1; }
 
 .n-split { display: flex; align-items: center; gap: 6px; margin: 0 -6px; }
@@ -449,7 +451,7 @@ onMounted(() => void refreshPush())
 }
 .n-probar-title {
   margin: 0 0 8px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
   color: var(--text-2);
 }
@@ -503,7 +505,7 @@ onMounted(() => void refreshPush())
 }
 .n-probar-fb {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
   line-height: 1.35;
 }

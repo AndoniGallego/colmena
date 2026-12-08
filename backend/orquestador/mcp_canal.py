@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 OPS = frozenset({"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "abrir", "mensaje", "cerrar", "cursor",
                  "programar", "tarea_ticket", "tarea", "estado_pedido", "despertadores",
-                 "cancelar_despertador", "proponer_commit"})
+                 "cancelar_despertador", "proponer_commit", "revisor"})
 OPS_ACCION = frozenset({"abrir", "mensaje", "cerrar", "cursor", "programar", "tarea_ticket", "tarea"})
 MODOS_NO_PERMITIDOS = frozenset({"copiloto", "guia"})
 
@@ -51,7 +51,13 @@ class ErrorCanal(Exception):
         self.extra = extra
 
     def como_dict(self) -> dict:
-        return {"codigo": self.codigo, "mensaje": self.mensaje, **self.extra}
+        from .avisos_origen import TEXTOS_MCP
+
+        mensaje = self.mensaje
+        que_hacer = TEXTOS_MCP.get(self.codigo)
+        if que_hacer and que_hacer not in mensaje:
+            mensaje = que_hacer if mensaje == self.codigo else f"{mensaje} {que_hacer}"
+        return {"codigo": self.codigo, "mensaje": mensaje, **self.extra}
 
 
 # --- Identidad ---

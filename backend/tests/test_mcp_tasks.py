@@ -49,7 +49,7 @@ def _error(coro) -> mcp_canal.ErrorCanal:
 def test_handlers_cubren_las_acciones_y_el_estado(tmp_path):
     ops, _ = _armar(tmp_path)
     assert set(ops.handlers()) == {"abrir", "cerrar", "cursor", "mensaje", "programar", "tarea_ticket",
-                                   "tarea", "estado_pedido", "despertadores", "cancelar_despertador"}
+                                   "tarea", "revisor", "estado_pedido", "despertadores", "cancelar_despertador"}
     assert set(ops.handlers()) | {"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "proponer_commit"} == \
         mcp_canal.OPS
 
@@ -394,7 +394,7 @@ def test_aprobar_tarea_con_requiere_confianza_queda_failed(apagada_app, tmp_path
     r = c.post(f"/api/pedidos-pestana/{pid}/abrir")
     assert r.status_code == 409
     body, permiso, nota_ajena = vistos[0]
-    assert body.repo == str(repo) and body.ticket == "SITE-12" and permiso == "default"
+    assert body.repo == str(repo) and body.ticket == "SITE-12" and permiso is None
     # La nota la escribió otra sesión: no puede llegar como "Nota de Ando".
     assert body.tarea == "mirá el CA2" and nota_ajena is True
     item = app.state.pedidos_pestana.get(pid)
@@ -493,3 +493,10 @@ def test_motivo_desconocido_no_devuelve_el_texto_generico():
     with pytest.raises(mcp_canal.ErrorCanal) as exc:
         mcp_ops.OpsAcciones._respuesta((None, "algo_raro"))
     assert "algo_raro" in exc.value.mensaje and "decile a Ando" in exc.value.mensaje
+
+
+def test_cursor_con_ia_sin_aislamiento_da_motivo_claro(tmp_path):
+    ops, store = _armar(tmp_path)
+    e = _error(ops.cursor(YO, {"carpeta": str(tmp_path), "nombre": "x", "pedido": "y", "ia": "gemini"}))
+    assert e.codigo == "ia_sin_aislamiento" and "aislamiento" in e.como_dict()["mensaje"]
+    assert store.listar_pendientes() == []

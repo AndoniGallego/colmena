@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::textos::t;
 use crate::validar::validar_sesion;
 
 /// AppUserModelID de la app: el mismo `identifier` de tauri.conf.json, que el instalador pone en el acceso directo.
@@ -263,13 +264,13 @@ fn boton(contenido: &str, args: &str, input: Option<&str>) -> String {
 
 /// El XML del toast, sin sonido (el notch ya suena). `a` tiene que venir de `validar_toast`.
 pub fn xml_toast(a: &AvisoToast) -> String {
-    let ver = boton("Ver", &args_toast("abrir", a, None), None);
+    let ver = boton(t("toast.ver"), &args_toast("abrir", a, None), None);
     let mut inputs = String::new();
     let mut acciones: Vec<String> = Vec::new();
     match a.kind.as_str() {
         "blocked" => {
             if a.aprobar && a.referencia.is_some() && !a.sid.is_empty() {
-                acciones.push(boton("Aprobar", &args_toast("aprobar", a, None), None));
+                acciones.push(boton(t("toast.aprobar"), &args_toast("aprobar", a, None), None));
             }
             acciones.push(ver);
         }
@@ -279,8 +280,11 @@ pub fn xml_toast(a: &AvisoToast) -> String {
                     acciones.push(boton(o, &args_toast("opcion", a, Some(i as u8)), None));
                 }
                 if a.libre {
-                    inputs.push_str("<input id=\"texto\" type=\"text\" placeHolderContent=\"Escribí tu respuesta\"/>");
-                    acciones.push(boton("Responder", &args_toast("responder", a, None), Some("texto")));
+                    inputs.push_str(&format!(
+                        "<input id=\"texto\" type=\"text\" placeHolderContent=\"{}\"/>",
+                        escapar_xml(t("toast.placeholder"))
+                    ));
+                    acciones.push(boton(t("toast.responder"), &args_toast("responder", a, None), Some("texto")));
                 }
             }
             acciones.push(ver);
@@ -288,9 +292,9 @@ pub fn xml_toast(a: &AvisoToast) -> String {
         "pestana" => {
             if a.pedido.is_some() {
                 if a.aprobar {
-                    acciones.push(boton("Abrir", &args_toast("aceptar", a, None), None));
+                    acciones.push(boton(t("toast.abrir"), &args_toast("aceptar", a, None), None));
                 }
-                acciones.push(boton("No", &args_toast("rechazar", a, None), None));
+                acciones.push(boton(t("toast.no"), &args_toast("rechazar", a, None), None));
             }
             acciones.push(ver);
         }

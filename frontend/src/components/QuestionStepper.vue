@@ -17,6 +17,7 @@ import {
   type StepperState,
 } from '../lib/stepper'
 import { autosizeArea } from '../lib/autosize'
+import { t } from '../i18n'
 import { finePointer, gsap, haptic, isSoft, ring, useGsap } from '../motion'
 import { capturandoAtajo, comboDe, etiquetaDe } from '../state/atajosEstado'
 import Icon from './Icon.vue'
@@ -44,8 +45,8 @@ const chosen = computed(() => (cur.value?.kind === 'opcion' ? cur.value.i : -1))
 const reply = computed(() => buildReply(props.questions, st.value.answers))
 const answeredCount = computed(() => props.questions.filter((qq, k) => isAnswered(qq, st.value.answers[k])).length)
 const kicker = computed(() => {
-  if (summary.value) return 'Revisá y enviá'
-  return n.value === 1 ? 'Una pregunta para vos' : `Pregunta ${st.value.step + 1} de ${n.value}`
+  if (summary.value) return t('tarjetas.stepper.revisaEnvia')
+  return n.value === 1 ? t('tarjetas.stepper.unaPregunta') : t('tarjetas.stepper.preguntaDe', { n: st.value.step + 1, total: n.value })
 })
 const desk = ref(finePointer())
 
@@ -261,27 +262,27 @@ defineExpose({
 </script>
 
 <template>
-  <section ref="root" class="stp" :class="{ one: n === 1, desk }" tabindex="-1" aria-label="Preguntas pendientes" @keydown="onKey">
+  <section ref="root" class="stp" :class="{ one: n === 1, desk }" tabindex="-1" :aria-label="t('tarjetas.stepper.aria')" @keydown="onKey">
     <slot name="fuente" />
     <header class="top">
       <span class="badge" aria-hidden="true"><Icon name="ask" :size="13" /></span>
       <p class="kicker" aria-live="polite">{{ kicker }}</p>
       <button type="button" class="esc" @click="dismiss">
-        <Icon :name="dismissLabel ? 'clock' : 'pen'" :size="12" /><span>{{ dismissLabel || 'Escribir otra cosa' }}</span><kbd v-if="desk" class="mono">Esc</kbd>
+        <Icon :name="dismissLabel ? 'clock' : 'pen'" :size="12" /><span>{{ dismissLabel || t('tarjetas.stepper.escribirOtra') }}</span><kbd v-if="desk" class="mono" data-i18n-ignorar>Esc</kbd>
       </button>
-      <button type="button" class="mini hit" aria-label="Minimizar preguntas" title="Minimizar (M)" @click="minimize">
+      <button type="button" class="mini hit" :aria-label="t('tarjetas.stepper.minimizar')" :title="t('tarjetas.stepper.minimizarM')" @click="minimize">
         <Icon class="dn" name="chevron" :size="16" />
       </button>
     </header>
 
-    <div v-if="n > 1" class="prog" role="group" aria-label="Progreso">
+    <div v-if="n > 1" class="prog" role="group" :aria-label="t('tarjetas.stepper.progreso')">
       <button
         v-for="(qq, k) in questions"
         :key="k"
         type="button"
         class="seg hit"
         :class="{ on: st.step === k, done: isAnswered(qq, st.answers[k]) }"
-        :aria-label="`Pregunta ${k + 1}${isAnswered(qq, st.answers[k]) ? ', respondida' : ''}`"
+        :aria-label="isAnswered(qq, st.answers[k]) ? t('tarjetas.stepper.preguntaRespondida', { n: k + 1 }) : t('tarjetas.stepper.pregunta', { n: k + 1 })"
         :aria-current="st.step === k ? 'step' : undefined"
         @click="jump(k)"
       ><i /></button>
@@ -289,7 +290,7 @@ defineExpose({
         type="button"
         class="seg end hit"
         :class="{ on: summary, done: answeredCount === n }"
-        :aria-label="answeredCount === n ? 'Resumen' : 'Resumen, falta responder'"
+        :aria-label="answeredCount === n ? t('tarjetas.stepper.resumen') : t('tarjetas.stepper.resumenFalta')"
         :aria-current="summary ? 'step' : undefined"
         @click="jump(n)"
       ><Icon name="check" :size="10" /></button>
@@ -298,9 +299,9 @@ defineExpose({
     <div ref="viewport" class="viewport">
       <Transition :css="false" mode="out-in" @before-leave="onBeforeLeave" @leave="onLeave" @enter="onEnter">
         <div v-if="q" :key="`q${st.step}`" class="pane">
-          <p class="q">{{ q.pregunta || 'Elegí una opción' }}</p>
+          <p class="q">{{ q.pregunta || t('tarjetas.stepper.elegiOpcion') }}</p>
           <p v-if="contexto" class="ctx">{{ contexto }}</p>
-          <div v-if="q.opciones.length" class="list" role="group" :aria-label="q.pregunta || 'Opciones'">
+          <div v-if="q.opciones.length" class="list" role="group" :aria-label="q.pregunta || t('tarjetas.stepper.opciones')">
             <button
               v-for="(o, i) in q.opciones"
               :key="i"
@@ -314,7 +315,7 @@ defineExpose({
             >
               <span class="n mono" aria-hidden="true"><Icon v-if="chosen === i" name="check" :size="14" /><template v-else>{{ i + 1 }}</template></span>
               <span class="txt">
-                <span class="label">{{ o.label }}<span v-if="o.recomendada" class="rec-chip">Recomendada</span></span>
+                <span class="label">{{ o.label }}<span v-if="o.recomendada" class="rec-chip">{{ t('tarjetas.stepper.recomendada') }}</span></span>
                 <span v-if="o.detalle" class="detalle">{{ o.detalle }}</span>
               </span>
             </button>
@@ -324,26 +325,26 @@ defineExpose({
               ref="area"
               v-model="draft"
               rows="1"
-              placeholder="Escribí tu respuesta…"
-              :aria-label="freeOnly ? 'Tu respuesta' : 'Otra respuesta'"
+              :placeholder="t('tarjetas.stepper.escribiRespuesta')"
+              :aria-label="freeOnly ? t('tarjetas.stepper.tuRespuesta') : t('tarjetas.stepper.otraRespuesta')"
               :enterkeyhint="n === 1 || answeredCount >= n - 1 ? 'send' : 'next'"
               @input="fit"
             />
-            <button type="button" class="use hit" :disabled="!draft.trim() || sending" :aria-label="n === 1 ? 'Enviar respuesta' : 'Usar esta respuesta'" @click="useDraft">
+            <button type="button" class="use hit" :disabled="!draft.trim() || sending" :aria-label="n === 1 ? t('tarjetas.stepper.enviarRespuesta') : t('tarjetas.stepper.usarRespuesta')" @click="useDraft">
               <Icon :name="n === 1 ? 'arrow-up' : 'arrow-right'" :size="15" />
             </button>
           </div>
-          <button v-else type="button" class="other" :disabled="sending" @click="openWriting"><Icon name="pen" :size="12" /> Otra respuesta…</button>
+          <button v-else type="button" class="other" :disabled="sending" @click="openWriting"><Icon name="pen" :size="12" /> {{ t('tarjetas.stepper.otraRespuestaPuntos') }}</button>
         </div>
 
         <div v-else key="sum" class="pane sum">
-          <p class="q">¿Va así?</p>
+          <p class="q">{{ t('tarjetas.stepper.vaAsi') }}</p>
           <ol class="rows">
             <li v-for="(qq, k) in questions" :key="k">
-              <button type="button" class="row" :aria-label="`Cambiar respuesta ${k + 1}`" @click="jump(k)">
+              <button type="button" class="row" :aria-label="t('tarjetas.stepper.cambiarRespuesta', { n: k + 1 })" @click="jump(k)">
                 <span class="n mono" aria-hidden="true">{{ k + 1 }}</span>
                 <span class="txt">
-                  <span class="rq">{{ qq.pregunta || `Pregunta ${k + 1}` }}</span>
+                  <span class="rq">{{ qq.pregunta || t('tarjetas.stepper.pregunta', { n: k + 1 }) }}</span>
                   <span class="ra">{{ st.answers[k]?.kind === 'texto' ? answerLine(qq, st.answers[k]) : qq.opciones[(st.answers[k] as { i: number } | null)?.i ?? -1]?.label }}</span>
                 </span>
                 <span class="edit" aria-hidden="true"><Icon name="pen" :size="12" /></span>
@@ -355,8 +356,8 @@ defineExpose({
     </div>
 
     <footer v-if="n > 1" class="nav">
-      <button type="button" class="ghost" :disabled="st.step === 0 || sending" @click="goBack"><Icon name="back" :size="14" /><span>Atrás</span></button>
-      <span v-if="desk" class="hint mono">{{ summary ? 'Enter envía · ' + minTecla + ' minimiza' : freeOnly ? 'Enter sigue' : '1–' + (q?.opciones.length ?? 6) + ' elige · Enter sigue · ' + minTecla + ' minimiza' }}</span>
+      <button type="button" class="ghost" :disabled="st.step === 0 || sending" @click="goBack"><Icon name="back" :size="14" /><span>{{ t('tarjetas.stepper.atras') }}</span></button>
+      <span v-if="desk" class="hint mono">{{ summary ? t('tarjetas.stepper.hintResumen', { tecla: minTecla }) : freeOnly ? t('tarjetas.stepper.hintLibre') : t('tarjetas.stepper.hintElige', { max: q?.opciones.length ?? 6, tecla: minTecla }) }}</span>
       <button
         v-if="summary"
         ref="sendBtn"
@@ -364,12 +365,12 @@ defineExpose({
         class="go"
         :disabled="!reply || sending"
         @click="submit"
-      ><Icon name="arrow-up" :size="15" /><span>{{ sending ? 'Enviando…' : 'Enviar' }}</span></button>
+      ><Icon name="arrow-up" :size="15" /><span>{{ sending ? t('tarjetas.stepper.enviando') : t('tarjetas.stepper.enviar') }}</span></button>
       <button v-else type="button" class="go soft" :disabled="!(canNext(questions, st) || (writing && draft.trim())) || sending" @click="goNext">
-        <span>Siguiente</span><Icon name="arrow-right" :size="14" />
+        <span>{{ t('tarjetas.stepper.siguiente') }}</span><Icon name="arrow-right" :size="14" />
       </button>
     </footer>
-    <p v-else-if="desk" class="hint solo mono">{{ freeOnly ? 'Enter envía · Shift+Enter salto de línea' : `1–${q?.opciones.length ?? 6} responde · Esc ${dismissLabel ? 'para después' : 'para escribir otra cosa'} · ${minTecla} minimiza` }}</p>
+    <p v-else-if="desk" class="hint solo mono">{{ freeOnly ? t('tarjetas.stepper.hintSolo') : t(dismissLabel ? 'tarjetas.stepper.hintResponde' : 'tarjetas.stepper.hintRespondeOtra', { max: q?.opciones.length ?? 6, tecla: minTecla }) }}</p>
   </section>
 </template>
 
@@ -404,8 +405,8 @@ defineExpose({
   width: 24px;
   height: 24px;
   border-radius: var(--r-sm);
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: 0 0 16px -4px var(--accent);
 }
 .kicker {
@@ -485,7 +486,7 @@ kbd {
 .seg i {
   display: block;
   height: 4px;
-  border-radius: var(--r-99);
+  border-radius: var(--r-pill);
   background: var(--line-2);
   position: relative;
   overflow: hidden;
@@ -496,7 +497,7 @@ kbd {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--accent-marca);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.55s var(--spring);
@@ -526,8 +527,8 @@ kbd {
   box-shadow: var(--sombra-aro-accent);
 }
 .seg.end.on {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: none;
   scale: 1.08;
 }
@@ -613,7 +614,7 @@ kbd {
   width: 30px;
   height: 30px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
@@ -622,8 +623,8 @@ kbd {
 }
 .rec .n,
 .opt.chosen .n {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: none;
 }
 .txt {
@@ -634,7 +635,7 @@ kbd {
   transition: opacity 0.35s;
 }
 .label {
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 580;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -654,7 +655,7 @@ kbd {
   white-space: nowrap;
 }
 .detalle {
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.4;
   color: var(--text-3);
   overflow-wrap: anywhere;
@@ -676,7 +677,7 @@ kbd {
   min-height: 44px;
   margin-top: 6px;
   border-radius: var(--r-12);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-3);
   box-shadow: inset 0 0 0 1px transparent;
   transition: color 0.2s, box-shadow 0.25s, background 0.2s;
@@ -723,8 +724,8 @@ kbd {
   width: 40px;
   height: 40px;
   border-radius: var(--r-md);
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   transition: opacity 0.2s, scale 0.35s var(--spring), background 0.2s;
 }
 .use:disabled {
@@ -757,19 +758,19 @@ kbd {
   transition: background 0.25s, box-shadow 0.3s, scale 0.35s var(--spring);
 }
 .row .n {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: none;
   width: 26px;
   height: 26px;
   border-radius: var(--r-sm);
-  font-size: 12px;
+  font-size: var(--t-sm);
 }
 .row:active {
   scale: 0.98;
 }
 .rq {
-  font-size: 12px;
+  font-size: var(--t-sm);
   line-height: 1.35;
   color: var(--text-3);
   overflow: hidden;
@@ -777,7 +778,7 @@ kbd {
   white-space: nowrap;
 }
 .ra {
-  font-size: 14.5px;
+  font-size: var(--t-lg);
   font-weight: 580;
   line-height: 1.3;
   color: var(--text);
@@ -814,7 +815,7 @@ kbd {
   flex: 1;
   min-width: 0;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-4);
   white-space: nowrap;
   overflow: hidden;
@@ -855,11 +856,11 @@ kbd {
   min-width: 128px;
   padding: 0 20px;
   border-radius: var(--r-pill);
-  font-size: 14px;
+  font-size: var(--t-lg);
   font-weight: 600;
   white-space: nowrap;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: 0 10px 26px -12px var(--accent);
   transition: opacity 0.3s, background 0.3s, color 0.3s, box-shadow 0.3s, scale 0.35s var(--spring);
 }

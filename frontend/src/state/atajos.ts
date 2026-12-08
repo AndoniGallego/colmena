@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { watch } from 'vue'
 import { ApiError } from '../api/types'
 import { EDITABLES, type Combo } from '../lib/teclas'
@@ -33,7 +34,7 @@ async function guardar(next: Record<string, Combo>): Promise<boolean> {
     return true
   } catch (e) {
     atajosGuardados.value = prev
-    if (!(e instanceof ApiError && e.status === 401)) atajosError.value = 'No pude guardar el atajo'
+    if (!(e instanceof ApiError && e.status === 401)) atajosError.value = tr('compartido.atajos.guardar')
     return false
   }
 }

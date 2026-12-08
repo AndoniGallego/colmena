@@ -112,7 +112,11 @@ describe('arquitectura del front', () => {
     expect(archivosCon(/\blocalStorage\b/, 'lib/storage.ts')).toEqual([...LOCALSTORAGE_PERMITIDO_FUERA_DE_STORAGE].sort())
   })
 
-  it("el texto 'Se cortó la conexión con el servidor' vive solo en lib/errores.ts (SE_CORTO)", () => {
-    expect(archivosCon(/['"`]Se cortó la conexión con el servidor['"`]/, 'lib/errores.ts')).toEqual([])
+  it("el texto 'Se cortó la conexión con el servidor' vive solo en el catálogo (i18n/es/compartido.ts)", () => {
+    expect(archivosCon(/['"`]Se cortó la conexión con el servidor['"`]/, 'i18n/es/compartido.ts')).toEqual([])
+  })
+
+  it("la clave 'compartido.errores.seCorto' se usa solo desde lib/errores.ts (seCorto)", () => {
+    expect(archivosCon(/compartido\.errores\.seCorto/, 'lib/errores.ts')).toEqual([])
   })
 })

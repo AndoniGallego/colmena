@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clip, fmtTokens, formatClock, formatSize, pad2, plural } from './formato'
+import { clip, fmtTokens, formatClock, formatSize, pad2 } from './formato'
 
 describe('formato', () => {
   it('pad2 rellena a dos dígitos', () => {
@@ -29,12 +29,6 @@ describe('formato', () => {
     expect(clip('abcdefghij', 5)).toBe('abcd…')
     expect(clip(42, 10)).toBe('')
     expect(clip(null, 10)).toBe('')
-  })
-
-  it('plural cuenta y concuerda', () => {
-    expect(plural(1, 'archivo', 'archivos')).toBe('1 archivo')
-    expect(plural(0, 'archivo', 'archivos')).toBe('0 archivos')
-    expect(plural(3, 'archivo', 'archivos')).toBe('3 archivos')
   })
 
   it('fmtTokens: un solo formato pegado', () => {

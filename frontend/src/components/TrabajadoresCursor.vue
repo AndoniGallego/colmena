@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { t as tr } from '../i18n'
+import { nombreIa, nombreObreraDe } from '../lib/ias'
 import { httpCursorApi, type CursorApi, type CursorEstado, type EstadoTrabajador, type TrabajadorCursor } from '../api/cursorApi'
 import { ApiError } from '../api/types'
 import { recortarCarpeta } from '../lib/pedidosPestana'
@@ -17,17 +19,12 @@ const error = ref('')
 const logs = ref<Record<string, string>>({})
 const ocupado = ref<string | null>(null)
 
-const ETIQUETA: Record<EstadoTrabajador, string> = {
-  corriendo: 'Trabajando',
-  ok: 'Terminó',
-  error: 'Terminó con error',
-  vencido: 'Se pasó de tiempo',
-  cancelado: 'Cancelado',
-  interrumpido: 'Interrumpido',
-}
+const titulo = (t: TrabajadorCursor) => (t.tipo === 'revisor' ? tr('hojas.cursor.revisor', { ia: t.iaDesconocida ?? nombreIa(t.ia ?? 'cursor') }) : nombreObreraDe(t.ia, t.iaDesconocida))
+const hayIa = computed(() => !!estado.value && (estado.value.disponible || Object.values(estado.value.disponibles).some(Boolean)))
+const etiqueta = (e: EstadoTrabajador) => tr(`hojas.cursor.estado.${e}`)
 
 function mensaje(e: unknown) {
-  return e instanceof ApiError && e.detail ? e.detail : 'No pude hablar con Colmena'
+  return e instanceof ApiError && e.detail ? e.detail : tr('hojas.cursor.noHablo')
 }
 
 async function cargar() {
@@ -47,14 +44,14 @@ async function cargar() {
 function duracion(t: TrabajadorCursor) {
   const fin = t.fin ?? props.ahora()
   const min = Math.max(0, Math.floor((fin - t.inicio) / 60))
-  if (min < 1) return 'menos de 1 min'
-  if (min < 60) return `${min} min`
-  return `${Math.floor(min / 60)} h ${min % 60} min`
+  if (min < 1) return tr('hojas.cursor.menosMin')
+  if (min < 60) return tr('hojas.min', { n: min })
+  return tr('hojas.cursor.horaMin', { h: Math.floor(min / 60), m: min % 60 })
 }
 
 function archivos(t: TrabajadorCursor) {
   const n = t.archivos.length
-  return n === 1 ? '1 archivo' : `${n} archivos`
+  return tr('hojas.cursor.archivos', { n }, n)
 }
 
 async function alternarLog(t: TrabajadorCursor) {
@@ -99,26 +96,27 @@ onUnmounted(() => window.removeEventListener(EVENTO_CURSOR, alCambiarCursor))
 <template>
   <section class="tc">
     <header class="tc-top">
-      <span v-if="estado" class="tc-cupo mono">{{ estado.corriendo }} de {{ estado.max_simultaneos }} trabajando</span>
-      <button type="button" class="btn btn-sm ghost hit" :disabled="cargando" @click="cargar">Actualizar</button>
+      <span v-if="estado" class="tc-cupo mono">{{ tr('hojas.cursor.cupo', { n: estado.corriendo, max: estado.max_simultaneos }) }}</span>
+      <button type="button" class="btn btn-sm ghost hit" :disabled="cargando" @click="cargar">{{ tr('hojas.cursor.actualizar') }}</button>
     </header>
-    <p v-if="estado && !estado.disponible" class="tc-nota">No encuentro cursor-agent en la notebook.</p>
+    <p v-if="estado && !hayIa" class="tc-nota">{{ tr('hojas.cursor.sinAgente') }}</p>
     <p v-if="error" class="tc-err" role="alert">{{ error }}</p>
-    <p v-if="!cargando && !error && !lista.length" class="tc-nota">No hay trabajadores Cursor.</p>
+    <p v-if="!cargando && !error && !lista.length" class="tc-nota">{{ tr('hojas.cursor.vacio') }}</p>
     <ul v-if="lista.length" class="tc-lista">
       <li v-for="t in lista" :key="t.id" class="tc-item">
         <div class="tc-fila">
-          <span class="tc-estado" :class="t.estado"><i class="dot" />{{ ETIQUETA[t.estado] }}</span>
+          <span class="tc-estado" :class="t.estado"><i class="dot" />{{ etiqueta(t.estado) }}</span>
           <span class="tc-dur mono">{{ duracion(t) }}</span>
         </div>
+        <p class="tc-ia">{{ titulo(t) }}</p>
         <p class="tc-nom">{{ t.nombre }}</p>
         <p class="tc-meta mono" :title="t.ruta">{{ t.rama }} · {{ recortarCarpeta(t.ruta, 40) }}</p>
-        <p v-if="t.origen.nombre" class="tc-meta">Lo pidió {{ t.origen.nombre }}</p>
-        <p v-if="t.estado !== 'corriendo'" class="tc-meta">{{ archivos(t) }}<template v-if="t.log_recortado"> · log recortado</template></p>
+        <p v-if="t.origen.nombre" class="tc-meta">{{ tr('hojas.cursor.pidio', { nombre: t.origen.nombre }) }}</p>
+        <p v-if="t.estado !== 'corriendo'" class="tc-meta">{{ archivos(t) }}<template v-if="t.log_recortado"> · {{ tr('hojas.cursor.logRecortado') }}</template></p>
         <p v-if="t.resumen" class="tc-resumen">{{ t.resumen }}</p>
         <div class="tc-acc">
           <button type="button" class="btn btn-sm ghost hit" :disabled="ocupado === t.id" @click="alternarLog(t)">
-            {{ t.id in logs ? 'Ocultar log' : 'Ver log' }}
+            {{ t.id in logs ? tr('hojas.cursor.ocultarLog') : tr('hojas.cursor.verLog') }}
           </button>
           <button
             v-if="t.estado === 'corriendo'"
@@ -127,10 +125,10 @@ onUnmounted(() => window.removeEventListener(EVENTO_CURSOR, alCambiarCursor))
             :disabled="ocupado === t.id"
             @click="cancelar(t)"
           >
-            Cancelar
+            {{ tr('comun.cancelar') }}
           </button>
         </div>
-        <pre v-if="t.id in logs" class="log mono">{{ logs[t.id] || 'El log está vacío.' }}</pre>
+        <pre v-if="t.id in logs" class="log mono">{{ logs[t.id] || tr('hojas.cursor.logVacio') }}</pre>
       </li>
     </ul>
   </section>
@@ -217,6 +215,12 @@ onUnmounted(() => window.removeEventListener(EVENTO_CURSOR, alCambiarCursor))
   font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
+}
+.tc-ia {
+  margin: 0;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text-3);
 }
 .tc-meta {
   margin: 0;

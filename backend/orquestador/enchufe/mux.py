@@ -224,6 +224,12 @@ class Mux:
         else:
             await backend.arrancar_claude(sesion_id, nombre, resume, modo=modo, dirs_extra=dirs_extra)
 
+    async def subir_a_auto(self, sesion_id: str) -> None:
+        backend = self._backend(sesion_id)
+        if "subir_a_auto" not in backend.capacidades:
+            raise NoDisponible("pasar a automático no disponible en este backend")
+        await backend.subir_a_auto(sesion_id)
+
     async def renombrar(self, objetivo_id: str, nombre: str) -> None:
         backend = self._backend(objetivo_id)
         if "renombrar" not in backend.capacidades:

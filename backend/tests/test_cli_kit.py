@@ -132,11 +132,11 @@ def test_main_parsea_kit(monkeypatch):
     assert llamadas == [("instalar", False, True)]
 
 
-def test_cli_kit_regla_duplicada_sin_traceback(home, tmp_path, monkeypatch, capsys):
+def test_cli_kit_destino_duplicado_sin_traceback(home, tmp_path, monkeypatch, capsys):
     from orquestador import kit_instalador
 
     kit = tmp_path / "kitdup"
-    for rel in ("reglas/colmena/x.md", "reglas/trabajo/x.md"):
+    for rel in ("bin/x", "statusline/x"):
         (kit / rel).parent.mkdir(parents=True, exist_ok=True)
         (kit / rel).write_text("x\n", encoding="utf-8")
     monkeypatch.setattr(kit_instalador, "KIT_DIR", kit)
@@ -155,7 +155,7 @@ def test_desinstalar_si_falla_settings_no_saca_links(home):
     finally:
         os.chmod(d.settings.parent, 0o700)
     assert (d.hooks / "andokit-stop-bloques.sh").is_symlink()
-    assert (d.rules / "estado-sesion.md").is_symlink()
+    assert (d.rules / "idioma.md").is_symlink()
 
 
 def test_desinstalar_avisa_units(home, tmp_path, monkeypatch):

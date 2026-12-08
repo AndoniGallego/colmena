@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { localeIntl, t } from '../i18n'
 import { createHold } from '../lib/hold'
 import { HOLD_MS } from '../lib/limpieza'
 import { haptic } from '../motion'
 
 const props = withDefaults(defineProps<{ disabled?: boolean; ms?: number }>(), { ms: HOLD_MS })
 const emit = defineEmits<{ confirm: [] }>()
-const segundos = computed(() => `${props.ms / 1000}`.replace('.', ','))
+const segundos = computed(() => new Intl.NumberFormat(localeIntl()).format(props.ms / 1000))
 
 const holding = ref(false)
 const hold = createHold(
@@ -56,7 +57,7 @@ const keyUp = (e: KeyboardEvent) => {
     </svg>
     <i class="bar" aria-hidden="true" />
     <span class="txt"><slot /></span>
-    <span class="hint">{{ holding ? 'Seguí apretando…' : `Mantené apretado ${segundos} s` }}</span>
+    <span class="hint">{{ holding ? t('hojas.hold.seguir') : t('hojas.hold.mantener', { s: segundos }) }}</span>
   </button>
 </template>
 
@@ -72,7 +73,7 @@ const keyUp = (e: KeyboardEvent) => {
   background: var(--danger);
   color: var(--danger-ink);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--t-lg);
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -97,7 +98,7 @@ const keyUp = (e: KeyboardEvent) => {
 .hint {
   position: relative;
   z-index: 1;
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 500;
   opacity: 0.78;
 }

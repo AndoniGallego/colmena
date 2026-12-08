@@ -205,11 +205,11 @@ def _isolated_home(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("ORQ_DATA_DIR", str(tmp_path_factory.mktemp("datos-vacios")))
     # Los defaults de las carpetas internas se calculan al importar con el HOME real: el arranque de la app
     # borra sus capturas y transcripts, así que ningún test puede apuntar a las de verdad.
-    import orquestador.app as app_mod
+    import orquestador.composicion as composicion
 
     internas = tmp_path_factory.mktemp("internas")
-    monkeypatch.setattr(app_mod, "CARPETA_COPILOTO", internas / "reunion-copiloto")
-    monkeypatch.setattr(app_mod, "CARPETA_GUIA", internas / "guia")
+    monkeypatch.setattr(composicion, "CARPETA_COPILOTO", internas / "reunion-copiloto")
+    monkeypatch.setattr(composicion, "CARPETA_GUIA", internas / "guia")
     for name in (
         "COLMENA_SESION",
         "COLMENA_GANCHO_ORIGEN",

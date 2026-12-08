@@ -36,6 +36,9 @@ pub struct Config {
     /// Avisos nativos de Windows (toasts): si salen y de qué tipos.
     #[serde(default, deserialize_with = "toasts_tolerante")]
     pub toasts: ConfigToasts,
+    /// Idioma elegido por el usuario en el notch (`es` o `en`); sin elegir, el de Windows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idioma: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -136,10 +139,10 @@ impl Accion {
 
     pub fn nombre(self) -> &'static str {
         match self {
-            Accion::Notas => "Notas",
-            Accion::Notch => "Notch",
-            Accion::Colmena => "Colmena",
-            Accion::Guia => "Guía",
+            Accion::Notas => crate::textos::t("accion.notas"),
+            Accion::Notch => crate::textos::t("accion.notch"),
+            Accion::Colmena => crate::textos::t("accion.colmena"),
+            Accion::Guia => crate::textos::t("accion.guia"),
         }
     }
 
@@ -229,6 +232,7 @@ impl Default for Config {
             actualizacion: ConfigActualizacion::default(),
             diagnostico_visto: false,
             toasts: ConfigToasts::default(),
+            idioma: None,
         }
     }
 }
@@ -246,6 +250,11 @@ pub fn leer_config(texto: &str) -> Config {
     };
     if let Some(ref o) = c.origen {
         c.origen = validar_origen(o).ok();
+    }
+    if let Some(ref i) = c.idioma {
+        if crate::textos::Idioma::desde_codigo(i).is_none() {
+            c.idioma = None;
+        }
     }
     if let Some(ref m) = c.monitor {
         c.monitor = validar_monitor(m);
@@ -302,6 +311,15 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(leer_config(&escribir_config(&c)), c);
+    }
+
+    #[test]
+    fn idioma_se_guarda_y_uno_raro_se_descarta() {
+        let c = Config { idioma: Some("en".into()), ..Config::default() };
+        assert_eq!(leer_config(&escribir_config(&c)).idioma.as_deref(), Some("en"));
+        assert_eq!(leer_config("{}").idioma, None);
+        assert_eq!(leer_config(r#"{"idioma":"fr"}"#).idioma, None);
+        assert!(!escribir_config(&Config::default()).contains("idioma"));
     }
 
     #[test]
@@ -506,7 +524,7 @@ mod tests {
     #[test]
     fn guia_tiene_clave_y_nombre() {
         assert_eq!(Accion::desde_clave("guia"), Some(Accion::Guia));
-        assert_eq!(Accion::Guia.nombre(), "Guía");
+        assert_eq!(Accion::Guia.nombre(), "Exploradora");
         let mut a = Atajos::default();
         a.set(Accion::Guia, "Ctrl+Alt+G");
         assert_eq!(a.get(Accion::Guia), "Ctrl+Alt+G");

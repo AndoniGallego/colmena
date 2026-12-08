@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 
 defineProps<{
@@ -13,7 +14,7 @@ defineProps<{
     <span class="alert-body">
       <span><slot /></span>
       <details v-if="detalle" class="alert-det">
-        <summary>Ver detalle</summary>
+        <summary>{{ t('hojas.alerta.verDetalle') }}</summary>
         <code data-copiable>{{ detalle }}</code>
       </details>
     </span>
@@ -29,7 +30,7 @@ defineProps<{
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--r-btn);
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.4;
   color: var(--danger);
   background: var(--danger-soft);
@@ -63,7 +64,7 @@ defineProps<{
 }
 
 .alert-det {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 
@@ -75,7 +76,7 @@ defineProps<{
 .alert-det code {
   display: block;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   white-space: pre-wrap;
   word-break: break-word;
 }

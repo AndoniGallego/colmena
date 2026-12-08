@@ -200,7 +200,7 @@ async def test_pedir_con_reunion_es_409(h):
     with pytest.raises(GuiaError) as e:
         await h.pedir()
     assert (e.value.status, e.value.codigo) == (409, "reunion")
-    assert e.value.mensaje == "Hay una reunión en curso: usá Mostrame del notch"
+    assert e.value.mensaje == "Hay una reunión en curso: usá Mostrame del Zumbido"
     assert not h.puente.abiertos
 
 
@@ -208,7 +208,7 @@ async def test_pedir_con_reunion_es_409(h):
 async def test_pedir_desde_otra_pc_es_409(h):
     with pytest.raises(GuiaError) as e:
         await h.pedir(device="celu")
-    assert (e.value.status, e.value.codigo, e.value.mensaje) == (409, "otra_pc", "La guía está en otra PC")
+    assert (e.value.status, e.value.codigo, e.value.mensaje) == (409, "otra_pc", "La Exploradora está en otra PC")
     await h.pedir()
     h.objetivo = "pc2"
     h.store.pc_conectada("pc2", object())
@@ -278,7 +278,7 @@ async def test_siguiente_mientras_mira_es_409(h):
 async def test_siguiente_sin_guia_o_en_fin_es_409(h):
     with pytest.raises(GuiaError) as e:
         await h.store.siguiente("pc1", FOTO, IMAGEN)
-    assert (e.value.status, e.value.codigo, e.value.mensaje) == (409, "sin_guia", "No hay una guía en curso")
+    assert (e.value.status, e.value.codigo, e.value.mensaje) == (409, "sin_guia", "La Exploradora no está guiando nada")
     await h.pedir()
     h.store.al_stop(PANE, bloque("1.1", paso=3, total=3, fin=True))
     assert h.guia()[-1]["estado"] == "fin"

@@ -31,8 +31,8 @@ describe('LimpiezaSheet arrastrar para cerrar', () => {
     const grip = panel.querySelector('.sheet-grip') as Element
     expect(grip).toBeTruthy()
     ptr('pointerdown', grip, 0, 0)
-    ptr('pointermove', grip, 150, 300)
-    ptr('pointerup', grip, 150, 600)
+    ptr('pointermove', grip, 220, 300)
+    ptr('pointerup', grip, 220, 600)
     expect(lm.open).toBe(false)
     w.unmount()
   })

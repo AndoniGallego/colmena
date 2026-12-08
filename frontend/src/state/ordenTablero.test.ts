@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/types'
 
@@ -6,17 +7,20 @@ const putOrden = vi.fn()
 const putOrdenPestanas = vi.fn()
 const putPlegadas = vi.fn()
 const putSilencio = vi.fn()
+const putDesplegadas = vi.fn()
 
-vi.mock('./app', () => ({
+vi.mock('./app', async () => ({
   auth: { value: 'ready' },
   ordenTableroEvent: { value: null },
   ordenPestanasEvent: { value: null },
   plegadasEvent: { value: null },
+  desplegadasEvent: (await import('vue')).shallowRef(null),
   silenciadasEvent: { value: null },
   setOrdenTablero: (...a: unknown[]) => putOrden(...a),
   setOrdenPestanas: (...a: unknown[]) => putOrdenPestanas(...a),
   setPlegadas: (...a: unknown[]) => putPlegadas(...a),
   setSilencio: (...a: unknown[]) => putSilencio(...a),
+  setDesplegadas: (...a: unknown[]) => putDesplegadas(...a),
   getOrdenTablero: vi.fn(async () => ({ orden: [], pestanas: {}, plegadas: [] })),
 }))
 
@@ -34,6 +38,11 @@ const {
   guardarPlegadas,
   cargarOrdenTablero,
   plegadasIguales,
+  desplegadasGuardado,
+  desplegadasError,
+  alternarDesplegada,
+  desplegarClaves,
+  initOrdenTablero,
 } = await import('./ordenTablero')
 
 describe('ordenTablero', () => {
@@ -143,5 +152,80 @@ describe('silenciadas', () => {
     vi.mocked(app.getOrdenTablero).mockResolvedValueOnce({ orden: [], pestanas: {}, plegadas: [], silenciadas: ['z'] })
     await cargarOrdenTablero()
     expect(silenciadasGuardado.value).toEqual(['z'])
+  })
+
+  describe('desplegadas', () => {
+    beforeEach(() => {
+      putDesplegadas.mockReset()
+      putDesplegadas.mockResolvedValue(undefined)
+      desplegadasGuardado.value = []
+      desplegadasError.value = ''
+    })
+
+    it('alternar agrega y saca la clave', async () => {
+      await alternarDesplegada('s1', new Set(['s1']))
+      expect(desplegadasGuardado.value).toEqual(['s1'])
+      expect(putDesplegadas).toHaveBeenLastCalledWith(['s1'])
+      await alternarDesplegada('s1', new Set(['s1']))
+      expect(desplegadasGuardado.value).toEqual([])
+      expect(putDesplegadas).toHaveBeenLastCalledWith([])
+    })
+
+    it('poda las claves que ya no están vivas, salvo con vivas vacío', async () => {
+      desplegadasGuardado.value = ['viejo', 's1']
+      await alternarDesplegada('s2', new Set(['s1', 's2']))
+      expect(desplegadasGuardado.value).toEqual(['s1', 's2'])
+      desplegadasGuardado.value = ['viejo', 's1']
+      await alternarDesplegada('s2', new Set())
+      expect(desplegadasGuardado.value).toEqual(['viejo', 's1', 's2'])
+    })
+
+    it('si el PUT falla vuelve atrás y avisa, salvo 401', async () => {
+      desplegadasGuardado.value = ['a']
+      putDesplegadas.mockRejectedValueOnce(new ApiError(500, 'x'))
+      await alternarDesplegada('b', new Set(['a', 'b']))
+      expect(desplegadasGuardado.value).toEqual(['a'])
+      expect(desplegadasError.value).toBe('No se pudo guardar qué ayudantes se ven')
+      desplegadasError.value = ''
+      putDesplegadas.mockRejectedValueOnce(new ApiError(401, 'x'))
+      await alternarDesplegada('b', new Set(['a', 'b']))
+      expect(desplegadasError.value).toBe('')
+    })
+
+    it('desplegar varias claves hace una sola escritura con las que faltan', async () => {
+      desplegadasGuardado.value = ['a']
+      await desplegarClaves(['a', 'b', 'c'], new Set(['a', 'b', 'c']))
+      expect(putDesplegadas).toHaveBeenCalledTimes(1)
+      expect(putDesplegadas).toHaveBeenCalledWith(['a', 'b', 'c'])
+      expect(desplegadasGuardado.value).toEqual(['a', 'b', 'c'])
+    })
+
+    it('desplegar claves ya desplegadas no escribe', async () => {
+      desplegadasGuardado.value = ['a', 'b']
+      await desplegarClaves(['b', 'a'], new Set(['a', 'b']))
+      expect(putDesplegadas).not.toHaveBeenCalled()
+    })
+
+    it('si falla la escritura de varias claves vuelve atrás y avisa', async () => {
+      desplegadasGuardado.value = ['a']
+      putDesplegadas.mockRejectedValueOnce(new ApiError(500, 'x'))
+      await desplegarClaves(['b', 'c'], new Set(['a', 'b', 'c']))
+      expect(desplegadasGuardado.value).toEqual(['a'])
+      expect(desplegadasError.value).toBe('No se pudo guardar qué ayudantes se ven')
+    })
+
+    it('el evento SSE reemplaza lo guardado', async () => {
+      const app = await import('./app')
+      initOrdenTablero()
+      ;(app.desplegadasEvent as { value: unknown }).value = { desplegadas: ['x', 'y'], n: 1 }
+      await nextTick()
+      expect(desplegadasGuardado.value).toEqual(['x', 'y'])
+    })
+
+    it('cargar sin desplegadas deja []', async () => {
+      desplegadasGuardado.value = ['z']
+      await cargarOrdenTablero()
+      expect(desplegadasGuardado.value).toEqual([])
+    })
   })
 })

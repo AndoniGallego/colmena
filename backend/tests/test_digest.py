@@ -156,3 +156,26 @@ def test_digest_incremental_sigue_acotado(projects):
     assert len(d.turns) == 50
     assert d.last_claude_text() == "respuesta 39"
     assert len(svc.summary(SID, turns=50)["turns"]) == 50
+
+
+def test_digest_guarda_el_texto_pegado_sin_envoltorio(tmp_path):
+    p = tmp_path / "x.jsonl"
+    p.write_text(json.dumps({"type": "user", "timestamp": "t1",
+                             "message": {"content": '<pasted_content id="z1">\nuno\ndos\n</pasted_content id="z1">'}}) + "\n")
+    assert parse_transcript(p).turns[0]["text"] == "uno\ndos"
+
+
+def test_guarda_el_id_del_ultimo_mensaje_de_claude_con_texto(tmp_path):
+    path = tmp_path / "s.jsonl"
+    rows = [{"type": "assistant", "uuid": "u1", "message": {"content": [{"type": "text", "text": "¿Seguimos?"}]}},
+            {"type": "user", "uuid": "u2", "message": {"content": "sí"}},
+            {"type": "assistant", "uuid": "u3", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}]
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    assert parse_transcript(path).last_claude_id == "u1"
+
+
+def test_sin_bloques_resume_kanban_timeline_y_grafico():
+    from orquestador.digest import sin_bloques
+    texto = ('Listo.\n```grafico\n{"tipo": "barras", "titulo": "Carga", "etiquetas": ["a"], "series": [{"nombre": "x", "valores": [1]}]}\n```\n'
+             '```kanban\n{"titulo": "Tareas", "columnas": []}\n```\n```timeline\n{"hitos": []}\n```\n')
+    assert sin_bloques(texto) == "Listo.\nGráfico: Carga.\n\nTablero: Tareas.\n\nLínea de tiempo."

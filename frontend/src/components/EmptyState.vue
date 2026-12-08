@@ -5,6 +5,8 @@ type IconName = InstanceType<typeof Icon>['$props']['name']
 
 defineProps<{
   icon?: IconName
+  /** Una celda vacía grande en lugar del ícono; una por pantalla. */
+  celda?: boolean
   title?: string
 }>()
 </script>
@@ -12,7 +14,8 @@ defineProps<{
 <template>
   <div class="empty">
     <slot name="icon">
-      <Icon v-if="icon" :name="icon" :size="26" />
+      <i v-if="celda" class="celda-vacia" aria-hidden="true" />
+      <Icon v-else-if="icon" :name="icon" :size="26" />
     </slot>
     <p v-if="title" class="empty-title">{{ title }}</p>
     <p v-if="$slots.default" class="empty-text"><slot /></p>
@@ -30,6 +33,15 @@ defineProps<{
   padding: 40px 16px;
   text-align: center;
   color: var(--text-4);
+}
+
+.celda-vacia {
+  display: block;
+  width: 56px;
+  height: 56px;
+  background: var(--text-4);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  opacity: 0.3;
 }
 
 .empty-title {

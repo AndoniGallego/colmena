@@ -1,0 +1,16 @@
+{
+  "identifier": "navegador-barra",
+  "windows": [
+    "navegador-barra"
+  ],
+  "permissions": [
+    "allow-navegador-ir",
+    "allow-navegador-mover",
+    "allow-navegador-frenar",
+    "allow-navegador-permitir",
+    "allow-navegador-barra-estado",
+    "allow-navegador-tuneles",
+    "allow-idioma-leer",
+    "core:event:allow-listen"
+  ]
+}

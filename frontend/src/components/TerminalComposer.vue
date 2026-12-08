@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '../api/types'
+import { t } from '../i18n'
 import { formatClock } from '../lib/formato'
 import { MAX_COMANDO, validarComando } from '../lib/terminales'
 import { enviados, openAccion, tconfig } from '../state/terminalActions'
@@ -21,7 +22,7 @@ let pending: { text: string; rapido: number | null } | null = null
 const rapidos = computed(() => tconfig.value?.comandos_rapidos ?? [])
 const clock = computed(() => formatClock(countdown.value))
 const low = computed(() => countdown.value > 0 && countdown.value <= 30)
-const placeholder = computed(() => (props.prompt ? 'Escribí un comando' : `Hay un programa corriendo${props.proceso ? ` (${props.proceso})` : ''}: frenalo primero`))
+const placeholder = computed(() => (props.prompt ? t('terminales.composer.placeholder') : props.proceso ? t('terminales.composer.corriendoProceso', { proceso: props.proceso }) : t('terminales.composer.corriendo')))
 
 onMounted(guardVentana)
 watch(enviados, () => {
@@ -91,20 +92,20 @@ function pick(cmd: string) {
   <div class="comp">
     <div v-if="ventanaAbierta" class="open" :class="{ low }" role="status">
       <Icon name="lock" :size="13" />
-      <span class="mono">Escritura abierta</span>
+      <span class="mono">{{ t('terminales.composer.escrituraAbierta') }}</span>
       <b class="mono">{{ clock }}</b>
-      <button type="button" class="close hit" @click="closeVentana()">Cerrar escritura</button>
+      <button type="button" class="close hit" @click="closeVentana()">{{ t('terminales.composer.cerrarEscritura') }}</button>
     </div>
 
-    <div v-if="rapidos.length" class="chips" role="group" aria-label="Comandos rápidos">
+    <div v-if="rapidos.length" class="chips" role="group" :aria-label="t('terminales.composer.rapidos')">
       <button v-for="(c, i) in rapidos" :key="c + i" type="button" class="chip mono" :disabled="!prompt" @click="submit(c, i)">{{ c }}</button>
     </div>
 
     <Transition name="pop">
-      <div v-if="showHistory" class="hist" role="listbox" aria-label="Historial">
-        <p v-if="!historial.length" class="empty">Todavía no hay comandos en el historial.</p>
+      <div v-if="showHistory" class="hist" role="listbox" :aria-label="t('terminales.composer.historial')">
+        <p v-if="!historial.length" class="empty">{{ t('terminales.composer.historialVacio') }}</p>
         <button v-for="c in historial" :key="c" type="button" class="h mono" role="option" @click="pick(c)">{{ c }}</button>
-        <button v-if="historial.length" type="button" class="clear" @click="clearHistorial()"><Icon name="trash" :size="13" /> Borrar historial</button>
+        <button v-if="historial.length" type="button" class="clear" @click="clearHistorial()"><Icon name="trash" :size="13" /> {{ t('terminales.composer.borrarHistorial') }}</button>
       </div>
     </Transition>
 
@@ -124,10 +125,10 @@ function pick(cmd: string) {
         autocorrect="off"
         spellcheck="false"
         enterkeyhint="send"
-        aria-label="Comando"
+        :aria-label="t('terminales.composer.comando')"
       />
-      <EnterKey :disabled="!prompt || !text" label="Enviar comando">
-        <button type="button" class="hbtn keycap" aria-label="Historial" :aria-expanded="showHistory" @click="showHistory = !showHistory"><Icon name="list" :size="16" /></button>
+      <EnterKey :disabled="!prompt || !text" :label="t('terminales.composer.enviarComando')">
+        <button type="button" class="hbtn keycap" :aria-label="t('terminales.composer.historial')" :aria-expanded="showHistory" @click="showHistory = !showHistory"><Icon name="list" :size="16" /></button>
       </EnterKey>
     </form>
 
@@ -142,11 +143,11 @@ function pick(cmd: string) {
 .open.low { color: var(--danger); background: var(--danger-soft); }
 .open.low b { animation: beat 1s ease-in-out infinite; }
 @keyframes beat { 50% { opacity: 0.45; } }
-.close { margin-left: 4px; height: 22px; padding: 0 10px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; color: inherit; box-shadow: inset 0 0 0 1px currentColor; transition: background 0.2s; }
+.close { margin-left: 4px; height: 22px; padding: 0 10px; border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: 600; color: inherit; box-shadow: inset 0 0 0 1px currentColor; transition: background 0.2s; }
 .close:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 1px 2px; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { flex: none; height: 28px; padding: 0 11px; border-radius: var(--r-md); font-size: 12px; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); transition: color 0.2s, background 0.2s, scale 0.3s var(--spring); }
+.chip { flex: none; height: 28px; padding: 0 11px; border-radius: var(--r-md); font-size: var(--t-sm); color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); transition: color 0.2s, background 0.2s, scale 0.3s var(--spring); }
 .chip:hover:not(:disabled) { color: var(--text); background: var(--accent-soft); }
 .chip:active:not(:disabled) { scale: var(--press-scale); }
 .chip:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -154,17 +155,17 @@ function pick(cmd: string) {
 .h { text-align: left; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--t-md); color: var(--text-2); overflow-wrap: anywhere; }
 .h:hover { background: var(--surface-hover); color: var(--text); }
 .empty { margin: 0; padding: 10px; font-size: var(--t-md); color: var(--text-3); }
-.clear { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; padding: 8px 10px; border-radius: var(--r-sm); font-size: 12px; color: var(--danger); border-top: 1px solid var(--line); }
+.clear { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; padding: 8px 10px; border-radius: var(--r-sm); font-size: var(--t-sm); color: var(--danger); border-top: 1px solid var(--line); }
 .clear:hover { background: var(--danger-soft); }
 .problem { display: flex; align-items: center; gap: 7px; margin: 0; font-size: var(--t-md); color: var(--danger); }
 .row { display: flex; align-items: flex-end; gap: 8px; }
 .hbtn { flex: none; width: 100%; height: 100%; min-height: 40px; display: grid; place-items: center; color: var(--text-3); }
 .hbtn:hover, .hbtn[aria-expanded='true'] { color: var(--text); }
 .in { flex: 1; min-width: 0; height: 44px; margin-bottom: 3px; padding: 0 13px; border-radius: var(--r-12); font-size: 16px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
-.in::placeholder { color: var(--text-4); font-size: 13px; }
+.in::placeholder { color: var(--text-4); font-size: var(--t-md); }
 .in:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .in:disabled { opacity: 0.55; cursor: not-allowed; }
-@media (min-width: 1024px) { .comp { padding: 12px 24px 14px; } .in { font-size: 14px; height: 40px; } }
+@media (min-width: 1024px) { .comp { padding: 12px 24px 14px; } .in { font-size: var(--t-lg); height: 40px; } }
 .pop-enter-active { transition: transform 0.4s var(--spring), opacity 0.2s; }
 .pop-leave-active { transition: opacity 0.15s; }
 .pop-enter-from { transform: translateY(8px) scale(0.98); opacity: 0; }

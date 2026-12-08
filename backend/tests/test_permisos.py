@@ -990,3 +990,15 @@ def test_cambio_de_estado_del_pane_avisa_al_decidir(tmp_path):
         assert llamadas == ["sesion-9"]
 
     asyncio.run(esc())
+
+
+@pytest.mark.parametrize("valor,esperado", [("plan", "plan"), ("auto", "auto"), ("bypassPermissions", "bypassPermissions"),
+                                            ("yolo", None), (3, None), (None, None)])
+def test_pedido_toma_permission_mode_de_la_lista_cerrada(svc, valor, esperado):
+    async def esc():
+        m = pr()
+        if valor is not None:
+            m.datos["permission_mode"] = valor
+        p = await svc.atender(m, "w1:p1", FakeConexion())
+        assert p.permission_mode == esperado
+    asyncio.run(esc())

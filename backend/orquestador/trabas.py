@@ -9,6 +9,11 @@ EXCLUIDAS_REPETICION = frozenset({"BashOutput", "TaskOutput", "TaskList", "Monit
 ESPERA_USUARIO = frozenset({"AskUserQuestion", "ExitPlanMode"})
 _CD = re.compile(r"^\s*cd\s+\S+\s*&&\s*")
 _EXIT = re.compile(r"^\s*Exit code\s+(\d+)", re.I)
+# Probar una pantalla repite capturas, esperas y lecturas: solo cuentan con un umbral propio, mucho más alto.
+NAVEGADOR_PREFIJOS = ("mcp__claude-in-chrome__", "mcp__playwright__")
+_NAVEGADOR_BASH = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:\S*/)?orquestador\s+navegador(?:\s|$)")
+_SLEEP = re.compile(r"^sleep\s+[\d.]+[smh]?$")
+_SEPARADORES = re.compile(r"\s*(?:&&|\|\||;|\|)\s*")
 
 
 @dataclass(frozen=True)
@@ -21,6 +26,7 @@ class Umbrales:
     bash_margen: float = 90.0
     herramienta: float = 600.0
     quieta: float = 600.0
+    repetidas_navegador: int = 15
 
     @classmethod
     def de_dict(cls, raw) -> "Umbrales":
@@ -109,8 +115,18 @@ def _comando(item: dict) -> str:
     return " ".join(_CD.sub("", cmd).split())
 
 
+def es_navegador(item: dict) -> bool:
+    if item["name"].startswith(NAVEGADOR_PREFIJOS):
+        return True
+    if item["name"] != "Bash":
+        return False
+    partes = [p for p in _SEPARADORES.split(_comando(item)) if p]
+    return (any(_NAVEGADOR_BASH.match(p) for p in partes)
+            and all(_NAVEGADOR_BASH.match(p) or _SLEEP.match(p) for p in partes))
+
+
 def _repetidas(llamadas: list, u: Umbrales):
-    ventana = llamadas[-u.ventana:]
+    ventana = [c for c in llamadas if not es_navegador(c)][-u.ventana:]
     ultimo_edit = max((i for i, c in enumerate(ventana) if c["name"] in EDIT_TOOLS), default=-1)
     cuenta: dict = {}
     for i, c in enumerate(ventana):
@@ -119,8 +135,25 @@ def _repetidas(llamadas: list, u: Umbrales):
         if c["name"] == "Read" and i < ultimo_edit:
             continue
         cuenta.setdefault(_firma(c), []).append(c)
+    return _primera_repetida(cuenta, u.repetidas) or _repetidas_navegador(llamadas, u)
+
+
+def _repetidas_navegador(llamadas: list, u: Umbrales):
+    """Probar una pantalla alterna clics y capturas: solo es bucle la misma llamada muchas veces seguidas."""
+    racha: list = []
+    for c in llamadas:
+        if racha and _firma(c) == _firma(racha[0]):
+            racha.append(c)
+        else:
+            racha = [c]
+        if es_navegador(c) and len(racha) >= u.repetidas_navegador:
+            return _primera_repetida({_firma(c): racha}, u.repetidas_navegador)
+    return None
+
+
+def _primera_repetida(cuenta: dict, minimo: int):
     for firma, items in cuenta.items():
-        if len(items) >= u.repetidas:
+        if len(items) >= minimo:
             primero = items[0]
             return Traba("repetida", firma, primero["ts"] or 0.0,
                          f"{primero['name']} repetido {len(items)} veces con lo mismo")

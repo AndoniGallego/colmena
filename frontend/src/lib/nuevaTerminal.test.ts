@@ -10,6 +10,7 @@ import {
   leerUltimoRepo,
   repoInicial,
   soloRepos,
+  separarCopias,
   validarRamaNueva,
   validarTarea,
   validarTicket,
@@ -138,6 +139,17 @@ describe('modo nueva tarea', () => {
 
   it('soloRepos deja las carpetas que son raíz de un repo', () => {
     expect(soloRepos([...REPOS, { ruta: '~/Documents', nombre: 'Documents', repo: false }, { ruta: '~/x', nombre: 'x' }])).toEqual(REPOS)
+  })
+
+  it('soloRepos descarta las copias de trabajo', () => {
+    const copia = { ruta: '~/Proyectos/orq-wt', nombre: 'orq-wt', repo: true, copia: true }
+    expect(soloRepos([...REPOS, copia])).toEqual(REPOS)
+  })
+
+  it('separarCopias deja las propias y las copias, cada una en su orden', () => {
+    const copia = { ruta: '~/Proyectos/orq-wt', nombre: 'orq-wt', repo: true, copia: true }
+    const doc = { ruta: '~/Documents', nombre: 'Documents', repo: false }
+    expect(separarCopias([REPOS[0], copia, doc, REPOS[1]])).toEqual({ propias: [REPOS[0], doc, REPOS[1]], copias: [copia] })
   })
 
   it('repoInicial prefiere el del grupo, luego el último usado, luego el primero', () => {

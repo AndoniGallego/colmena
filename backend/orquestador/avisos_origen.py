@@ -42,17 +42,34 @@ TEXTOS = {
     "cierre_cambio": "Colmena: no cerré lo que pediste porque cambió desde que lo pediste.",
     "cierre_no_hecho": "Colmena: no se cerró lo que pediste (falló o no terminó de guardar a tiempo). Si hace falta, "
                        "Ando lo cierra desde el tablero.",
-    "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta un trabajador Cursor, una tarea programada "
-                       "ni una tarea con ticket (pestañas y tareas sin ticket sí, con aviso a Ando). Pedile a Ando "
+    "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta una Obrera Cursor, una tarea programada "
+                       "ni una Obrera Claude con ticket (pestañas y Obreras Claude sin ticket sí, con aviso a Ando). Pedile a Ando "
                        "que lo abra desde el tablero, o hacé el trabajo con ayudantes (subagentes).",
+    "ia_sin_aislamiento": "Colmena: tu pedido de Obrera no le llegó a Ando porque esa IA no tiene aislamiento en la "
+                          "notebook y no sirve para Obreras. Pedila con cursor, codex o claude.",
     "carpeta_no_permitida": "Colmena: esa carpeta no está entre las que permite. No pruebes otra por tu cuenta: "
                             "decile a Ando cuál querías o que la abra a mano desde el tablero.",
+}
+# Códigos que solo existen en el MCP (no hay aviso de marca): qué pasó y qué hacer.
+TEXTOS_MCP = {
+    "tope_alcanzado": "Hiciste demasiados pedidos seguidos. Esperá lo que diga retry_after y reintentá.",
+    "argumentos_invalidos": "Los argumentos no forman un pedido válido. Corregí lo que dice el mensaje y reintentá una vez.",
+    "no_encontrada": "No hay una sesión, un pedido o un despertador con ese id. Verificá el id con colmena_sesiones, "
+                     "colmena_pedidos o colmena_despertadores.",
+    "sesion_no_permitida": "Esa sesión no se puede leer ni escribir. Probá con otra o decile a Ando.",
+    "requiere_confianza": "El repo pide confianza y la da Ando desde la app, no vos. Contale a Ando.",
+    "usar_subagente": "El Revisor de esta tarea es Claude: lanzá un subagente nuevo con el modelo más capaz.",
+    "no_disponible": "Esa IA no está disponible en la notebook ahora. Probá con otra o avisale a Ando.",
+    "colmena_no_disponible": "Colmena no responde ahora. Usá la marca [colmena-pestana] de respaldo.",
+    "memoria_no_disponible": "La memoria de trabajo no está configurada o no responde. Seguí sin ella y avisale a Ando.",
 }
 QUE_HACER = {"tope": "Esperá a que Ando responda los pendientes y reintentá."}
 
 
 def texto_mcp(motivo: str) -> str:
     """Texto del error del MCP: el mismo del aviso, sin prefijo de marca y con qué hacer."""
+    if motivo in TEXTOS_MCP:
+        return TEXTOS_MCP[motivo]
     base = TEXTOS.get(motivo)
     if base is None:
         return f"Colmena descartó el pedido ({motivo}). No lo repitas igual: decile a Ando qué querías hacer."
@@ -135,9 +152,10 @@ class AvisoLibre:
         self.spawn = spawn
         self.reloj = reloj
         self.origen = origen
+        self.al_entregar: Optional[Callable[[str], None]] = None
         self._pendientes: dict[str, dict] = {}
 
-    def encolar(self, origen: dict, texto: str) -> None:
+    def encolar(self, origen: dict, texto: str, aunque_pregunte: bool = False, silenciar_respuesta: bool = False) -> None:
         from .mensaje import MAX_TEXT
 
         destino = {k: origen.get(k) for k in ("session_id", "pane_id", "nombre") if isinstance(origen.get(k), str)}
@@ -145,8 +163,14 @@ class AvisoLibre:
             log.info("aviso libre descartado: sin destino o texto inválido")
             return
         clave = uuid.uuid4().hex
-        self._pendientes[clave] = {"origen": destino, "texto": texto, "desde": self.reloj()}
+        self._pendientes[clave] = {"origen": destino, "texto": texto, "desde": self.reloj(),
+                                   "aunque_pregunte": aunque_pregunte, "silenciar_respuesta": silenciar_respuesta}
         self._entregar_si_quieta(clave, self.tablero())
+
+    def encolar_aunque_pregunte(self, origen: dict, texto: str) -> None:
+        """Para el aviso de una sesión pedida: quien la pidió casi siempre termina esperando a Ando, así que
+        su pregunta en el chat no lo frena. Un diálogo abierto en la terminal (status blocked) sí."""
+        self.encolar(origen, texto, aunque_pregunte=True, silenciar_respuesta=True)
 
     def al_tablero(self, _prev, board: Optional[dict]) -> None:
         ahora = self.reloj()
@@ -161,15 +185,20 @@ class AvisoLibre:
         agente = AvisosOrigen._agente(board, self._pendientes[clave]["origen"])
         if not agente or agente.get("status") not in QUIETA or not agente.get("pane_id"):
             return
-        if agente.get("asks_user") or agente.get("pregunta_real") or agente.get("preguntas"):
+        if not self._pendientes[clave].get("aunque_pregunte") and (
+                agente.get("asks_user") or agente.get("pregunta_real") or agente.get("preguntas")):
             return
         pend = self._pendientes.pop(clave)
-        self.spawn(self._enviar(agente["pane_id"], pend))
+        # Si ya le preguntaba algo a Ando, el fin de turno puede ser de esa pregunta: no se silencia.
+        con_pregunta = bool(agente.get("asks_user") or agente.get("pregunta_real") or agente.get("preguntas"))
+        self.spawn(self._enviar(agente["pane_id"], pend, marcar=not con_pregunta))
 
-    async def _enviar(self, pane: str, pend: dict) -> None:
+    async def _enviar(self, pane: str, pend: dict, marcar: bool = True) -> None:
         body = MensajeBody(id=f"aviso-{uuid.uuid4().hex}", pane_id=pane, texto=pend["texto"], origen=self.origen,
                            destino=(pend["origen"].get("nombre") or "")[:200])
         try:
             await self.mandar(body)
+            if marcar and pend.get("silenciar_respuesta") and self.al_entregar is not None:
+                self.al_entregar(pane)
         except Exception as exc:
             log.info("no se pudo mandar el aviso a %s: %s", pane, type(exc).__name__)

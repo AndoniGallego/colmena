@@ -37,7 +37,7 @@ function show(animate: boolean) {
   gsap
     .timeline({ onComplete: startBreathe })
     .set(fill.value, { opacity: 1 })
-    .fromTo([fill.value, halo.value], { scaleY: 0 }, { scaleY: 1, duration: 0.9, ease: 'elastic.out(1, 0.6)' }, 0)
+    .fromTo([fill.value, halo.value], { scaleY: 0 }, { scaleY: 1, duration: 0.6, ease: 'power3.out' }, 0)
     .fromTo(halo.value, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'power2.out' }, 0.05)
     .to(halo.value, { opacity: 0.35, duration: 0.8, ease: 'power2.inOut' }, 0.6)
     .fromTo(shine.value, { y: -28, opacity: 1 }, { y: h, duration: 0.7, ease: 'power2.inOut' }, 0.22)
@@ -92,7 +92,7 @@ watch(soft, () => {
 }
 .fill {
   overflow: hidden;
-  background: var(--accent);
+  background: var(--accent-marca);
 }
 .halo {
   box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent), 0 0 2px var(--accent);

@@ -57,7 +57,7 @@ describe('avisoAchicada', () => {
     expect(avisoAchicada({ ...base, estado: 'llena' })).toBe('Llegó al largo máximo: tocá Terminar para guardarla')
     expect(avisoAchicada({ ...base, estado: 'sin_pc' })).toBe('Perdí la conexión con la PC')
     expect(avisoAchicada({ ...base, sinSubtitulos: true })).toBe('No encuentro los subtítulos (Win+Ctrl+L)')
-    expect(avisoAchicada({ ...base, copiloto: 'sin_copiloto' })).toBe('El Copiloto no abrió: no respondo preguntas')
+    expect(avisoAchicada({ ...base, copiloto: 'sin_copiloto' })).toBe('El Zumbido no abrió: no respondo preguntas')
     expect(avisoAchicada({ ...base, sinTexto: true })).toBe('Hace 2 minutos que no llega texto de los Subtítulos')
   })
   it('la reunión llena gana a las demás alertas', () => {

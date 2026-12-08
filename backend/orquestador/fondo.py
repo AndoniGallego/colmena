@@ -4,12 +4,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from .subagentes import DONE_STATUSES, NOTIFICATION, PARENT_TAIL_BYTES, _read_tail, iso_a_epoch
+from .subagentes import PARENT_TAIL_BYTES, _read_tail, iso_a_epoch, sumar, terminados
 
 FONDO_MAX_S = 2 * 3600
 AGENT_ASYNC = re.compile(r"async agent launched", re.I)
 CURSOR = re.compile(r"cursor-agent")
 TEXT_MAX = 60
+AGENT_ID = re.compile(r"agentId:\s*([A-Za-z0-9_-]+)")
+RESUMED = re.compile(r'"resumedAgentId"\s*:\s*"([A-Za-z0-9_-]+)"')
 
 
 def _clip(text: str, limit: int = TEXT_MAX) -> str:
@@ -22,14 +24,15 @@ def _truthy(value) -> bool:
 
 
 def _texto(inp: dict) -> str:
-    desc = inp.get("description")
-    if isinstance(desc, str) and desc.strip():
-        return _clip(desc.strip())
+    for clave in ("description", "summary"):
+        desc = inp.get(clave)
+        if isinstance(desc, str) and desc.strip():
+            return _clip(desc.strip())
     return "En segundo plano"
 
 
 def _tipo(name: str, inp: dict) -> str:
-    if name == "Agent":
+    if name in ("Agent", "SendMessage"):
         return "agente"
     if name == "Workflow":
         return "workflow"
@@ -67,7 +70,7 @@ def _result_text(block: dict) -> str:
 
 
 def _launch(name: str, inp: dict) -> bool:
-    if name in ("Workflow", "Agent"):
+    if name in ("Workflow", "Agent", "SendMessage"):
         return True
     if name == "Bash":
         return _truthy(inp.get("run_in_background"))
@@ -79,6 +82,9 @@ def _confirmed(name: str, inp: dict, result: str, is_error: bool) -> bool:
         return False
     if name == "Agent":
         return _truthy(inp.get("run_in_background")) or bool(AGENT_ASYNC.search(result or ""))
+    if name == "SendMessage":
+        # Solo cuando despierta a un agente que había terminado: vuelve a trabajar de fondo.
+        return bool(RESUMED.search(result or ""))
     return True
 
 
@@ -90,10 +96,9 @@ def tareas_pendientes(lines: list, now: Optional[float] = None) -> list:
     for line in lines:
         if not isinstance(line, str):
             continue
-        for tid, status in NOTIFICATION.findall(line):
-            if status in DONE_STATUSES:
-                done[tid] = status
+        sumar(done, terminados(line))
     pending: dict = {}
+    textos: dict = {}
     for line in lines:
         try:
             obj = json.loads(line)
@@ -121,13 +126,27 @@ def tareas_pendientes(lines: list, now: Optional[float] = None) -> list:
             if not isinstance(tid, str) or tid not in pending:
                 continue
             meta = pending[tid]
-            if _confirmed(meta["name"], meta["inp"], _result_text(block), bool(block.get("is_error"))):
+            result = _result_text(block)
+            if _confirmed(meta["name"], meta["inp"], result, bool(block.get("is_error"))):
                 meta["ok"] = True
+                found = AGENT_ID.search(result) if meta["name"] == "Agent" else None
+                if found:
+                    meta["agent_id"] = found.group(1)
+                    textos[found.group(1)] = meta["texto"]
+                retomado = RESUMED.search(result) if meta["name"] == "SendMessage" else None
+                if retomado:
+                    aid = retomado.group(1)
+                    meta["texto"] = textos.get(aid) or meta["texto"]
+                    meta["retoma"] = aid
+                    # La corrida nueva reemplaza a la anterior del mismo agente (cortada o ya terminada).
+                    for otro in [k for k, m in pending.items()
+                                 if k != tid and aid in (m.get("agent_id"), m.get("retoma"))]:
+                        del pending[otro]
             else:
                 del pending[tid]
     out = []
     for tid, meta in pending.items():
-        if not meta.get("ok") or tid in done:
+        if not meta.get("ok") or tid in done or meta.get("agent_id") in done:
             continue
         if now - (meta.get("desde") or now) > FONDO_MAX_S:
             continue

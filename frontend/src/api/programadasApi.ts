@@ -17,6 +17,7 @@ export interface Programadas {
   habilitado: boolean
   programas: Programa[]
   cursor_disponible: boolean
+  obreras_disponibles: Record<string, boolean>
 }
 
 export interface Corrida {
@@ -41,7 +42,8 @@ const str = (v: unknown, max = 600) => (typeof v === 'string' ? v.slice(0, max) 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 const lista = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : [])
-const agente = (v: unknown): Agente => (v === 'cursor' ? 'cursor' : 'claude')
+const AGENTES: readonly Agente[] = ['claude', 'cursor', 'codex', 'gemini', 'claude_fondo', 'fondo']
+const agente = (v: unknown): Agente => (AGENTES.includes(v as Agente) ? (v as Agente) : 'claude')
 
 function cuando(raw: unknown): Cuando {
   const o = obj(raw)
@@ -57,12 +59,15 @@ export function normalizarPrograma(raw: unknown): Programa | null {
   return { id, nombre: str(o.nombre, 80), repo: str(o.repo, 1024), pedido: str(o.pedido, 4000), agente: agente(o.agente), modelo: str(o.modelo, 80), cuando: cuando(o.cuando), pausada: o.pausada !== false, proxima: num(o.proxima) }
 }
 
+const booleanos = (v: unknown): Record<string, boolean> => Object.fromEntries(Object.entries(obj(v)).filter(([, x]) => typeof x === 'boolean')) as Record<string, boolean>
+
 export function normalizarProgramadas(raw: unknown): Programadas {
   const o = obj(raw)
   return {
     habilitado: o.habilitado === true,
     programas: lista(o.programas).map(normalizarPrograma).filter((p): p is Programa => p !== null),
     cursor_disponible: o.cursor_disponible === true,
+    obreras_disponibles: o.obreras_disponibles ? booleanos(o.obreras_disponibles) : { cursor: o.cursor_disponible === true },
   }
 }
 

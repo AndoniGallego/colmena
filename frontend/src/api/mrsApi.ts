@@ -1,5 +1,6 @@
 import { ApiError } from './types'
 import { pedir } from './cliente'
+import { t } from '../i18n'
 
 export type PipeEstado = 'ok' | 'fallo' | 'corriendo' | 'cancelado' | 'manual' | 'sin'
 
@@ -12,6 +13,15 @@ export interface MrPipeline {
   estado: PipeEstado
   id: number
   url: string
+}
+
+export type TipoNecesidad = 'pipeline' | 'conflicto' | 'comentario' | 'review' | 'tope'
+
+/** Algo del MR que pide a Ando (o a su sesión): lo calcula el vigía; la clave identifica el evento para descartarlo. */
+export interface Necesidad {
+  clave: string
+  tipo: TipoNecesidad
+  texto: string
 }
 
 export interface Mr {
@@ -39,64 +49,9 @@ export interface Mr {
   actualizado: string
   creado: string
   pausado: boolean
-}
-
-export interface MrJob {
-  id: number
-  nombre: string
-  etapa: string
-  estado: PipeEstado
-  status: string
-  url: string
-  duracion: number
-  reintentable: boolean
-  permitido_fallar: boolean
-  /** A qué sesión se mandó el error de este job y cuándo (segundos). */
-  mandado: { a: string; ts: number } | null
-}
-
-export interface MrNota {
-  id: number
-  autor: MrPersona
-  cuerpo: string
-  fecha: string
-  mio: boolean
-}
-
-export interface MrHilo {
-  id: string
-  resoluble: boolean
-  resuelto: boolean
-  archivo: string
-  linea: number
-  notas: MrNota[]
-}
-
-export interface MrArchivo {
-  path: string
-  viejo: string
-  nuevo: boolean
-  borrado: boolean
-  renombrado: boolean
-  diff: string
-  truncado: boolean
-}
-
-/** Nota de sistema de GitLab ("added 1 commit", "approved this merge request"…). */
-export interface MrEvento {
-  id: number
-  autor: MrPersona
-  cuerpo: string
-  fecha: string
-  mio: boolean
-}
-
-export interface MrDetalle extends Mr {
-  descripcion: string
-  jobs: MrJob[]
-  hilos: MrHilo[]
-  actividad: MrEvento[]
-  archivos: MrArchivo[]
+  /** Cambia cuando hay actividad nueva (sha, notas de otros, reviewers). */
+  firma: string
+  necesita: Necesidad[]
 }
 
 export interface MrsListado {
@@ -112,8 +67,6 @@ export interface MrsListado {
   vigilar: boolean
   /** Refs cuyo pipeline Colmena está mirando ahora. */
   vigilados: string[]
-  /** Refs con «Mandar solo»: el error va a la sesión sin tarjeta. */
-  autoMandar: string[]
 }
 
 export interface MrRepo {
@@ -146,42 +99,23 @@ export interface NuevoMr {
   session_id?: string | null
 }
 
-export interface MrDestino {
-  session_id: string
-  pane_id: string
-  nombre: string
-  status: string
-  carpeta_corta: string
-  /** Trabaja en la rama de este MR o lo creó. */
-  asociada: boolean
-}
-
-export interface MrDestinos {
-  sugerida: string | null
-  sesiones: MrDestino[]
-}
-
 export interface MrsApi {
   listar(): Promise<MrsListado>
   refrescar(): Promise<MrsListado>
-  detalle(ref: string): Promise<MrDetalle>
   aprobar(ref: string, aprobar: boolean): Promise<void>
-  comentar(ref: string, texto: string): Promise<void>
-  reintentar(ref: string, cual: { pipeline_id: number } | { job_id: number }): Promise<void>
+  reintentar(ref: string, cual: { pipeline_id: number }): Promise<void>
   reviewers(ref: string, usernames: string[]): Promise<void>
   draft(ref: string, draft: boolean): Promise<void>
   pausar(ref: string, pausar: boolean): Promise<void>
   vigilar(activo: boolean): Promise<void>
-  autoMandar(ref: string, activo: boolean): Promise<void>
   pedirActualizar(ref: string): Promise<void>
-  destinos(ref: string): Promise<MrDestinos>
-  jobASesion(ref: string, jobId: number, sessionId: string): Promise<void>
-  hiloASesion(ref: string, hiloId: string, sessionId: string): Promise<void>
+  descartar(ref: string, clave: string): Promise<void>
+  abrirSesion(ref: string): Promise<{ pedido: string }>
   mergear(ref: string, pin: string, sha: string): Promise<void>
   cerrar(ref: string, pin: string): Promise<void>
   opciones(sessionId?: string): Promise<CrearOpciones>
   rama(repo: string, rama: string): Promise<RamaInfo>
-  redactar(repo: string, rama: string, target: string): Promise<{ titulo: string; descripcion: string }>
+  redactar(repo: string, rama: string, target: string): Promise<{ titulo: string; descripcion: string; nota: string }>
   crear(body: NuevoMr): Promise<{ ref: string; url: string }>
 }
 
@@ -239,7 +173,16 @@ export function normalizeMr(raw: any): Mr | null {
     actualizado: str(raw.actualizado, 40),
     creado: str(raw.creado, 40),
     pausado: bool(raw.pausado),
+    firma: str(raw.firma, 400),
+    necesita: lista(raw.necesita).map(necesidad).filter((n): n is Necesidad => !!n),
   }
+}
+
+const TIPOS: TipoNecesidad[] = ['pipeline', 'conflicto', 'comentario', 'review', 'tope']
+function necesidad(raw: any): Necesidad | null {
+  const clave = str(raw?.clave, 200)
+  if (!clave || !TIPOS.includes(raw?.tipo)) return null
+  return { clave, tipo: raw.tipo, texto: str(raw?.texto, 200) }
 }
 
 export function normalizeListado(raw: any): MrsListado {
@@ -255,82 +198,11 @@ export function normalizeListado(raw: any): MrsListado {
     sesiones,
     vigilar: raw?.vigilar !== false,
     vigilados: refs(raw?.vigilados),
-    autoMandar: refs(raw?.auto_mandar),
   }
 }
 
 function refs(raw: unknown): string[] {
   return lista(raw).filter((r): r is string => typeof r === 'string' && REF_RE.test(r))
-}
-
-function mandado(raw: any): { a: string; ts: number } | null {
-  const a = str(raw?.a, 120)
-  const ts = int(raw?.ts)
-  return a && ts > 0 ? { a, ts } : null
-}
-
-export function normalizeDetalle(raw: any): MrDetalle | null {
-  const base = normalizeMr(raw)
-  if (!base) return null
-  return {
-    ...base,
-    descripcion: str(raw.descripcion, 20000),
-    jobs: lista(raw.jobs).map((j) => ({
-      id: int(j?.id),
-      nombre: str(j?.nombre, 120),
-      etapa: str(j?.etapa, 80),
-      estado: estado(j?.estado),
-      status: str(j?.status, 30),
-      url: gitlabUrl(j?.url),
-      duracion: int(j?.duracion),
-      reintentable: bool(j?.reintentable),
-      permitido_fallar: bool(j?.permitido_fallar),
-      mandado: mandado(j?.mandado),
-    })).filter((j) => j.id),
-    hilos: lista(raw.hilos).map((h) => ({
-      id: str(h?.id, 64),
-      resoluble: bool(h?.resoluble),
-      resuelto: bool(h?.resuelto),
-      archivo: str(h?.archivo, 300),
-      linea: int(h?.linea),
-      notas: lista(h?.notas).map((n) => ({ id: int(n?.id), autor: persona(n?.autor), cuerpo: str(n?.cuerpo, 5000), fecha: str(n?.fecha, 40), mio: bool(n?.mio) })),
-    })),
-    actividad: lista(raw.actividad)
-      .map((e) => ({ id: int(e?.id), autor: persona(e?.autor), cuerpo: str(e?.cuerpo, 400), fecha: str(e?.fecha, 40), mio: bool(e?.mio) }))
-      .filter((e) => e.id),
-    archivos: lista(raw.archivos).map((f) => ({
-      path: str(f?.path, 400),
-      viejo: str(f?.viejo, 400),
-      nuevo: bool(f?.nuevo),
-      borrado: bool(f?.borrado),
-      renombrado: bool(f?.renombrado),
-      diff: str(f?.diff, 20000),
-      truncado: bool(f?.truncado),
-    })),
-  }
-}
-
-const SESSION_ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/
-const HILO_ID_RE = /^[0-9a-f]{8,64}$/
-
-export function normalizeDestinos(raw: any): MrDestinos {
-  const sesiones = lista(raw?.sesiones)
-    .filter((x) => typeof x?.session_id === 'string' && SESSION_ID_RE.test(x.session_id))
-    .map((x) => ({
-      session_id: x.session_id as string,
-      pane_id: str(x.pane_id, 64),
-      nombre: str(x.nombre, 120),
-      status: str(x.status, 30),
-      carpeta_corta: str(x.carpeta_corta, 200),
-      asociada: bool(x.asociada),
-    }))
-  const sugerida = typeof raw?.sugerida === 'string' && SESSION_ID_RE.test(raw.sugerida) ? raw.sugerida : null
-  return { sugerida, sesiones }
-}
-
-function aSesionBody(sessionId: string) {
-  if (!SESSION_ID_RE.test(sessionId)) throw new ApiError(422, 'Sesión inválida')
-  return { session_id: sessionId }
 }
 
 async function call(path: string, body?: unknown): Promise<any> {
@@ -343,28 +215,17 @@ const q = (params: Record<string, string>) => new URLSearchParams(params).toStri
 export const httpMrsApi: MrsApi = {
   listar: async () => normalizeListado(await call('/api/mrs')),
   refrescar: async () => normalizeListado(await call('/api/mrs/refrescar', {})),
-  async detalle(ref) {
-    const d = normalizeDetalle(await call(`/api/mrs/${refPath(ref)}`))
-    if (!d) throw new ApiError(502, 'Respuesta ilegible')
-    return d
-  },
   aprobar: async (ref, aprobar) => void (await call(`/api/mrs/${refPath(ref)}/aprobar`, { aprobar })),
-  comentar: async (ref, texto) => void (await call(`/api/mrs/${refPath(ref)}/comentar`, { texto })),
   reintentar: async (ref, cual) => void (await call(`/api/mrs/${refPath(ref)}/reintentar`, cual)),
   reviewers: async (ref, reviewers) => void (await call(`/api/mrs/${refPath(ref)}/reviewers`, { reviewers })),
   draft: async (ref, draft) => void (await call(`/api/mrs/${refPath(ref)}/draft`, { draft })),
   pausar: async (ref, pausar) => void (await call(`/api/mrs/${refPath(ref)}/pausa`, { pausar })),
   vigilar: async (activo) => void (await call('/api/mrs/vigilar', { activo })),
-  autoMandar: async (ref, activo) => void (await call(`/api/mrs/${refPath(ref)}/auto-mandar`, { activo })),
   pedirActualizar: async (ref) => void (await call(`/api/mrs/${refPath(ref)}/pedir-actualizar`, {})),
-  destinos: async (ref) => normalizeDestinos(await call(`/api/mrs/${refPath(ref)}/destinos`)),
-  async jobASesion(ref, jobId, sessionId) {
-    if (!Number.isInteger(jobId) || jobId <= 0) throw new ApiError(422, 'Job inválido')
-    await call(`/api/mrs/${refPath(ref)}/jobs/${jobId}/a-sesion`, aSesionBody(sessionId))
-  },
-  async hiloASesion(ref, hiloId, sessionId) {
-    if (!HILO_ID_RE.test(hiloId)) throw new ApiError(422, 'Comentario inválido')
-    await call(`/api/mrs/${refPath(ref)}/hilos/${hiloId}/a-sesion`, aSesionBody(sessionId))
+  descartar: async (ref, clave) => void (await call(`/api/mrs/${refPath(ref)}/descartar`, { clave })),
+  async abrirSesion(ref) {
+    const raw = await call(`/api/mrs/${refPath(ref)}/abrir-sesion`, {})
+    return { pedido: str(raw?.pedido, 80) }
   },
   mergear: async (ref, pin, sha) => void (await call(`/api/mrs/${refPath(ref)}/mergear`, { pin, sha })),
   cerrar: async (ref, pin) => void (await call(`/api/mrs/${refPath(ref)}/cerrar`, { pin })),
@@ -387,7 +248,7 @@ export const httpMrsApi: MrsApi = {
   },
   async redactar(repo, rama, target) {
     const raw = await call('/api/mrs/crear/redactar', { repo, rama, target })
-    return { titulo: str(raw?.titulo, 255), descripcion: str(raw?.descripcion, 20000) }
+    return { titulo: str(raw?.titulo, 255), descripcion: str(raw?.descripcion, 20000), nota: str(raw?.nota, 200) }
   },
   async crear(body) {
     const raw = await call('/api/mrs/crear', body)
@@ -395,11 +256,4 @@ export const httpMrsApi: MrsApi = {
   },
 }
 
-export const PIPE_LABEL: Record<PipeEstado, string> = {
-  ok: 'Pipeline verde',
-  fallo: 'Pipeline falló',
-  corriendo: 'Pipeline corriendo',
-  cancelado: 'Pipeline cancelado',
-  manual: 'Esperando un paso manual',
-  sin: 'Sin pipeline',
-}
+export const pipeLabel = (estado: PipeEstado): string => t(`cambios.mrs.pipe.${estado}`)

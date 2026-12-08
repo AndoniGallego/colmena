@@ -11,6 +11,12 @@ function walk(dir: string): string[] {
   )
 }
 
+function walkTs(dir: string): string[] {
+  return readdirSync(root + dir, { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory() ? walkTs(`${dir}/${d.name}`) : /\.ts$/.test(d.name) ? [`${dir}/${d.name}`] : [],
+  )
+}
+
 describe('sin rebote en movimiento frecuente', () => {
   it.each(['MobileTabs.vue', 'MrsView.vue', 'SessionChatView.vue', 'QuestionStepper.vue'])(
     '%s no usa elastic',
@@ -88,5 +94,71 @@ describe('respeta reduced-motion vía isSoft', () => {
   it('SessionChatView y BoardPanel importan isSoft', () => {
     expect(comp('SessionChatView.vue')).toMatch(/import \{[^}]*isSoft[^}]*\} from '\.\.\/motion'/)
     expect(comp('BoardPanel.vue')).toMatch(/import \{[^}]*isSoft[^}]*\} from '\.\.\/motion'/)
+  })
+})
+
+describe('lenguaje de movimiento miel', () => {
+  const base = read('styles/base.css')
+  const token = (n: string) => new RegExp(`${n}:\\s*([^;]+);`).exec(base)?.[1].trim() ?? ''
+  const resolver = (n: string): string => {
+    const v = token(n)
+    const ref = /^var\((--[\w-]+)\)$/.exec(v)
+    return ref ? resolver(ref[1]) : v
+  }
+  const picoLinear = (v: string) => {
+    const cuerpo = /^linear\(([^)]*)\)$/.exec(v)?.[1] ?? ''
+    return Math.max(...cuerpo.split(',').map((p) => parseFloat(p.trim().split(/\s+/)[0])))
+  }
+
+  it('define los tokens mov-* y las duraciones', () => {
+    expect(token('--mov-entra')).toBe('cubic-bezier(0.22, 1, 0.36, 1)')
+    expect(token('--mov-sale')).toBe('cubic-bezier(0.4, 0, 1, 1)')
+    expect(token('--mov-asienta')).toMatch(/^linear\(/)
+    expect(token('--dur-1')).toBe('120ms')
+    expect(token('--dur-2')).toBe('200ms')
+    expect(token('--dur-3')).toBe('320ms')
+    expect(token('--dur-4')).toBe('520ms')
+  })
+  it('--spring y --spring-soft son --mov-asienta', () => {
+    expect(token('--spring')).toBe('var(--mov-asienta)')
+    expect(token('--spring-soft')).toBe('var(--mov-asienta)')
+  })
+  it.each(['--mov-asienta', '--spring', '--spring-soft'])('%s pasa de 1 como mucho 1.03', (n) => {
+    const pico = picoLinear(resolver(n))
+    expect(pico).toBeGreaterThan(1)
+    expect(pico).toBeLessThanOrEqual(1.03)
+  })
+  it('orq.spring de GSAP no pasa de 1.03', () => {
+    const m = /CustomEase\.create\('orq\.spring',\s*'([^']+)'/.exec(read('motion/index.ts'))!
+    const ys = [...m[1].matchAll(/[-\d.]+,([-\d.]+)/g)].map((x) => Number(x[1]))
+    expect(Math.max(...ys)).toBeLessThanOrEqual(1.03)
+  })
+
+  const PERMITIDOS_REBOTE: string[] = [
+    'components/NavMark.vue',
+    'components/logo/LogoAbeja.vue',
+    'components/logo/LogoMonograma.vue',
+    'components/logo/LogoPanal.vue',
+    'components/logo/marca.ts',
+  ]
+  const fuentes = () =>
+    walk('.').concat(walkTs('.')).filter((f) => !/\.test\.ts$/.test(f))
+  it('nadie rebota fuera de los momentos de logro', () => {
+    const malos = fuentes()
+      .map((f) => f.replace(/^\.\//, ''))
+      .filter((f) => !PERMITIDOS_REBOTE.includes(f))
+      .filter((f) => /elastic|back\.(out|in|inOut)|bounce/.test(read(f)))
+    expect(malos).toEqual([])
+  })
+  it('la lista permitida solo se achica: cada archivo sigue rebotando', () => {
+    const sobran = PERMITIDOS_REBOTE.filter((f) => !/elastic|back\.(out|in|inOut)|bounce/.test(read(f)))
+    expect(sobran).toEqual([])
+  })
+  it('orq.pop solo en momentos de logro', () => {
+    const usos = fuentes().map((f) => f.replace(/^\.\//, '')).filter((f) => !PERMITIDOS_REBOTE.includes(f) && f !== 'motion/index.ts' && /orq\.pop/.test(read(f)))
+    expect(usos).toEqual([])
+  })
+  it('TopBar y RollingNumber no rebotan', () => {
+    for (const f of ['TopBar.vue', 'RollingNumber.vue']) expect(comp(f)).not.toMatch(/elastic|back\.out|bounce/)
   })
 })

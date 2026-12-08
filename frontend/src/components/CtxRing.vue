@@ -70,7 +70,7 @@ watch(
 }
 .num {
   display: inline-flex;
-  font-size: 11px;
+  font-size: var(--t-xs);
   line-height: 14px;
   font-variant-numeric: tabular-nums;
 }

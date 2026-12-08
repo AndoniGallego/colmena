@@ -386,3 +386,80 @@ def test_memoria_trabajo_sale_de_la_config_y_se_valida():
     for malo in ("-x", "A", "a b", "a;b", 3, "x" * 65):
         with pytest.raises(lz.ConfigInvalida):
             lz.ajustes_de({"memoria_trabajo": malo}, {})
+
+
+def test_modos_por_lanzamiento_no_incluyen_auto():
+    assert lz.MODOS_POR_LANZAMIENTO == frozenset({"default", "plan"})
+
+
+def test_argv_claude_elevado_lleva_auto():
+    uid = str(uuid.uuid4())
+    argv = lz.argv_claude(lz.AjustesGuardian(permission_mode="default"), Path("/s.json"), resume=uid, modo="auto",
+                          elevado=True)
+    assert argv[-2:] == ["--permission-mode", "auto"] and argv[argv.index("--resume") + 1] == uid
+
+
+@pytest.mark.parametrize("modo", ["dontAsk", "bypassPermissions", "default", None])
+def test_argv_claude_elevado_solo_admite_auto(modo):
+    with pytest.raises(ValueError):
+        lz.argv_claude(lz.AjustesGuardian(), Path("/s.json"), resume=str(uuid.uuid4()), modo=modo, elevado=True)
+
+
+def test_modo_elevado_es_auto():
+    assert lz.MODO_ELEVADO == "auto"
+
+
+def test_entorno_copiloto_lleva_colmena_ayudante():
+    env = lz.entorno_hijo({}, "g1:p1", lz.AjustesGuardian(), copiloto=True, ayudante="copiloto")
+    assert env["COLMENA_AYUDANTE"] == "copiloto"
+
+
+def test_entorno_guia_lleva_colmena_ayudante():
+    env = lz.entorno_hijo({}, "g1:p1", lz.AjustesGuardian(), copiloto=True, ayudante="guia")
+    assert env["COLMENA_AYUDANTE"] == "guia"
+
+
+def test_entorno_sesion_normal_sin_colmena_ayudante():
+    env = lz.entorno_hijo({"COLMENA_AYUDANTE": "copiloto"}, "g1:p1", lz.AjustesGuardian())
+    assert "COLMENA_AYUDANTE" not in env
+
+
+def test_argv_claude_con_contexto_fusiona_settings_en_un_json(tmp_path):
+    import json
+    hooks = tmp_path / "hooks.json"
+    hooks.write_text('{"hooks":{"Stop":[]}}')
+    uid = str(uuid.uuid4())
+    a = lz.AjustesGuardian(permission_mode="plan")
+    argv = lz.argv_claude(a, hooks, session_id=uid, contexto={"avisa": 40, "compacta": 60})
+    assert argv.count("--settings") == 1
+    assert json.loads(argv[argv.index("--settings") + 1]) == {
+        "hooks": {"Stop": []}, "autoCompactWindow": 600_000,
+        "env": {"COLMENA_CTX_SAVE_PCT": "40", "COLMENA_CTX_WARN_PCT": "60"}}
+    assert argv[-2:] == ["--permission-mode", "plan"]
+    sin = lz.argv_claude(a, hooks, session_id=uid, contexto={"avisa": None, "compacta": None})
+    assert sin == lz.argv_claude(a, hooks, session_id=uid) and sin[sin.index("--settings") + 1] == str(hooks)
+
+
+def test_argv_claude_interno_no_lleva_contexto(tmp_path):
+    uid = str(uuid.uuid4())
+    argv = lz.argv_claude(lz.AjustesGuardian(), tmp_path / "s.json", session_id=uid, modo="guia",
+                          contexto={"avisa": 40, "compacta": 60})
+    assert not any("autoCompactWindow" in a for a in argv)
+
+
+def test_entorno_hijo_suma_el_contexto_y_sin_el_no_hay_variables():
+    a = lz.AjustesGuardian()
+    env = lz.entorno_hijo({"HOME": "/h"}, "g1:p1", a, contexto={"avisa": 40, "compacta": 60})
+    assert env["COLMENA_CTX_SAVE_PCT"] == "40" and env["COLMENA_CTX_WARN_PCT"] == "60"
+    env = lz.entorno_hijo({"HOME": "/h", "COLMENA_CTX_SAVE_PCT": "1"}, "g1:p1", a)
+    assert not [k for k in env if k.startswith("COLMENA_CTX_")]
+    env = lz.entorno_hijo({"HOME": "/h"}, "g1:p1", a, contexto={"avisa": None, "compacta": None})
+    assert not [k for k in env if k.startswith("COLMENA_CTX_")]
+
+
+def test_argv_claude_solo_avisa_lleva_env_sin_ventana(tmp_path):
+    import json
+    hooks = tmp_path / "hooks.json"
+    hooks.write_text('{"env":{"X":"1"}}')
+    argv = lz.argv_claude(lz.AjustesGuardian(), hooks, session_id=str(uuid.uuid4()), contexto={"avisa": 30, "compacta": None})
+    assert json.loads(argv[argv.index("--settings") + 1]) == {"env": {"X": "1", "COLMENA_CTX_SAVE_PCT": "30"}}

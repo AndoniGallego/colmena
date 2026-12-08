@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { Nota } from '../../api/types'
 import { contarPendientes, corto, notasNotch, TOPE_NOTAS_NOTCH } from '../../lib/notas'
@@ -48,7 +49,7 @@ async function onCompletar(n: Nota) {
   enfocar(n.id, 'deshacer')
   await pedido
   await nextTick()
-  if (esHecha(n.id)) anuncio.value = 'Nota hecha'
+  if (esHecha(n.id)) anuncio.value = t('notch.notas.hecha')
   else enfocar(n.id, 'accion')
 }
 
@@ -57,11 +58,11 @@ async function onDeshacer(id: string) {
   await deshacer(id)
   await nextTick()
   if (esHecha(id)) return
-  anuncio.value = 'Nota restaurada'
+  anuncio.value = t('notch.notas.restaurada')
   enfocar(id, 'accion')
 }
 
-const nombre = (n: Nota) => `${corto(n.texto)}. Abre Colmena`
+const nombre = (n: Nota) => t('notch.notas.abreColmena', { texto: corto(n.texto) })
 
 /** Con movimiento completo: entrada 200 ms con el latido del marcador de la nota recién guardada (320 ms) y salida 200 ms. Suave: fundido de 150 ms. */
 const transicion = computed(() =>
@@ -76,14 +77,14 @@ function fijarAlto(el: Element) {
 </script>
 
 <template>
-  <section ref="raiz" class="notas" aria-label="Notas">
+  <section ref="raiz" class="notas" :aria-label="t('terminales.notas.titulo')">
     <div v-if="cabecera" class="notas-cab">
-      <h3>Notas<b v-if="paraHacer"> · {{ paraHacer }} para hacer</b></h3>
+      <h3>{{ t('terminales.notas.titulo') }}<b v-if="paraHacer"> · {{ t('terminales.notas.pendientes', { n: paraHacer }) }}</b></h3>
       <button v-if="anotar" type="button" class="anotar" @click="abrirNotas()">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
           <path d="M8 3v10M3 8h10" />
         </svg>
-        Anotar
+        {{ t('notch.notas.anotar') }}
       </button>
     </div>
     <slot />
@@ -104,12 +105,12 @@ function fijarAlto(el: Element) {
       >
         <svg class="hex" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 1.2 12.6 4.4v7.2L7 14.8 1.4 11.6V4.4Z" /></svg>
         <button type="button" class="txt" :aria-label="nombre(n)" @click="abrirColmena()">{{ n.texto }}</button>
-        <button v-if="esHecha(n.id)" type="button" class="deshacer" @click="onDeshacer(n.id)">Deshacer</button>
+        <button v-if="esHecha(n.id)" type="button" class="deshacer" @click="onDeshacer(n.id)">{{ t('compartido.avisoAccion.deshacer') }}</button>
         <button
           v-else-if="n.tipo === 'recordatorio'"
           type="button"
           class="accion"
-          aria-label="Marcar hecha"
+          :aria-label="t('terminales.notas.marcarHecha')"
           @click="onCompletar(n)"
         >
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -119,11 +120,11 @@ function fijarAlto(el: Element) {
         <span v-else aria-hidden="true" />
       </li>
     </TransitionGroup>
-    <p v-if="!visibles.length" class="vacio">Sin notas. Anotá lo que no te querés olvidar.</p>
+    <p v-if="!visibles.length" class="vacio">{{ t('notch.notas.vacio') }}</p>
     <p class="sr-only" aria-live="polite">{{ anuncio }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <button v-if="todas.length > TOPE_NOTAS_NOTCH" type="button" class="ver-todas" @click="abrirColmena()">
-      Ver las {{ todas.length }} notas
+      {{ t('notch.notas.verTodas', { n: todas.length }) }}
     </button>
   </section>
 </template>

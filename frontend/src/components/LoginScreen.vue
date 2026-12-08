@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '../api/types'
+import { t } from '../i18n'
 import { login } from '../state/app'
 import { gsap, haptic, isSoft, SplitText, unlocked, useGsap, vMagnetic } from '../motion'
 import Icon from './Icon.vue'
@@ -29,12 +30,13 @@ const remaining = computed(() => (lockedUntil.value ? Math.max(0, Math.ceil((loc
 const locked = computed(() => remaining.value > 0)
 const remainingLabel = computed(() => {
   const s = remaining.value
-  return s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`
+  return s >= 60 ? t('hojas.min', { n: Math.ceil(s / 60) }) : t('hojas.seg', { n: s })
 })
-const srLockMsg = ref<string | null>(null)
+const srLockSeg = ref<number | null>(null)
+const srLockMsg = computed(() => (srLockSeg.value === null ? null : t('hojas.login.probaEnSeg', { n: srLockSeg.value })))
 
 function startLock(seconds: number) {
-  srLockMsg.value = `Probá de nuevo en ${seconds} segundos`
+  srLockSeg.value = seconds
   lockedUntil.value = Date.now() + seconds * 1000
   clearInterval(tick)
   tick = setInterval(() => {
@@ -43,7 +45,7 @@ function startLock(seconds: number) {
       clearInterval(tick)
       lockedUntil.value = null
       error.value = null
-      srLockMsg.value = null
+      srLockSeg.value = null
       nextTick(() => input.value?.focus())
     }
   }, 1000)
@@ -60,13 +62,13 @@ async function submit() {
     pin.value = ''
     if (e instanceof ApiError && e.status === 429) {
       startLock(e.retryAfter ?? 600)
-      error.value = 'Demasiados intentos.'
+      error.value = t('hojas.login.demasiados')
     } else if (e instanceof ApiError && e.status === 401) {
-      error.value = 'PIN incorrecto'
+      error.value = t('hojas.login.incorrecto')
     } else if (e instanceof ApiError && e.status === 403) {
-      error.value = 'Esta red no tiene acceso'
+      error.value = t('hojas.login.sinAcceso')
     } else {
-      error.value = 'No llego al servidor'
+      error.value = t('hojas.login.sinServidor')
     }
     busy.value = false
     nextTick(() => input.value?.focus())
@@ -86,7 +88,7 @@ watch(dotCount, async (n, o) => {
     gsap.fromTo(
       fresh,
       { scale: 0, y: 10, opacity: 0 },
-      { scale: 1, y: 0, opacity: 1, duration: 0.55, ease: 'elastic.out(1.1, 0.45)', stagger: 0.04 },
+      { scale: 1, y: 0, opacity: 1, duration: 0.55, ease: 'orq.spring', stagger: 0.04 },
     ),
   )
   haptic(6)
@@ -127,7 +129,7 @@ function unlock() {
       const tl = gsap.timeline()
       tl.add(finish, 0.98)
       tl.to(dots, { scale: 1.35, duration: 0.18, ease: 'power2.out', stagger: 0.035 }, 0)
-        .to(dots, { scale: 1, duration: 0.3, ease: 'back.out(3)', stagger: 0.035 }, 0.18)
+        .to(dots, { scale: 1, duration: 0.3, ease: 'orq.spring', stagger: 0.035 }, 0.18)
         .to(
           dots,
           {
@@ -166,7 +168,7 @@ onMounted(() => {
     if (split) tl.from(split.chars, { yPercent: 110, duration: 0.9, stagger: 0.022 }, 0.12)
     tl.from(q('.sub'), { y: 10, opacity: 0, duration: 0.8 }, 0.38)
       .from(field.value, { y: 18, opacity: 0, scale: 0.97, duration: 1, ease: 'orq.spring' }, 0.46)
-      .from(q('.go'), { scale: 0.4, rotation: -30, opacity: 0, duration: 0.7, ease: 'back.out(2.2)' }, 0.66)
+      .from(q('.go'), { scale: 0.4, rotation: -30, opacity: 0, duration: 0.6, ease: 'power3.out' }, 0.66)
   })
 })
 onBeforeUnmount(() => clearInterval(tick))
@@ -179,8 +181,8 @@ onBeforeUnmount(() => clearInterval(tick))
       <div class="brand">
         <BrandLockup :size="34" />
       </div>
-      <h1 ref="title">Entrá con tu PIN</h1>
-      <p class="sub">Tus sesiones de Claude, en vivo.</p>
+      <h1 ref="title">{{ t('hojas.login.titulo') }}</h1>
+      <p class="sub">{{ t('hojas.login.sub') }}</p>
 
       <label ref="field" class="field" :class="{ error: !!error, locked, accepted, focused }">
         <Transition name="icon-swap" mode="out-in">
@@ -190,7 +192,7 @@ onBeforeUnmount(() => clearInterval(tick))
           <span ref="dotsEl" class="dots"><i v-for="i in dotCount" :key="i" class="dot" /></span>
           <i v-if="focused && !busy && !accepted" class="pin-caret" :class="{ empty: !pin }" />
         </span>
-        <span class="sr-only">PIN</span>
+        <span class="sr-only">{{ t('hojas.pin') }}</span>
         <input
           ref="input"
           v-model="pin"
@@ -204,7 +206,7 @@ onBeforeUnmount(() => clearInterval(tick))
           @focus="focused = true"
           @blur="focused = false"
         />
-        <button v-magnetic="0.3" type="submit" class="go" :disabled="!pin || busy || locked" aria-label="Entrar">
+        <button v-magnetic="0.3" type="submit" class="go" :disabled="!pin || busy || locked" :aria-label="t('hojas.login.entrar')">
           <span v-if="busy" class="spinner" />
           <Icon v-else name="arrow-right" :size="17" />
         </button>
@@ -213,7 +215,7 @@ onBeforeUnmount(() => clearInterval(tick))
       <p class="msg" :class="{ show: !!error || locked }">
         <span v-if="error" role="alert">{{ error }}</span>
         <template v-if="locked">
-          <span aria-hidden="true"> Probá de nuevo en <span class="mono">{{ remainingLabel }}</span>.</span>
+          <span aria-hidden="true"> {{ t('hojas.probaEn') }} <span class="mono">{{ remainingLabel }}</span>.</span>
           <span v-if="srLockMsg" class="sr-only">{{ srLockMsg }}</span>
         </template>
       </p>
@@ -335,7 +337,7 @@ h1 {
   background: var(--danger);
 }
 .accepted .dot {
-  background: var(--accent);
+  background: var(--accent-marca);
   box-shadow: 0 0 12px var(--accent);
 }
 .pin-caret {
@@ -343,7 +345,7 @@ h1 {
   height: 22px;
   margin-left: 6px;
   border-radius: 1px;
-  background: var(--accent);
+  background: var(--accent-marca);
   animation: caret 1.05s steps(2, jump-none) infinite;
 }
 .pin-caret.empty {
@@ -388,8 +390,8 @@ input::placeholder {
   border-radius: var(--r-md);
   display: grid;
   place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
   transition: translate 0.25s var(--spring), scale 0.25s var(--spring), opacity 0.2s, filter 0.2s, box-shadow 0.3s;
 }
 .go:hover:not(:disabled) {

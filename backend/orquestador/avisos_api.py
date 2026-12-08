@@ -2,7 +2,7 @@ import logging
 import re
 from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
@@ -11,9 +11,10 @@ from .avisos import MENSAJE_RE as AVISO_MENSAJE_RE
 from .avisos import MR_RE as AVISO_MR_RE
 from .avisos import PANE_RE as AVISO_PANE_RE
 from .avisos import SESSION_RE
+from .idiomas import idioma_de
 from .nudo import validar_respuesta
 from .presencia import DEVICE_RE
-from .push import NOTCH_PRUEBA_KINDS, EndpointBody, SubscribeBody, TestBody, endpoint_allowed
+from .push import NOTCH_PRUEBA_KINDS, traducir_aviso, EndpointBody, SubscribeBody, TestBody, endpoint_allowed
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ class PresenciaBody(BaseModel):
     device: str = Field(pattern=DEVICE_RE.pattern)
     mirando: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9_-]{1,128}$")
     escritorio: Optional[StrictBool] = None
+    endpoint: Optional[str] = Field(None, max_length=1024)
 
 
 NUDO_PID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -75,8 +77,13 @@ def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
     router = APIRouter()
 
     @router.get("/avisos")
-    async def avisos_list(limite: int = 50, antes: int = 0, incluir_prueba: bool = False):
-        return JSONResponse(push.avisos.page(limite, antes, incluir_prueba=incluir_prueba), headers={"Cache-Control": "no-store"})
+    async def avisos_list(request: Request, limite: int = 50, antes: int = 0, incluir_prueba: bool = False):
+        pagina = push.avisos.page(limite, antes, incluir_prueba=incluir_prueba)
+        idioma = idioma_de(request)
+        if idioma != "es":
+            pagina = {**pagina, "items": [{**a, "titulo": traducir_aviso(a["titulo"], idioma),
+                                           "cuerpo": traducir_aviso(a["cuerpo"], idioma)} for a in pagina["items"]]}
+        return JSONResponse(pagina, headers={"Cache-Control": "no-store"})
 
     @router.post("/avisos/prueba")
     async def avisos_prueba(body: AvisoPruebaBody):
@@ -107,7 +114,9 @@ def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
 
     @router.post("/presencia")
     async def presencia(body: PresenciaBody):
-        push.presencia.report(body.device, body.visible, body.mirando, escritorio=body.escritorio)
+        endpoint = body.endpoint if body.endpoint and endpoint_allowed(body.endpoint) else None
+        push.presencia.report(body.device, body.visible, body.mirando, escritorio=body.escritorio,
+                              endpoint=endpoint)
         if body.visible:
             mrs.nudge()
         return {"ok": True}
@@ -154,7 +163,7 @@ def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
         if not endpoint_allowed(body.subscription.endpoint):
             raise HTTPException(status_code=400, detail="endpoint de push no permitido")
         entry = {"endpoint": body.subscription.endpoint, "keys": body.subscription.keys.model_dump(),
-                 "device": body.device.strip(), "prefs": body.prefs.model_dump()}
+                 "device": body.device.strip(), "prefs": body.prefs.model_dump(), "idioma": body.idioma}
         if not push.store.upsert(entry):
             raise HTTPException(status_code=409, detail="demasiados dispositivos suscriptos")
         hub.set_keep_alive(True)

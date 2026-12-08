@@ -101,6 +101,7 @@ vi.mock('../../state/notchResumen', () => ({
 }))
 
 vi.mock('../../lib/notchPuente', () => ({
+  avisarIdioma: () => {},
   crearPuente: () => ({
     enPrograma: false,
     tamano() {},

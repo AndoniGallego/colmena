@@ -1,4 +1,5 @@
 import { clip as recortar } from './formato'
+import { t } from '../i18n'
 
 export type TipoPasos = 'secuencia' | 'proceso'
 export type PasoTipo = 'llamada' | 'respuesta' | 'evento' | 'error'
@@ -166,7 +167,7 @@ function rama(f: DiagramaPasos, desde: number, a: number): Rama | null {
   const vuelve = esVuelta(desde, a)
   const numero = numeroPaso(f, a)
   const texto = f.pasos[a].texto
-  return { a, vuelve, numero, texto, aviso: `${vuelve ? 'Volvés al' : 'Seguís en el'} paso ${numero}: ${texto}` }
+  return { a, vuelve, numero, texto, aviso: t(vuelve ? 'compartido.pasos.vuelve' : 'compartido.pasos.sigue', { numero, texto }) }
 }
 
 /** The two answers of a decision step, or null when the step is not a decision. */
@@ -208,8 +209,8 @@ export function resumenPasos(f: DiagramaPasos): ResumenPasos {
   const decisiones = r.filter((i) => f.pasos[i].decision).length
   const dur = r.map((i) => minutosDe(f.pasos[i].duracion)).filter((v): v is number => v !== null)
   const minutos = dur.length ? dur.reduce((a, b) => a + b, 0) : null
-  const partes = [`${r.length} ${r.length === 1 ? 'paso' : 'pasos'}`]
-  if (decisiones) partes.push(`${decisiones} ${decisiones === 1 ? 'decisión' : 'decisiones'}`)
+  const partes = [t('chat.pasos.nPasos', { n: r.length }, r.length)]
+  if (decisiones) partes.push(t('chat.pasos.nDecisiones', { n: decisiones }, decisiones))
   if (minutos !== null) partes.push(formatoMinutos(minutos))
   return { pasos: r.length, decisiones, minutos, linea: partes.join(' · ') }
 }

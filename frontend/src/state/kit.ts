@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive, ref } from 'vue'
 import { arreglarKit, getKit, getRegla, type Kit, type ReglaKit, type ResultadoArreglo } from '../api/kitApi'
 import { mensajeError } from '../lib/errores'
@@ -33,7 +34,7 @@ export async function cargarKit(): Promise<void> {
   try {
     kit.data = await api.getKit()
   } catch (e) {
-    kit.error = mensajeError(e, 'No pude leer el estado del kit.')
+    kit.error = mensajeError(e, tr('compartido.kit.leer'))
   } finally {
     kit.cargando = false
   }
@@ -46,12 +47,12 @@ export async function arreglar(): Promise<void> {
   try {
     const r = await api.arreglarKit()
     if (kit.data) kit.data.estado = r.estado
-    if (!r.ok) kit.errorArreglo = r.error || 'No pude arreglar el kit.'
+    if (!r.ok) kit.errorArreglo = r.error || tr('compartido.kit.arreglar')
   } catch (e) {
     kit.errorArreglo =
       e instanceof ApiError && e.status === 409
-        ? 'Ya se está arreglando el kit: esperá a que termine y revisá de nuevo.'
-        : mensajeError(e, 'No pude arreglar el kit.')
+        ? tr('compartido.kit.arreglando')
+        : mensajeError(e, tr('compartido.kit.arreglar'))
   } finally {
     kit.arreglando = false
   }
@@ -66,7 +67,7 @@ export async function abrirRegla(r: ReglaKit): Promise<void> {
     const texto = await api.getRegla(r.id)
     if (mia === seqRegla && kit.regla) kit.regla.texto = texto
   } catch (e) {
-    if (mia === seqRegla && kit.regla) kit.regla.error = mensajeError(e, 'No pude leer la regla.')
+    if (mia === seqRegla && kit.regla) kit.regla.error = mensajeError(e, tr('compartido.kit.regla'))
   } finally {
     if (mia === seqRegla && kit.regla) kit.regla.cargando = false
   }

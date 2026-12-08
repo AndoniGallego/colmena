@@ -95,7 +95,7 @@ defineExpose({ pedir, confirmar, abriendo })
   position: fixed;
   left: 50%;
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  z-index: 80;
+  z-index: var(--z-vista);
   transform: translateX(-50%);
   display: grid;
   gap: 6px;

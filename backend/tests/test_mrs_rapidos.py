@@ -124,17 +124,6 @@ def test_get_en_vuelo_que_falla_propaga_a_todos_y_no_queda_pegado(tmp_path):
     assert run(gl.get("projects/7/merge_requests/1"))["iid"] == 1
 
 
-def test_detalle_pide_mr_hilos_diffs_y_jobs_a_la_vez(tmp_path, repo):
-    glab = LentoGlab()
-    svc = _svc(tmp_path, glab, repo)
-    run(svc.refresh())
-    glab.calls.clear()
-    dt = _timed(svc.detalle(7, 1))
-    # serial eran 4 vueltas; en paralelo, 1.
-    assert dt < 2 * LAT, dt
-    assert len(glab.gets()) == 4
-
-
 def test_sesiones_resuelve_repos_de_los_agentes_en_paralelo(tmp_path, repo):
     glab = FakeGlab()
     git = LentoGit(repo, latencia=0.05)

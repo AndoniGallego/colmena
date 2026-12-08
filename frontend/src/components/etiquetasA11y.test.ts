@@ -12,7 +12,7 @@ describe('etiquetas de accesibilidad', () => {
   })
 
   it('la carga del notch se anuncia como estado', () => {
-    expect(leer('src/components/notch/NotchFila.vue')).toMatch(/<p class="skel" role="status" aria-label="Cargando">/)
+    expect(leer('src/components/notch/NotchFila.vue')).toMatch(/<p class="skel" role="status" :?aria-label="[^"]+">/)
   })
 
   it('el buscador tiene aria-label', () => {

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { plainPreview } from './preview'
 
 export function esNombrePropioTab(label: string): boolean {
@@ -7,7 +8,7 @@ export function esNombrePropioTab(label: string): boolean {
 
 export function tituloTarjeta(title: string | null | undefined, doing: string | null | undefined, tabLabelRaw: string): string {
   if (esNombrePropioTab(tabLabelRaw)) return tabLabelRaw.trim()
-  return plainPreview(title) || plainPreview(doing) || 'Sin título'
+  return plainPreview(title) || plainPreview(doing) || tr('compartido.buscador.sinTitulo')
 }
 
 export function ocultarNombreTab(agentCount: number, tabDisplayName: string, cardTitle: string): boolean {

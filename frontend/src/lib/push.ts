@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 export interface PrefsBase {
   asks: boolean
   blocked: boolean
@@ -75,7 +76,7 @@ export function deviceName(ua: string): string {
     : /Chrome\/|CriOS/.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : ''
   const os = /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac'
     : /Linux|X11/.test(ua) ? 'Linux' : ''
-  return [os, browser].filter(Boolean).join(' · ') || 'Navegador'
+  return [os, browser].filter(Boolean).join(' · ') || tr('compartido.push.navegador')
 }
 
 export function urlBase64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
@@ -90,11 +91,13 @@ export interface SubscribeRequest {
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } }
   device: string
   prefs: PushPrefs
+  /** Idioma de la pantalla: el servidor traduce los avisos de este dispositivo. */
+  idioma?: string
 }
 
 /** Null when the browser gave back a subscription without the encryption keys. */
-export function subscribeRequest(json: PushSubscriptionJSON, device: string, prefs: PushPrefs): SubscribeRequest | null {
+export function subscribeRequest(json: PushSubscriptionJSON, device: string, prefs: PushPrefs, idioma?: string): SubscribeRequest | null {
   const { endpoint, keys } = json
   if (!endpoint || !keys?.p256dh || !keys?.auth) return null
-  return { subscription: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, device, prefs }
+  return { subscription: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, device, prefs, ...(idioma ? { idioma } : {}) }
 }

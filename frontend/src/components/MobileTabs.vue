@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { mobilePageIndex, mobilePageOrder, type MobileView } from '../lib/mobileSections'
+import { t } from '../i18n'
 import { mrs } from '../state/mrs'
 import { piezas } from '../piezas'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
@@ -72,7 +73,7 @@ watch(
 </script>
 
 <template>
-  <nav class="tabs" aria-label="Secciones" :style="{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))`, '--tab-cols': tabCount }">
+  <nav class="tabs" :aria-label="t('tablero.secciones')" :style="{ gridTemplateColumns: `repeat(${tabCount}, minmax(0, 1fr))`, '--tab-cols': tabCount }">
     <span ref="slider" class="slider" :style="sliderStyle" aria-hidden="true" />
     <button
       ref="boardBtn"
@@ -82,7 +83,7 @@ watch(
       @click="pick('board')"
     >
       <NavMark name="board" :size="18" :active="modelValue === 'board'" />
-      <span>Tablero</span>
+      <span>{{ t('tablero.nav.tablero') }}</span>
       <Transition name="badge">
         <b v-if="attention" ref="badge" class="badge warn num"><RollingNumber :value="attention" /></b>
       </Transition>
@@ -96,7 +97,7 @@ watch(
       @click="pick('mrs')"
     >
       <NavMark name="merge" :size="18" :active="modelValue === 'mrs'" />
-      <span>MRs</span>
+      <span>{{ t('tablero.nav.mrs') }}</span>
       <Transition name="badge">
         <b v-if="mrsPending" class="badge dot loop" />
       </Transition>
@@ -119,11 +120,11 @@ watch(
       class="tab"
       :class="{ on: modelValue === 'notas' }"
       :aria-current="modelValue === 'notas' ? 'page' : undefined"
-      :aria-label="notasPending ? `Notas, ${notasPending} para hacer` : undefined"
+      :aria-label="notasPending ? t('tablero.nav.notasPendientes', { n: notasPending }) : undefined"
       @click="pick('notas')"
     >
-      <Icon name="hex" :size="18" />
-      <span>Notas</span>
+      <Icon name="nota" :size="18" />
+      <span>{{ t('tablero.nav.notas') }}</span>
       <Transition name="badge">
         <b v-if="notasPending" class="badge miel num">{{ notasPending }}</b>
       </Transition>
@@ -136,7 +137,7 @@ watch(
       @click="pick('biblioteca')"
     >
       <NavMark name="library" :size="18" :active="modelValue === 'biblioteca'" />
-      <span>Biblioteca</span>
+      <span>{{ t('tablero.nav.biblioteca') }}</span>
       <Transition name="badge">
         <b v-if="fresh" class="badge dot loop" />
       </Transition>
@@ -178,7 +179,7 @@ watch(
   bottom: -1px;
   height: 2px;
   border-radius: var(--r-2);
-  background: var(--accent);
+  background: var(--accent-marca);
   box-shadow: var(--sombra-brillo-10);
 }
 .tab {
@@ -189,7 +190,7 @@ watch(
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 540;
   min-width: 0;
   white-space: nowrap;
@@ -214,7 +215,7 @@ watch(
   height: 18px;
   padding: 0 5px;
   border-radius: var(--r-md);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 600;
   display: grid;
   place-items: center;
@@ -235,7 +236,7 @@ watch(
   width: 8px;
   height: 8px;
   padding: 0;
-  background: var(--accent);
+  background: var(--accent-marca);
   box-shadow: var(--sombra-brillo-8);
   animation: beacon 1.8s var(--ease-in-out) infinite;
 }

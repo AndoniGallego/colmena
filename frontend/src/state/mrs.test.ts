@@ -1,5 +1,5 @@
 import { nextTick } from 'vue'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.hoisted(() => {
   vi.stubGlobal('location', { search: '', pathname: '/', hash: '' })
@@ -15,8 +15,7 @@ vi.mock('../lib/historyEntry', () => ({ historyEntry: () => ({ push: vi.fn(), ba
 
 import type { Mr } from '../api/mrsApi'
 const { httpMrsApi, normalizeMr } = await import('../api/mrsApi')
-const { cargarDetalle, cargarMrs, cerrarDestino, elegirDestino, enPausa, envio, mandarASesion, mrsDestino, mrs, mrsVisible, pausar, pedirActualizacion, pendientesMrs, ponerAutoMandar, ponerVigilar, sesionDeMr, setMrsApi, visibles } = await import('./mrs')
-const { normalizeDetalle } = await import('../api/mrsApi')
+const { abrirSesion, cargarMrs, confirmarPin, descartar, enCamino, enPausa, irAMr, mrs, mrsPin, mrsRequest, mrsVisible, necesitan, pausar, pedirActualizacion, pedirPin, pendientesMrs, ponerVigilar, sesionDeMr, setMrsApi, visibles } = await import('./mrs')
 
 function mk(partial: Partial<Mr> & { ref: string; rol?: 'autor' | 'revisor'; pausado?: boolean }): Mr {
   const { ref, rol, pausado, ...rest } = partial
@@ -43,17 +42,17 @@ describe('mrs pausa', () => {
     mrs.items = []
     mrs.filtro = 'todos'
     mrs.busy = null
-    mrs.detalle = null
     setMrsApi(httpMrsApi)
   })
 
-  it('pendientesMrs y visibles ignoran pausados', () => {
+  it('pendientesMrs cuenta lo que necesita algo y, como visibles, ignora pausados', () => {
     mrs.items = [
-      mk({ ref: '8:2', rol: 'revisor', pausado: true, aprobaciones: { dadas: 0, requeridas: 1, faltan: 1, por: [], yo: false, puedo: true } }),
-      mk({ ref: '9:3', rol: 'revisor', pausado: false, aprobaciones: { dadas: 0, requeridas: 1, faltan: 1, por: [], yo: false, puedo: true } }),
+      mk({ ref: '8:2', rol: 'revisor', pausado: true, necesita: [{ clave: 'review:a', tipo: 'review', texto: 'x' }] }),
+      mk({ ref: '9:3', rol: 'revisor', pausado: false, necesita: [{ clave: 'review:a', tipo: 'review', texto: 'x' }] }),
+      mk({ ref: '9:4', rol: 'revisor', pausado: false, aprobaciones: { dadas: 0, requeridas: 1, faltan: 1, por: [], yo: false, puedo: true } }),
     ]
     expect(pendientesMrs.value).toBe(1)
-    expect(visibles.value.map((m) => m.ref)).toEqual(['9:3'])
+    expect(visibles.value.map((m) => m.ref)).toEqual(['9:3', '9:4'])
     expect(enPausa.value.map((m) => m.ref)).toEqual(['8:2'])
   })
 
@@ -97,9 +96,6 @@ describe('mrs pausa', () => {
 })
 
 
-const detalleDe = (ref: string, descripcion: string) =>
-  normalizeDetalle({ ref, project_id: 7, iid: 1, rama: 'f/x', target: 'main', rol: 'autor', descripcion, jobs: [], hilos: [], actividad: [], archivos: [] })!
-
 describe('ajustes de la vigilancia', () => {
   it('«Vigilar pipelines» es optimista y vuelve atrás si el backend falla', async () => {
     mrs.vigilar = true
@@ -116,54 +112,6 @@ describe('ajustes de la vigilancia', () => {
     expect(mrs.vigilar).toBe(false)
     expect(mrs.vigilados).toEqual([])
     expect(mrs.ajusteErr).toBe('')
-  })
-
-  it('«Mandar solo» agrega y saca el MR, con vuelta atrás si falla', async () => {
-    mrs.autoMandar = []
-    const autoMandar = vi.fn().mockResolvedValue(undefined)
-    setMrsApi({ autoMandar } as any)
-    expect(await ponerAutoMandar('7:1', true)).toBe(true)
-    expect(autoMandar).toHaveBeenCalledWith('7:1', true)
-    expect(mrs.autoMandar).toEqual(['7:1'])
-
-    setMrsApi({ autoMandar: vi.fn().mockRejectedValue(new Error('red')) } as any)
-    expect(await ponerAutoMandar('7:1', false)).toBe(false)
-    expect(mrs.autoMandar).toEqual(['7:1'])
-    mrs.autoMandar = []
-    mrs.ajusteErr = ''
-  })
-})
-
-describe('detalle con cache', () => {
-  beforeEach(() => {
-    mrs.items = [mk({ ref: '7:1', rol: 'autor' })]
-    mrs.detalle = null
-    mrs.detLoading = false
-    mrs.busy = null
-  })
-
-  it('al reabrir un MR muestra el detalle anterior al instante y lo refresca atrás', async () => {
-    setMrsApi({ detalle: vi.fn().mockResolvedValue(detalleDe('7:1', 'viejo')) } as any)
-    await cargarDetalle('7:1')
-    mrs.detalle = null // se cerró el MR
-    let responder: (v: unknown) => void = () => undefined
-    setMrsApi({ detalle: vi.fn(() => new Promise((r) => (responder = r))) } as any)
-    const carga = cargarDetalle('7:1')
-    expect((mrs.detalle as { descripcion: string } | null)?.descripcion).toBe('viejo')
-    expect(mrs.detLoading).toBe(false)
-    responder(detalleDe('7:1', 'nuevo'))
-    await carga
-    expect((mrs.detalle as { descripcion: string } | null)?.descripcion).toBe('nuevo')
-  })
-
-  it('no mezcla el detalle de otro MR', async () => {
-    setMrsApi({ detalle: vi.fn().mockResolvedValue(detalleDe('7:1', 'viejo')) } as any)
-    await cargarDetalle('7:1')
-    mrs.detalle = null
-    setMrsApi({ detalle: vi.fn(() => new Promise(() => undefined)) } as any)
-    void cargarDetalle('8:2')
-    expect(mrs.detalle).toBeNull()
-    expect(mrs.detLoading).toBe(true)
   })
 })
 
@@ -184,8 +132,8 @@ describe('pedirle a la sesión', () => {
   beforeEach(() => {
     mrs.sesiones = { 'sess-a': '7:1' }
     mrs.busy = null
-    mrs.errConfirm = ''
-    mrs.okMsg = ''
+    mrs.errFila = {}
+    mrs.okFila = {}
   })
 
   it('sesionDeMr encuentra la sesión asociada al MR', () => {
@@ -195,101 +143,141 @@ describe('pedirle a la sesión', () => {
 
   it('manda el pedido y avisa que salió', async () => {
     const pedirActualizar = vi.fn().mockResolvedValue(undefined)
-    setMrsApi({ pedirActualizar, detalle: vi.fn().mockResolvedValue(detalleDe('7:1', 'x')) } as any)
+    setMrsApi({ pedirActualizar, listar: vi.fn(() => new Promise(() => undefined)) } as any)
     expect(await pedirActualizacion('7:1')).toBe(true)
     expect(pedirActualizar).toHaveBeenCalledWith('7:1')
-    expect(mrs.okMsg).toBe('Se lo pedí a la sesión.')
+    expect(mrs.okFila['7:1']).toBe('Se lo pedí a la sesión.')
   })
 
   it('si la sesión no puede, deja el texto del servidor', async () => {
     const { ApiError } = await import('../api/types')
     setMrsApi({ pedirActualizar: vi.fn().mockRejectedValue(new ApiError(409, 'La sesión está trabajando: esperá a que termine.')) } as any)
     expect(await pedirActualizacion('7:1')).toBe(false)
-    expect(mrs.errConfirm).toBe('La sesión está trabajando: esperá a que termine.')
-    expect(mrs.okMsg).toBe('')
+    expect(mrs.errFila['7:1']).toBe('La sesión está trabajando: esperá a que termine.')
+    expect(mrs.okFila['7:1']).toBeUndefined()
   })
 })
 
 
-describe('mandar a la sesión', () => {
-  const dest = (...sesiones: Array<{ id: string; asociada: boolean }>) => ({
-    sugerida: sesiones.find((x) => x.asociada)?.id ?? null,
-    sesiones: sesiones.map((x) => ({ session_id: x.id, pane_id: 'w1:p1', nombre: x.id, status: 'idle', carpeta_corta: '', asociada: x.asociada })),
-  })
 
+const nec = (tipo: 'pipeline' | 'conflicto' | 'comentario' | 'review' | 'tope', clave: string, texto = 'x') => ({ clave, tipo, texto })
+const listado = (items: Mr[]) => ({ items, error: '', actualizado: 1, refrescando: false, disponible: true, habilitado: true, sesiones: {}, vigilar: true, vigilados: [] })
+
+describe('la bandeja', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
+    mrs.items = []
+    mrs.filtro = 'todos'
+    mrs.busy = null
+    mrs.errFila = {}
+    mrs.okFila = {}
+    mrs.resaltado = null
+    mrs.loaded = true
+    mrsPin.open = false
+    mrsPin.ref = ''
+  })
+
+  it('separa necesitan y en camino', () => {
+    mrs.items = [
+      mk({ ref: '7:1', rol: 'autor', necesita: [nec('pipeline', 'pipeline:9')] }),
+      mk({ ref: '7:2', rol: 'autor' }),
+      mk({ ref: '7:3', rol: 'autor', pausado: true, necesita: [nec('conflicto', 'conflicto:a')] }),
+      mk({ ref: '8:4', rol: 'revisor', necesita: [nec('review', 'review:a')] }),
+    ]
+    expect(necesitan.value.map((m) => m.ref)).toEqual(['7:1', '8:4'])
+    expect(enCamino.value.map((m) => m.ref)).toEqual(['7:2'])
+    expect(enPausa.value.map((m) => m.ref)).toEqual(['7:3'])
+    mrs.filtro = 'revisor'
+    expect(necesitan.value.map((m) => m.ref)).toEqual(['8:4'])
+    expect(enCamino.value).toEqual([])
+  })
+
+  it('descartar es optimista y vuelve atrás si falla', async () => {
+    mrs.items = [mk({ ref: '7:1', rol: 'autor', necesita: [nec('pipeline', 'pipeline:9'), nec('comentario', 'comentario:f')] })]
+    let fallar: (e: unknown) => void = () => undefined
+    setMrsApi({ descartar: vi.fn(() => new Promise((_, rej) => (fallar = rej))) } as any)
+    const p = descartar('7:1', 'pipeline:9')
+    expect(mrs.items[0].necesita.map((n) => n.clave)).toEqual(['comentario:f'])
+    fallar(new Error('red'))
+    expect(await p).toBe(false)
+    expect(mrs.items[0].necesita.map((n) => n.clave)).toEqual(['pipeline:9', 'comentario:f'])
+    expect(mrs.errFila['7:1']).toBeTruthy()
+
+    const ok = vi.fn().mockResolvedValue(undefined)
+    setMrsApi({ descartar: ok } as any)
+    expect(await descartar('7:1', 'pipeline:9')).toBe(true)
+    expect(ok).toHaveBeenCalledWith('7:1', 'pipeline:9')
+    expect(mrs.items[0].necesita.map((n) => n.clave)).toEqual(['comentario:f'])
+    expect(mrs.errFila['7:1']).toBeUndefined()
+  })
+
+  it('abrirSesion 409 deja el error en la fila', async () => {
+    const { ApiError } = await import('../api/types')
+    mrs.items = [mk({ ref: '7:1', rol: 'autor' }), mk({ ref: '7:2', rol: 'autor' })]
+    setMrsApi({ abrirSesion: vi.fn().mockRejectedValue(new ApiError(409, 'No hay copia local de este repo')) } as any)
+    expect(await abrirSesion('7:1')).toBe(false)
+    expect(mrs.errFila).toEqual({ '7:1': 'No hay copia local de este repo' })
+
+    setMrsApi({ abrirSesion: vi.fn().mockResolvedValue({ pedido: 'p1' }) } as any)
+    expect(await abrirSesion('7:1')).toBe(true)
+    expect(mrs.errFila['7:1']).toBeUndefined()
+    expect(mrs.okFila['7:1']).toBeTruthy()
+  })
+
+  it('irAMr con ref inexistente no rompe', () => {
     mrs.items = [mk({ ref: '7:1', rol: 'autor' })]
-    envio.cual = ''
-    envio.hecho = ''
-    envio.error = { clave: '', msg: '' }
-    cerrarDestino()
-  })
-  afterEach(() => vi.useRealTimers())
-
-  it('con una sola sesión asociada manda directo y marca «mandado» 3 segundos', async () => {
-    const jobASesion = vi.fn().mockResolvedValue(undefined)
-    setMrsApi({ destinos: vi.fn().mockResolvedValue(dest({ id: 'sess-a', asociada: true }, { id: 'sess-b', asociada: false })), jobASesion } as any)
-    await mandarASesion('7:1', { tipo: 'job', id: 900 })
-    expect(jobASesion).toHaveBeenCalledWith('7:1', 900, 'sess-a')
-    expect(mrsDestino.open).toBe(false)
-    expect(envio.hecho).toBe('job:900')
-    vi.advanceTimersByTime(3100)
-    expect(envio.hecho).toBe('')
+    expect(() => irAMr('9:99')).not.toThrow()
+    expect(mrs.resaltado).toBeNull()
+    expect(mrsRequest.value?.ref).toBe('9:99')
+    irAMr('7:1')
+    expect(mrs.resaltado).toBe('7:1')
+    expect(() => irAMr('nada')).not.toThrow()
+    expect(mrs.resaltado).toBe('7:1')
   })
 
-  it('con varias o ninguna asociada abre la hoja con la sugerida primero y no manda', async () => {
-    const hiloASesion = vi.fn().mockResolvedValue(undefined)
-    setMrsApi({ destinos: vi.fn().mockResolvedValue(dest({ id: 'sess-a', asociada: false }, { id: 'sess-b', asociada: false })), hiloASesion } as any)
-    await mandarASesion('7:1', { tipo: 'hilo', id: 'ab12cd34' })
-    expect(mrsDestino.open).toBe(true)
-    expect(mrsDestino.sesiones.map((x) => x.session_id)).toEqual(['sess-a', 'sess-b'])
-    expect(hiloASesion).not.toHaveBeenCalled()
-    await elegirDestino('sess-b')
-    expect(hiloASesion).toHaveBeenCalledWith('7:1', 'ab12cd34', 'sess-b')
-    expect(mrsDestino.open).toBe(false)
-    expect(envio.hecho).toBe('hilo:ab12cd34')
+  it('irAMr antes de la primera carga resalta cuando llega el listado', async () => {
+    mrs.loaded = false
+    irAMr('7:1')
+    setMrsApi({ listar: vi.fn().mockResolvedValue(listado([mk({ ref: '7:2', rol: 'autor' })])) } as any)
+    await cargarMrs(true)
+    expect(mrs.resaltado).toBeNull()
   })
 
-  it('sin sesiones abiertas avisa en el lugar y no abre la hoja', async () => {
-    setMrsApi({ destinos: vi.fn().mockResolvedValue(dest()) } as any)
-    await mandarASesion('7:1', { tipo: 'job', id: 900 })
-    expect(mrsDestino.open).toBe(false)
-    expect(envio.error).toEqual({ clave: 'job:900', msg: expect.stringContaining('No hay una sesión') })
+  it('confirmarPin usa ref y sha del ítem', async () => {
+    vi.useFakeTimers()
+    try {
+      mrs.items = [mk({ ref: '7:1', rol: 'autor', sha: 'b'.repeat(40) }), mk({ ref: '7:2', rol: 'autor', sha: 'c'.repeat(40) })]
+      const mergear = vi.fn().mockResolvedValue(undefined)
+      setMrsApi({ mergear } as any)
+      pedirPin('mergear', '7:2')
+      expect(mrsPin.open).toBe(true)
+      await confirmarPin('1234')
+      expect(mergear).toHaveBeenCalledWith('7:2', '1234', 'c'.repeat(40))
+      vi.advanceTimersByTime(1200)
+      expect(mrs.items.map((m) => m.ref)).toEqual(['7:1'])
+      expect(mrsPin.open).toBe(false)
+
+      const { ApiError } = await import('../api/types')
+      setMrsApi({ mergear: vi.fn().mockRejectedValue(new ApiError(409, 'El MR cambió desde que lo viste')) } as any)
+      pedirPin('mergear', '7:1')
+      await confirmarPin('1234')
+      expect(mrsPin.error).toBe('El MR cambió desde que lo viste')
+      expect(mrsPin.open).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it('si el servidor lo rechaza, deja el mensaje junto a ese botón', async () => {
-    const { ApiError } = await import('../api/types')
-    setMrsApi({
-      destinos: vi.fn().mockResolvedValue(dest({ id: 'sess-a', asociada: true })),
-      jobASesion: vi.fn().mockRejectedValue(new ApiError(409, 'La sesión está trabajando: esperá a que termine.')),
-    } as any)
-    await mandarASesion('7:1', { tipo: 'job', id: 900 })
-    expect(envio.error).toEqual({ clave: 'job:900', msg: 'La sesión está trabajando: esperá a que termine.' })
-    expect(envio.hecho).toBe('')
-    expect(envio.cual).toBe('')
-  })
-
-  it('un error al elegir en la hoja la deja abierta con el mensaje', async () => {
-    const { ApiError } = await import('../api/types')
-    setMrsApi({
-      destinos: vi.fn().mockResolvedValue(dest({ id: 'sess-a', asociada: false })),
-      jobASesion: vi.fn().mockRejectedValue(new ApiError(404, 'Esa sesión ya no está abierta')),
-    } as any)
-    await mandarASesion('7:1', { tipo: 'job', id: 900 })
-    await elegirDestino('sess-a')
-    expect(mrsDestino.open).toBe(true)
-    expect(mrsDestino.error).toBe('Esa sesión ya no está abierta')
-  })
-
-  it('ignora un segundo toque mientras se está mandando', async () => {
-    let responder: (v: unknown) => void = () => undefined
-    const destinos = vi.fn(() => new Promise((r) => (responder = r)))
-    setMrsApi({ destinos } as any)
-    const a = mandarASesion('7:1', { tipo: 'job', id: 900 })
-    void mandarASesion('7:1', { tipo: 'job', id: 901 })
-    expect(destinos).toHaveBeenCalledTimes(1)
-    responder(dest())
-    await a
+  it('cargarMrs conserva el ítem sin cambios', async () => {
+    const a = mk({ ref: '7:1', rol: 'autor', firma: 's|1|' })
+    const b = mk({ ref: '7:2', rol: 'autor', firma: 's|1|' })
+    mrs.items = [a, b]
+    const antesA = mrs.items[0]
+    const antesB = mrs.items[1]
+    const bNuevo = { ...structuredClone(b), firma: 's|2|', necesita: [nec('comentario', 'comentario:s|2|')] }
+    setMrsApi({ listar: vi.fn().mockResolvedValue(listado([structuredClone(a), bNuevo])) } as any)
+    await cargarMrs(true)
+    expect(mrs.items[0]).toBe(antesA)
+    expect(mrs.items[1]).toBe(antesB)
+    expect(mrs.items[1].necesita.map((n) => n.clave)).toEqual(['comentario:s|2|'])
   })
 })

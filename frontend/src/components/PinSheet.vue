@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { useKeyboard } from '../lib/keyboard'
@@ -24,7 +25,7 @@ const copy = computed(() => pinCopy(dlg.pin.choice ?? 'si_siempre', dlg.pin.regl
 const isMode = computed(() => dlg.pin.choice === 'si_auto' || dlg.pin.choice === 'si_ediciones')
 const remaining = computed(() => (dlg.pin.lockedUntil ? Math.max(0, Math.ceil((dlg.pin.lockedUntil - now.value) / 1000)) : 0))
 const locked = computed(() => remaining.value > 0)
-const remainingLabel = computed(() => (remaining.value >= 60 ? `${Math.ceil(remaining.value / 60)} min` : `${remaining.value} s`))
+const remainingLabel = computed(() => (remaining.value >= 60 ? t('hojas.min', { n: Math.ceil(remaining.value / 60) }) : t('hojas.seg', { n: remaining.value })))
 
 watch(open, (on) => {
   pin.value = ''
@@ -94,10 +95,10 @@ function onLeave(el: Element, done: () => void) {
         <form ref="panel" class="sheet-panel ps-panel" role="dialog" aria-modal="true" aria-labelledby="ps-title" @submit.prevent="submit">
           <i class="sheet-grip grip" aria-hidden="true" />
           <div class="sheet-stagger ps-stagger">
-            <h2 id="ps-title" class="sheet-title title"><Icon name="lock" :size="17" /> Confirmá con tu PIN</h2>
+            <h2 id="ps-title" class="sheet-title title"><Icon name="lock" :size="17" /> {{ t('hojas.pinSheet.titulo') }}</h2>
             <p class="note" :class="{ mode: isMode }">
               <Icon v-if="isMode" name="warn" :size="15" />
-              <span>{{ copy.note }}<template v-if="copy.code"> <code>{{ copy.code }}</code>.</template><template v-if="copy.tail"> {{ copy.tail }}</template> Pide el PIN porque vale más allá de este pedido.</span>
+              <span>{{ copy.note }}<template v-if="copy.code"> <code>{{ copy.code }}</code>.</template><template v-if="copy.tail"> {{ copy.tail }}</template> {{ t('hojas.pinSheet.nota') }}</span>
             </p>
             <input
               ref="input"
@@ -109,19 +110,19 @@ function onLeave(el: Element, done: () => void) {
               autocapitalize="off"
               spellcheck="false"
               enterkeyhint="done"
-              placeholder="PIN"
-              aria-label="PIN"
+              :placeholder="t('hojas.pin')"
+              :aria-label="t('hojas.pin')"
               :disabled="busy || locked"
             />
             <p v-if="dlg.pin.error" class="problem" role="alert">
               <Icon name="warn" :size="14" />
-              <span>{{ dlg.pin.error }}<template v-if="locked"> Probá de nuevo en {{ remainingLabel }}.</template></span>
+              <span>{{ dlg.pin.error }}<template v-if="locked"> {{ t('hojas.probaEn') }} {{ remainingLabel }}.</template></span>
             </p>
             <div class="sheet-actions actions">
               <button type="submit" class="btn btn-danger" :class="{ spinning: busy }" :disabled="!pin || busy || locked" :aria-busy="busy">
-                <span v-if="busy" class="spin" aria-hidden="true" />{{ busy ? (dlg.phase === 'verifying' ? 'Verificando…' : 'Enviando…') : copy.confirm }}
+                <span v-if="busy" class="spin" aria-hidden="true" />{{ busy ? (dlg.phase === 'verifying' ? t('hojas.pinSheet.verificando') : t('hojas.pinSheet.enviando')) : copy.confirm }}
               </button>
-              <button type="button" class="btn btn-ghost" :disabled="busy" @click="closePin">Cancelar</button>
+              <button type="button" class="btn btn-ghost" :disabled="busy" @click="closePin">{{ t('comun.cancelar') }}</button>
             </div>
           </div>
         </form>
@@ -137,7 +138,7 @@ function onLeave(el: Element, done: () => void) {
   right: 0;
   top: 0;
   height: 100dvh;
-  z-index: 60;
+  z-index: var(--z-hoja-2);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -233,7 +234,7 @@ function onLeave(el: Element, done: () => void) {
   margin: 0;
   padding: 9px 12px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.4;
   color: var(--danger);
   background: var(--danger-soft);
@@ -253,7 +254,7 @@ function onLeave(el: Element, done: () => void) {
   height: 46px;
   padding: 0 16px;
   border-radius: var(--r-12);
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 620;
   transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s;
 }

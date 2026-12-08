@@ -8,6 +8,7 @@ import os
 import re
 from typing import Any, Callable, Optional
 
+from . import motores
 from .cierre import PreviewBody
 from .mensaje import MAX_TEXT
 from .nueva_terminal import es_repo_colmena, validar_carpeta
@@ -31,10 +32,12 @@ def _titulo(titulo: str, colmena: bool) -> str:
 
 class PedidosSesion:
     def __init__(self, store, board: Callable[[], Optional[dict]], cfg, push, spawn: Callable, cierres,
-                 cabeza_de_pane: Optional[Callable[[str, str], dict]] = None) -> None:
+                 cabeza_de_pane: Optional[Callable[[str, str], dict]] = None,
+                 obrera: Callable[[], tuple[str, str]] = lambda: ("cursor", "")) -> None:
         """`cabeza_de_pane(pane, carpeta)`: rama y nombre de la sesión que pide una tarea desde su rama (o
         `TraspasoError` si no sirve). Colmena la saca del tablero, nunca de lo que mande la sesión."""
         self.cabeza_de_pane = cabeza_de_pane
+        self.obrera = obrera
         self.store = store
         self.board = board
         self.cfg = cfg
@@ -208,12 +211,20 @@ class PedidosSesion:
             log.info("colmena-pestana cursor carpeta de Colmena: %s", pane)
             self.store.descartar(origen_pedido, "carpeta_colmena")
             return None, "carpeta_colmena"
+        ia_ajustes, modelo_ajustes = self.obrera()
+        ia = payload.get("ia") or ia_ajustes
+        if not motores.motor(ia).aislamiento:
+            log.info("colmena-pestana cursor ia sin aislamiento: %s", pane)
+            self.store.descartar(origen_pedido, "ia_sin_aislamiento")
+            return None, "ia_sin_aislamiento"
+        modelo = payload.get("modelo") or (modelo_ajustes if ia == ia_ajustes else "")
         item, motivo = self.store.crear(carpeta, payload["pedido"], payload["nombre"], origen_pedido,
-                                        accion="cursor", cursor={"modelo": payload.get("modelo") or ""}, **extra)
+                                        accion="cursor", cursor={"modelo": modelo, "ia": ia}, **extra)
         if item is None:
             return None, motivo
-        self.spawn(self.push.dispatch_pestana(item["id"], "Pedido de trabajador Cursor",
-                                              f"{nombre} quiere que Cursor haga: {payload['nombre']}",
+        self.spawn(self.push.dispatch_pestana(item["id"], f"Pedido de {motores.nombre_obrera(ia)}",
+                                              f"{nombre} quiere que {motores.motor(ia).nombre} haga: "
+                                              f"{payload['nombre']}",
                                               session_id=sid, pane_id=pane))
         return item, None
 
@@ -328,8 +339,8 @@ class PedidosSesion:
                                         via=via)
         if item is None:
             return None, motivo
-        self.spawn(self.push.dispatch_pestana(item["id"], "Pedido de tarea",
-                                              f"{nombre} quiere abrir una tarea para {ticket} en {real}",
+        self.spawn(self.push.dispatch_pestana(item["id"], "Pedido de Obrera Claude",
+                                              f"{nombre} quiere abrir una Obrera Claude para {ticket} en {real}",
                                               session_id=sid, pane_id=pane))
         return item, None
 
@@ -370,8 +381,8 @@ class PedidosSesion:
                                         colmena=colmena)
         if item is None:
             return None, motivo
-        self.spawn(self.push.dispatch_pestana(item["id"], _titulo("Pedido de tarea", colmena),
-                                              f"{nombre} quiere abrir una tarea en una copia aparte de {real}",
+        self.spawn(self.push.dispatch_pestana(item["id"], _titulo("Pedido de Obrera Claude", colmena),
+                                              f"{nombre} quiere abrir una Obrera Claude en una copia aparte de {real}",
                                               session_id=sid, pane_id=pane))
         return item, None
 

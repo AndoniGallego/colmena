@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useFocusTrap } from '../lib/focusTrap'
 import { renderMarkdown } from '../lib/markdown'
 import { desktop } from '../lib/viewport'
+import { t } from '../i18n'
 import { abrirRegla, arreglar, cargarKit, cerrarRegla, closeKit, kit } from '../state/kit'
 import Icon from './Icon.vue'
 import InlineAlert from './InlineAlert.vue'
@@ -31,30 +32,30 @@ onMounted(() => void cargarKit())
     :class="{ desk: desktop }"
     role="dialog"
     aria-modal="true"
-    aria-label="Kit"
+    :aria-label="t('secciones.kit.titulo')"
     tabindex="-1"
-    title="Kit"
+    :title="t('secciones.kit.titulo')"
     sticky-head
     show-back
     :back-icon="desktop ? 'close' : 'back'"
-    :back-label="desktop ? 'Cerrar Kit' : 'Volver'"
+    :back-label="desktop ? t('secciones.kit.cerrar') : t('secciones.kit.volver')"
     @back="closeKit"
     @keydown="onKeydown"
   >
     <template #back>
-      <button ref="backBtn" type="button" class="btn btn-back btn-icon" :class="{ 'btn-back--wide': desktop }" :aria-label="desktop ? 'Cerrar Kit' : 'Volver'" @click="closeKit">
+      <button ref="backBtn" type="button" class="btn btn-back btn-icon" :class="{ 'btn-back--wide': desktop }" :aria-label="desktop ? t('secciones.kit.cerrar') : t('secciones.kit.volver')" @click="closeKit">
         <Icon :name="desktop ? 'close' : 'back'" :size="18" />
-        <span v-if="desktop" class="esc mono">Esc</span>
+        <span v-if="desktop" class="esc mono" data-i18n-ignorar>Esc</span>
       </button>
     </template>
 
     <div class="kv-body">
       <section v-if="kit.regla" class="kv-regla" aria-live="polite">
         <button type="button" class="btn btn-ghost kv-volver hit" data-test="volver-regla" @click="cerrarRegla">
-          <Icon name="back" :size="14" /><span>Todas las reglas</span>
+          <Icon name="back" :size="14" /><span>{{ t('secciones.kit.todasReglas') }}</span>
         </button>
         <h2 class="kv-rtitulo">{{ kit.regla.titulo }}</h2>
-        <p v-if="kit.regla.cargando" class="kv-mudo" role="status">Leyendo la regla…</p>
+        <p v-if="kit.regla.cargando" class="kv-mudo" role="status">{{ t('secciones.kit.leyendoRegla') }}</p>
         <InlineAlert v-else-if="kit.regla.error">{{ kit.regla.error }}</InlineAlert>
         <!-- renderMarkdown sanitiza con DOMPurify -->
         <div v-else class="md kv-texto ui-card" data-test="regla-texto" v-html="html" />
@@ -64,22 +65,22 @@ onMounted(() => void cargarKit())
         <InlineAlert v-if="kit.error && !kit.data">
           {{ kit.error }}
           <template #action>
-            <button type="button" class="btn btn-ghost hit" data-test="reintentar" @click="cargarKit">Reintentar</button>
+            <button type="button" class="btn btn-ghost hit" data-test="reintentar" @click="cargarKit">{{ t('secciones.kit.reintentar') }}</button>
           </template>
         </InlineAlert>
-        <p v-else-if="!kit.data" class="kv-mudo" role="status">Revisando el kit…</p>
+        <p v-else-if="!kit.data" class="kv-mudo" role="status">{{ t('secciones.kit.revisando') }}</p>
 
         <template v-if="kit.data">
           <section class="ui-card kv-estado" :class="kit.data.estado.al_dia ? 'ok' : 'mal'" data-test="estado" aria-live="polite">
             <div class="kv-estado-top">
               <span class="kv-sello" aria-hidden="true"><Icon :name="kit.data.estado.al_dia ? 'check' : 'warn'" :size="16" /></span>
               <div class="kv-estado-txt">
-                <strong>{{ kit.data.estado.al_dia ? 'Kit al día' : 'El kit necesita un arreglo' }}</strong>
-                <span v-if="kit.data.estado.al_dia" class="kv-mudo">Todo está instalado como tiene que estar.</span>
-                <span v-else class="kv-mudo">Esto es lo que no coincide:</span>
+                <strong>{{ kit.data.estado.al_dia ? t('secciones.kit.alDia') : t('secciones.kit.necesitaArreglo') }}</strong>
+                <span v-if="kit.data.estado.al_dia" class="kv-mudo">{{ t('secciones.kit.todoInstalado') }}</span>
+                <span v-else class="kv-mudo">{{ t('secciones.kit.noCoincide') }}</span>
               </div>
               <button v-if="!kit.data.estado.al_dia" type="button" class="btn btn-primary kv-arreglar hit" data-test="arreglar" :disabled="kit.arreglando" :aria-busy="kit.arreglando" @click="arreglar">
-                {{ kit.arreglando ? 'Arreglando…' : 'Arreglar' }}
+                {{ kit.arreglando ? t('secciones.kit.arreglando') : t('secciones.kit.arreglar') }}
               </button>
             </div>
             <ul v-if="kit.data.estado.problemas.length" class="kv-problemas">
@@ -89,8 +90,8 @@ onMounted(() => void cargarKit())
           </section>
 
           <section class="kv-sec" aria-labelledby="kv-reglas">
-            <h2 id="kv-reglas" class="kv-h">Reglas</h2>
-            <p class="kv-sub">Lo que cada sesión de Claude tiene que cumplir. Tocá una para leerla entera.</p>
+            <h2 id="kv-reglas" class="kv-h">{{ t('secciones.kit.reglas') }}</h2>
+            <p class="kv-sub">{{ t('secciones.kit.reglasSub') }}</p>
             <ul class="kv-lista ui-card">
               <li v-for="r in kit.data.reglas" :key="r.id">
                 <button type="button" class="kv-fila hit" data-test="regla" @click="abrirRegla(r)">
@@ -102,8 +103,8 @@ onMounted(() => void cargarKit())
           </section>
 
           <section class="kv-sec" aria-labelledby="kv-skills">
-            <h2 id="kv-skills" class="kv-h">Skills</h2>
-            <p class="kv-sub">Capacidades que Claude carga cuando hacen falta.</p>
+            <h2 id="kv-skills" class="kv-h">{{ t('secciones.kit.skills') }}</h2>
+            <p class="kv-sub">{{ t('secciones.kit.skillsSub') }}</p>
             <ul class="kv-lista ui-card">
               <li v-for="s in kit.data.skills" :key="s.id" class="kv-item">
                 <strong>{{ s.nombre }}</strong><span>{{ s.que_hace }}</span>
@@ -112,8 +113,8 @@ onMounted(() => void cargarKit())
           </section>
 
           <section class="kv-sec" aria-labelledby="kv-hooks">
-            <h2 id="kv-hooks" class="kv-h">Hooks</h2>
-            <p class="kv-sub">Controles automáticos que corren solos en cada sesión.</p>
+            <h2 id="kv-hooks" class="kv-h">{{ t('secciones.kit.hooks') }}</h2>
+            <p class="kv-sub">{{ t('secciones.kit.hooksSub') }}</p>
             <ul class="kv-lista ui-card">
               <li v-for="h in kit.data.hooks" :key="h.id" class="kv-item">
                 <strong class="mono">{{ h.nombre }}</strong><span>{{ h.que_hace }}</span>
@@ -130,7 +131,7 @@ onMounted(() => void cargarKit())
 .kv {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-vista);
   background-image: radial-gradient(1000px 420px at 0% -10%, var(--accent-soft), transparent 60%);
   outline: none;
   overflow: hidden;
@@ -163,7 +164,7 @@ onMounted(() => void cargarKit())
 .kv-mudo {
   margin: 0;
   color: var(--text-3, var(--text-2));
-  font-size: 13px;
+  font-size: var(--t-md);
 }
 .kv-estado {
   padding: 14px;
@@ -206,7 +207,7 @@ onMounted(() => void cargarKit())
   padding-left: 1.2em;
   display: grid;
   gap: 4px;
-  font-size: 14px;
+  font-size: var(--t-lg);
   color: var(--text-2);
 }
 .kv-sec {
@@ -221,7 +222,7 @@ onMounted(() => void cargarKit())
 }
 .kv-sub {
   margin: 0 0 4px;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-3, var(--text-2));
 }
 .kv-lista {
@@ -252,7 +253,7 @@ onMounted(() => void cargarKit())
   gap: 2px;
   min-width: 0;
   flex: 1;
-  font-size: 13px;
+  font-size: var(--t-md);
   overflow-wrap: anywhere;
 }
 .kv-item {
@@ -262,7 +263,7 @@ onMounted(() => void cargarKit())
 .kv-fila-txt strong,
 .kv-item strong {
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--t-lg);
 }
 .kv-regla {
   display: grid;
@@ -281,7 +282,7 @@ onMounted(() => void cargarKit())
 }
 .kv-texto {
   padding: 14px 16px;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.55;
 }
 </style>

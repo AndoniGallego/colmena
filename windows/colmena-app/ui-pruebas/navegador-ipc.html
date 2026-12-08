@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prueba IPC del Navegador</title>
+    <style>
+      body { font: 16px system-ui, sans-serif; margin: 24px; background: #fff; color: #111; }
+      code { font: 14px ui-monospace, monospace; }
+    </style>
+  </head>
+  <body>
+    <h1>¿La página del Navegador puede hablar con la app?</h1>
+    <p>Esperado: «no existe» o «falló». Si dice «respondió», la página tiene acceso a la app y es un error.</p>
+    <p>Internals: <code id="tipo">…</code></p>
+    <p>invoke('entornos_estado'): <code id="invoke">…</code></p>
+    <script>
+      const i = window.__TAURI_INTERNALS__;
+      document.getElementById('tipo').textContent = typeof i === 'undefined' ? 'no existe' : typeof i;
+      const salida = document.getElementById('invoke');
+      if (!i || typeof i.invoke !== 'function') salida.textContent = 'no existe';
+      else
+        i.invoke('entornos_estado').then(
+          () => (salida.textContent = 'respondió (ERROR)'),
+          (e) => (salida.textContent = 'falló: ' + String(e).slice(0, 120)),
+        );
+    </script>
+  </body>
+</html>

@@ -1,5 +1,6 @@
+import { t as tr } from '../i18n'
 import { reactive, watch } from 'vue'
-import { ApiError, type PedidoPestana, type PedidoPestanaEstado, type VistaCierrePedido } from '../api/types'
+import { ApiError, type PedidoPestana, type PedidoPestanaEstado, type PedidoResuelto, type VistaCierrePedido } from '../api/types'
 import {
   limpiarPedidoEnUrl,
   mensajeErrorAbrirPedidoPestana,
@@ -11,7 +12,10 @@ import {
   avisoEvent,
   boardState,
   getPedidosPestana,
+  getPedidosResueltos,
+  descartarPedidoResuelto,
   pedidoPestanaEvent,
+  pedidosResueltosEvent,
   rechazarPedidoPestana as apiRechazar,
   vistaCierrePedido,
 } from './app'
@@ -27,6 +31,8 @@ export interface AccionPedidoPestana {
 
 export const pedidosPestana = reactive({
   items: [] as PedidoPestana[],
+  /** Pedidos que Ando ya decidió en esta carga de la app: quedan como seguimiento («Lanzada ✓» / «Rechazada»). */
+  resueltos: [] as PedidoResuelto[],
   porId: {} as Record<string, AccionPedidoPestana>,
   foco: null as string | null,
   listo: false,
@@ -52,8 +58,10 @@ export function _resetPedidosPestana(): void {
   cargando = false
   cerradosEnEnvio.clear()
   secVista.clear()
+  secResueltos = 0
   cancelarTimerTablero()
   pedidosPestana.items = []
+  pedidosPestana.resueltos = []
   pedidosPestana.porId = {}
   pedidosPestana.foco = null
   pedidosPestana.listo = false
@@ -70,6 +78,34 @@ export function pedidosDeSesion(sid: string | null | undefined): PedidoPestana[]
   return pedidosPestana.items
     .filter((p) => p.origen.session_id === sid && p.vence * 1000 > ahora)
     .sort((a, b) => a.ts - b.ts)
+}
+
+export function resueltosDeSesion(sid: string | null | undefined): PedidoResuelto[] {
+  return sid ? pedidosPestana.resueltos.filter((r) => r.origen.session_id === sid) : []
+}
+
+/** Relee del servidor lo ya decidido: sobrevive a recargar y se ve igual en todos los dispositivos. */
+let secResueltos = 0
+export async function refrescarResueltos(): Promise<void> {
+  if (auth.value !== 'ready') return
+  const seq = ++secResueltos
+  try {
+    const lista = await getPedidosResueltos()
+    // Una respuesta vieja que llega tarde no pisa a la más nueva.
+    if (seq === secResueltos) pedidosPestana.resueltos = lista
+  } catch {
+    /* el próximo evento reintenta */
+  }
+}
+
+export async function descartarResuelto(id: string): Promise<void> {
+  pedidosPestana.resueltos = pedidosPestana.resueltos.filter((r) => r.id !== id)
+  try {
+    await descartarPedidoResuelto(id)
+  } catch {
+    /* la lista del servidor manda: se relee abajo */
+  }
+  await refrescarResueltos()
 }
 
 export async function cargarVistaCierre(id: string): Promise<void> {
@@ -143,16 +179,16 @@ function avisarListo(txt: string) {
   }, 1100)
 }
 
-export const SIN_CONFIRMAR_COLMENA = 'Toca el repo de Colmena: confirmalo en la tarjeta del pedido'
+export const sinConfirmarColmena = () => tr('compartido.pedidosEstado.colmena')
 
 export async function abrirPedidoPestana(
   id: string,
-  opciones?: { session_id?: string; confirmo_colmena?: boolean },
+  opciones?: { confirmo_colmena?: boolean },
 ): Promise<void> {
   if (pedidosPestana.porId[id]?.enviando) return
   if (pedidoPestanaPorId(id)?.colmena && opciones?.confirmo_colmena !== true) {
     // Solo la tarjeta en rojo («Abrir igual») lo aprueba; el resto de los atajos no.
-    pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { ...pedidosPestana.porId[id], error: SIN_CONFIRMAR_COLMENA } }
+    pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { ...pedidosPestana.porId[id], error: sinConfirmarColmena() } }
     return
   }
   marcarEnviando(id, true)
@@ -169,29 +205,22 @@ export async function abrirPedidoPestana(
       const r = await apiAbrir(id, { huella: vista?.huella ?? '', forzar: vista?.trabajando === true })
       quitar(id)
       pedidosPestana.porId = { ...pedidosPestana.porId, [id]: {} }
-      avisarListo(r.guardando ? 'Guardando y cerrando' : 'Cerrado')
-      return
-    }
-    if (p?.accion === 'mr_error') {
-      // Mandar el error de un job a una sesión: no abre nada, así que no hay terminal que enfocar.
-      await (opciones?.session_id ? apiAbrir(id, { session_id: opciones.session_id }) : apiAbrir(id))
-      quitar(id)
-      pedidosPestana.porId = { ...pedidosPestana.porId, [id]: {} }
-      avisarListo('Mandado')
+      avisarListo(tr(r.guardando ? 'compartido.pedidosEstado.guardando' : 'compartido.pedidosEstado.cerrado'))
       return
     }
     const r = await (p?.colmena ? apiAbrir(id, { confirmo_colmena: true }) : apiAbrir(id))
     quitar(id)
     if (p?.accion === 'cerrar') {
       pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { pane_id: r.pane_id } }
-      avisarListo('Terminal cerrada')
+      avisarListo(tr('compartido.pedidosEstado.terminalCerrada'))
       if (openTerminalId.value === r.pane_id) closeTerminal()
       return
     }
+    void refrescarResueltos()
     const aviso: AccionPedidoPestana = { pane_id: r.pane_id }
-    if (r.pegado === false) aviso.error = 'Se abrió, pero no pude pegar el mensaje'
+    if (r.pegado === false) aviso.error = tr('compartido.pedidosEstado.sinPegar')
     pedidosPestana.porId = { ...pedidosPestana.porId, [id]: aviso }
-    avisarListo(n > 1 ? `${n} pestañas abiertas` : 'Pestaña abierta')
+    avisarListo(tr('compartido.pedidosEstado.abiertas', n))
     const foco = r.pane_ids?.[0] ?? r.pane_id
     try {
       openTerminal(foco)
@@ -205,9 +234,10 @@ export async function abrirPedidoPestana(
       return
     }
     if (pedidoPestanaPorId(id)?.cierre) {
-      const detail = e instanceof ApiError ? e.detail ?? '' : ''
+      const detail = e instanceof ApiError ? e.original ?? '' : ''
+      const mostrar = e instanceof ApiError ? e.detail ?? '' : ''
       const decidido = status === 409 && /ya no está pendiente/.test(detail)
-      const texto = decidido ? 'Ya se decidió' : detail || (status === 404 ? 'Ya no está: descarté el pedido' : 'No pude cerrarlo')
+      const texto = decidido ? tr('compartido.pedidosEstado.yaDecidido') : mostrar || (status === 404 ? tr('compartido.pedidosEstado.yaNoEsta') : tr('compartido.pedidosEstado.noCerrar'))
       pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { ...pedidosPestana.porId[id], error: texto } }
       if (status === 404 || decidido || /descarté el pedido/.test(detail)) quitar(id)
       return
@@ -215,15 +245,15 @@ export async function abrirPedidoPestana(
     if (pedidoPestanaPorId(id)?.accion === 'cerrar') {
       // El servidor dice por qué no cerró (la terminal cambió, es de Claude...): la tarjeta queda para decidir de nuevo,
       // salvo que el pedido o la terminal ya no existan o ya se haya decidido.
-      const detail = e instanceof ApiError ? e.detail ?? '' : ''
+      const detail = e instanceof ApiError ? e.original ?? '' : ''
       const decidido = status === 409 && /ya no está pendiente/.test(detail)
-      pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { ...pedidosPestana.porId[id], error: decidido ? 'Ya se decidió' : terminalError(e) } }
+      pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { ...pedidosPestana.porId[id], error: decidido ? tr('compartido.pedidosEstado.yaDecidido') : terminalError(e) } }
       if (status === 404 || decidido || /descarté el pedido/.test(detail)) quitar(id)
       return
     }
     if (e instanceof ApiError && e.codigo === 'confirmar_colmena') {
       // Sigue pendiente: el servidor pide la confirmación de la tarjeta en rojo.
-      pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { error: e.detail || SIN_CONFIRMAR_COLMENA } }
+      pedidosPestana.porId = { ...pedidosPestana.porId, [id]: { error: e.detail || sinConfirmarColmena() } }
       return
     }
     pedidosPestana.porId = {
@@ -242,6 +272,7 @@ export async function rechazarPedidoPestana(id: string): Promise<void> {
   marcarEnviando(id, true)
   try {
     await apiRechazar(id)
+    void refrescarResueltos()
     quitar(id)
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
@@ -278,11 +309,19 @@ export function initPedidosPestana(): void {
     (a) => {
       if (a === 'ready') {
         void refrescarPedidosPestana()
+        void refrescarResueltos()
         limpiarDeepLinkPedido()
       }
     },
     { immediate: true },
   )
+  watch(
+    () => boardState.value.connection,
+    (v, prev) => {
+      if (v === 'live' && prev !== undefined && prev !== 'live' && auth.value === 'ready') void refrescarResueltos()
+    },
+  )
+  watch(pedidosResueltosEvent, () => auth.value === 'ready' && void refrescarResueltos())
   watch(avisoEvent, (e) => e && auth.value === 'ready' && void refrescarPedidosPestana())
   watch(pedidoPestanaEvent, (e) => {
     if (!e || auth.value !== 'ready') return

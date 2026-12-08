@@ -426,3 +426,130 @@ def test_model_loads_from_local_path_only(tmp_path, monkeypatch):
     assert voz.load_model("small", tmp_path / "models") == "modelo"
     assert seen["fetch"]["local_files_only"] is True
     assert seen["model"][0] == str(folder) and seen["model"][1]["local_files_only"] is True
+
+
+async def slow_chunks(body, gap, size=4096, hang_after=None):
+    for n, i in enumerate(range(0, len(body), size)):
+        if hang_after is not None and n == hang_after:
+            await asyncio.Event().wait()
+        yield body[i:i + size]
+        await asyncio.sleep(gap)
+
+
+def test_slow_but_steady_upload_is_not_cut(tmp_path, svc, model, monkeypatch):
+    # Un celu en datos móviles sube lento pero sin trabarse: no se corta mientras sigan llegando datos.
+    monkeypatch.setattr(voz, "UPLOAD_STALL", 0.2, raising=False)
+    monkeypatch.setattr(voz, "UPLOAD_TIMEOUT", 5.0)
+    body, ctype = multipart(make_wav(seconds=1.0))
+    result = asyncio.run(svc.transcribe(slow_chunks(body, gap=0.03, size=2048), ctype))
+    assert result["texto"] == "hola mundo"
+    assert leftovers(tmp_path) == []
+
+
+def test_stalled_upload_is_408_fast_and_logged(tmp_path, svc, model, monkeypatch, caplog):
+    monkeypatch.setattr(voz, "UPLOAD_STALL", 0.1, raising=False)
+    monkeypatch.setattr(voz, "UPLOAD_TIMEOUT", 5.0)
+    body, ctype = multipart(make_wav())
+
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        with pytest.raises(TraspasoError) as exc:
+            await svc.transcribe(slow_chunks(body, gap=0, hang_after=2), ctype)
+        return exc.value.status, loop.time() - start
+
+    with caplog.at_level("WARNING", logger="orquestador.voz"):
+        status, elapsed = asyncio.run(scenario())
+    assert status == 408
+    assert elapsed < 1.0
+    assert svc.busy is False
+    assert leftovers(tmp_path) == []
+    assert any("subida" in r.getMessage() and "8192 bytes" in r.getMessage() for r in caplog.records)
+
+
+def test_upload_total_cap_still_applies(tmp_path, svc, model, monkeypatch):
+    monkeypatch.setattr(voz, "UPLOAD_STALL", 1.0, raising=False)
+    monkeypatch.setattr(voz, "UPLOAD_TIMEOUT", 0.15)
+    body, ctype = multipart(make_wav(seconds=1.0))
+    with pytest.raises(TraspasoError) as exc:
+        asyncio.run(svc.transcribe(slow_chunks(body, gap=0.05, size=1024), ctype))
+    assert exc.value.status == 408
+
+
+def test_transcription_timeout_is_logged(tmp_path, model, timers, caplog):
+    model.gate = threading.Event()
+    svc = voz.VozService(True, "small", tmp_path, model_factory=lambda n: model, call_later=timers, timeout=0.05)
+    body, ctype = multipart(make_wav())
+
+    async def scenario():
+        with pytest.raises(TraspasoError) as exc:
+            await svc.transcribe(chunks(body), ctype)
+        model.gate.set()
+        return exc.value.status
+
+    with caplog.at_level("WARNING", logger="orquestador.voz"):
+        assert asyncio.run(scenario()) == 504
+    assert any("voz: la transcripción" in r.getMessage() for r in caplog.records)
+
+
+def test_upload_budget_defaults():
+    # Un minuto de audio pesa ~1 MB: 30 s de tope total cortaba subidas lentas pero sanas desde el celu.
+    assert voz.UPLOAD_TIMEOUT == 180.0
+    assert getattr(voz, "UPLOAD_STALL", None) == 20.0
+
+
+class TSeg:
+    def __init__(self, start, end, text):
+        self.start, self.end, self.text = start, end, text
+
+
+def test_segmentos_con_tiempos_para_videos(tmp_path, timers):
+    import numpy as np
+
+    class M:
+        calls = []
+
+        def transcribe(self, audio, **kw):
+            self.calls.append(kw)
+            return iter([TSeg(0.0, 1.5, " hola "), TSeg(1.5, 3.0, "")]), None
+
+    m = M()
+    svc = voz.VozService(True, "small", tmp_path, model_factory=lambda name: m, call_later=timers)
+    segs = list(svc.transcribir_segmentos(np.zeros(16000, dtype=np.float32)))
+    assert segs == [(0.0, 1.5, "hola"), (1.5, 3.0, "")]
+    assert m.calls[0]["language"] is None and m.calls[0]["vad_filter"] is True
+    assert svc.prestado == 0 and svc.model is m
+
+
+def test_no_descarga_el_modelo_mientras_un_video_lo_usa(tmp_path, model, timers):
+    import numpy as np
+
+    svc = voz.VozService(True, "small", tmp_path, model_factory=lambda name: model, call_later=timers)
+    model.text = "algo"
+    model.transcribe = lambda audio, **kw: (iter([TSeg(0, 1, "a"), TSeg(1, 2, "b")]), None)
+    it = iter(svc.transcribir_segmentos(np.zeros(160, dtype=np.float32)))
+    next(it)
+    assert svc.prestado == 1
+    svc._unload()
+    assert svc.model is model
+    list(it)
+    assert svc.prestado == 0
+    svc.liberar_luego()
+    assert timers.items and timers.items[-1][0] == svc.idle_seconds
+
+
+def test_segmentos_sin_voz_o_sin_modelo(tmp_path, timers):
+    import numpy as np
+
+    off = voz.VozService(False, "small", tmp_path, call_later=timers)
+    with pytest.raises(TraspasoError) as exc:
+        list(off.transcribir_segmentos(np.zeros(10, dtype=np.float32)))
+    assert exc.value.detail == "la voz está deshabilitada"
+
+    def falla(name):
+        raise TraspasoError(503, voz.MODEL_MISSING)
+
+    sin = voz.VozService(True, "small", tmp_path, model_factory=falla, call_later=timers)
+    with pytest.raises(TraspasoError) as exc:
+        list(sin.transcribir_segmentos(np.zeros(10, dtype=np.float32)))
+    assert exc.value.status == 503 and sin.prestado == 0

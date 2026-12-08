@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../i18n'
 import { etiquetaDe } from '../state/atajosEstado'
 import EmptyState from './EmptyState.vue'
 
 const atajos = computed(() => [
-  { que: 'Buscar una sesión', tecla: etiquetaDe('buscador') },
-  { que: 'Cerrar paneles y hojas', tecla: 'Esc' },
+  { que: t('tablero.vacio.buscar'), tecla: etiquetaDe('buscador') },
+  { que: t('tablero.vacio.cerrarPaneles'), tecla: 'Esc' },
 ])
 </script>
 
 <template>
   <div class="panel-vacio">
-    <EmptyState icon="chat" title="Elegí una sesión">
-      Tocá una fila del tablero para ver su chat acá.
+    <EmptyState celda :title="t('tablero.vacio.titulo')">
+      {{ t('tablero.vacio.texto') }}
       <template #action>
-        <ul class="atajos" aria-label="Atajos">
+        <ul class="atajos" :aria-label="t('tablero.vacio.atajos')">
           <li v-for="a in atajos" :key="a.que" class="atajo">
             <span>{{ a.que }}</span>
             <kbd>{{ a.tecla }}</kbd>

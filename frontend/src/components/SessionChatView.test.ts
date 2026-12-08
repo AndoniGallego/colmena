@@ -5,13 +5,13 @@ const src = readFileSync(new URL('./SessionChatView.vue', import.meta.url).pathn
 
 describe('SessionChatView acciones de terminal', () => {
   it('muestra Abrir terminal y no Terminal ni Enfocar', () => {
-    expect(src).toContain('Abrir terminal')
+    expect(src).toContain("t('chat.abrirTerminal')")
     expect(src).not.toMatch(/>\s*Terminal\s*</)
     expect(src).not.toContain('Enfocar')
   })
 
   it('Abrir en la PC solo cuando no es desktop y hay vivo', () => {
-    expect(src).toContain('Abrir en la PC')
+    expect(src).toContain("t('chat.abrirEnPc')")
     expect(src).toMatch(/v-if="showVivo && !desktop"/)
   })
 
@@ -31,7 +31,7 @@ describe('SessionChatView atender sesión', () => {
 
 describe('SessionChatView Ir a PC', () => {
   it('tiene el botón Ir a PC solo para terminales de Colmena, deshabilitado mientras envía', () => {
-    expect(src).toContain('aria-label="Ir a PC"')
+    expect(src).toContain(`:aria-label="t('chat.irAPc')"`)
     expect(src).toContain('v-if="showIrAPc"')
     expect(src).toContain('irAPcSesion')
     expect(src).toContain('irAPcEnviando')
@@ -40,10 +40,10 @@ describe('SessionChatView Ir a PC', () => {
   it('el botón nuevo usa otro ícono que el viejo y explica que abre la notebook', () => {
     const bloque = src.slice(src.indexOf('v-if="showIrAPc"'))
     const boton = bloque.slice(0, bloque.indexOf('</button>'))
-    expect(boton).toContain('title="Abre una terminal en la notebook"')
+    expect(boton).toContain(`:title="t('chat.irAPcTitulo')"`)
     expect(boton).toContain('<Icon name="terminal"')
     expect(boton).not.toContain('name="monitor"')
-    expect(src).toMatch(/aria-label="Abrir en la PC"[\s\S]*?<Icon name="monitor"/)
+    expect(src).toMatch(/aria-label="t\('chat.abrirEnPc'\)"[\s\S]*?<Icon name="monitor"/)
   })
 
   it('el estado enviando es por sesión y el aviso de error usa el estilo de error', () => {
@@ -55,7 +55,7 @@ describe('SessionChatView Ir a PC', () => {
 describe('SessionChatView cambios', () => {
   it('tiene el botón Cambios con contador y muestra la vista en lugar del chat', () => {
     expect(src).toContain('CambiosView')
-    expect(src).toContain('aria-label="Ver cambios de la sesión"')
+    expect(src).toContain(`:aria-label="t('chat.verCambios')"`)
     expect(src).toMatch(/<CambiosView[^>]*v-if="verCambios && openSessionId"/)
     expect(src).toMatch(/class="scroll"[^>]*v-show="!verCambios"|v-show="!verCambios"[^>]*class="scroll"/)
     expect(src).toContain('cargarCambios')

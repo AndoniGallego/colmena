@@ -1,5 +1,5 @@
 #!/bin/bash
-# Hook Stop: en terminales de Colmena, pide el bloque ```estado y corrige ```opciones/```diagrama/```formulario/```plan rotos (una sola vez).
+# Hook Stop: en terminales de Colmena, pide el bloque ```estado y corrige ```opciones/```diagrama/```formulario/```plan/```pruebas/```comando/```kanban/```timeline/```grafico rotos (una sola vez).
 LIB="${BASH_SOURCE[0]%/*}/lib-bloques.sh"
 
 main() {
@@ -44,10 +44,23 @@ main() {
   read -r ok mal <<<"$(printf '%s' "$texto" | bloques_contar plan)"
   [ -n "$mal" ] || exit 0
   [ "$mal" -eq 0 ] || falta+=("plan")
+  local tipo
+  for tipo in pruebas comando kanban timeline grafico; do
+    read -r ok mal <<<"$(printf '%s' "$texto" | bloques_contar "$tipo")"
+    [ -n "$mal" ] || exit 0
+    [ "$mal" -eq 0 ] || falta+=("$tipo")
+  done
+  local detalle=() tp_
+  for tp_ in pruebas comando plan; do
+    while IFS= read -r l; do [ -n "$l" ] && detalle+=("$l"); done < <(printf '%s' "$texto" | bloques_motivos "$tp_" 2>/dev/null)
+  done
   [ "${#falta[@]}" -gt 0 ] || exit 0
 
   local lista; lista=$(IFS=,; echo "${falta[*]}"); lista=${lista//,/, }
-  jq -nc --arg l "$lista" '{decision:"block",reason:("Falta o está roto el bloque: " + $l + ". Agregá o corregí el bloque al final del mensaje, con JSON válido (reglas estado-sesion, preguntas-con-opciones, diagramas, formulario-y-plan).")}'
+  local det="" d
+  for d in "${detalle[@]}"; do det+="${det:+; }$d"; done
+  [ -z "$det" ] || det=" Detalle: $det."
+  jq -nc --arg l "$lista" --arg d "$det" '{decision:"block",reason:("Falta o está roto el bloque: " + $l + "." + $d + " Agregá o corregí el bloque al final del mensaje, con JSON válido (reglas estado-sesion, preguntas-con-opciones, skill diagramas, formulario-y-plan, informe-pruebas, comando-sesion).")}'
 }
 
 main || exit 0

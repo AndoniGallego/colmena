@@ -1,4 +1,5 @@
 import { coincide } from './teclas'
+import { t } from '../i18n'
 
 export const MAX_SECONDS = 120
 export const WARN_AT = 110
@@ -53,6 +54,7 @@ export type VozErrorKind =
   | 'modelo'
   | 'deshabilitada'
   | 'tiempo'
+  | 'subida'
   | 'red'
   | 'server'
 
@@ -62,31 +64,37 @@ export interface VozError {
   hint: string
 }
 
+/** Voz a 32 kbps: whisper la baja a 16 kHz igual, y un minuto pesa ~240 KB en vez de ~1 MB al subir por datos móviles. */
+export const VOZ_BITS_POR_SEGUNDO = 32000
+
+export function recorderOptions(mimeType: string): MediaRecorderOptions {
+  return mimeType ? { mimeType, audioBitsPerSecond: VOZ_BITS_POR_SEGUNDO } : { audioBitsPerSecond: VOZ_BITS_POR_SEGUNDO }
+}
+
 export function isIOS(ua = '', platform = '', touchPoints = 0): boolean {
   return /iPhone|iPad|iPod/.test(ua) || (platform === 'MacIntel' && touchPoints > 1)
 }
 
 export function permissionHint(ios: boolean): string {
-  return ios
-    ? 'En el iPhone: Ajustes › Apps › Safari › Micrófono, y permitilo para este sitio. Después tocá el micrófono otra vez.'
-    : 'Tocá el candado junto a la dirección, permití el micrófono para este sitio y volvé a intentar.'
+  return ios ? t('chat.voz.err.iosPermiso') : t('chat.voz.err.permisoHint')
 }
 
 export function vozError(kind: VozErrorKind, opts: { ios?: boolean; detail?: string } = {}): VozError {
   const copy: Record<VozErrorKind, [string, string]> = {
-    permiso: ['No tengo permiso para usar el micrófono.', permissionHint(!!opts.ios)],
-    'sin-microfono': ['No encontré ningún micrófono.', 'Conectá uno o revisá que el sistema lo detecte.'],
-    'mic-ocupado': ['El micrófono está en uso por otra app.', 'Cerrala o esperá a que lo suelte y probá de nuevo.'],
-    'no-soportado': ['Este navegador no puede grabar audio.', 'Probá con Chrome, Edge o Safari actualizados.'],
-    silencio: ['No se escuchó nada.', 'Acercate al micrófono y probá de nuevo.'],
-    corto: ['La grabación fue muy corta.', 'Hablá al menos un segundo antes de terminar.'],
-    ocupada: ['Todavía estoy transcribiendo otro audio.', 'Esperá unos segundos y probá de nuevo.'],
-    larga: ['El audio es demasiado largo o pesado.', 'El máximo es de 2 minutos.'],
-    modelo: ['El modelo de voz no está instalado en la notebook.', 'Hay que descargarlo una vez: uv run orquestador descargar-modelo.'],
-    deshabilitada: ['El dictado por voz está desactivado.', 'Se prende con voz_habilitada en config.toml.'],
-    tiempo: ['La transcripción tardó demasiado.', 'Probá con un audio más corto.'],
-    red: ['Se cortó la conexión con el servidor.', 'El audio no se perdió en ningún lado: grabalo de nuevo.'],
-    server: ['No pude transcribir el audio.', 'Probá de nuevo; si sigue fallando, revisá el servidor.'],
+    permiso: [t('chat.voz.err.permiso'), permissionHint(!!opts.ios)],
+    'sin-microfono': [t('chat.voz.err.sinMicrofono'), t('chat.voz.err.sinMicrofonoHint')],
+    'mic-ocupado': [t('chat.voz.err.micOcupado'), t('chat.voz.err.micOcupadoHint')],
+    'no-soportado': [t('chat.voz.err.noSoportado'), t('chat.voz.err.noSoportadoHint')],
+    silencio: [t('chat.voz.err.silencio'), t('chat.voz.err.silencioHint')],
+    corto: [t('chat.voz.err.corto'), t('chat.voz.err.cortoHint')],
+    ocupada: [t('chat.voz.err.ocupada'), t('chat.voz.err.ocupadaHint')],
+    larga: [t('chat.voz.err.larga'), t('chat.voz.err.largaHint')],
+    modelo: [t('chat.voz.err.modelo'), t('chat.voz.err.modeloHint')],
+    deshabilitada: [t('chat.voz.err.deshabilitada'), t('chat.voz.err.deshabilitadaHint')],
+    tiempo: [t('chat.voz.err.tiempo'), t('chat.voz.err.tiempoHint')],
+    subida: [t('chat.voz.err.subida'), t('chat.voz.err.subidaHint')],
+    red: [t('chat.voz.err.red'), t('chat.voz.err.redHint')],
+    server: [t('chat.voz.err.server'), t('chat.voz.err.serverHint')],
   }
   const [title, hint] = copy[kind]
   return { kind, title, hint }
@@ -105,7 +113,8 @@ export function kindFromStatus(status: number): VozErrorKind {
   if (status === 404) return 'deshabilitada'
   if (status === 413) return 'larga'
   if (status === 503) return 'modelo'
-  if (status === 504 || status === 408) return 'tiempo'
+  if (status === 504) return 'tiempo'
+  if (status === 408) return 'subida'
   return 'server'
 }
 

@@ -47,4 +47,9 @@ describe('limpieza lib', () => {
     expect(motivoRevision(prev({ error: 'Ya no está abierto' }))).toBe('Ya no está')
     expect(motivoRevision(prev())).toBe('Cambió')
   })
+  it('compares against the original Spanish when the server translated the error', () => {
+    expect(motivoRevision(prev({ error: 'It changed, check it again', errorOriginal: 'Cambió, revisalo de nuevo' }))).toBe('Cambió')
+    expect(motivoRevision(prev({ error: 'It is no longer open', errorOriginal: 'Ya no está abierto' }))).toBe('Ya no está')
+    expect(motivoRevision(prev({ error: 'Something else', errorOriginal: 'Otra cosa' }))).toBe('Something else')
+  })
 })

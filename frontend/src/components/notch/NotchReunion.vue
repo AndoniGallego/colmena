@@ -27,6 +27,8 @@ import { abrirBiblioteca, abrirColmena } from '../../state/notch'
 import { pcNudoActivo } from '../../state/app'
 import { crearPuenteReunion, esZonaArrastre } from '../../lib/reunionVuelo'
 import { avisoAchicada, horaCorta } from '../../lib/reunionBarra'
+import { t } from '../../i18n'
+import { textosVivos } from '../../lib/textosVivos'
 import NotchReunionBarra from './NotchReunionBarra.vue'
 
 /** En la ventana aparte el panel llena el alto y solo la lista scrollea; en el notch sigue fluyendo. */
@@ -98,15 +100,11 @@ const pedirAMano = computed(() => e.value.estado !== 'terminando' && (e.value.to
 const puedeTerminar = computed(() => ['escuchando', 'pausada', 'sin_pc', 'llena'].includes(e.value.estado))
 const principal = computed(() => e.value.estado === 'llena')
 
-const ETIQUETA: Record<string, string> = {
-  escuchando: 'Escuchando',
-  pausada: 'Pausada',
-  sin_pc: 'Sin la PC',
-  llena: 'Llena',
-  terminando: 'Guardando',
-  guardada: 'Guardada',
-}
-const etiqueta = computed(() => (sinSubtitulos.value ? 'Sin subtítulos' : (ETIQUETA[e.value.estado] ?? '')))
+const ESTADOS_ETIQUETADOS = ['escuchando', 'pausada', 'sin_pc', 'llena', 'terminando', 'guardada']
+const etiqueta = computed(() => {
+  if (sinSubtitulos.value) return t('notch.reunion.estado.sinSubtitulos')
+  return ESTADOS_ETIQUETADOS.includes(e.value.estado) ? t(`notch.reunion.estado.${e.value.estado}`) : ''
+})
 const claseEstado = computed(() => (sinSubtitulos.value ? 'sin_subtitulos' : e.value.estado))
 const achicadaVentana = computed(() => !!props.ventana && !!props.achicable && !!props.achicada)
 const ultima = computed(() => e.value.lineas[0] ?? null)
@@ -120,7 +118,7 @@ function verEnBiblioteca() {
   else abrirColmena()
 }
 
-const TIPO: Record<LineaReunion['tipo'], string> = { pregunta: 'Pregunta', requerimiento: 'Pedido', clave: 'Clave', manual: 'A mano', mostrar: 'Mostrame' }
+const TIPO: Record<LineaReunion['tipo'], string> = textosVivos(['pregunta', 'requerimiento', 'clave', 'manual', 'mostrar'], (k) => t(`notch.reunion.tipo.${k}`))
 
 const respondiendo = (l: LineaReunion) => l.respuesta?.estado === 'buscando' || l.respuesta?.estado === 'en_cola'
 const conAcciones = (l: LineaReunion) => l.tipo !== 'mostrar'
@@ -157,7 +155,7 @@ watch(scroller, (el) => {
 </script>
 
 <template>
-  <section class="reunion" :class="{ 'en-ventana': ventana, 'sin-marco': ventana && sinMarco }" aria-label="Reunión">
+  <section class="reunion" :class="{ 'en-ventana': ventana, 'sin-marco': ventana && sinMarco }" :aria-label="t('notch.reunion.titulo')">
     <NotchReunionBarra
       v-if="ventana"
       :estado="e.estado"
@@ -182,7 +180,7 @@ watch(scroller, (el) => {
       type="button"
       class="ultima"
       :class="{ alerta: !!alertaAchicada }"
-      aria-label="Agrandar la ventana"
+      :aria-label="t('notch.reunion.agrandarVentana')"
       @click="emit('achicar')"
     >
       <span v-if="alertaAchicada" class="ultima-texto" role="status">{{ alertaAchicada }}</span>
@@ -191,27 +189,27 @@ watch(scroller, (el) => {
         <span class="ultima-texto">{{ ultima.texto }}</span>
         <time v-if="ultima.ts" class="hora">{{ horaCorta(ultima.ts) }}</time>
       </template>
-      <span v-else class="ultima-texto vacia">Sin notas todavía</span>
+      <span v-else class="ultima-texto vacia">{{ t('notch.reunion.sinNotas') }}</span>
     </button>
     <template v-if="!achicadaVentana">
     <header v-if="!ventana" class="cab" @pointerdown="arrastrarVentana">
-      <h3>Reunión</h3>
+      <h3>{{ t('notch.reunion.titulo') }}</h3>
       <span v-if="etiqueta" class="estado" :class="`e-${sinSubtitulos ? 'sin_subtitulos' : e.estado}`" role="status">
         <span class="punto loop" aria-hidden="true" />{{ etiqueta }}
-        <b v-if="enCurso && e.topeDetecciones > 0" class="cuenta" :title="'Detecciones de esta reunión'">{{ e.detecciones }}/{{ e.topeDetecciones }}</b>
+        <b v-if="enCurso && e.topeDetecciones > 0" class="cuenta" :title="t('notch.reunion.detecciones')">{{ e.detecciones }}/{{ e.topeDetecciones }}</b>
       </span>
-      <div v-if="enCurso" class="controles" role="group" aria-label="Controles de la reunión">
-        <button v-if="e.estado === 'pausada'" type="button" class="suave ctl" @click="seguir()">Seguir</button>
-        <button v-else type="button" class="suave ctl" :disabled="e.estado !== 'escuchando'" @click="pausar()">Pausar</button>
-        <button type="button" class="terminar ctl" :class="{ principal }" :disabled="!puedeTerminar" @click="terminar()">Terminar</button>
+      <div v-if="enCurso" class="controles" role="group" :aria-label="t('notch.reunion.barra.controles')">
+        <button v-if="e.estado === 'pausada'" type="button" class="suave ctl" @click="seguir()">{{ t('notch.reunion.barra.seguir') }}</button>
+        <button v-else type="button" class="suave ctl" :disabled="e.estado !== 'escuchando'" @click="pausar()">{{ t('notch.reunion.barra.pausar') }}</button>
+        <button type="button" class="terminar ctl" :class="{ principal }" :disabled="!puedeTerminar" @click="terminar()">{{ t('notch.reunion.barra.terminar') }}</button>
       </div>
     </header>
 
     <!-- Sin reunión: elegir repos y empezar -->
     <div v-if="!enCurso && !terminada" class="elegir">
-      <p class="rotulo">Repos que mira el Copiloto</p>
-      <div class="chips" role="group" aria-label="Repos">
-        <button type="button" class="chip" :class="{ on: todos }" :aria-pressed="todos" @click="elegidos = []">Todos</button>
+      <p class="rotulo">{{ t('notch.reunion.reposMira') }}</p>
+      <div class="chips" role="group" :aria-label="t('notch.reunion.repos')">
+        <button type="button" class="chip" :class="{ on: todos }" :aria-pressed="todos" @click="elegidos = []">{{ t('notch.reunion.todos') }}</button>
         <button
           v-for="r in repos"
           :key="r.ruta"
@@ -223,49 +221,49 @@ watch(scroller, (el) => {
           @click="alternarRepo(r.ruta)"
         >{{ r.nombre }}</button>
       </div>
-      <label class="rotulo" for="reunion-tema">Tema (opcional)</label>
+      <label class="rotulo" for="reunion-tema">{{ t('notch.reunion.tema') }}</label>
       <input
         id="reunion-tema"
         v-model="tema"
         type="text"
         class="tema-campo"
         maxlength="200"
-        placeholder="De qué trata, para que el Copiloto arranque con contexto"
+        :placeholder="t('notch.reunion.temaPlaceholder')"
         enterkeyhint="go"
         autocomplete="off"
         @keydown.enter="alEnterTema"
       />
-      <p class="ayuda">Abrí Subtítulos en vivo (Win+Ctrl+L) antes de empezar.</p>
-      <button type="button" class="primario" :disabled="ocupado" @click="empezar">Escuchar</button>
+      <p class="ayuda">{{ t('notch.reunion.ayudaSubtitulos') }}</p>
+      <button type="button" class="primario" :disabled="ocupado" @click="empezar">{{ t('notch.reunion.escuchar') }}</button>
     </div>
 
     <!-- Guardada -->
     <div v-else-if="terminada" class="cierre">
-      <p class="aviso" role="status">Reunión guardada en la Biblioteca.</p>
+      <p class="aviso" role="status">{{ t('notch.reunion.guardadaEnBiblioteca') }}</p>
       <div class="acciones">
-        <button type="button" class="primario" @click="verEnBiblioteca">Ver en la Biblioteca</button>
-        <button type="button" class="suave" @click="nuevaReunion()">Empezar otra</button>
+        <button type="button" class="primario" @click="verEnBiblioteca">{{ t('notch.reunion.verEnBiblioteca') }}</button>
+        <button type="button" class="suave" @click="nuevaReunion()">{{ t('notch.reunion.empezarOtra') }}</button>
       </div>
     </div>
 
     <!-- En curso -->
     <template v-else>
       <div class="extras">
-      <p v-if="cajitaAcoplada" class="ayuda" role="status">Poné Subtítulos en "Superpuesto en la pantalla" para que no se vea al compartir</p>
-      <p v-if="sinSubtitulos" class="aviso aviso-alerta" role="status">No encuentro los subtítulos: abrilos con Win+Ctrl+L</p>
-      <p v-if="sinTexto" class="aviso aviso-alerta" role="status">Hace 2 minutos que no llega texto de los Subtítulos. Revisá que estén abiertos y mostrando lo que se dice.</p>
-      <p v-if="e.estado === 'sin_pc'" class="aviso aviso-alerta" role="status">Perdí la conexión con la PC. Si no vuelve, guardo la reunión como quedó.</p>
-      <p v-if="e.estado === 'llena'" class="aviso aviso-alerta" role="status">La charla llegó al largo máximo: tocá Terminar para guardarla.</p>
-      <p v-if="e.estado === 'terminando'" class="aviso" role="status">Guardando la reunión…</p>
-      <p v-if="e.copiloto === 'abriendo' && e.estado === 'escuchando'" class="nota">Abriendo el Copiloto…</p>
-      <p v-else-if="e.copiloto === 'sin_copiloto'" class="aviso aviso-alerta" role="status">El Copiloto no abrió: no puedo responder las preguntas.</p>
+      <p v-if="cajitaAcoplada" class="ayuda" role="status">{{ t('notch.reunion.cajitaAcoplada') }}</p>
+      <p v-if="sinSubtitulos" class="aviso aviso-alerta" role="status">{{ t('notch.reunion.alertaSinSubtitulos') }}</p>
+      <p v-if="sinTexto" class="aviso aviso-alerta" role="status">{{ t('notch.reunion.alertaSinTexto') }}</p>
+      <p v-if="e.estado === 'sin_pc'" class="aviso aviso-alerta" role="status">{{ t('notch.reunion.alertaSinPc') }}</p>
+      <p v-if="e.estado === 'llena'" class="aviso aviso-alerta" role="status">{{ t('notch.reunion.alertaLlena') }}</p>
+      <p v-if="e.estado === 'terminando'" class="aviso" role="status">{{ t('notch.reunion.guardando') }}</p>
+      <p v-if="e.copiloto === 'abriendo' && e.estado === 'escuchando'" class="nota">{{ t('notch.reunion.abriendoCopiloto') }}</p>
+      <p v-else-if="e.copiloto === 'sin_copiloto'" class="aviso aviso-alerta" role="status">{{ t('notch.reunion.sinCopiloto') }}</p>
 
       <div v-if="pedirAMano" class="tope">
         <p class="aviso" role="status">
-          <template v-if="e.soloAMano">La detección automática está apagada: preguntá a mano.</template>
-          <template v-else>Llegué al tope de detecciones de esta reunión.</template>
+          <template v-if="e.soloAMano">{{ t('notch.reunion.soloAMano') }}</template>
+          <template v-else>{{ t('notch.reunion.tope') }}</template>
         </p>
-        <button type="button" class="suave" @click="preguntarUltimo()">Preguntar por lo último</button>
+        <button type="button" class="suave" @click="preguntarUltimo()">{{ t('notch.reunion.preguntarUltimo') }}</button>
       </div>
 
       <div v-if="pcNudoActivo && puedeTerminar" class="mostrar">
@@ -275,8 +273,8 @@ watch(scroller, (el) => {
             type="text"
             class="mostrar-campo"
             maxlength="300"
-            placeholder="¿Qué querés que te muestre?"
-            aria-label="¿Qué querés que te muestre?"
+            :placeholder="t('notch.reunion.queMuestre')"
+            :aria-label="t('notch.reunion.queMuestre')"
             enterkeyhint="send"
             autocomplete="off"
             spellcheck="false"
@@ -287,18 +285,18 @@ watch(scroller, (el) => {
               <path d="M1.5 8S3.8 3.5 8 3.5 14.5 8 14.5 8 12.2 12.5 8 12.5 1.5 8 1.5 8Z" />
               <circle cx="8" cy="8" r="2" />
             </svg>
-            Mostrame
+            {{ t('notch.reunion.mostrame') }}
           </button>
         </div>
-        <p v-if="mirando !== null" class="nota mirando loop" role="status">Mirando la ventana…</p>
+        <p v-if="mirando !== null" class="nota mirando loop" role="status">{{ t('notch.reunion.mirando') }}</p>
         <p v-else-if="motivoMostrar" class="nota" role="status">{{ motivoMostrar }}</p>
       </div>
       </div>
 
       <div v-if="!e.lineas.length && ventana" class="vacio vacio-ventana" role="status">
         <span class="latido loop" :class="{ quieta: e.estado === 'pausada' }" aria-hidden="true" />
-        <p class="vacio-titulo">{{ e.estado === 'pausada' ? 'En pausa' : 'Escuchando…' }}</p>
-        <p class="vacio-texto">{{ e.estado === 'pausada' ? 'Tocá Seguir para retomar la escucha.' : 'Las preguntas aparecen acá.' }}</p>
+        <p class="vacio-titulo">{{ e.estado === 'pausada' ? t('notch.reunion.enPausa') : t('notch.reunion.escuchandoPuntos') }}</p>
+        <p class="vacio-texto">{{ e.estado === 'pausada' ? t('notch.reunion.tocaSeguir') : t('notch.reunion.preguntasAca') }}</p>
       </div>
       <div v-else-if="!e.lineas.length" class="vacio" role="status">
         <span class="onda" :class="{ quieta: e.estado === 'pausada' }" aria-hidden="true">
@@ -308,8 +306,8 @@ watch(scroller, (el) => {
             <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
           </svg>
         </span>
-        <p class="vacio-titulo">{{ e.estado === 'pausada' ? 'En pausa' : 'Escuchando' }}</p>
-        <p class="vacio-texto">{{ e.estado === 'pausada' ? 'Tocá Seguir para retomar la escucha.' : 'Las preguntas que detecte aparecen acá.' }}</p>
+        <p class="vacio-titulo">{{ e.estado === 'pausada' ? t('notch.reunion.enPausa') : t('notch.reunion.estado.escuchando') }}</p>
+        <p class="vacio-texto">{{ e.estado === 'pausada' ? t('notch.reunion.tocaSeguir') : t('notch.reunion.preguntasDetecte') }}</p>
       </div>
       <div v-else ref="scroller" class="scroll">
         <TransitionGroup name="lin" tag="ul" class="lista">
@@ -320,7 +318,7 @@ watch(scroller, (el) => {
               <time v-if="ventana && l.ts" class="hora">{{ horaCorta(l.ts) }}</time>
             </button>
             <div v-if="conAcciones(l)" class="acc-grupo">
-              <button v-if="!l.nota" type="button" class="acc" aria-label="Anotar" title="Anotar" @click.stop="anotar(l.id)">
+              <button v-if="!l.nota" type="button" class="acc" :aria-label="t('notch.reunion.anotar')" :title="t('notch.reunion.anotar')" @click.stop="anotar(l.id)">
                 <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M9.5 2.5 13.5 6.5 11 9l-.5 3.5-7-7L7 5 9.5 2.5Z" />
                   <path d="M5 11 2.5 13.5" />
@@ -329,8 +327,8 @@ watch(scroller, (el) => {
               <button
                 type="button"
                 class="acc"
-                aria-label="Descartar"
-                title="Descartar"
+                :aria-label="t('notch.reunion.descartar')"
+                :title="t('notch.reunion.descartar')"
                 :disabled="l.respuesta?.estado === 'buscando'"
                 @click.stop="descartar(l.id)"
               >
@@ -340,29 +338,29 @@ watch(scroller, (el) => {
               </button>
             </div>
             <div v-if="l.nota" class="fila-nota">
-              <p class="sello">Anotada</p>
-              <span v-if="l.memoria" class="en-memoria" role="status">En tu memoria</span>
+              <p class="sello">{{ t('notch.reunion.anotada') }}</p>
+              <span v-if="l.memoria" class="en-memoria" role="status">{{ t('notch.reunion.enMemoria') }}</span>
               <button
                 v-else-if="e.memoriaTrabajo"
                 type="button"
                 class="acc mem"
-                aria-label="Guardar en mi memoria de trabajo"
-                title="Guardar en mi memoria de trabajo"
+                :aria-label="t('notch.reunion.guardarMemoriaAria')"
+                :title="t('notch.reunion.guardarMemoriaAria')"
                 :disabled="guardandoMemoria.includes(l.id)"
                 @click.stop="guardarEnMemoria(l.id)"
               >
-                Guardar en mi memoria
+                {{ t('notch.reunion.guardarMemoria') }}
               </button>
             </div>
             <p v-if="l.respuesta && respondiendo(l)" class="resp espera loop" role="status">
-              {{ l.respuesta.estado === 'buscando' ? 'buscando…' : 'en cola…' }}
+              {{ l.respuesta.estado === 'buscando' ? t('notch.reunion.buscando') : t('notch.reunion.enCola') }}
             </p>
             <p v-else-if="l.respuesta?.estado === 'error'" class="resp mal" role="status">
-              No pude responder. Tocá la línea para probar de nuevo.
+              {{ t('notch.reunion.noPudeResponder') }}
             </p>
             <div v-else-if="l.respuesta" class="resp">
               <p class="resp-texto">{{ l.respuesta.texto }}</p>
-              <ul v-if="l.respuesta.archivos.length" class="archivos" aria-label="Archivos">
+              <ul v-if="l.respuesta.archivos.length" class="archivos" :aria-label="t('notch.reunion.archivos')">
                 <li v-for="a in l.respuesta.archivos" :key="a" class="archivo" :title="a">{{ corto(a) }}</li>
               </ul>
             </div>
@@ -612,8 +610,8 @@ button {
 }
 .primario {
   justify-self: start;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
 }
 .suave {
   justify-self: start;

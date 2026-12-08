@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { escenaDe, etiquetaDe, tituloDe } from '../lib/bloque'
 import type { Diagrama } from '../lib/diagrama'
 import type { Escena } from '../lib/escena'
@@ -231,7 +232,7 @@ const info = computed(() => {
   const a = e.aristas.find((x) => x.key === k)
   if (!a) return null
   const quien = a.de === a.a ? nombre(a.de) : `${nombre(a.de)} → ${nombre(a.a)}`
-  return { tipo: 'paso' as const, icono: '', titulo: a.titulo, chip: `Paso ${a.num} · ${quien}`, detalle: a.detalle, datos: a.datos, sub: '', enlaces: [] }
+  return { tipo: 'paso' as const, icono: '', titulo: a.titulo, chip: `${t('biblioteca.diagrama.paso', { n: a.num })} · ${quien}`, detalle: a.detalle, datos: a.datos, sub: '', enlaces: [] }
 })
 
 const usaHoja = () => !finePointer() || window.innerWidth < 640
@@ -385,16 +386,16 @@ const enRuta = computed(() => (conPasos.value && activo.value < conPasos.value.p
 const contador = computed(() => {
   const f = conPasos.value
   if (!f) return ''
-  if (activo.value >= f.pasos.length) return 'Fin'
-  return enRuta.value >= 0 ? `${enRuta.value + 1} / ${largo.value}` : `Paso ${numeroPaso(f, activo.value)}`
+  if (activo.value >= f.pasos.length) return t('biblioteca.diagrama.fin')
+  return enRuta.value >= 0 ? `${enRuta.value + 1} / ${largo.value}` : t('biblioteca.diagrama.paso', { n: numeroPaso(f, activo.value) })
 })
 const anuncio = computed(() => {
   const f = conPasos.value
   if (!f || !andando.value) return ''
-  if (activo.value >= f.pasos.length) return 'Terminó el recorrido'
+  if (activo.value >= f.pasos.length) return t('biblioteca.diagrama.termino')
   const p = f.pasos[activo.value]
-  const quien = f.tipo === 'secuencia' ? `${f.actores[p.de].nombre}${p.de === p.a ? '' : ` a ${f.actores[p.a].nombre}`}. ` : ''
-  return `Paso ${numeroPaso(f, activo.value)}. ${quien}${p.texto}. ${p.detalle}${p.decision ? ` ${p.decision.pregunta}` : ''}`
+  const quien = f.tipo === 'secuencia' ? `${p.de === p.a ? f.actores[p.de].nombre : t('biblioteca.diagrama.deA', { de: f.actores[p.de].nombre, a: f.actores[p.a].nombre })}. ` : ''
+  return `${t('biblioteca.diagrama.paso', { n: numeroPaso(f, activo.value) })}. ${quien}${p.texto}. ${p.detalle}${p.decision ? ` ${p.decision.pregunta}` : ''}`
 })
 
 function lectura(i: number) {
@@ -560,7 +561,7 @@ onBeforeUnmount(() => {
 const lista = computed(() =>
   escena.value.nodos.map((n) => {
     const sale = escena.value.aristas.filter((a) => a.de === n.key && !a.propia).map((a) => `${escena.value.nodos.find((x) => x.key === a.a)?.nombre ?? ''}${a.titulo ? ` (${a.titulo})` : ''}`)
-    return `${n.nombre}${n.tipoTexto ? `, ${n.tipoTexto.toLowerCase()}` : ''}. ${n.detalle}${sale.length ? ` Va a: ${sale.join(', ')}.` : ''}`
+    return `${n.nombre}${n.tipoTexto ? `, ${n.tipoTexto.toLowerCase()}` : ''}. ${n.detalle}${sale.length ? ` ${t('biblioteca.diagrama.vaA', { lista: sale.join(', ') })}` : ''}`
   }),
 )
 </script>
@@ -585,9 +586,9 @@ const lista = computed(() =>
             <p><span class="kind">{{ etiquetaTipo }}</span><template v-if="resumen"> · {{ resumen }}</template></p>
           </div>
           <div class="acc">
-            <button v-if="conPasos && !andando" type="button" class="rec-b" title="Recorrer paso a paso" @click="recorrer"><Icon name="play" :size="13" /><span>Recorrer</span></button>
-            <button v-if="libId" type="button" class="ib" aria-label="Abrir en Biblioteca" title="Abrir en Biblioteca" @click="abrirBiblioteca"><Icon name="library" :size="16" /></button>
-            <button type="button" class="ib" :aria-label="full ? 'Salir de pantalla completa' : 'Pantalla completa'" :title="full ? 'Salir (Esc)' : 'Pantalla completa (F)'" @click="setFull(!full)">
+            <button v-if="conPasos && !andando" type="button" class="rec-b" :title="t('biblioteca.diagrama.recorrerTip')" @click="recorrer"><Icon name="play" :size="13" /><span>{{ t('biblioteca.diagrama.recorrer') }}</span></button>
+            <button v-if="libId" type="button" class="ib" :aria-label="t('biblioteca.abrirBib')" :title="t('biblioteca.abrirBib')" @click="abrirBiblioteca"><Icon name="library" :size="16" /></button>
+            <button type="button" class="ib" :aria-label="full ? t('biblioteca.salirPantalla') : t('biblioteca.pantallaCompleta')" :title="full ? t('biblioteca.diagrama.salirTip') : t('biblioteca.pantallaCompletaTip')" @click="setFull(!full)">
               <Transition name="icon-swap" mode="out-in"><Icon :key="full ? 'shrink' : 'expand'" :name="full ? 'shrink' : 'expand'" :size="16" /></Transition>
             </button>
           </div>
@@ -619,24 +620,24 @@ const lista = computed(() =>
             </div>
             <div v-if="esperando" class="esq" data-esqueleto aria-hidden="true"><i /><i /><i /></div>
             <button v-if="cortado" type="button" class="ver-entero" data-ver-entero @click="setFull(true)">
-              <Icon name="expand" :size="14" /> Ver entero
+              <Icon name="expand" :size="14" /> {{ t('biblioteca.diagrama.verEntero') }}
             </button>
             <div v-if="full" class="zoom">
-              <button type="button" class="ib" aria-label="Alejar" title="Alejar (−)" @click="zoomEn(0.8)"><Icon name="minus" :size="16" /></button>
-              <button type="button" class="pct mono" title="Encajar (0)" @click="encajar(true)">{{ Math.round(vista.z * 100) }}%</button>
-              <button type="button" class="ib" aria-label="Acercar" title="Acercar (+)" @click="zoomEn(1.25)"><Icon name="plus" :size="16" /></button>
+              <button type="button" class="ib" :aria-label="t('biblioteca.diagrama.alejar')" :title="t('biblioteca.diagrama.alejarTip')" @click="zoomEn(0.8)"><Icon name="minus" :size="16" /></button>
+              <button type="button" class="pct mono" :title="t('biblioteca.diagrama.encajarTip')" @click="encajar(true)">{{ Math.round(vista.z * 100) }}%</button>
+              <button type="button" class="ib" :aria-label="t('biblioteca.diagrama.acercar')" :title="t('biblioteca.diagrama.acercarTip')" @click="zoomEn(1.25)"><Icon name="plus" :size="16" /></button>
             </div>
           </div>
 
           <div v-if="andando && conPasos" class="walk">
             <div class="ctl">
-              <button type="button" class="ib" aria-label="Paso anterior" title="Anterior (←)" :disabled="trail.length < 2 && activo < conPasos.pasos.length" @click="anterior"><Icon name="prev" :size="16" /></button>
-              <button type="button" class="play" :aria-label="playing ? 'Pausar' : 'Reproducir'" :title="playing ? 'Pausar (Espacio)' : 'Reproducir (Espacio)'" @click="alternar">
+              <button type="button" class="ib" :aria-label="t('biblioteca.diagrama.pasoAnterior')" :title="t('biblioteca.diagrama.anteriorTip')" :disabled="trail.length < 2 && activo < conPasos.pasos.length" @click="anterior"><Icon name="prev" :size="16" /></button>
+              <button type="button" class="play" :aria-label="playing ? t('biblioteca.diagrama.pausar') : t('biblioteca.diagrama.reproducir')" :title="playing ? t('biblioteca.diagrama.pausarTip') : t('biblioteca.diagrama.reproducirTip')" @click="alternar">
                 <Transition name="icon-swap" mode="out-in"><Icon :key="playing ? 'pause' : 'play'" :name="playing ? 'pause' : 'play'" :size="17" /></Transition>
               </button>
-              <button type="button" class="ib" aria-label="Paso siguiente" title="Siguiente (→)" :disabled="activo >= conPasos.pasos.length" @click="siguiente"><Icon name="next" :size="16" /></button>
+              <button type="button" class="ib" :aria-label="t('biblioteca.diagrama.pasoSiguiente')" :title="t('biblioteca.diagrama.siguienteTip')" :disabled="activo >= conPasos.pasos.length" @click="siguiente"><Icon name="next" :size="16" /></button>
               <span class="cnt mono">{{ contador }}</span>
-              <button type="button" class="salir" title="Ver el diagrama completo (Esc)" @click="salirRecorrido">Ver todo</button>
+              <button type="button" class="salir" :title="t('biblioteca.diagrama.verTodoTip')" @click="salirRecorrido">{{ t('biblioteca.diagrama.verTodo') }}</button>
             </div>
             <PasosRecuadro ref="recuadro" :diagrama="conPasos" :activo="activo" :playing="playing" @elegir="elegirRama" @reiniciar="reiniciar(true)" />
           </div>
@@ -645,7 +646,7 @@ const lista = computed(() =>
         <ul v-if="notas.length && !mini && !andando" class="notas">
           <li v-for="(n, i) in notas" :key="i">{{ n }}</li>
         </ul>
-        <button v-if="chico" type="button" class="ampliar" @click="setFull(true)"><Icon name="expand" :size="13" /> Ampliar para leer mejor</button>
+        <button v-if="chico" type="button" class="ampliar" @click="setFull(true)"><Icon name="expand" :size="13" /> {{ t('biblioteca.diagrama.ampliar') }}</button>
 
         <Transition name="pop">
           <div v-if="info && pop && !hoja" ref="popEl" class="pop" role="dialog" :aria-label="info.titulo" :style="{ left: `${pop.left}px`, top: `${pop.top}px`, width: `${pop.w}px` }" @pointerdown.stop>
@@ -656,7 +657,7 @@ const lista = computed(() =>
                   <span v-if="info.chip" class="det-chip">{{ info.chip }}</span>
                   <b>{{ info.titulo }}</b>
                 </div>
-                <button type="button" class="ib sm" aria-label="Cerrar" @click="cerrarDetalle"><Icon name="close" :size="14" /></button>
+                <button type="button" class="ib sm" :aria-label="t('comun.cerrar')" @click="cerrarDetalle"><Icon name="close" :size="14" /></button>
               </div>
               <p v-if="info.sub" class="det-sub mono">{{ info.sub }}</p>
               <p v-if="info.detalle" class="det-tx">{{ info.detalle }}</p>
@@ -674,10 +675,10 @@ const lista = computed(() =>
         </Transition>
 
         <p class="sr" aria-live="polite">{{ anuncio }}</p>
-        <ol v-if="!mini" class="sr" :aria-label="`Contenido del ${etiquetaTipo.toLowerCase()}`">
+        <ol v-if="!mini" class="sr" :aria-label="t('biblioteca.diagrama.contenido', { tipo: etiquetaTipo.toLowerCase() })">
           <template v-if="conPasos">
             <li v-for="(p, i) in conPasos.pasos" :key="i">
-              <template v-if="conPasos.tipo === 'secuencia'">{{ conPasos.actores[p.de].nombre }}{{ p.de === p.a ? '' : ` a ${conPasos.actores[p.a].nombre}` }}: </template>{{ p.texto }}. {{ p.detalle }} {{ p.decision ? p.decision.pregunta : '' }}
+              <template v-if="conPasos.tipo === 'secuencia'">{{ conPasos.actores[p.de].nombre }}{{ p.de === p.a ? '' : ` ${t('biblioteca.diagrama.aActor', { a: conPasos.actores[p.a].nombre })}` }}: </template>{{ p.texto }}. {{ p.detalle }} {{ p.decision ? p.decision.pregunta : '' }}
             </li>
           </template>
           <li v-for="(t, i) in conPasos ? [] : lista" v-else :key="`n${i}`">{{ t }}</li>
@@ -697,11 +698,11 @@ const lista = computed(() =>
                   <span v-if="info.chip" class="det-chip">{{ info.chip }}</span>
                   <b>{{ info.titulo }}</b>
                 </div>
-                <button type="button" class="ib" aria-label="Cerrar" @click="cerrarDetalle"><Icon name="close" :size="16" /></button>
+                <button type="button" class="ib" :aria-label="t('comun.cerrar')" @click="cerrarDetalle"><Icon name="close" :size="16" /></button>
               </div>
               <p v-if="info.sub" class="det-sub mono">{{ info.sub }}</p>
               <p v-if="info.detalle" class="det-tx">{{ info.detalle }}</p>
-              <p v-else-if="!info.enlaces.length" class="det-tx muted">Sin más detalle.</p>
+              <p v-else-if="!info.enlaces.length" class="det-tx muted">{{ t('biblioteca.diagrama.sinDetalle') }}</p>
               <p v-if="info.datos" class="det-datos mono">{{ info.datos }}</p>
               <ul v-if="info.enlaces.length" class="det-en">
                 <li v-for="(l, i) in info.enlaces" :key="i">
@@ -790,7 +791,7 @@ const lista = computed(() =>
 }
 .ttl p {
   margin: 3px 0 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.45;
   color: var(--text-3);
   overflow-wrap: anywhere;
@@ -869,7 +870,7 @@ const lista = computed(() =>
     height: 30px;
   }
   .ttl h3 {
-    font-size: 15px;
+    font-size: var(--t-base);
     line-height: 1.2;
     text-wrap: balance;
   }
@@ -991,8 +992,8 @@ const lista = computed(() =>
   height: 40px;
   margin: 0 2px;
   border-radius: var(--r-lg);
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: 0 10px 26px -12px var(--accent);
   transition: scale 0.35s var(--spring);
 }
@@ -1001,7 +1002,7 @@ const lista = computed(() =>
 }
 .cnt {
   margin-left: 6px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1046,7 +1047,7 @@ const lista = computed(() =>
   width: 5px;
   height: 5px;
   border-radius: var(--r-circulo);
-  background: var(--accent);
+  background: var(--accent-marca);
   opacity: 0.7;
 }
 .ampliar {
@@ -1057,7 +1058,7 @@ const lista = computed(() =>
   height: 32px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
@@ -1123,19 +1124,19 @@ const lista = computed(() =>
   overflow-wrap: anywhere;
 }
 .det-tt b {
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 .det-sub {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .det-tx {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.5;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -1147,7 +1148,7 @@ const lista = computed(() =>
   margin: 0;
   padding: 8px 10px;
   border-radius: var(--r-md);
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-2);
   background: var(--code-bg);
   overflow-wrap: anywhere;
@@ -1168,7 +1169,7 @@ const lista = computed(() =>
   padding: 6px 6px;
   border-radius: var(--r-md);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.4;
   color: var(--text-2);
 }
@@ -1186,7 +1187,7 @@ const lista = computed(() =>
   height: 20px;
   padding: 0 4px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 700;
   color: var(--text-3);
   background: var(--surface-2);
@@ -1207,7 +1208,7 @@ const lista = computed(() =>
 .velo {
   position: fixed;
   inset: 0;
-  z-index: 400;
+  z-index: var(--z-flotante);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1233,14 +1234,14 @@ const lista = computed(() =>
   width: 38px;
   height: 4px;
   margin-left: -19px;
-  border-radius: var(--r-99);
+  border-radius: var(--r-pill);
   background: var(--line-2);
 }
 .hoja .det-tt b {
   font-size: 17px;
 }
 .hoja .det-tx {
-  font-size: 15px;
+  font-size: var(--t-base);
 }
 .hoja-enter-active,
 .hoja-leave-active {
@@ -1283,7 +1284,7 @@ const lista = computed(() =>
 .dc.full {
   position: fixed;
   inset: 0;
-  z-index: 300;
+  z-index: calc(var(--z-flotante) - 100);
   margin: 0;
   padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   border: 0;
@@ -1341,7 +1342,7 @@ const lista = computed(() =>
   min-width: 52px;
   height: 36px;
   border-radius: var(--r-md);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;

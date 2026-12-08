@@ -250,7 +250,7 @@ def _pila_entrada(modo: str, cfg, *, hardening: bool) -> Callable:
         wrapped = auth.IpRealMiddleware(wrapped, cabecera=a.cabecera_ip)
         wrapped = HostPermitidoMiddleware(wrapped, hosts=hosts)
         if hardening:
-            from orquestador.app import SecurityMiddleware
+            from orquestador.middlewares import SecurityMiddleware
 
             wrapped = SecurityMiddleware(wrapped, csp=build_csp(cfg.viewer_origin))
         return wrapped

@@ -1,10 +1,12 @@
+import { t as tr } from '../i18n'
 import { reactive, ref, shallowRef } from 'vue'
-import { ApiError, type Api, type Digest, type Guardado, type PedidoPermiso, type PedidoPestanaEstado, type SessionEvent } from '../api/types'
+import { ApiError, type Api, type Digest, type Guardado, type PedidoPermiso, type PermisosAjustes, type PedidoPestanaEstado, type SessionEvent } from '../api/types'
 import type { ClaudeUso } from '../lib/usoClaude'
 import { boardReducer, initialBoardState, type BoardAction, type BoardState } from './boardReducer'
+import { armarArbol } from '../lib/arbolHijas'
 import { findFirst, trackAttention, type AttentionKind } from '../lib/order'
 import { noteBuild } from './update'
-import { SE_CORTO, detalleApi, mensajeError } from '../lib/errores'
+import { seCorto, detalleApi, mensajeError } from '../lib/errores'
 import { desktop } from '../lib/viewport'
 import { manejarAbrirTerminalSse } from './abrirTerminalSse'
 
@@ -40,6 +42,9 @@ export interface Enganches {
   cargarNotas(): void
   onPermisos(pedidos: PedidoPermiso[]): void
   onNudo(orden: unknown, device: string): void
+  onNavegador(orden: unknown, device: string): void
+  onAtajosPcPedido(pedido: unknown, device: string): void
+  onAtajosPc(data: unknown): void
   onReunion(evento: string, data: unknown, device: string): void
   onGuia(data: unknown, device: string): void
   onPcListo(device: string): void
@@ -59,7 +64,7 @@ export const auth = ref<AuthState>('checking')
 export const boardState = shallowRef<BoardState>(initialBoardState())
 let transitionTimer: ReturnType<typeof setTimeout> | undefined
 function dispatch(action: BoardAction) {
-  if (action.type === 'board') trackAttention(action.board.workspaces)
+  if (action.type === 'board') trackAttention(armarArbol(action.board.workspaces).workspaces)
   boardState.value = boardReducer(boardState.value, action)
   if (action.type === 'board' && Object.keys(boardState.value.transitions).length) {
     clearTimeout(transitionTimer)
@@ -76,9 +81,12 @@ let libraryEventN = 0
 /** Último aviso nuevo anunciado por el servidor: el historial de avisos se refresca. */
 export const avisoEvent = shallowRef<{ id: number; n: number } | null>(null)
 let avisoEventN = 0
+export const pedidosResueltosEvent = shallowRef(0)
 export const pedidoPestanaEvent = shallowRef<{ id: string; estado: PedidoPestanaEstado; n: number } | null>(null)
 let pedidoPestanaEventN = 0
 /** Otro dispositivo marcó avisos: cerrar tags y refrescar el contador. */
+export const permisosAjustesEvent = shallowRef<{ ajustes: PermisosAjustes; n: number } | null>(null)
+let permisosAjustesEventN = 0
 export const avisosLeidosEvent = shallowRef<{ tags: string[]; n: number } | null>(null)
 let avisosLeidosEventN = 0
 /** Otro dispositivo cambió el orden manual del tablero. */
@@ -88,6 +96,8 @@ export const ordenPestanasEvent = shallowRef<{ grupo: string; orden: string[]; n
 let ordenPestanasEventN = 0
 export const plegadasEvent = shallowRef<{ plegadas: string[]; n: number } | null>(null)
 let plegadasEventN = 0
+export const desplegadasEvent = shallowRef<{ desplegadas: string[]; n: number } | null>(null)
+let desplegadasEventN = 0
 export const silenciadasEvent = shallowRef<{ silenciadas: string[]; n: number } | null>(null)
 let silenciadasEventN = 0
 /** El servidor terminó un refresco de MRs: la sección vuelve a pedir la lista. */
@@ -103,18 +113,24 @@ function startBoard() {
     onLibrary: (ids) => (libraryEvent.value = { ids, n: ++libraryEventN }),
     onBuild: noteBuild,
     onAviso: (id) => (avisoEvent.value = { id, n: ++avisoEventN }),
+    onPedidosResueltos: () => (pedidosResueltosEvent.value += 1),
     onPedidoPestana: (e) => (pedidoPestanaEvent.value = { ...e, n: ++pedidoPestanaEventN }),
     onAvisosLeidos: (tags) => (avisosLeidosEvent.value = { tags, n: ++avisosLeidosEventN }),
     onOrdenTablero: (orden) => (ordenTableroEvent.value = { orden, n: ++ordenTableroEventN }),
     onOrdenPestanas: (e) => (ordenPestanasEvent.value = { ...e, n: ++ordenPestanasEventN }),
     onPlegadas: (plegadas) => (plegadasEvent.value = { plegadas, n: ++plegadasEventN }),
+    onDesplegadas: (desplegadas) => (desplegadasEvent.value = { desplegadas, n: ++desplegadasEventN }),
     onSilenciadas: (silenciadas) => (silenciadasEvent.value = { silenciadas, n: ++silenciadasEventN }),
     onMrs: (version) => (mrsEvent.value = version),
     onNotas: (d) => enganches.onNotas?.(d),
     onDespertadores: () => void import('./despertadores').then((m) => m.onDespertadoresEvent()).catch(() => undefined),
     onPermisos: (pedidos: PedidoPermiso[]) => enganches.onPermisos?.(pedidos),
+    onPermisosAjustes: (ajustes) => (permisosAjustesEvent.value = { ajustes, n: ++permisosAjustesEventN }),
     onGuardado: (g) => (guardados[g.id] = g),
     onNudo: (orden, device) => enganches.onNudo?.(orden, device),
+    onNavegador: (orden, device) => enganches.onNavegador?.(orden, device),
+    onAtajosPcPedido: (pedido, device) => enganches.onAtajosPcPedido?.(pedido, device),
+    onAtajosPc: (data) => enganches.onAtajosPc?.(data),
     onReunion: (evento, data, device) => enganches.onReunion?.(evento, data, device),
     onGuia: (data, device) => enganches.onGuia?.(data, device),
     onPcListo: (device) => enganches.onPcListo?.(device),
@@ -125,6 +141,7 @@ function startBoard() {
   }, {
     presencia: arranqueOpts.presencia !== false,
     pcNudo: arranqueOpts.pcNudo === true,
+    vistaReunion: arranqueOpts.vistaReunion === true,
     escritorio: () => desktop.value,
   })
 }
@@ -162,7 +179,7 @@ export async function loadDigest(sessionId: string, force = false) {
     digests[sessionId] = {
       loading: false,
       data: cur?.data ?? null,
-      error: e instanceof ApiError && e.status === 404 ? 'No encontré el transcript de esta sesión' : 'No pude leer la sesión',
+      error: e instanceof ApiError && e.status === 404 ? tr('compartido.app.transcript') : tr('compartido.app.leerSesion'),
       fetchedAt: 0,
     }
   }
@@ -232,13 +249,15 @@ export async function stopSession(paneId: string): Promise<boolean> {
     setTimeout(() => delete stopOk[paneId], 1200)
     return true
   } catch (e) {
-    if (!(e instanceof ApiError && e.status === 401)) stopErr[paneId] = e instanceof ApiError ? e.message : mensajeError(e, SE_CORTO)
+    if (!(e instanceof ApiError && e.status === 401)) stopErr[paneId] = e instanceof ApiError ? e.message : mensajeError(e, seCorto())
     return false
   } finally {
     delete stopping[paneId]
   }
 }
 
+export const getPermisosAjustes: Api['getPermisosAjustes'] = () => api.getPermisosAjustes()
+export const setPermisosAjustes: Api['setPermisosAjustes'] = (desdeApp, pin) => api.setPermisosAjustes(desdeApp, pin)
 export const registroPermisos = () => api.getPermisosRegistro()
 
 export const previewClose: Api['previewClose'] = (...args) => api.previewClose(...args)
@@ -258,6 +277,7 @@ export const getTranscript: Api['getTranscript'] = (...args) => api.getTranscrip
 export const getSubagentes: Api['getSubagentes'] = (...args) => api.getSubagentes(...args)
 export const uploadFile: Api['uploadFile'] = (...args) => api.uploadFile(...args)
 export const getVozEstado: Api['getVozEstado'] = () => api.getVozEstado()
+export const getVideoEstado: Api['getVideoEstado'] = (id, signal) => api.getVideoEstado(id, signal)
 export const transcribirVoz: Api['transcribirVoz'] = (...args) => api.transcribirVoz(...args)
 export const getOrdenTablero: Api['getOrdenTablero'] = () => api.getOrdenTablero()
 export const getAtajos: Api['getAtajos'] = () => api.getAtajos()
@@ -265,12 +285,16 @@ export const setAtajos: Api['setAtajos'] = (atajos) => api.setAtajos(atajos)
 export const setOrdenTablero: Api['setOrdenTablero'] = (orden) => api.setOrdenTablero(orden)
 export const setOrdenPestanas: Api['setOrdenPestanas'] = (grupo, orden) => api.setOrdenPestanas(grupo, orden)
 export const setPlegadas: Api['setPlegadas'] = (plegadas) => api.setPlegadas(plegadas)
+export const setDesplegadas: Api['setDesplegadas'] = (desplegadas) => api.setDesplegadas(desplegadas)
 export const setSilencio: Api['setSilencio'] = (sid, on) => api.setSilencio(sid, on)
 export const irAPc: Api['irAPc'] = (sid) => api.irAPc(sid)
+export const pasarAModoAuto: Api['pasarAModoAuto'] = (sid, pin) => api.pasarAModoAuto(sid, pin)
 export const accionGuardado: Api['accionGuardado'] = (loteId, accion) => api.accionGuardado(loteId, accion)
 export const marcarAvisosDe: Api['marcarAvisosDe'] = (...args) => api.marcarAvisosDe(...args)
 export const getAvisos: Api['getAvisos'] = (...args) => api.getAvisos(...args)
 export const getPedidosPestana: Api['getPedidosPestana'] = () => api.getPedidosPestana()
+export const descartarPedidoResuelto: Api['descartarPedidoResuelto'] = (id) => api.descartarPedidoResuelto(id)
+export const getPedidosResueltos: Api['getPedidosResueltos'] = () => api.getPedidosResueltos()
 export const abrirPedidoPestana: Api['abrirPedidoPestana'] = (id, opciones) => api.abrirPedidoPestana(id, opciones)
 export const vistaCierrePedido: Api['vistaCierrePedido'] = (id) => api.vistaCierrePedido(id)
 export const rechazarPedidoPestana: Api['rechazarPedidoPestana'] = (id) => api.rechazarPedidoPestana(id)
@@ -334,7 +358,7 @@ export async function revokeAllSessions(): Promise<boolean> {
     await api.revokeAll()
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 401)) {
-      revokeSessionsErr.value = 'No pude cerrar las sesiones'
+      revokeSessionsErr.value = tr('compartido.app.cerrarSesiones')
       return false
     }
   }

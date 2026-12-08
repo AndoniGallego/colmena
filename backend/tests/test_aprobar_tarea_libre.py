@@ -35,7 +35,7 @@ def test_aprobar_crea_la_copia_en_default_con_la_rama_de_la_tarjeta(apagada_app)
     body = nueva.await_args[0][1]
     assert body.rama == p["tarea"]["rama"] and body.base == "defecto" and body.base_pane is None
     assert body.ticket is None and body.tarea == "hacé algo" and body.nombre == "Aux" and body.repo == "/tmp"
-    assert nueva.await_args.kwargs == {"permiso": "default", "nota_ajena": True, "copia_de": None}
+    assert nueva.await_args.kwargs == {"permiso": None, "nota_ajena": True, "copia_de": None}
     assert app.state.pedidos_pestana.get(p["id"])["estado"] == "abierto"
 
 

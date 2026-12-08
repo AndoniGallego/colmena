@@ -1,4 +1,5 @@
 use crate::config::Accion;
+use crate::textos::{texto, texto_con, Idioma};
 
 /// Resultado de intentar cambiar el atajo global de una acción.
 #[derive(Debug, PartialEq, Eq)]
@@ -27,21 +28,31 @@ pub fn linea_bandeja(accion: Accion, atajo: &str) -> String {
 
 /// Aviso de la bandeja cuando el atajo guardado no se pudo registrar.
 pub fn aviso_ocupado(accion: Accion) -> String {
-    format!("El atajo de {} lo usa otro programa", accion.nombre())
+    crate::textos::t_con("atajo.ocupado", &[accion.nombre()])
 }
 
 /// Tooltip de la bandeja: aviso de atajo ocupado, estado del nudo y reunión, juntos.
 pub fn tooltip_bandeja(aviso_atajo: Option<&str>, nudo_prendido: bool, escuchando: bool, esperan: u32) -> Option<String> {
+    tooltip_bandeja_en(aviso_atajo, nudo_prendido, escuchando, esperan, crate::textos::idioma_actual())
+}
+
+pub fn tooltip_bandeja_en(
+    aviso_atajo: Option<&str>,
+    nudo_prendido: bool,
+    escuchando: bool,
+    esperan: u32,
+    idioma: Idioma,
+) -> Option<String> {
     let esperan = match esperan {
         0 => None,
-        1 => Some("1 sesión te espera".to_string()),
-        n => Some(format!("{n} sesiones te esperan")),
+        1 => Some(texto("tooltip.espera_1", idioma).to_string()),
+        n => Some(texto_con("tooltip.espera_n", idioma, &[&n.to_string()])),
     };
     let lineas: Vec<&str> = [
         aviso_atajo,
         esperan.as_deref(),
-        nudo_prendido.then_some("Colmena · nudo prendido"),
-        escuchando.then_some("Colmena · escuchando reunión"),
+        nudo_prendido.then_some(texto("tooltip.nudo", idioma)),
+        escuchando.then_some(texto("tooltip.reunion", idioma)),
     ]
     .into_iter()
     .flatten()
@@ -54,11 +65,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tooltip_en_ingles() {
+        assert_eq!(
+            tooltip_bandeja_en(None, true, true, 2, Idioma::En).as_deref(),
+            Some("2 sessions are waiting for you\nColmena · Dance on\nColmena · listening to a meeting")
+        );
+        assert_eq!(
+            tooltip_bandeja_en(None, false, false, 1, Idioma::En).as_deref(),
+            Some("1 session is waiting for you")
+        );
+    }
+
+    #[test]
     fn tooltip_combina_aviso_y_nudo() {
         assert_eq!(tooltip_bandeja(None, false, false, 0), None);
         assert_eq!(tooltip_bandeja(Some("A"), false, false, 0).as_deref(), Some("A"));
-        assert_eq!(tooltip_bandeja(None, true, false, 0).as_deref(), Some("Colmena · nudo prendido"));
-        assert_eq!(tooltip_bandeja(Some("A"), true, false, 0).as_deref(), Some("A\nColmena · nudo prendido"));
+        assert_eq!(tooltip_bandeja(None, true, false, 0).as_deref(), Some("Colmena · Danza prendida"));
+        assert_eq!(tooltip_bandeja(Some("A"), true, false, 0).as_deref(), Some("A\nColmena · Danza prendida"));
     }
 
     #[test]
@@ -66,7 +89,7 @@ mod tests {
         assert_eq!(tooltip_bandeja(None, false, true, 0).as_deref(), Some("Colmena · escuchando reunión"));
         assert_eq!(
             tooltip_bandeja(None, true, true, 0).as_deref(),
-            Some("Colmena · nudo prendido\nColmena · escuchando reunión")
+            Some("Colmena · Danza prendida\nColmena · escuchando reunión")
         );
         assert_eq!(tooltip_bandeja(None, false, false, 0), None);
     }
@@ -78,7 +101,7 @@ mod tests {
         assert_eq!(tooltip_bandeja(None, false, false, 12).as_deref(), Some("12 sesiones te esperan"));
         assert_eq!(
             tooltip_bandeja(Some("A"), true, false, 2).as_deref(),
-            Some("A\n2 sesiones te esperan\nColmena · nudo prendido")
+            Some("A\n2 sesiones te esperan\nColmena · Danza prendida")
         );
     }
 
@@ -86,8 +109,8 @@ mod tests {
     fn textos_de_la_bandeja() {
         assert_eq!(linea_bandeja(Accion::Notas, "Ctrl+Alt+N"), "Notas: Ctrl+Alt+N");
         assert_eq!(linea_bandeja(Accion::Colmena, "Ctrl+Alt+C"), "Colmena: Ctrl+Alt+C");
-        assert_eq!(linea_bandeja(Accion::Guia, "Ctrl+Alt+V"), "Guía: Ctrl+Alt+V");
-        assert_eq!(aviso_ocupado(Accion::Notch), "El atajo de Notch lo usa otro programa");
+        assert_eq!(linea_bandeja(Accion::Guia, "Ctrl+Alt+V"), "Exploradora: Ctrl+Alt+V");
+        assert_eq!(aviso_ocupado(Accion::Notch), "El atajo de Piquera lo usa otro programa");
     }
 
     #[test]

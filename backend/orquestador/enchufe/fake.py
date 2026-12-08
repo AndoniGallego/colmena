@@ -153,6 +153,9 @@ class FakeTerminales:
             raise NoDisponible("retoma con resume no disponible en adaptador herdr")
         self._exigir_sesion(sesion_id)
 
+    async def subir_a_auto(self, sesion_id: str) -> None:
+        self._registrar("subir_a_auto", sesion_id)
+
     async def renombrar(self, objetivo_id: str, nombre: str) -> None:
         self._registrar("renombrar", objetivo_id, nombre)
         tipo = tipo_de_id(objetivo_id)

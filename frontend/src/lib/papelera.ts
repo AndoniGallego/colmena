@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import type { ItemIndice, ItemPapelera } from '../api/indiceApi'
+import { t } from '../i18n'
 
 /** Textos de la papelera de Cambios y la confirmación de dos pasos de Descartar. */
 
@@ -8,29 +9,29 @@ export type { ItemPapelera }
 const nombre = (p: string) => p.split('/').pop() || p
 
 export function textoDescarte(items: ItemIndice[]): string {
-  if (items.length !== 1) return `Descarté ${items.length} archivos`
+  if (items.length !== 1) return t('cambios.lib.descarteArchivos', { n: items.length })
   const [it] = items
   const n = it.hunks?.length ?? 0
-  if (!n) return `Descarté ${nombre(it.path)}`
-  return `Descarté ${n === 1 ? 'una parte' : `${n} partes`} de ${nombre(it.path)}`
+  if (!n) return t('cambios.lib.descarteUno', { nombre: nombre(it.path) })
+  return t('cambios.lib.descartePartes', { n, nombre: nombre(it.path) }, n)
 }
 
 export function tituloEntrada(e: { rutas: string[]; items: ItemPapelera[] }): string {
-  if (!e.rutas.length) return '(sin archivos)'
-  if (e.rutas.length > 1) return `${e.rutas[0]} y ${e.rutas.length - 1} más`
+  if (!e.rutas.length) return t('cambios.lib.sinArchivos')
+  if (e.rutas.length > 1) return t('cambios.lib.yMas', { ruta: e.rutas[0], n: e.rutas.length - 1 })
   const n = e.items.find((i) => i.path === e.rutas[0])?.hunks ?? 0
   if (!n) return e.rutas[0]
-  return `${n === 1 ? 'Una parte' : `${n} partes`} de ${e.rutas[0]}`
+  return t('cambios.lib.partesDe', { n, ruta: e.rutas[0] }, n)
 }
 
 /** `ts` en segundos (como lo guarda el servidor), `ahora` en milisegundos. */
 export function cuandoFue(ts: number, ahora: number): string {
   const s = Math.max(0, ahora / 1000 - ts)
-  if (s < 60) return 'recién'
-  if (s < 3600) return `hace ${Math.floor(s / 60)} min`
-  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`
+  if (s < 60) return t('cambios.lib.recien')
+  if (s < 3600) return t('cambios.lib.haceMin', { n: Math.floor(s / 60) })
+  if (s < 86400) return t('cambios.lib.haceH', { n: Math.floor(s / 3600) })
   const d = Math.floor(s / 86400)
-  return `hace ${d} ${d === 1 ? 'día' : 'días'}`
+  return t('cambios.lib.haceDias', { n: d }, d)
 }
 
 /** Primer toque arma (por clave), el segundo confirma. Se desarma solo al rato o con `cancelar`. */

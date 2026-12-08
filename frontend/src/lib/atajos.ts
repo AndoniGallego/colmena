@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 export interface Atajo {
   /** Si se puede cambiar: el id con el que se guarda (ver lib/teclas.ts). */
   id?: string
@@ -6,76 +8,85 @@ export interface Atajo {
   tambien?: string[]
   /** Ctrl en Windows y Linux, ⌘ en Mac. */
   mod?: boolean
+  /** Identificador estable del grupo (el texto visible sale de `grupo`). */
+  gid: string
   que: string
   donde: string
   grupo: string
 }
 
-const TODA = 'En toda la app'
-const ESCRIBIR = 'Al escribirle a una sesión'
-const PREGUNTA = 'En Te pregunta'
-const CAMBIOS = 'En Cambios'
-const TERMINAL = 'En Nueva terminal'
-const BIBLIOTECA = 'En la Biblioteca'
-const WINDOWS = 'En la app de Windows'
-const DIAGRAMA = 'En un diagrama'
+type Base = Pick<Atajo, 'id' | 'teclas' | 'tambien' | 'mod'>
+
+/** Los textos son getters: se resuelven al leerlos, así siguen el idioma activo. */
+const fila = (gid: string, donde: string, clave: string, base: Base): Atajo => ({
+  ...base,
+  gid,
+  get grupo() {
+    return t(`secciones.atajos.donde.${gid}`)
+  },
+  get que() {
+    return t(`secciones.atajos.que.${clave}`)
+  },
+  get donde() {
+    return t(`secciones.atajos.donde.${donde}`)
+  },
+})
 
 export const ATAJOS: Atajo[] = [
-  { grupo: TODA, id: 'buscador', teclas: ['Ctrl', 'K'], mod: true, que: 'Abrir el buscador', donde: 'En toda la app' },
-  { grupo: TODA, teclas: ['Alt', '1', '–', '9'], que: 'Abrir la sesión 1 a 9 de la tarjeta abierta', donde: 'En toda la app, con teclado' },
-  { grupo: TODA, teclas: ['Alt', 'Shift', '1', '–', '9'], que: 'Abrir la tarjeta 1 a 9 del tablero', donde: 'En toda la app, con teclado' },
-  { grupo: TODA, id: 'proxima-espera', teclas: ['Alt', '0'], que: 'Abrir la próxima sesión que espera', donde: 'En toda la app, con teclado' },
-  { grupo: TODA, teclas: ['Esc'], que: 'Cerrar paneles y hojas', donde: 'En toda la app' },
-  { grupo: TODA, teclas: ['↑'], tambien: ['↓'], que: 'Moverte entre los resultados', donde: 'Con el buscador abierto' },
-  { grupo: TODA, teclas: ['Enter'], que: 'Abrir el resultado elegido', donde: 'Con el buscador abierto' },
-  { grupo: TODA, teclas: ['Tab'], que: 'Saltar al grupo siguiente (con Shift, al anterior)', donde: 'Con el buscador abierto' },
-
-  { grupo: ESCRIBIR, teclas: ['Enter'], que: 'Mandar el mensaje', donde: 'Al escribirle a una sesión, con teclado' },
-  { grupo: ESCRIBIR, teclas: ['Shift', 'Enter'], que: 'Salto de línea', donde: 'Al escribirle a una sesión' },
-  { grupo: ESCRIBIR, id: 'dictar', teclas: ['Ctrl', 'Shift', 'Espacio'], mod: true, que: 'Dictar por voz (y terminar el dictado)', donde: 'Al escribirle a una sesión' },
-  { grupo: ESCRIBIR, teclas: ['Esc'], que: 'Cancelar el dictado', donde: 'Mientras dictás' },
-
-  { grupo: PREGUNTA, teclas: ['Enter'], que: 'Confirmar la respuesta', donde: 'En Te pregunta' },
-  { grupo: PREGUNTA, teclas: ['←'], tambien: ['Retroceso'], que: 'Volver a la pregunta anterior', donde: 'En Te pregunta' },
-  { grupo: PREGUNTA, teclas: ['→'], que: 'Pasar a la pregunta siguiente', donde: 'En Te pregunta' },
-  { grupo: PREGUNTA, teclas: ['1', '–', '6'], que: 'Elegir esa opción', donde: 'En Te pregunta' },
-  { grupo: PREGUNTA, id: 'minimizar-preguntas', teclas: ['M'], que: 'Minimizar las preguntas', donde: 'En Te pregunta' },
-  { grupo: PREGUNTA, teclas: ['Esc'], que: 'Cerrar las preguntas', donde: 'En Te pregunta' },
-
-  { grupo: CAMBIOS, teclas: ['J'], tambien: ['↓'], que: 'Pasar al cambio siguiente', donde: 'En Cambios' },
-  { grupo: CAMBIOS, teclas: ['K'], tambien: ['↑'], que: 'Pasar al cambio anterior', donde: 'En Cambios' },
-  { grupo: CAMBIOS, id: 'comentar', teclas: ['Ctrl', 'Enter'], mod: true, que: 'Agregar el comentario', donde: 'Al comentar un cambio' },
-
-  { grupo: TERMINAL, id: 'crear-terminal', teclas: ['Ctrl', 'Enter'], mod: true, que: 'Crear la terminal', donde: 'En Nueva terminal' },
-
-  { grupo: BIBLIOTECA, teclas: ['/'], que: 'Buscar', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['J'], tambien: ['↓'], que: 'Mover la selección hacia abajo (K o ↑, hacia arriba; H L o ← →, a los costados)', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['Enter'], que: 'Abrir el archivo', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['Espacio'], que: 'Vista rápida', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['['], tambien: [']'], que: 'Archivo anterior / siguiente', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['F'], que: 'Pantalla completa', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['G'], que: 'Pasar de grilla a lista', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['1', '–', '9'], que: 'Filtrar por tipo de archivo', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['O'], que: 'Abrir en claude.ai', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['S'], que: 'Ir a la sesión del archivo', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['C'], que: 'Copiar la ruta', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['R'], que: 'Recargar el visor', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['Supr'], que: 'Quitar de la Biblioteca (pide confirmación)', donde: 'En la Biblioteca' },
-  { grupo: BIBLIOTECA, teclas: ['?'], que: 'Ver esta lista de teclas', donde: 'En la Biblioteca' },
-
-  { grupo: DIAGRAMA, teclas: ['F'], que: 'Pantalla completa', donde: 'En un diagrama' },
-  { grupo: DIAGRAMA, teclas: ['+'], tambien: ['-'], que: 'Acercar / alejar (0 lo encaja)', donde: 'En un diagrama a pantalla completa' },
-  { grupo: DIAGRAMA, teclas: ['←'], tambien: ['→'], que: 'Pasar al elemento anterior / siguiente', donde: 'En un diagrama' },
-
-  { grupo: WINDOWS, teclas: [], que: 'Los atajos de la app de Windows se cambian desde el ícono de Colmena junto al reloj → Atajos → Cambiar atajos…', donde: 'En la app de Windows' },
+  fila('toda', 'toda', 'buscador', { id: 'buscador', teclas: ['Ctrl', 'K'], mod: true }),
+  fila('toda', 'todaTeclado', 'sesionN', { teclas: ['Alt', '1', '–', '9'] }),
+  fila('toda', 'todaTeclado', 'tarjetaN', { teclas: ['Alt', 'Shift', '1', '–', '9'] }),
+  fila('toda', 'todaTeclado', 'proximaEspera', { id: 'proxima-espera', teclas: ['Alt', '0'] }),
+  fila('toda', 'toda', 'esc', { teclas: ['Esc'] }),
+  fila('toda', 'buscador', 'moverResultados', { teclas: ['↑'], tambien: ['↓'] }),
+  fila('toda', 'buscador', 'abrirResultado', { teclas: ['Enter'] }),
+  fila('toda', 'buscador', 'grupoSiguiente', { teclas: ['Tab'] }),
+  fila('escribir', 'escribirTeclado', 'mandar', { teclas: ['Enter'] }),
+  fila('escribir', 'escribir', 'saltoLinea', { teclas: ['Shift', 'Enter'] }),
+  fila('escribir', 'escribir', 'dictar', { id: 'dictar', teclas: ['Ctrl', 'Shift', 'Espacio'], mod: true }),
+  fila('escribir', 'dictando', 'cancelarDictado', { teclas: ['Esc'] }),
+  fila('pregunta', 'pregunta', 'confirmar', { teclas: ['Enter'] }),
+  fila('pregunta', 'pregunta', 'anterior', { teclas: ['←'], tambien: ['Retroceso'] }),
+  fila('pregunta', 'pregunta', 'siguiente', { teclas: ['→'] }),
+  fila('pregunta', 'pregunta', 'opcion', { teclas: ['1', '–', '6'] }),
+  fila('pregunta', 'pregunta', 'minimizar', { id: 'minimizar-preguntas', teclas: ['M'] }),
+  fila('pregunta', 'pregunta', 'cerrarPreguntas', { teclas: ['Esc'] }),
+  fila('cambios', 'cambios', 'cambioSiguiente', { teclas: ['J'], tambien: ['↓'] }),
+  fila('cambios', 'cambios', 'cambioAnterior', { teclas: ['K'], tambien: ['↑'] }),
+  fila('cambios', 'comentar', 'comentar', { id: 'comentar', teclas: ['Ctrl', 'Enter'], mod: true }),
+  fila('terminal', 'terminal', 'crearTerminal', { id: 'crear-terminal', teclas: ['Ctrl', 'Enter'], mod: true }),
+  fila('biblioteca', 'biblioteca', 'buscar', { teclas: ['/'] }),
+  fila('biblioteca', 'biblioteca', 'mover', { teclas: ['J'], tambien: ['↓'] }),
+  fila('biblioteca', 'biblioteca', 'abrirArchivo', { teclas: ['Enter'] }),
+  fila('biblioteca', 'biblioteca', 'vistaRapida', { teclas: ['Espacio'] }),
+  fila('biblioteca', 'biblioteca', 'archivoSig', { teclas: ['['], tambien: [']'] }),
+  fila('biblioteca', 'biblioteca', 'pantallaCompleta', { teclas: ['F'] }),
+  fila('biblioteca', 'biblioteca', 'grillaLista', { teclas: ['G'] }),
+  fila('biblioteca', 'biblioteca', 'filtrarTipo', { teclas: ['1', '–', '9'] }),
+  fila('biblioteca', 'biblioteca', 'abrirClaudeAi', { teclas: ['O'] }),
+  fila('biblioteca', 'biblioteca', 'irSesion', { teclas: ['S'] }),
+  fila('biblioteca', 'biblioteca', 'copiarRuta', { teclas: ['C'] }),
+  fila('biblioteca', 'biblioteca', 'recargar', { teclas: ['R'] }),
+  fila('biblioteca', 'biblioteca', 'quitar', { teclas: ['Supr'] }),
+  fila('biblioteca', 'biblioteca', 'verTeclas', { teclas: ['?'] }),
+  fila('diagrama', 'diagrama', 'diagPantalla', { teclas: ['F'] }),
+  fila('diagrama', 'diagramaFull', 'zoom', { teclas: ['+'], tambien: ['-'] }),
+  fila('diagrama', 'diagrama', 'elemento', { teclas: ['←'], tambien: ['→'] }),
 ]
 
 export function gruposDeAtajos(lista: Atajo[] = ATAJOS): { grupo: string; items: Atajo[] }[] {
-  const out: { grupo: string; items: Atajo[] }[] = []
+  const out: { gid: string; grupo: string; items: Atajo[] }[] = []
   for (const a of lista) {
-    const g = out.find((x) => x.grupo === a.grupo)
+    const g = out.find((x) => x.gid === a.gid)
     if (g) g.items.push(a)
-    else out.push({ grupo: a.grupo, items: [a] })
+    else
+      out.push({
+        gid: a.gid,
+        get grupo() {
+          return a.grupo
+        },
+        items: [a],
+      })
   }
   return out
 }

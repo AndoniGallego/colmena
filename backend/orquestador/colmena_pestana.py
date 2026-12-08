@@ -104,10 +104,12 @@ def _norm_pestanas(data: dict, carpeta_def: str) -> list[dict] | None:
 MAX_TERMINAL = 64
 DESTINOS_CERRAR = ("terminal", "sesion", "pestana", "tarjeta")
 MAX_PEDIDO_CURSOR = 4000
+IAS_OBRERA = ("cursor", "codex", "gemini", "claude")
 
 
 def _pedido_cursor(data: dict) -> dict | None:
-    """{"accion":"cursor","carpeta","nombre","pedido",["modelo"]}: un trabajador Cursor que Ando aprueba."""
+    """{"accion":"cursor","carpeta","nombre","pedido",["modelo"],["ia"]}: una Obrera de fondo (Cursor, Codex, Gemini
+    o Claude; `ia` fuera de esa lista no forma pedido) que Ando aprueba."""
     carpeta = data.get("carpeta")
     if not isinstance(carpeta, str) or not carpeta.strip():
         return None
@@ -124,6 +126,10 @@ def _pedido_cursor(data: dict) -> dict | None:
         if not modelo_valido(modelo):
             return None
         out["modelo"] = modelo
+    if "ia" in data:
+        if data["ia"] not in IAS_OBRERA:
+            return None
+        out["ia"] = data["ia"]
     return out
 
 

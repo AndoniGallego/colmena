@@ -9,7 +9,8 @@ from orquestador.enchufe.herdr import HerdrClient
 
 RAIZ = Path(__file__).resolve().parents[1] / "orquestador"
 # instalador.py solo usa which("herdr") para escribir la unit systemd, no habla con Herdr.
-PENDIENTES = frozenset({"instalador.py"})
+# requisitos.py solo mira si está (which y --version) y ofrece su instalador oficial.
+PENDIENTES = frozenset({"instalador.py", "requisitos.py"})
 
 
 def test_nada_fuera_del_enchufe_toca_herdr():

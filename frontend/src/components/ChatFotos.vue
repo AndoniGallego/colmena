@@ -4,6 +4,7 @@ import type { TranscriptFoto } from '../api/types'
 import { gridLayout, overlayExtra } from '../lib/chatFotos'
 import { gsap, isSoft, useGsap } from '../motion'
 import { cachedLibItem, fresh } from '../state/biblioteca'
+import { t } from '../i18n'
 import FotoCarrusel from './FotoCarrusel.vue'
 
 const props = defineProps<{ fotos: TranscriptFoto[]; quiet?: boolean }>()
@@ -36,8 +37,8 @@ function openAt(i: number, el: HTMLElement) {
 
 function altFor(i: number) {
   const n = props.fotos.length
-  if (n === 1) return 'Captura de la sesión'
-  return `Captura ${i + 1} de ${n}`
+  if (n === 1) return t('chat.fotos.capturaSesion')
+  return t('chat.fotos.capturaN', { i: i + 1, n })
 }
 
 onMounted(() => {
@@ -49,7 +50,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div ref="root" class="fotos" :class="{ single }" role="group" aria-label="Capturas">
+  <div ref="root" class="fotos" :class="{ single }" role="group" :aria-label="t('chat.fotos.capturas')">
     <button
       v-for="cell in cells"
       :key="cell.index"

@@ -48,8 +48,8 @@ import os
 import subprocess
 from pathlib import Path
 
-from orquestador.nueva_tarea import (base_por_defecto, crear_worktree, es_raiz_repo, quitar_recien_creado,
-                                     ruta_libre, validar_rama)
+from orquestador.nueva_tarea import (base_por_defecto, copia_de_rama, crear_worktree, crear_worktree_rama,
+                                     es_raiz_repo, quitar_recien_creado, ruta_libre, validar_rama)
 from orquestador.dominio import TraspasoError
 
 
@@ -437,3 +437,74 @@ def test_nueva_tarea_con_permiso_arranca_en_ese_modo(app, cfg, repo, mux_enchufe
     out = asyncio.run(app.state.tacciones.nueva_tarea(tacc.Ctx(), body, permiso="default"))
     assert out["rama"]
     assert [c[-1] for c in g.calls_of("arrancar_claude")] == ["default"]
+
+
+def _con_remoto_y_rama(repo, tmp_path, rama="feature/mr"):
+    """El repo con un origin bare local (sin red) que tiene una rama que el repo todavía no bajó."""
+    bare = tmp_path / "remoto.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(repo), str(bare))
+    _git(repo, "remote", "add", "origin", str(bare))
+    otro = tmp_path / "otro"
+    _git(tmp_path, "clone", "-q", str(bare), str(otro))
+    _git(otro, "checkout", "-q", "-b", rama)
+    (otro / "b.txt").write_text("b")
+    _git(otro, "add", ".")
+    _git(otro, "commit", "-q", "-m", "del mr")
+    _git(otro, "push", "-q", "origin", rama)
+    return _git(otro, "rev-parse", "HEAD")
+
+
+def test_rama_nueva_crea_worktree_con_tracking(repo, tmp_path):
+    head = _con_remoto_y_rama(repo, tmp_path)
+    assert copia_de_rama(str(repo), "feature/mr") == {"base": "origin/feature/mr"}
+    ruta = str(repo.parent / "proy-mr")
+    crear_worktree_rama(str(repo), "feature/mr", ruta)
+    assert _git(ruta, "rev-parse", "--abbrev-ref", "HEAD") == "feature/mr"
+    assert _git(ruta, "rev-parse", "HEAD") == head == _git(repo, "rev-parse", "origin/feature/mr")
+    assert _git(ruta, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/feature/mr"
+
+
+def test_rama_ya_en_copia_reusa_carpeta(repo, tmp_path):
+    _con_remoto_y_rama(repo, tmp_path)
+    copia_de_rama(str(repo), "feature/mr")
+    ruta = str(repo.parent / "proy-mr")
+    crear_worktree_rama(str(repo), "feature/mr", ruta)
+    antes = _git(repo, "worktree", "list", "--porcelain")
+    assert copia_de_rama(str(repo), "feature/mr") == {"carpeta": os.path.realpath(ruta)}
+    assert _git(repo, "worktree", "list", "--porcelain") == antes
+
+
+def test_copia_de_rama_invalida_400(repo):
+    with pytest.raises(TraspasoError) as e:
+        copia_de_rama(str(repo), "feature/x;rm")
+    assert e.value.status == 400
+
+
+def _rama_local_vieja(repo, tmp_path, rama="feature/mr"):
+    """Rama local atrasada: apunta a un commit viejo y origin/<rama> avanzó."""
+    head = _con_remoto_y_rama(repo, tmp_path, rama)
+    _git(repo, "fetch", "-q", "origin")
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "branch", rama, base)
+    return head, base
+
+
+def test_rama_local_vieja_se_adelanta_a_origin(repo, tmp_path):
+    head, base = _rama_local_vieja(repo, tmp_path)
+    copia_de_rama(str(repo), "feature/mr")
+    ruta = str(repo.parent / "proy-mr")
+    crear_worktree_rama(str(repo), "feature/mr", ruta)
+    assert _git(ruta, "rev-parse", "HEAD") == head
+
+
+def test_rama_local_divergida_queda_como_esta(repo, tmp_path):
+    head, base = _rama_local_vieja(repo, tmp_path)
+    _git(repo, "checkout", "-q", "feature/mr")
+    (repo / "local.txt").write_text("l")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "local")
+    _git(repo, "checkout", "-q", "-")
+    local = _git(repo, "rev-parse", "feature/mr")
+    ruta = str(repo.parent / "proy-mr")
+    crear_worktree_rama(str(repo), "feature/mr", ruta)
+    assert _git(ruta, "rev-parse", "HEAD") == local != head

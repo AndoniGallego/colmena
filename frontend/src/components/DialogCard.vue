@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { DialogChoice } from '../api/types'
-import { answered, canApprove, CHOICE_LABEL, dialogChanged, huellaOf, MAX_OTRO, needsPin, otroProblem, screenText, seleccionComplete, toolTitle } from '../lib/dialogo'
+import { answered, canApprove, dialogChanged, huellaOf, MAX_OTRO, needsPin, otroProblem, screenText, seleccionComplete } from '../lib/dialogo'
 import { shortPath } from '../lib/transcript'
+import { t } from '../i18n'
 import { boardState } from '../state/app'
 import PedidoCard from './PedidoCard.vue'
 import { answerPermiso, answerPregunta, askPin, decidirPedido, dlg, loadDialog, resetDialog } from '../state/dialogo'
@@ -66,9 +67,12 @@ function choose(c: DialogChoice) {
   if (needsPin(c)) return askPin(c)
   void answerPermiso(c)
 }
+const choiceLabel = (c: DialogChoice) => t(`tarjetas.dialogo.choice.${c}`)
+const toolTitulo = (p: { herramienta: string }) =>
+  t(`tarjetas.dialogo.quiere.${p.herramienta === 'Bash' ? 'comando' : p.herramienta === 'Write' ? 'crear' : 'editar'}`)
 const label = (c: DialogChoice, base: string) => {
   if (pending.value !== c || !busy.value) return base
-  return dlg.phase === 'verifying' ? 'Verificando…' : 'Enviando…'
+  return dlg.phase === 'verifying' ? t('tarjetas.dialogo.verificando') : t('tarjetas.dialogo.enviando')
 }
 
 // ---------- question ----------
@@ -82,7 +86,13 @@ const many = computed(() => qs.value.length > 1)
 const summary = computed(() => many.value && step.value >= qs.value.length)
 const cur = computed(() => qs.value[Math.min(step.value, qs.value.length - 1)])
 const picksOf = (i: number) => picks.value[i] ?? []
-const problem = computed(() => (other.value && text.value ? otroProblem(text.value) : null))
+const problem = computed(() => {
+  if (!other.value || !text.value || !otroProblem(text.value)) return null
+  const tt = text.value.trim()
+  if (!tt) return t('tarjetas.dialogo.escribiRespuesta')
+  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(tt)) return t('tarjetas.dialogo.sinControl')
+  return t('tarjetas.dialogo.maximo', { max: MAX_OTRO, van: tt.length })
+})
 const stepReady = computed(() => (other.value ? !!text.value.trim() && !otroProblem(text.value) : !!cur.value && answered(cur.value, picks.value[step.value])))
 const ready = computed(() => (many.value ? (summary.value ? !!pregunta.value && seleccionComplete(pregunta.value, picks.value) : stepReady.value) : stepReady.value))
 const answerOf = (i: number) => picksOf(i).map((n) => qs.value[i].opciones[n].label).join(', ')
@@ -172,7 +182,7 @@ watch(
 
 <template>
   <Transition :css="false" appear @enter="onEnter" @leave="onLeave">
-    <section v-if="show" ref="card" class="dc" :data-kind="view?.tipo" :data-done="done" aria-label="Pedido de Claude Code" data-dialog>
+    <section v-if="show" ref="card" class="dc" :data-kind="view?.tipo" :data-done="done" :aria-label="t('tarjetas.dialogo.aria')" data-dialog>
       <div class="stagger">
         <!-- pedido de permiso (ganchos) -->
         <PedidoCard
@@ -190,50 +200,50 @@ watch(
         <!-- permission -->
         <template v-else-if="permiso">
           <div class="top">
-            <span class="kicker">Permiso</span>
+            <span class="kicker">{{ t('tarjetas.dialogo.permiso') }}</span>
             <span class="tool mono">{{ permiso.herramienta }}</span>
-            <span v-if="done" class="stamp mono"><Icon name="check" :size="12" /> Respondido</span>
+            <span v-if="done" class="stamp mono"><Icon name="check" :size="12" /> {{ t('tarjetas.dialogo.respondido') }}</span>
           </div>
-          <h2 class="title">{{ toolTitle(permiso) }}</h2>
+          <h2 class="title">{{ toolTitulo(permiso) }}</h2>
           <p v-if="permiso.descripcion" class="desc">{{ permiso.descripcion }}</p>
-          <p v-if="where" class="file mono" :title="permiso.archivo">{{ where }}<span v-if="permiso.replace_all"> · todas las apariciones</span></p>
+          <p v-if="where" class="file mono" :title="permiso.archivo">{{ where }}<span v-if="permiso.replace_all"> · {{ t('tarjetas.dialogo.todas') }}</span></p>
           <pre v-if="permiso.detalle" class="code mono" tabindex="0">{{ permiso.detalle }}</pre>
-          <p v-if="!permiso.completo" class="warn" role="alert"><Icon name="warn" :size="14" /> <span>Es demasiado largo para revisarlo acá. Miralo en la terminal antes de aprobar.</span></p>
+          <p v-if="!permiso.completo" class="warn" role="alert"><Icon name="warn" :size="14" /> <span>{{ t('tarjetas.dialogo.largo') }}</span></p>
 
           <div class="actions">
             <button v-if="has('si')" type="button" class="btn primary" :class="{ busy: busy && pending === 'si' }" :disabled="!can('si')" :aria-busy="busy && pending === 'si'" @click="choose('si')">
-              <span v-if="busy && pending === 'si'" class="spin" aria-hidden="true" />{{ label('si', CHOICE_LABEL.si) }}
+              <span v-if="busy && pending === 'si'" class="spin" aria-hidden="true" />{{ label('si', choiceLabel('si')) }}
             </button>
             <button v-if="has('no')" type="button" class="btn ghost" :class="{ busy: busy && pending === 'no' }" :disabled="!can('no')" @click="choose('no')">
-              <span v-if="busy && pending === 'no'" class="spin" aria-hidden="true" />{{ label('no', CHOICE_LABEL.no) }}
+              <span v-if="busy && pending === 'no'" class="spin" aria-hidden="true" />{{ label('no', choiceLabel('no')) }}
             </button>
             <button v-if="has('si_siempre')" type="button" class="btn always" :disabled="!can('si_siempre')" @click="choose('si_siempre')">
-              <Icon name="lock" :size="13" /> {{ CHOICE_LABEL.si_siempre }}
+              <Icon name="lock" :size="13" /> {{ choiceLabel('si_siempre') }}
             </button>
           </div>
-          <p v-if="has('si_siempre') && rule" class="rule mono">Guarda la regla <b>{{ rule }}</b></p>
+          <p v-if="has('si_siempre') && rule" class="rule mono">{{ t('tarjetas.dialogo.guardaRegla') }} <b>{{ rule }}</b></p>
           <div v-if="has('si_auto') || has('si_ediciones')" class="actions">
             <button v-if="has('si_auto')" type="button" class="btn mode" :disabled="!can('si_auto')" @click="choose('si_auto')">
-              <Icon name="warn" :size="14" /> {{ CHOICE_LABEL.si_auto }}
+              <Icon name="warn" :size="14" /> {{ choiceLabel('si_auto') }}
             </button>
             <button v-if="has('si_ediciones')" type="button" class="btn mode" :disabled="!can('si_ediciones')" @click="choose('si_ediciones')">
-              <Icon name="warn" :size="14" /> {{ CHOICE_LABEL.si_ediciones }}
+              <Icon name="warn" :size="14" /> {{ choiceLabel('si_ediciones') }}
             </button>
           </div>
-          <p v-if="has('si_auto') || has('si_ediciones')" class="foot">Pide el PIN: la sesión deja de preguntarte por {{ has('si_auto') ? 'comandos' : 'ediciones' }}.</p>
-          <p v-if="permiso.mas_en_terminal" class="foot">Hay más opciones en la terminal.</p>
+          <p v-if="has('si_auto') || has('si_ediciones')" class="foot">{{ t('tarjetas.dialogo.pinModo', { que: has('si_auto') ? t('tarjetas.dialogo.comandos') : t('tarjetas.dialogo.ediciones') }) }}</p>
+          <p v-if="permiso.mas_en_terminal" class="foot">{{ t('tarjetas.dialogo.masTerminal') }}</p>
         </template>
 
         <!-- question -->
         <template v-else-if="pregunta && cur">
           <div class="top">
-            <span class="kicker">Pregunta</span>
-            <span v-if="many" class="tool mono">{{ summary ? 'Revisá' : `${step + 1} de ${qs.length}` }}</span>
+            <span class="kicker">{{ t('tarjetas.dialogo.pregunta') }}</span>
+            <span v-if="many" class="tool mono">{{ summary ? t('tarjetas.dialogo.revisa') : t('tarjetas.dialogo.pasoDe', { n: step + 1, total: qs.length }) }}</span>
             <span v-else-if="cur.header" class="tool mono">{{ cur.header }}</span>
-            <span v-if="done" class="stamp mono"><Icon name="check" :size="12" /> Respondido</span>
+            <span v-if="done" class="stamp mono"><Icon name="check" :size="12" /> {{ t('tarjetas.dialogo.respondido') }}</span>
           </div>
           <template v-if="summary">
-            <h2 class="title">Tus respuestas</h2>
+            <h2 class="title">{{ t('tarjetas.dialogo.tusRespuestas') }}</h2>
             <ul class="review">
               <li v-for="(q, i) in qs" :key="i">
                 <button type="button" class="rev" :disabled="busy || done" @click="go(i)">
@@ -246,7 +256,7 @@ watch(
           <template v-else>
             <p v-if="many && cur.header" class="hdr mono">{{ cur.header }}</p>
             <h2 class="title">{{ cur.texto }}</h2>
-            <p v-if="cur.multi" class="hint">Podés elegir más de una.</p>
+            <p v-if="cur.multi" class="hint">{{ t('tarjetas.dialogo.variasOpciones') }}</p>
             <div class="choices" :role="cur.multi ? 'group' : 'radiogroup'" :aria-label="cur.texto">
               <button
                 v-for="(o, i) in cur.opciones"
@@ -264,37 +274,37 @@ watch(
               </button>
               <button v-if="cur.otro" type="button" class="choice" role="radio" :aria-checked="other" :disabled="busy || done" @click="pickOther">
                 <i class="dot" aria-hidden="true" />
-                <span class="ctext"><span class="clabel">Otra respuesta</span></span>
+                <span class="ctext"><span class="clabel">{{ t('tarjetas.dialogo.otra') }}</span></span>
               </button>
             </div>
             <div v-if="other" class="otro">
-              <textarea ref="input" v-model="text" rows="2" :maxlength="MAX_OTRO + 50" placeholder="Escribí tu respuesta" aria-label="Otra respuesta" :disabled="busy || done" @keydown.enter.prevent="sendPregunta" />
+              <textarea ref="input" v-model="text" rows="2" :maxlength="MAX_OTRO + 50" :placeholder="t('tarjetas.dialogo.escribiTuRespuesta')" :aria-label="t('tarjetas.dialogo.otra')" :disabled="busy || done" @keydown.enter.prevent="sendPregunta" />
               <p class="count mono" :class="{ over: text.trim().length > MAX_OTRO }">{{ text.trim().length }}/{{ MAX_OTRO }}</p>
               <p v-if="problem" class="warn" role="alert"><Icon name="warn" :size="14" /> <span>{{ problem }}</span></p>
             </div>
           </template>
           <div class="actions">
-            <button v-if="many && step > 0" type="button" class="btn ghost" :disabled="busy || done" @click="go(step - 1)">Volver</button>
+            <button v-if="many && step > 0" type="button" class="btn ghost" :disabled="busy || done" @click="go(step - 1)">{{ t('tarjetas.dialogo.volver') }}</button>
             <button type="button" class="btn primary" :class="{ busy }" :disabled="!ready || busy || done || changed" :aria-busy="busy" @click="sendPregunta">
-              <span v-if="busy" class="spin" aria-hidden="true" />{{ busy ? (dlg.phase === 'verifying' ? 'Verificando…' : 'Enviando…') : many && !summary ? (step === qs.length - 1 ? 'Revisar' : 'Siguiente') : 'Enviar respuesta' }}
+              <span v-if="busy" class="spin" aria-hidden="true" />{{ busy ? (dlg.phase === 'verifying' ? t('tarjetas.dialogo.verificando') : t('tarjetas.dialogo.enviando')) : many && !summary ? (step === qs.length - 1 ? t('tarjetas.dialogo.revisar') : t('tarjetas.dialogo.siguiente')) : t('tarjetas.dialogo.enviarRespuesta') }}
             </button>
           </div>
-          <p class="foot">{{ many || cur.multi ? 'Se manda todo junto al final.' : 'Hay más opciones en la terminal.' }}</p>
+          <p class="foot">{{ many || cur.multi ? t('tarjetas.dialogo.todoJunto') : t('tarjetas.dialogo.masTerminal') }}</p>
         </template>
 
         <!-- unknown -->
         <template v-else-if="view?.tipo === 'desconocido'">
-          <div class="top"><span class="kicker">Sin reconocer</span></div>
-          <h2 class="title">Claude espera algo que no sé mostrarte</h2>
-          <p class="desc">{{ vivo ? 'Abrí la terminal para verlo y responderlo. Desde acá no mando nada que no entienda.' : 'Respondelo en la terminal. Desde acá no mando nada que no entienda.' }}</p>
+          <div class="top"><span class="kicker">{{ t('tarjetas.dialogo.sinReconocer') }}</span></div>
+          <h2 class="title">{{ t('tarjetas.dialogo.noSeMostrar') }}</h2>
+          <p class="desc">{{ vivo ? t('tarjetas.dialogo.descVivo') : t('tarjetas.dialogo.descNoVivo') }}</p>
           <div class="actions">
-            <button type="button" class="btn ghost" :aria-expanded="screenOpen" @click="screenOpen = !screenOpen">{{ screenOpen ? 'Ocultar pantalla' : 'Ver pantalla' }}</button>
-            <button v-if="vivo" type="button" class="btn primary" @click="emit('vivo')"><Icon name="terminal" :size="14" /> Abrir terminal</button>
+            <button type="button" class="btn ghost" :aria-expanded="screenOpen" @click="screenOpen = !screenOpen">{{ screenOpen ? t('tarjetas.dialogo.ocultarPantalla') : t('tarjetas.dialogo.verPantalla') }}</button>
+            <button v-if="vivo" type="button" class="btn primary" @click="emit('vivo')"><Icon name="terminal" :size="14" /> {{ t('tarjetas.dialogo.abrirTerminal') }}</button>
           </div>
-          <pre v-if="screenOpen" class="code screen mono">{{ pantalla || '(vacía)' }}</pre>
+          <pre v-if="screenOpen" class="code screen mono">{{ pantalla || t('tarjetas.dialogo.vacia') }}</pre>
         </template>
 
-        <p v-if="changed" class="warn" data-kind="stale" role="alert"><Icon name="warn" :size="14" /> <span>El diálogo cambió</span></p>
+        <p v-if="changed" class="warn" data-kind="stale" role="alert"><Icon name="warn" :size="14" /> <span>{{ t('tarjetas.dialogo.cambio') }}</span></p>
         <p v-if="dlg.notice" class="warn" :data-kind="dlg.noticeKind" role="alert">
           <Icon name="warn" :size="14" /> <span>{{ dlg.notice }}</span>
         </p>
@@ -340,7 +350,7 @@ watch(
   color: var(--text-3);
 }
 .tool {
-  font-size: 11px;
+  font-size: var(--t-xs);
   padding: 2px 7px;
   border-radius: var(--r-xs);
   color: var(--text-3);
@@ -369,14 +379,14 @@ watch(
 }
 .desc {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.5;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
 .file {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
@@ -408,7 +418,7 @@ watch(
   margin: 0;
   padding: 9px 12px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.4;
   color: var(--st-blocked);
   background: var(--st-blocked-soft);
@@ -438,7 +448,7 @@ watch(
   height: 46px;
   padding: 0 16px;
   border-radius: var(--r-12);
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 620;
   transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s;
 }
@@ -449,8 +459,9 @@ watch(
   opacity: 0.85;
 }
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
+  box-shadow: var(--sombra-aro-fill);
 }
 .primary:hover:not(:disabled) {
   box-shadow: 0 0 0 4px var(--accent-soft, transparent), 0 8px 26px -10px var(--accent);
@@ -490,7 +501,7 @@ watch(
 .rule,
 .foot {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   line-height: 1.45;
   color: var(--text-3);
   overflow-wrap: anywhere;
@@ -548,11 +559,11 @@ watch(
   box-shadow: inset 0 0 0 1.5px var(--accent), inset 0 0 0 5px var(--accent);
 }
 .hdr {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .hint {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-3);
 }
 .review {
@@ -573,12 +584,12 @@ watch(
   box-shadow: var(--sombra-aro-2);
 }
 .rq {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
 .ra {
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -589,13 +600,13 @@ watch(
   min-width: 0;
 }
 .clabel {
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 .cdesc {
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.4;
   color: var(--text-3);
   overflow-wrap: anywhere;
@@ -624,7 +635,7 @@ watch(
 }
 .count {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--t-xs);
   text-align: right;
   color: var(--text-4);
 }

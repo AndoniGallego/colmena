@@ -22,10 +22,8 @@ describe('ATAJOS', () => {
     expect(k?.mod).toBe(true)
   })
 
-  it('la app de Windows tiene una sola línea que manda al ícono junto al reloj', () => {
-    const w = ATAJOS.filter((x) => x.grupo === 'En la app de Windows')
-    expect(w).toHaveLength(1)
-    expect(w[0].que).toContain('Atajos → Cambiar atajos…')
+  it('los atajos de la app de Windows no están acá: los muestra AtajosPcSection con lo que informa la PC', () => {
+    expect(ATAJOS.filter((x) => x.gid === 'windows')).toHaveLength(0)
   })
 
   it('los editables tienen id conocido', () => {

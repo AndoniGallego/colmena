@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { computed, ref, watch } from 'vue'
 import { ApiError } from '../api/types'
 import {
@@ -5,10 +6,12 @@ import {
   ordenPestanasEvent,
   ordenTableroEvent,
   plegadasEvent,
+  desplegadasEvent,
   silenciadasEvent,
   setOrdenPestanas as putOrdenPestanas,
   setOrdenTablero as putOrden,
   setPlegadas as putPlegadas,
+  setDesplegadas as putDesplegadas,
   setSilencio as putSilencio,
   getOrdenTablero,
 } from './app'
@@ -18,6 +21,8 @@ export const plegadasError = ref('')
 export const ordenGuardado = ref<string[]>([])
 export const ordenPestanasGuardado = ref<Record<string, string[]>>({})
 export const plegadasGuardado = ref<string[]>([])
+export const desplegadasGuardado = ref<string[]>([])
+export const desplegadasError = ref('')
 export const silenciadasGuardado = ref<string[]>([])
 export const silencioError = ref<{ sid: string; texto: string } | null>(null)
 
@@ -38,6 +43,7 @@ export async function cargarOrdenTablero(): Promise<void> {
     ordenGuardado.value = data.orden
     ordenPestanasGuardado.value = { ...data.pestanas }
     plegadasGuardado.value = [...data.plegadas]
+    desplegadasGuardado.value = [...(data.desplegadas ?? [])]
     silenciadasGuardado.value = [...(data.silenciadas ?? [])]
   } catch {
     /* se reintenta al reconectar */
@@ -52,7 +58,7 @@ export async function guardarOrden(orden: string[]): Promise<void> {
     await putOrden(orden)
   } catch (e) {
     ordenGuardado.value = prev
-    if (!(e instanceof ApiError && e.status === 401)) ordenError.value = 'No pude guardar el orden'
+    if (!(e instanceof ApiError && e.status === 401)) ordenError.value = tr('compartido.orden.guardar')
   }
 }
 
@@ -66,7 +72,7 @@ export async function guardarOrdenPestanas(grupo: string, orden: string[]): Prom
     await putOrdenPestanas(grupo, orden)
   } catch (e) {
     ordenPestanasGuardado.value = prev
-    if (!(e instanceof ApiError && e.status === 401)) ordenError.value = 'No pude guardar el orden'
+    if (!(e instanceof ApiError && e.status === 401)) ordenError.value = tr('compartido.orden.guardar')
   }
 }
 
@@ -78,7 +84,32 @@ export async function guardarPlegadas(plegadas: string[]): Promise<void> {
     await putPlegadas(plegadas)
   } catch (e) {
     plegadasGuardado.value = prev
-    if (!(e instanceof ApiError && e.status === 401)) plegadasError.value = 'No pude guardar si está plegada'
+    if (!(e instanceof ApiError && e.status === 401)) plegadasError.value = tr('compartido.orden.plegada')
+  }
+}
+
+export async function alternarDesplegada(clave: string, vivas: ReadonlySet<string>): Promise<void> {
+  const prev = desplegadasGuardado.value
+  await escribirDesplegadas(prev.includes(clave) ? prev.filter((x) => x !== clave) : [...prev, clave], vivas)
+}
+
+/** Despliega todas las claves que falten con una sola escritura (varias seguidas se pisarían al volver atrás). */
+export async function desplegarClaves(claves: readonly string[], vivas: ReadonlySet<string>): Promise<void> {
+  const prev = desplegadasGuardado.value
+  const faltan = [...new Set(claves)].filter((c) => !prev.includes(c))
+  if (faltan.length) await escribirDesplegadas([...prev, ...faltan], vivas)
+}
+
+async function escribirDesplegadas(lista: string[], vivas: ReadonlySet<string>): Promise<void> {
+  const prev = desplegadasGuardado.value
+  const next = vivas.size > 0 ? lista.filter((x) => vivas.has(x)) : lista
+  desplegadasGuardado.value = next
+  desplegadasError.value = ''
+  try {
+    await putDesplegadas(next)
+  } catch (e) {
+    desplegadasGuardado.value = prev
+    if (!(e instanceof ApiError && e.status === 401)) desplegadasError.value = tr('compartido.orden.desplegada')
   }
 }
 
@@ -90,7 +121,7 @@ export async function silenciarSesion(sid: string, on: boolean): Promise<void> {
     await putSilencio(sid, on)
   } catch (e) {
     silenciadasGuardado.value = prev
-    if (!(e instanceof ApiError && e.status === 401)) silencioError.value = { sid, texto: 'No pude cambiar el silencio' }
+    if (!(e instanceof ApiError && e.status === 401)) silencioError.value = { sid, texto: tr('compartido.orden.silencio') }
   }
 }
 
@@ -104,7 +135,7 @@ export async function volverOrdenAutomatico(): Promise<void> {
   } catch (e) {
     ordenGuardado.value = prevCards
     ordenPestanasGuardado.value = prevPest
-    if (!(e instanceof ApiError && e.status === 401)) ordenError.value = 'No pude guardar el orden'
+    if (!(e instanceof ApiError && e.status === 401)) ordenError.value = tr('compartido.orden.guardar')
   }
 }
 
@@ -134,5 +165,11 @@ export function initOrdenTablero(): void {
     const next = [...e.plegadas]
     if (plegadasIguales(plegadasGuardado.value, next)) return
     plegadasGuardado.value = next
+  })
+  watch(desplegadasEvent, (e) => {
+    if (!e) return
+    const next = [...e.desplegadas]
+    if (plegadasIguales(desplegadasGuardado.value, next)) return
+    desplegadasGuardado.value = next
   })
 }

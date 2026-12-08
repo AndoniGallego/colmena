@@ -4,6 +4,7 @@ import { destinoDeAviso, mezclarAvisos } from '../lib/avisos'
 import { hastaMarcarLeido } from '../lib/avisosEntrada'
 import { auth, avisoEvent, avisosLeidosEvent, getAvisos, marcarAvisosLeidos } from './app'
 import { abrirColmena, abrirSesion } from './notch'
+import { t } from '../i18n'
 
 /**
  * Centro de avisos del notch: la misma lista que la campana de Colmena, sin lo que solo tiene sentido
@@ -45,7 +46,7 @@ export async function refrescarCentro(): Promise<void> {
     centro.loaded = true
     centro.error = ''
   } catch {
-    if (mine === seq && !centro.loaded) centro.error = 'No pude leer los avisos'
+    if (mine === seq && !centro.loaded) centro.error = t('compartido.avisos.leer')
   }
 }
 

@@ -53,6 +53,19 @@ class PlegadasBody(BaseModel):
         return normalizar_orden(v)
 
 
+class DesplegadasBody(BaseModel):
+    desplegadas: list[str]
+
+    @field_validator("desplegadas")
+    @classmethod
+    def validar(cls, v: list) -> list[str]:
+        if not isinstance(v, list):
+            raise ValueError("desplegadas debe ser una lista")
+        if len(v) > MAX_ITEMS:
+            raise ValueError("demasiados")
+        return normalizar_orden(v)
+
+
 class OrdenPestanasBody(BaseModel):
     grupo: str
     orden: list[str]

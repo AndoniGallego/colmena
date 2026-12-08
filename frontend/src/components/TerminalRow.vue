@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Terminal } from '../api/types'
+import { t } from '../i18n'
 import { desktop } from '../lib/viewport'
 import { terminalTitle } from '../lib/terminales'
 import { openTerminal, openTerminalId } from '../state/terminales'
 import { act, openAccion } from '../state/terminalActions'
+import { recortarRuta } from '../lib/recortarRuta'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ terminal: Terminal }>()
@@ -19,10 +21,10 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
       <span class="ico" aria-hidden="true"><Icon name="terminal" :size="15" /></span>
       <span class="txt">
         <span class="ttl">{{ title }}</span>
-        <span v-if="terminal.cwd" class="cwd mono">{{ terminal.cwd }}</span>
+        <span v-if="terminal.cwd" class="cwd mono" :title="terminal.cwd">{{ recortarRuta(terminal.cwd, 48) }}</span>
       </span>
-      <span v-if="terminal.protegida" class="lock" title="Workspace protegido"><Icon name="lock" :size="12" /></span>
-      <span class="chip mono" :class="terminal.estado"><i class="dot" />{{ terminal.estado === 'prompt' ? 'prompt' : terminal.proceso || 'corriendo' }}</span>
+      <span v-if="terminal.protegida" class="lock" :title="t('tablero.terminal.protegido')"><Icon name="lock" :size="12" /></span>
+      <span class="chip mono" :class="terminal.estado"><i class="dot" />{{ terminal.estado === 'prompt' ? 'prompt' : terminal.proceso || t('tablero.terminal.corriendo') }}</span>
       <Icon class="go" name="chevron" :size="14" />
     </button>
     <button
@@ -30,8 +32,8 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
       type="button"
       class="cerrar hit"
       :class="{ on: cerrando }"
-      aria-label="Cerrar terminal"
-      :title="`Cerrar ${title}`"
+      :aria-label="t('tablero.terminal.cerrar')"
+      :title="t('tablero.terminal.cerrarNombre', { nombre: title })"
       @click="openAccion('cerrar', terminal.pane_id)"
     >
       <Icon name="close" :size="13" />
@@ -84,8 +86,8 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
   box-shadow: var(--sombra-aro);
 }
 .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.ttl { font-size: 14px; font-weight: 540; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cwd { font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ttl { font-size: var(--t-lg); font-weight: 540; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cwd { font-size: var(--t-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lock { flex: none; color: var(--text-3); display: grid; }
 .chip {
   flex: none;
@@ -96,7 +98,7 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
   height: 22px;
   padding: 0 9px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-2);
   background: var(--st-idle-soft);
   overflow: hidden;

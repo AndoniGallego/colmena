@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive } from 'vue'
 import { clipPalabras } from './estado'
 
@@ -18,15 +19,15 @@ const ESPACIO = /\p{Zs}/u
 
 export function validarComando(raw: string): string | null {
   const text = raw.normalize('NFC')
-  if (/[\n\r]/.test(text)) return 'tiene más de una línea'
-  if (text.length < 1 || text.length > COMANDO_LIMITES.comando) return `tiene que tener entre 1 y ${COMANDO_LIMITES.comando} caracteres`
+  if (/[\n\r]/.test(text)) return tr('compartido.comando.lineas')
+  if (text.length < 1 || text.length > COMANDO_LIMITES.comando) return tr('compartido.comando.largo', { max: COMANDO_LIMITES.comando })
   for (const c of text) {
-    if (PROHIBIDAS.test(c) || (c !== ' ' && ESPACIO.test(c))) return 'tiene caracteres invisibles o de control'
+    if (PROHIBIDAS.test(c) || (c !== ' ' && ESPACIO.test(c))) return tr('compartido.comando.invisibles')
   }
-  if (text !== text.trim()) return 'no puede empezar ni terminar con espacios'
-  if (text.startsWith('-')) return 'no puede empezar con -'
+  if (text !== text.trim()) return tr('compartido.comando.espacios')
+  if (text.startsWith('-')) return tr('compartido.comando.guion')
   // Con `\` al final el Enter agrega una línea en vez de mandar el comando.
-  if (text.endsWith('\\')) return 'no puede terminar con \\'
+  if (text.endsWith('\\')) return tr('compartido.comando.barra')
   return null
 }
 
@@ -48,7 +49,7 @@ export function toComando(value: unknown): Comando | null {
   return out
 }
 
-export const CARPETA_DISTINTA = 'La carpeta pedida no es donde corre la sesión'
+export const msgCarpetaDistinta = () => tr('compartido.comando.carpetaDistinta')
 
 function normalizarRuta(p: string): string {
   const partes: string[] = []

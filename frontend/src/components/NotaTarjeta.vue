@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import type { Nota } from '../api/types'
 import { corto } from '../lib/notas'
 import { ago, useNow } from '../lib/time'
+import { t } from '../i18n'
 import { gsap, isSoft } from '../motion'
 
 const props = defineProps<{ nota: Nota; seleccionada?: boolean; sesionViva: boolean; deslizable?: boolean }>()
@@ -12,8 +13,8 @@ const now = useNow()
 const recordatorio = computed(() => props.nota.tipo === 'recordatorio')
 const hecha = computed(() => recordatorio.value && !!props.nota.hecha_at)
 const clase = computed(() => (hecha.value ? 'hecha' : recordatorio.value ? 'todo' : 'apunte'))
-const etiqueta = computed(() => (hecha.value ? 'Hecha' : recordatorio.value ? 'Para hacer' : 'Apunte'))
-const irASesion = computed(() => (props.nota.origen?.nombre ? `Ir a la sesión ${props.nota.origen.nombre}` : 'Ir a la sesión de origen'))
+const etiqueta = computed(() => (hecha.value ? t('terminales.nota.hecha') : recordatorio.value ? t('terminales.nota.paraHacer') : t('terminales.nota.apunte')))
+const irASesion = computed(() => (props.nota.origen?.nombre ? t('terminales.nota.irASesion', { nombre: props.nota.origen.nombre }) : t('terminales.nota.irASesionOrigen')))
 const cuando = computed(() => ago(props.nota.creada_at, now.value))
 
 // ---------- deslizar para completar (celu) ----------
@@ -84,7 +85,7 @@ function alSoltar(e: PointerEvent) {
   gsap.to(el, {
     x: 0,
     duration: 0.25,
-    ease: isSoft() ? 'power2.out' : 'back.out(1.4)',
+    ease: isSoft() ? 'power2.out' : 'orq.spring',
     clearProps: 'transform',
     onComplete: () => el.classList.remove('arrastrando'),
   })
@@ -126,7 +127,7 @@ function alClick(e: MouseEvent) {
         v-if="recordatorio"
         type="button"
         class="nota-tilde hit"
-        :aria-label="hecha ? 'Volver a pendiente' : 'Marcar hecha'"
+        :aria-label="hecha ? t('terminales.nota.volverPendiente') : t('terminales.nota.marcarHecha')"
         :aria-pressed="hecha"
         @click="emit('completar', !hecha)"
       >
@@ -143,13 +144,13 @@ function alClick(e: MouseEvent) {
           class="nota-origen hit"
           :disabled="!sesionViva"
           :aria-label="irASesion"
-          :title="sesionViva ? irASesion : 'La sesión ya no está'"
+          :title="sesionViva ? irASesion : t('terminales.nota.sesionYaNoEsta')"
           @click="emit('abrir')"
         >
           <span aria-hidden="true">↩</span><span class="nota-origen-n">{{ nota.origen.nombre }}</span>
         </button>
-        <span v-else class="nota-suelta">idea suelta</span>
-        <span v-if="nota.origen && !sesionViva" class="nota-ida">la sesión ya no está</span>
+        <span v-else class="nota-suelta">{{ t('terminales.nota.ideaSuelta') }}</span>
+        <span v-if="nota.origen && !sesionViva" class="nota-ida">{{ t('terminales.nota.sesionYaNoEstaCorto') }}</span>
         <span v-else class="nota-cuando">{{ cuando }}</span>
       </div>
     </div>
@@ -220,7 +221,7 @@ function alClick(e: MouseEvent) {
   z-index: 3;
   width: 14px;
   height: 16px;
-  background: var(--accent);
+  background: var(--accent-marca);
   clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
 }
 .nota-tilde {

@@ -56,9 +56,10 @@ class Armado:
 
 
 def test_textos_fijos_por_motivo():
-    assert TEXTOS.pop("sesion_sin_rama").startswith("Colmena: tu pedido de tarea no le llegó a Ando")
-    assert TEXTOS.pop("tarea_larga").startswith("Colmena: tu pedido de tarea no le llegó a Ando")
-    assert TEXTOS == {
+    textos = dict(TEXTOS)
+    assert textos.pop("sesion_sin_rama").startswith("Colmena: tu pedido de tarea no le llegó a Ando")
+    assert textos.pop("tarea_larga").startswith("Colmena: tu pedido de tarea no le llegó a Ando")
+    assert textos == {
         "fila_llena": "Colmena: tu pedido de pestaña no se abrió porque ya tenías 3 pendientes. "
                       "Esperá a que Ando los responda.",
         "cooldown": "Colmena: tu pedido de pestaña no se abrió porque llegó muy seguido del anterior. "
@@ -81,12 +82,14 @@ def test_textos_fijos_por_motivo():
         "cierre_cambio": "Colmena: no cerré lo que pediste porque cambió desde que lo pediste.",
         "cierre_no_hecho": "Colmena: no se cerró lo que pediste (falló o no terminó de guardar a tiempo). Si hace "
                            "falta, Ando lo cierra desde el tablero.",
-        "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta un trabajador Cursor, una tarea "
-                           "programada ni una tarea con ticket (pestañas y tareas sin ticket sí, con aviso a Ando). "
+        "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta una Obrera Cursor, una tarea "
+                           "programada ni una Obrera Claude con ticket (pestañas y Obreras Claude sin ticket sí, con aviso a Ando). "
                            "Pedile a Ando que lo abra desde el tablero, o hacé el trabajo con ayudantes "
                            "(subagentes).",
         "carpeta_no_permitida": "Colmena: esa carpeta no está entre las que permite. No pruebes otra por tu "
                                 "cuenta: decile a Ando cuál querías o que la abra a mano desde el tablero.",
+        "ia_sin_aislamiento": "Colmena: tu pedido de Obrera no le llegó a Ando porque esa IA no tiene aislamiento "
+                              "en la notebook y no sirve para Obreras. Pedila con cursor, codex o claude.",
     }
 
 
@@ -340,3 +343,84 @@ def test_motivo_desconocido_usa_fallback_con_el_codigo():
 
 def test_todo_motivo_de_textos_tiene_texto_mcp_no_vacio():
     assert all(texto_mcp(m).strip() for m in _TEXTOS)
+
+
+def test_aviso_de_sesion_pedida_entra_aunque_la_sesion_le_pregunte_a_ando():
+    a = ArmadoLibre("working")
+    a.aviso.encolar_aunque_pregunte({"session_id": SID, "pane_id": "w1:p1"}, "Colmena: la sesión terminó")
+    a.tablero("idle", asks_user=True, pregunta_real=True, preguntas=1)
+    a.correr()
+    assert [b.texto for b in a.enviados] == ["Colmena: la sesión terminó"]
+
+
+def test_aviso_de_sesion_pedida_espera_si_hay_un_dialogo_en_la_terminal():
+    a = ArmadoLibre("blocked")
+    a.aviso.encolar_aunque_pregunte({"session_id": SID, "pane_id": "w1:p1"}, "Colmena: la sesión terminó")
+    assert a.tareas == []
+    a.tablero("done", asks_user=True)
+    a.correr()
+    assert len(a.enviados) == 1
+
+
+CODIGOS_MCP = (
+    "carpeta_colmena", "carpeta_no_permitida", "fila_llena", "cooldown", "tope", "tope_alcanzado",
+    "terminal_no_encontrada", "cierre_no_encontrado", "cierre_ambiguo", "cierre_protegido", "sesion_compartida",
+    "cierre_no_posible", "argumentos_invalidos", "no_encontrada", "sesion_no_permitida", "sesion_sin_rama",
+    "requiere_confianza", "colmena_no_disponible", "memoria_no_disponible",
+)
+
+
+def test_texto_mcp_explica_cada_codigo_del_mcp():
+    for codigo in CODIGOS_MCP:
+        t = texto_mcp(codigo)
+        assert t.strip() and not t.startswith("Colmena descartó el pedido"), codigo
+
+
+def test_codigos_solo_del_mcp_no_generan_aviso_de_marca():
+    from orquestador.avisos_origen import TEXTOS_MCP
+
+    assert {"tope_alcanzado", "requiere_confianza", "memoria_no_disponible"} <= set(TEXTOS_MCP)
+    assert not set(TEXTOS_MCP) & set(_TEXTOS)
+
+
+def test_aviso_libre_marca_el_pane_al_entregar():
+    a = ArmadoLibre("working")
+    marcas: list[str] = []
+    a.aviso.al_entregar = marcas.append
+    a.aviso.encolar_aunque_pregunte({"session_id": SID}, "Colmena: terminó")
+    a.tablero("idle")
+    a.correr()
+    assert marcas == ["w1:p1"] and len(a.enviados) == 1
+
+
+def test_aviso_libre_comun_no_marca_para_silenciar():
+    a = ArmadoLibre("idle")
+    marcas: list[str] = []
+    a.aviso.al_entregar = marcas.append
+    a.aviso.encolar({"session_id": SID}, "Colmena: terminó la Obrera")
+    a.correr()
+    assert marcas == [] and len(a.enviados) == 1
+
+
+def test_aviso_libre_no_marca_si_mandar_falla():
+    a = ArmadoLibre("idle")
+
+    async def falla(body):
+        raise RuntimeError("x")
+
+    a.aviso.mandar = falla
+    marcas: list[str] = []
+    a.aviso.al_entregar = marcas.append
+    a.aviso.encolar_aunque_pregunte({"session_id": SID}, "Colmena: terminó")
+    a.correr()
+    assert marcas == []
+
+
+def test_aviso_libre_no_marca_si_la_sesion_ya_le_preguntaba_algo_a_ando():
+    a = ArmadoLibre("idle")
+    a.board = _board("idle", asks_user=True)
+    marcas: list[str] = []
+    a.aviso.al_entregar = marcas.append
+    a.aviso.encolar_aunque_pregunte({"session_id": SID}, "Colmena: terminó")
+    a.correr()
+    assert len(a.enviados) == 1 and marcas == []

@@ -9,7 +9,6 @@ use colmena_nucleo::nudo::coords::{a_overlay, origen_nudo, Lado, RectLogico};
 use colmena_nucleo::nudo::exclusion::{AlSoltar, PlanCaptura};
 use colmena_nucleo::nudo::guia::{
     acotar_paso, atajo_guia, globo_guia, globo_mirando, guia_vigente, AccionGuia, AtajoGuia, GloboGuia, PasoGuia,
-    TEXTO_MIRANDO,
 };
 use colmena_nucleo::nudo::imagen::{codificar, ImagenCodificada, TOPE_IMAGEN};
 use colmena_nucleo::nudo::orden::{
@@ -388,7 +387,7 @@ fn mostrar(w: &WebviewWindow) {
     let _ = ventanas::estilo_notch(w, true);
 }
 
-fn exige_local(window: &WebviewWindow, etiquetas: &[&str]) -> Result<(), String> {
+pub(crate) fn exige_local(window: &WebviewWindow, etiquetas: &[&str]) -> Result<(), String> {
     if !etiquetas.contains(&window.label()) {
         return Err("no permitido".into());
     }
@@ -494,7 +493,7 @@ fn poner_mirando(app: &AppHandle) {
         let paso = estado.nudo.paso_guia.lock().unwrap().take();
         if !globo.guia.as_ref().is_some_and(|g| g.mirando) {
             globo.guia = Some(globo_mirando(paso));
-            globo.texto = TEXTO_MIRANDO.into();
+            globo.texto = colmena_nucleo::textos::t("guia.buscando").into();
             globo.esperando = false;
         }
         let origen = ultimo.as_ref().map(|(d, _)| d.origen).unwrap_or((0.0, 0.0));
@@ -720,7 +719,7 @@ fn origen_de(guia: Option<bool>) -> &'static str {
 }
 
 /// Anota solo el código del error (nunca su texto) y devuelve el resultado sin tocarlo.
-fn anotado<T>(comando: &str, origen: &str, r: Result<T, String>) -> Result<T, String> {
+pub(crate) fn anotado<T>(comando: &str, origen: &str, r: Result<T, String>) -> Result<T, String> {
     if let Err(e) = &r {
         let codigo = codigo_de_error(e);
         registro::anotar(Nivel::Aviso, Origen::Nudo, &format!("{comando}: {codigo}"));

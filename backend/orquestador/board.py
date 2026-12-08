@@ -2,7 +2,7 @@ import asyncio
 import copy
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -88,6 +88,7 @@ def build_board(snapshot: dict, digests: DigestService, self_pane_id: Optional[s
             "estado": estado,
             "plan": plan,
             "asks_user": asks_user,
+            "pregunta_id": digest.last_claude_id if asks_user and digest else "",
             "pregunta_real": pregunta_real,
             "preguntas": preguntas if asks_user else 0,
             "turno_local": bool(digest and digest.local_tail),
@@ -152,6 +153,11 @@ def session_activity(board: dict) -> dict:
     return {a["session_id"]: a.get("transcript_mtime") for a in agentes_del_tablero(board) if a.get("session_id")}
 
 
+def _loguear_falla_conteo(tarea: asyncio.Task) -> None:
+    if not tarea.cancelled() and tarea.exception() is not None:
+        log.warning("subagentes_actualizar falló: %s", type(tarea.exception()).__name__)
+
+
 class BoardHub:
     """Keeps the board fresh only while at least one SSE client is subscribed."""
 
@@ -182,6 +188,11 @@ class BoardHub:
         self.crudo: dict | None = None
         self.interna: Callable[[str], bool] | None = None
         self.trabas: Callable[[str], Optional[dict]] | None = None
+        self.subagentes_trabajando: Callable[[str], int] | None = None
+        self.subagentes_actualizar: Callable[[Iterable[str]], None] | None = None
+        self._tarea_subagentes: asyncio.Task | None = None
+        self.origen_de: Callable[[str], Optional[dict]] | None = None
+        self.panes_vistos: Callable[[frozenset], None] | None = None
 
     def _marcar_trabas(self, board: dict) -> None:
         if self.trabas is None:
@@ -194,6 +205,35 @@ class BoardHub:
             else:
                 agent.pop("traba", None)
 
+    def _marcar_subagentes(self, board: dict) -> None:
+        if self.subagentes_trabajando is None:
+            return
+        for agent in agentes_del_tablero(board):
+            sid = agent.get("session_id")
+            n = self.subagentes_trabajando(sid) if sid else 0
+            if n > 0:
+                agent["subagentes_trabajando"] = n
+            else:
+                agent.pop("subagentes_trabajando", None)
+
+    def _marcar_origenes(self, board: dict, fresco: bool) -> None:
+        if fresco and self.panes_vistos is not None and not board.get("caidos") and board.get("terminales") == "ok" and board.get("workspaces"):
+            terminales = (t for ws in board["workspaces"] for tab in ws.get("tabs", []) for t in tab.get("terminales") or [])
+            panes = frozenset(x["pane_id"] for x in (*agentes_del_tablero(board), *terminales) if x.get("pane_id"))
+            try:
+                self.panes_vistos(panes)
+            except Exception as exc:
+                log.warning("panes_vistos falló: %s", type(exc).__name__)
+        if self.origen_de is None:
+            return
+        for agent in agentes_del_tablero(board):
+            pane = agent.get("pane_id")
+            origen = self.origen_de(pane) if pane else None
+            if origen:
+                agent["origen"] = origen
+            else:
+                agent.pop("origen", None)
+
     def _fuente_efectiva(self) -> str:
         try:
             return self.fuente()
@@ -205,8 +245,10 @@ class BoardHub:
         """Huella del tablero publicado, sin recalcularla; un tablero viejo de la cola se calcula."""
         return self._fp if board is self.board else fingerprint(board)
 
-    def _publicar(self, board: dict, force: bool = False) -> dict:
+    def _publicar(self, board: dict, force: bool = False, fresco: bool = False) -> dict:
         self._marcar_trabas(board)
+        self._marcar_subagentes(board)
+        self._marcar_origenes(board, fresco)
         if self.replies is not None:
             self.replies.observe(self.board, board)
             self.replies.annotate(board)
@@ -251,7 +293,18 @@ class BoardHub:
             self.sombra.observar(board, self.estados)
         if self.estados is not None:
             board = aplicar_fuente(board, self.estados, self._fuente_efectiva())
-        return self._publicar(board, force)
+        self._contar_subagentes_de_fondo(board)
+        return self._publicar(board, force, fresco=True)
+
+    def _contar_subagentes_de_fondo(self, board: dict) -> None:
+        """Lee los transcripts sin demorar la publicación: el número nuevo llega en la próxima. Una sola a la vez."""
+        if self.subagentes_actualizar is None:
+            return
+        if self._tarea_subagentes is not None and not self._tarea_subagentes.done():
+            return
+        sids = [a["session_id"] for a in agentes_del_tablero(board) if a.get("session_id")]
+        self._tarea_subagentes = asyncio.create_task(asyncio.to_thread(self.subagentes_actualizar, sids))
+        self._tarea_subagentes.add_done_callback(_loguear_falla_conteo)
 
     def _offer_sin_conexion(self) -> None:
         base = self.board or {"workspaces": [], "conflictos": [], "caidos": []}

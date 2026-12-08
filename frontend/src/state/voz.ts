@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
 import type { VozEstado } from '../api/types'
 import { createVozRecorder, type LevelMeter, type VozSnapshot } from '../lib/vozRecorder'
-import { insertAtCursor, isIOS, isVozShortcut } from '../lib/voz'
+import { insertAtCursor, isIOS, isVozShortcut, recorderOptions } from '../lib/voz'
 import { capturandoAtajo, comboDe } from './atajosEstado'
 import { getVozEstado, transcribirVoz } from './app'
 
@@ -45,7 +45,7 @@ export function useVoz(onText: (text: string) => void) {
   const rec = createVozRecorder(
     {
       getUserMedia: () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }),
-      createRecorder: (stream, mime) => new MediaRecorder(stream, mime ? { mimeType: mime } : undefined) as any,
+      createRecorder: (stream, mime) => new MediaRecorder(stream, recorderOptions(mime)) as any,
       isTypeSupported: (t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t),
       recorderSupported: canRecord,
       createMeter,

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive } from 'vue'
 import type { Despertador, DespertadoresApi, DisparoDespertador } from '../api/despertadoresApi'
 import { httpDespertadoresApi } from '../api/despertadoresApi'
@@ -30,7 +31,7 @@ export async function cargarDespertadores(): Promise<void> {
     dz.items = items
     dz.loaded = true
   } catch (e) {
-    if (mine === seq && dz.open) dz.error = mensajeError(e, 'No pude traer los despertadores')
+    if (mine === seq && dz.open) dz.error = mensajeError(e, tr('compartido.despertadores.traer'))
   }
 }
 
@@ -67,7 +68,7 @@ export async function programar(texto: string, disparo: DisparoDespertador | nul
     haptic(8)
     return true
   } catch (e) {
-    dz.error = mensajeError(e, 'No pude programar el despertador')
+    dz.error = mensajeError(e, tr('compartido.despertadores.programar'))
     return false
   } finally {
     dz.busy = false
@@ -89,7 +90,7 @@ export async function cancelarDespertador(id: string): Promise<boolean> {
   } catch (e) {
     const j = dz.items.findIndex((d) => d.id === id)
     if (j >= 0) dz.items[j] = prev
-    dz.error = mensajeError(e, 'No pude cancelar el despertador')
+    dz.error = mensajeError(e, tr('compartido.despertadores.cancelar'))
     return false
   }
 }

@@ -2,8 +2,8 @@ import json
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field, ValidationError
 
 from . import terminales_acciones as tacc
 from .avisos import PEDIDO_RE as AVISO_PEDIDO_RE
@@ -12,7 +12,6 @@ from .despertadores import DespertadorError
 from .dominio import PREFIJO_PEDIDO, TraspasoError
 from .guardado import Lote
 from .mensaje import MAX_TEXT, MensajeBody
-from .mrs import GitlabError
 from .nueva_terminal import es_repo_colmena
 from .pedido_cierre import motivo_fin_lote, vista_cierre
 from .terminales_api import tctx, tfail
@@ -25,17 +24,28 @@ class AbrirPedidoBody(BaseModel):
     forzar: bool = False
 
 
-class ElegirSesionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    session_id: str = Field("", pattern=r"^$|^[0-9a-fA-F-]{8,64}$")
-
-
-def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana, pegar_mensajes_nuevos, push, tacciones, tnotify, vigilancia) -> APIRouter:
+def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana, pegar_mensajes_nuevos, push, tacciones, tnotify,
+                 origenes_pedidos=None, resueltos=None) -> APIRouter:
     router = APIRouter()
+
+    def _registrar_hija(item: dict, pane_id: str, nombre: str, ruta: str, rama: str) -> None:
+        """Las sesiones abiertas a pedido de otra le avisan cuando terminan o se traban; las pedidas por Colmena, no."""
+        if origenes_pedidos is not None and pane_id:
+            origenes_pedidos.registrar(pane_id, item.get("origen") or {}, nombre, ruta, rama)
 
     @router.get("/pedidos-pestana")
     async def pedidos_pestana_listar():
         return JSONResponse(pedidos_pestana.listar_pendientes(), headers={"Cache-Control": "no-store"})
+
+    @router.get("/pedidos-pestana/resueltos")
+    async def pedidos_pestana_resueltos():
+        return JSONResponse(resueltos.listar() if resueltos is not None else [], headers={"Cache-Control": "no-store"})
+
+    @router.post("/pedidos-pestana/resueltos/{pedido_id}/descartar", status_code=204)
+    async def pedidos_pestana_descartar_resuelto(pedido_id: str):
+        if resueltos is None or not resueltos.descartar(pedido_id):
+            raise HTTPException(status_code=404, detail="pedido no encontrado")
+        return Response(status_code=204)
 
     async def _aprobar_cierre_de_terminal(pedido_id: str, item: dict, request: Request):
         """Ando aprobó el pedido de cerrar una terminal: misma acción que el botón Cerrar del tablero.
@@ -83,9 +93,10 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
             raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
         final = "pendiente"
         try:
+            datos = item.get("cursor") or {}
             trabajador = await runner.lanzar(carpeta=item["carpeta"], pedido=item["mensaje"], nombre=item["nombre"],
-                                             origen=origen, base="head",
-                                             modelo=(item.get("cursor") or {}).get("modelo") or "")
+                                             origen=origen, base="head", modelo=datos.get("modelo") or "",
+                                             ia=datos.get("ia") or "cursor")
             final = "abierto"
         except TraspasoError as exc:
             if exc.status in (400, 503):
@@ -268,6 +279,13 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
     async def pedidos_pestana_abrir(pedido_id: str, request: Request):
         resp = await _pedidos_pestana_abrir(pedido_id, request)
         item = pedidos_pestana.get(pedido_id) if AVISO_PEDIDO_RE.match(pedido_id or "") else None
+        if resueltos is not None and item and isinstance(resp, JSONResponse) and resp.status_code < 400:
+            try:
+                cuerpo = json.loads(resp.body or b"{}")
+                resueltos.completar(pedido_id, pane_id=str((cuerpo.get("pane_ids") or [cuerpo.get("pane_id")])[0] or ""),
+                                    pegado=cuerpo.get("pegado") is not False)
+            except (ValueError, AttributeError, TypeError):
+                pass
         if not item or item.get("via") != "mcp" or not isinstance(resp, JSONResponse):
             return resp
         # Para la sesión que pidió por MCP: el resultado (o por qué falló) queda en el pedido.
@@ -321,31 +339,33 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
         pedidos_pestana.poner_resultado(pedido_id, resultado)
         return JSONResponse({"ok": True, **resultado}, headers={"Cache-Control": "no-store"})
 
-    async def _aprobar_mr_error(pedido_id: str, item: dict, request: Request):
-        info = item["mr_error"]
-        sid = info["session_id"]
-        crudo = await request.body()
-        if crudo.strip():
-            try:
-                body = ElegirSesionBody.model_validate_json(crudo)
-            except ValidationError:
-                raise HTTPException(status_code=400, detail="cuerpo inválido")
-            sid = body.session_id or sid
+    async def _aprobar_mr_sesion(pedido_id: str, item: dict, request: Request):
+        """Sesión en la rama de un MR que no tenía ninguna: en su copia si ya existe, o en una copia nueva que sigue
+        a origin. El mensaje es el de la novedad del MR que la pidió."""
+        datos = item["mr_sesion"]
+        idem = f"pms-{pedido_id.replace('-', '')[:52]}"
+        try:
+            body = tacc.NuevaTareaBody(id=idem, repo=datos["repo"], tarea=item.get("mensaje") or "",
+                                       nombre=(item.get("nombre") or "")[:60].strip() or None, rama=datos["rama"],
+                                       base="rama_mr")
+        except ValidationError:
+            raise HTTPException(status_code=400, detail="La rama del MR es demasiado larga para una copia")
         if not pedidos_pestana.tomar_para_lanzar(pedido_id):
             raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
         final = "pendiente"
         try:
-            out = await vigilancia.mandar(info["project_id"], info["iid"], info["job"]["id"], sid)
+            creado = await tacciones.nueva_tarea(tctx(request), body, permiso=None, nota_ajena=True)
             final = "abierto"
-        except GitlabError as exc:
-            return JSONResponse({"detail": exc.detail}, status_code=exc.status, headers={"Cache-Control": "no-store"})
+        except TraspasoError as exc:
+            return tfail(exc)
         finally:
             pedidos_pestana.soltar_lanzamiento(pedido_id, final)
             if final != "pendiente":
                 push.avisos.marcar_donde(pedido=pedido_id)
-        resultado = {"session_id": sid, "pendiente": bool(out.get("pendiente"))}
-        pedidos_pestana.poner_resultado(pedido_id, resultado)
-        return JSONResponse({"ok": True, **resultado}, headers={"Cache-Control": "no-store"})
+        if not creado.get("repetido"):
+            await pegar_mensajes_nuevos(creado, f"ntm-{body.id[:40]}", item.get("nombre") or "MR")
+        pedidos_pestana.poner_resultado(pedido_id, {"pane_id": creado["pane_id"]})
+        return JSONResponse({"ok": True, "pane_id": creado["pane_id"]}, headers={"Cache-Control": "no-store"})
 
     async def _aprobar_tarea(pedido_id: str, item: dict, request: Request):
         datos = item["tarea"]
@@ -370,7 +390,7 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
             raise HTTPException(status_code=409, detail="el pedido ya no está pendiente")
         final = "pendiente"
         try:
-            creado = await tacciones.nueva_tarea(tctx(request), body, permiso="default", nota_ajena=True,
+            creado = await tacciones.nueva_tarea(tctx(request), body, permiso=None, nota_ajena=True,
                                                  copia_de=copia_de)
             final = "abierto"
         except TraspasoError as exc:
@@ -382,6 +402,8 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
         if not creado.get("repetido"):
             await pegar_mensajes_nuevos(creado, f"ntm-{body.id[:40]}", ticket)
         pedidos_pestana.poner_resultado(pedido_id, {"pane_id": creado["pane_id"]})
+        _registrar_hija(item, creado["pane_id"], item.get("nombre") or ticket, creado.get("ruta") or "",
+                        creado.get("rama") or "")
         return JSONResponse({"ok": True, "pane_id": creado["pane_id"]}, headers={"Cache-Control": "no-store"})
 
     async def _pedidos_pestana_abrir(pedido_id: str, request: Request):
@@ -420,8 +442,8 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
             return await _aprobar_programada(pedido_id, item, request)
         if item.get("accion") == "tarea":
             return await _aprobar_tarea(pedido_id, item, request)
-        if item.get("accion") == "mr_error":
-            return await _aprobar_mr_error(pedido_id, item, request)
+        if item.get("accion") == "mr_sesion":
+            return await _aprobar_mr_sesion(pedido_id, item, request)
         grupo = await tacciones.grupo_de_sesion(item["origen"].get("pane_id") or "")
         idem = pedidos_pestana.idempotencia_nueva(pedido_id)
         marcado = False
@@ -443,7 +465,7 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
                     idempotencia=idem,
                     grupo=grupo,
                     al_crear=marcar_abierto,
-                    permiso="default",
+                    permiso=None,
                 )
             except TraspasoError as exc:
                 if not grupo or exc.status != 409:
@@ -454,7 +476,7 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
                     idempotencia=idem,
                     grupo=None,
                     al_crear=marcar_abierto,
-                    permiso="default",
+                    permiso=None,
                 )
         except TraspasoError as exc:
             return tfail(exc)
@@ -482,6 +504,10 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
                 fila["pegado"] = False
                 sin_pegar.append(fila)
         marcar_abierto()
+        for fila in creado.get("detalle") or []:
+            if fila.get("tipo") == "claude":
+                _registrar_hija(item, fila["pane_id"], fila.get("nombre") or item.get("nombre") or "",
+                                item.get("carpeta") or "", "")
         if sin_pegar:
             nombres = ", ".join(f"«{f.get('nombre') or f['pane_id']}»" for f in sin_pegar)
             log.warning("pedido-pestana %s: no pude pegar el mensaje en %s",

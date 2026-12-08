@@ -13,7 +13,7 @@ describe('KitView se abre como capa encima del tablero', () => {
     const kit = reglaRaiz(vue('KitView.vue'), 'kv')
     expect(kit).toMatch(/position:\s*fixed/)
     expect(kit).toMatch(/inset:\s*0/)
-    expect(kit).toMatch(/z-index:\s*80/)
+    expect(kit).toMatch(/z-index:\s*var\(--z-vista\)/)
     expect(reglaRaiz(vue('EntornosView.vue'), 'en')).toMatch(/position:\s*fixed/)
   })
 })

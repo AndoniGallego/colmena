@@ -107,7 +107,7 @@ describe('NuevaTerminalSheet: nueva tarea', () => {
   it('cambiar de modo se recuerda', async () => {
     await montar()
     expect(q('textarea.tarea')).toBeNull()
-    const btn = [...document.body.querySelectorAll('.modo button')].find((b) => b.textContent === 'Nueva tarea') as HTMLButtonElement
+    const btn = [...document.body.querySelectorAll('.modo button')].find((b) => b.textContent === 'Nueva Obrera Claude') as HTMLButtonElement
     btn.click()
     await tick()
     expect(q('textarea.tarea')).not.toBeNull()
@@ -377,5 +377,35 @@ describe('NuevaTerminalSheet: partir de la rama de una sesión', () => {
     await montar()
     await clic('.seg button', 'Rama de una sesión')
     expect(document.body.textContent).toContain('No hay sesiones de Claude abiertas en este repo.')
+  })
+})
+
+describe('NuevaTerminalSheet: copias de trabajo', () => {
+  const CON_COPIAS = [
+    { ruta: '~/Proyectos/orq-wt', real: '/home/cc/Proyectos/orq-wt', nombre: 'orq-wt', repo: true, copia: true },
+    ...CARPETAS,
+  ]
+  beforeEach(() => api.getTerminalesCarpetas.mockResolvedValue({ carpetas: CON_COPIAS, grupos: [] }))
+
+  const nombres = () => [...document.body.querySelectorAll('.carp .nom')].map((n) => n.textContent)
+
+  it('en modo tarea no ofrece las copias ni las preselecciona', async () => {
+    localStorage.setItem('orq.nuevaModo', 'tarea')
+    localStorage.setItem('orq.nuevaRepo', '~/Proyectos/orq-wt')
+    await montar()
+    expect(nombres()).toEqual(['orq', 'acmekit'])
+    expect(document.body.querySelector('.carp.on .nom')?.textContent).toBe('orq')
+  })
+
+  it('en modo terminal pone las copias al final bajo el título Copias', async () => {
+    await montar()
+    expect(nombres()).toEqual(['orq', 'acmekit', 'Documents', 'orq-wt'])
+    expect(document.body.querySelector('.sub')?.textContent).toBe('Copias')
+  })
+
+  it('sin copias que mostrar no hay título Copias', async () => {
+    api.getTerminalesCarpetas.mockResolvedValue({ carpetas: CARPETAS, grupos: [] })
+    await montar()
+    expect(document.body.querySelector('.sub')).toBeNull()
   })
 })

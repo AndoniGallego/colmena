@@ -213,6 +213,12 @@ class ServidorGuardian:
             if not dirs_extra:
                 return await g.arrancar_claude(sesion_id, nombre, resume=resume, modo=modo)
             return await g.arrancar_claude(sesion_id, nombre, resume=resume, modo=modo, dirs_extra=dirs_extra)
+        if op == "subir_a_auto":
+            sesion_id = _exigir_str(args, "sesion_id", pedido_id)
+            # Solo el literal auto: nunca bypassPermissions ni dontAsk por esta vía.
+            if args.get("modo", "auto") != "auto":
+                raise ErrorProtocolo(INVALIDO, "modo inválido", pedido_id)
+            return await g.subir_a_auto(sesion_id, "auto")
         if op == "renombrar":
             objetivo_id = _exigir_str(args, "objetivo_id", pedido_id)
             nombre = _exigir_str(args, "nombre", pedido_id)

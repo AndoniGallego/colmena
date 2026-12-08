@@ -136,6 +136,53 @@ describe('state/notchAvisos', () => {
     expect(sonar).not.toHaveBeenCalled()
   })
 
+  it('un aviso de MR sale como te toca y no se cierra solo aunque no haya sesión', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const puenteAviso = vi.fn()
+    setPuente({ enPrograma: true, tamano: vi.fn(), forma: vi.fn(), arrastrar: vi.fn(), abrirColmena: vi.fn(), abrirBiblioteca: vi.fn(), aviso: puenteAviso, mostrarReunion: vi.fn(), ventanaEnNotch: vi.fn(async () => false) })
+    getAvisos
+      .mockResolvedValueOnce(page([aviso(7, 'asks')]))
+      .mockResolvedValueOnce(page([aviso(8, 'mr', { session_id: '', titulo: 'Falló el pipeline' })]))
+    iniciarAvisosNotch({ sonar: vi.fn() })
+    auth.value = 'ready'
+    await flush()
+    await flush()
+    pulseAviso()
+    await flush()
+    await flush()
+    expect(avisoActual.value?.kind).toBe('mr')
+    expect(puenteAviso).toHaveBeenCalledWith('te-toca')
+    vi.setSystemTime(Date.now() + 60_000)
+    boardState.value = { ...boardState.value, board: board([ag('p1', 's1')]) }
+    await nextTick()
+    await flush()
+    expect(avisoActual.value?.id).toBe(8)
+  })
+
+  it('una pregunta de sesión tapa al aviso de MR y al cerrarla vuelve el MR', async () => {
+    getAvisos
+      .mockResolvedValueOnce(page([aviso(7, 'asks')]))
+      .mockResolvedValueOnce(page([aviso(8, 'mr', { session_id: '' })]))
+      .mockResolvedValueOnce(page([aviso(9, 'asks', { session_id: 's9' })]))
+    iniciarAvisosNotch({ sonar: vi.fn() })
+    auth.value = 'ready'
+    await flush()
+    await flush()
+    pulseAviso()
+    await flush()
+    await flush()
+    expect(avisoActual.value?.id).toBe(8)
+    boardState.value = { ...boardState.value, board: board([ag('p9', 's9', { status: 'blocked', asks_user: true })]) }
+    await nextTick()
+    pulseAviso()
+    await flush()
+    await flush()
+    expect(avisoActual.value?.id).toBe(9)
+    cerrarAviso()
+    await flush()
+    expect(avisoActual.value?.id).toBe(8)
+  })
+
   it('un aviso nuevo de te toca sale y suena; un done sale sin sonido', async () => {
     const sonar = vi.fn()
     const puenteAviso = vi.fn()

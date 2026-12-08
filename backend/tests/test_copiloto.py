@@ -503,3 +503,23 @@ def test_leer_respuesta_lee_el_valido_si_sigue_uno_sin_cerrar():
 def test_leer_respuesta_sigue_aceptando_mayusculas_y_fence_en_el_texto():
     t = '```Copiloto  extra\n{"linea": "l1", "texto": "mirá ```x``` eso"}\n```'
     assert cp.leer_respuesta(t, "l1")["texto"] == "mirá ```x``` eso"
+
+
+def _worktree(principal, copia):
+    gitdir = principal / ".git" / "worktrees" / copia.name
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n")
+    copia.mkdir(parents=True)
+    (copia / ".git").write_text(f"gitdir: {gitdir}\n")
+
+
+def test_relacionada_incluye_las_copias_aparte_del_repo_protegido(tmp_path):
+    colmena, otro = tmp_path / "orquestador", tmp_path / "otro"
+    _worktree(colmena, tmp_path / "orquestador-tarea")
+    _worktree(otro, tmp_path / "otro-tarea")
+    (tmp_path / "orquestador-tarea" / "backend").mkdir()
+    protegidos = [str(colmena)]
+    assert cp.relacionada(tmp_path / "orquestador-tarea", protegidos)
+    assert cp.relacionada(tmp_path / "orquestador-tarea" / "backend", protegidos)
+    assert not cp.relacionada(tmp_path / "otro-tarea", protegidos)
+    assert not cp.relacionada(otro, protegidos)

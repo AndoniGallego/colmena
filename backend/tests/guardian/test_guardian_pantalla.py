@@ -37,7 +37,13 @@ def test_tiene_prompt():
 
 def test_dialogo_confianza():
     p = Pantalla(columnas=60, filas=10)
-    texto = "Do you trust this folder?\n  1. Yes\n  2. No, exit\n"
+    texto = (
+        "Do you trust the files in this folder?\n"
+        " ❯ 1. No, exit\n"
+        "   2. Yes, I trust this folder\n"
+        "\n"
+        " Enter to confirm · Esc to cancel\n"
+    )
     p.alimentar(texto.encode())
     assert p.dialogo_confianza()
 

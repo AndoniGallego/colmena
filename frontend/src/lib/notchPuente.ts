@@ -148,6 +148,20 @@ export function emitir(evento: string, w: Window = window): void {
   emit(evento).catch(() => undefined)
 }
 
+/**
+ * Le dice a la app de Windows en qué idioma habla la pantalla (`es` o `en`), para que traduzca sus menús y avisos.
+ * Comando `idioma_elegido` con `{ idioma }`. Una app vieja no lo tiene: se ignora el error.
+ */
+export function avisarIdioma(idioma: string, w: Window = window): void {
+  const invoke = w.__TAURI__?.core?.invoke
+  if (typeof invoke !== 'function') return
+  try {
+    invoke('idioma_elegido', { idioma }).catch(() => undefined)
+  } catch {
+    // app vieja: sigue con su idioma
+  }
+}
+
 export function crearPuente(w: Window = window): Puente {
   const invoke = w.__TAURI__?.core?.invoke
   const enPrograma = typeof invoke === 'function'

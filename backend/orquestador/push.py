@@ -17,6 +17,8 @@ from .avisos import AvisosStore, SESSION_RE, TAG_RE
 from .almacen import apartar_roto, leer_json, private_write
 from .enchufe.ids import PANE_RE, valido
 from .digest import clip_words, fin_de_turno
+from .idiomas import normalizar as normalizar_idioma
+from .idiomas import traducir
 from .presencia import Presencia
 from .tareas import vigilar
 
@@ -85,6 +87,12 @@ class SubscribeBody(BaseModel):
     subscription: Subscription
     device: str = Field(default="", max_length=60)
     prefs: Prefs = Prefs()
+    idioma: str = Field(default="es", max_length=10)
+
+    @model_validator(mode="after")
+    def _idioma_valido(self):
+        self.idioma = normalizar_idioma(self.idioma)
+        return self
 
 
 class EndpointBody(BaseModel):
@@ -164,13 +172,21 @@ def _fondo(agent: dict) -> bool:
     return isinstance(f, list) and len(f) > 0
 
 
+def _nombre_propio(label) -> str:
+    t = (label or "").strip()
+    return t if t and not t.isdigit() else ""
+
+
 def agentes_por_pane(board: Optional[dict]) -> dict:
+    """El nombre del aviso es el de la fila del tablero: la tarjeta suele llamarse igual que la app."""
     out = {}
     for ws in (board or {}).get("workspaces", []):
         for tab in ws.get("tabs", []):
             for agent in tab.get("agents", []):
                 if agent.get("pane_id"):
-                    out[agent["pane_id"]] = (ws.get("label") or agent.get("title") or "Sesión", agent)
+                    name = (_nombre_propio(tab.get("label")) or (agent.get("title") or "").strip()
+                            or ws.get("label") or "Sesión")
+                    out[agent["pane_id"]] = (name, agent)
     return out
 
 
@@ -217,8 +233,30 @@ def _filtro_marcar(hasta: Optional[int], filtro: dict) -> str:
     return ", ".join(parts)
 
 
+_SEPARADORES_AVISO = (" · ", " — ")
+
+
+def traducir_aviso(texto: str, idioma: str) -> str:
+    """Un título o cuerpo de aviso en el idioma pedido. Los textos armados con ` · ` o ` — ` se traducen por partes
+    (cada pieza está en el catálogo); si ninguna parte cambia, se prueba el texto entero."""
+    if idioma != "en" or not isinstance(texto, str) or not texto:
+        return texto
+    for sep in _SEPARADORES_AVISO:
+        if sep in texto:
+            partes = texto.split(sep)
+            traducidas = [traducir_aviso(p, idioma) for p in partes]
+            if traducidas != partes:
+                return sep.join(traducidas)
+    return traducir(texto, idioma)
+
+
 def _plural(n: int, uno: str, muchos: str) -> str:
     return uno if n == 1 else muchos
+
+AVISO_COLMENA_GRACIA_S = 5.0
+# Vale hasta el primer fin de turno o 10 min. Un turno que arranca por algo que no pasa por UserPromptSubmit
+# (despertar por agentes de fondo) no se distingue: ahí la marca sigue hasta ese fin de turno o su vida.
+AVISO_COLMENA_VIDA_S = 600.0
 
 
 class PushService:
@@ -236,10 +274,16 @@ class PushService:
         self.clock = clock
         self.call_later = call_later
         self._last_sent: dict = {}
+        # Última pregunta avisada por sesión: un falso fin de turno no la vuelve a avisar.
+        self._preguntas_avisadas: dict = {}
         self._entregas: dict = {}
         self._tasks: set = set()
         self._latest_board: Optional[dict] = None
         self._pending_done: dict = {}
+        # pane -> momento en que Colmena le entregó un aviso automático: su respuesta sin `pide` no suena.
+        self._avisos_colmena: dict = {}
+        # pane -> True/False/None: si el último UserPromptSubmit fue un aviso de Colmena (None: no se sabe).
+        self.prompt_es_aviso: Callable[[str], Optional[bool]] = lambda pane: None
         self._pruebas: dict = {}
         self.describe_blocked: Optional[Callable] = None
         self.silenciada: Callable[[str], bool] = lambda sid: False
@@ -425,6 +469,28 @@ class PushService:
     def active(self) -> bool:
         return bool(self.store.subs)
 
+    def marcar_aviso_colmena(self, pane: str) -> None:
+        self._avisos_colmena[pane] = self.clock()
+        if len(self._avisos_colmena) > 200:
+            self._avisos_colmena.pop(next(iter(self._avisos_colmena)))
+
+    def al_evento_estado(self, pane: str, evento: str) -> None:
+        """Un mensaje de Ando borra la marca. Si el evento no dice qué prompt fue, se tolera una gracia mínima porque
+        el propio aviso también llega como UserPromptSubmit."""
+        if evento != "UserPromptSubmit" or pane not in self._avisos_colmena:
+            return
+        es_aviso = self.prompt_es_aviso(pane)
+        if es_aviso is True:
+            return
+        if es_aviso is None and self.clock() - self._avisos_colmena[pane] <= AVISO_COLMENA_GRACIA_S:
+            return
+        del self._avisos_colmena[pane]
+
+    def _respuesta_a_aviso_colmena(self, pane: str) -> bool:
+        """Consume la marca: True si este fin de turno responde a un aviso de Colmena y se puede callar."""
+        marca = self._avisos_colmena.pop(pane, None)
+        return marca is not None and self.clock() - marca < AVISO_COLMENA_VIDA_S
+
     def _cancel_deferred_done(self, key: str) -> None:
         handle = self._pending_done.pop(key, None)
         if handle is not None:
@@ -482,6 +548,8 @@ class PushService:
             asks = bool(agent.get("asks_user"))
             # Mientras trabaja, asks_user puede venir del turno anterior: el fin de turno se evalúa siempre.
             turn_ended = fin_de_turno(was, agent)
+            # La marca vale solo para el primer fin de turno tras el aviso, sea cual sea su desenlace.
+            responde_aviso = turn_ended and self._respuesta_a_aviso_colmena(pane)
             local = bool(agent.get("turno_local"))
             kind = None
             if status == "blocked" and was.get("status") != "blocked":
@@ -500,7 +568,12 @@ class PushService:
             if kind is None:
                 continue
             key = agent.get("session_id") or pane
+            pregunta_id = agent.get("pregunta_id") or ""
+            if kind == "asks" and pregunta_id and self._preguntas_avisadas.get(key) == pregunta_id:
+                continue
             if kind not in ("blocked", "asks") and agent.get("session_id") and self.silenciada(agent["session_id"]):
+                continue
+            if kind == "done" and responde_aviso:
                 continue
             if kind == "done":
                 sync_observe = self.call_later is _default_call_later and not _loop_corriendo()
@@ -513,6 +586,8 @@ class PushService:
             if now - last_at < SESSION_COOLDOWN and not upgrade:
                 continue
             self._last_sent[key] = (now, kind)
+            if kind == "asks" and pregunta_id:
+                self._preguntas_avisadas[key] = pregunta_id
             events.append({"kind": kind, "session_id": agent.get("session_id") or "", "name": name,
                            "pending": agent.get("pending") or "", "pane_id": pane})
         return events
@@ -649,9 +724,11 @@ class PushService:
             text = body if sub.get("prefs", {}).get("texto", True) else generic
             return await self._deliver(sub, {"title": title, "body": text, "session_id": "", "kind": "mr",
                                              "tag": tag, "mr": ref})
-        en_app = self._en_la_app()
-        targets = [] if en_app else [s for s in list(self.store.subs) if s.get("prefs", {}).get("mrs", True)]
+        mirando = self.presencia.endpoints_visibles()
+        quieren = [s for s in list(self.store.subs) if s.get("prefs", {}).get("mrs", True)]
+        targets = [s for s in quieren if s.get("endpoint") not in mirando]
         results = await asyncio.gather(*(one(s) for s in targets))
+        en_app = not targets and bool(quieren) and self._en_la_app()
         self._record("mr", title, body, generic, sum(results), motivo=EN_APP if en_app else "", mr=ref, tag=tag)
         return sum(results)
 
@@ -759,6 +836,12 @@ class PushService:
         return sum(1 for r in results if r)
 
     async def _deliver(self, sub: dict, message: dict) -> bool:
+        idioma = normalizar_idioma(sub.get("idioma"))
+        if idioma != "es":
+            message = {**message, "idioma": idioma}
+            if message.get("kind") != "cerrar":
+                message["title"] = traducir_aviso(message.get("title", ""), idioma)
+                message["body"] = traducir_aviso(message.get("body", ""), idioma)
         info = {"endpoint": sub["endpoint"], "keys": sub["keys"]}
         claims = {"sub": VAPID_SUB}
         try:

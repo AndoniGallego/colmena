@@ -3,7 +3,7 @@ import json
 
 
 from orquestador.guardian.nucleo import Escucha
-from orquestador.guardian.protocolo import INTERNO, INVALIDO, MAX_LINEA, NO_EXISTE, ErrorProtocolo
+from orquestador.guardian.protocolo import INTERNO, INVALIDO, MAX_LINEA, NO_EXISTE, OCUPADA, ErrorProtocolo
 from orquestador.guardian.servidor import ServidorGuardian
 
 
@@ -405,12 +405,12 @@ def test_protocolo_modo_invalido():
 
     async def run():
         pedidos = b""
-        for i, modo in enumerate(["auto", "bypassPermissions", 3, "acceptEdits"], start=1):
+        for i, modo in enumerate(["auto", "bypassPermissions", 3, "acceptEdits", "dontAsk"], start=1):
             pedidos += (json.dumps({"id": i, "op": "arrancar_claude",
                                     "args": {"sesion_id": "g1:p1", "nombre": "x", "modo": modo}}) + "\n").encode()
         buf, _ = await _atender_uno(srv, pedidos)
         msgs = _lineas(buf)
-        assert len(msgs) == 4
+        assert len(msgs) == 5
         assert all(m["error"]["codigo"] == INVALIDO for m in msgs)
         assert llamadas == []
 
@@ -463,5 +463,59 @@ def test_protocolo_dirs_extra_llega_y_se_valida_la_forma():
         msgs = _lineas(buf)
         assert [m.get("error", {}).get("codigo") for m in msgs[:3]] == [INVALIDO] * 3
         assert llamadas == [["/a", "/b"]]
+
+    asyncio.run(run())
+
+
+def _servidor_con_subir(error=None):
+    g = GuardianFalso()
+    llamadas = []
+
+    async def subir_a_auto(sesion_id, modo="auto"):
+        llamadas.append((sesion_id, modo))
+        if error is not None:
+            raise error
+        return {"modo": "auto", "relanzado": True, "estado": "idle", "listo": True}
+
+    g.subir_a_auto = subir_a_auto  # type: ignore[attr-defined]
+    return ServidorGuardian(g, "1", lambda: None), llamadas
+
+
+def test_subir_a_auto_rechaza_otros_modos_sin_llamar():
+    srv, llamadas = _servidor_con_subir()
+
+    async def run():
+        pedidos = b""
+        for i, modo in enumerate(["bypassPermissions", "dontAsk", "default", 3], start=1):
+            pedidos += (json.dumps({"id": i, "op": "subir_a_auto",
+                                    "args": {"sesion_id": "g1:p1", "modo": modo}}) + "\n").encode()
+        buf, _ = await _atender_uno(srv, pedidos)
+        msgs = _lineas(buf)
+        assert len(msgs) == 4 and all(m["error"]["codigo"] == INVALIDO for m in msgs)
+        assert llamadas == []
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_sin_modo_llama_con_auto():
+    srv, llamadas = _servidor_con_subir()
+
+    async def run():
+        buf, _ = await _atender_uno(srv, (json.dumps({"id": 1, "op": "subir_a_auto",
+                                                      "args": {"sesion_id": "g1:p1"}}) + "\n").encode())
+        (msg,) = _lineas(buf)
+        assert msg["res"]["modo"] == "auto" and llamadas == [("g1:p1", "auto")]
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_ocupada_viaja_con_su_codigo():
+    srv, _ = _servidor_con_subir(ErrorProtocolo(OCUPADA, "sesión ocupada"))
+
+    async def run():
+        buf, _ = await _atender_uno(srv, (json.dumps({"id": 1, "op": "subir_a_auto",
+                                                      "args": {"sesion_id": "g1:p1"}}) + "\n").encode())
+        (msg,) = _lineas(buf)
+        assert msg["error"]["codigo"] == "ocupada"
 
     asyncio.run(run())

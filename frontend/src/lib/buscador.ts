@@ -1,4 +1,6 @@
+import { t as tr } from '../i18n'
 import type { Aviso, Board, LibItem, PedidoPermiso, PedidoPestana } from '../api/types'
+import { armarArbol } from './arbolHijas'
 import { destinoDeAviso, etiquetaAviso, type AvisoDePieza } from './avisos'
 import { comandosDe, pendientesDe, type ContextoComandos } from './comandos'
 import { estadoEfectivo } from './fondo'
@@ -7,16 +9,7 @@ import type { AccionId, Destino, Entrada, GrupoId, IconoBuscador, Seccion } from
 export type { AccionId, Destino, Entrada, GrupoId, IconoBuscador, Seccion }
 
 
-export const GRUPOS: Record<GrupoId, string> = {
-  pendiente: 'Pendientes',
-  reciente: 'Recientes',
-  ir: 'Ir a',
-  accion: 'Acciones',
-  sesion: 'Sesiones y terminales',
-  tablero: 'Espacios y pestañas',
-  biblioteca: 'Biblioteca',
-  aviso: 'Avisos',
-}
+export const grupoTitulo = (g: GrupoId): string => tr(`compartido.buscador.grupo.${g}`)
 
 
 
@@ -127,7 +120,7 @@ export function buscar(consulta: string, catalogo: Entrada[], porGrupo = POR_GRU
   const out: Seccionado[] = []
   for (const [grupo, lista] of grupos) {
     if (buscando) lista.sort((a, b) => b.score - a.score)
-    out.push({ grupo, titulo: GRUPOS[grupo], items: lista.slice(0, porGrupo) })
+    out.push({ grupo, titulo: grupoTitulo(grupo), items: lista.slice(0, porGrupo) })
   }
   if (buscando) out.sort((a, b) => b.items[0].score - a.items[0].score)
   return out
@@ -178,24 +171,29 @@ export interface PiezasCatalogo {
 
 const TONO = { working: 'working', blocked: 'blocked', done: 'done', idle: 'idle', fondo: 'fondo' } as const
 
-export const SECCIONES: SeccionCatalogo[] = [
-  { s: 'board', titulo: 'Tablero', sub: 'Tus sesiones', icono: 'board', claves: 'inicio sesiones workspaces' },
-  { s: 'biblioteca', titulo: 'Biblioteca', sub: 'Lo que publicaron tus sesiones', icono: 'library', claves: 'archivos diagramas secuencias procesos imagenes' },
-  { s: 'ajustes', titulo: 'Ajustes', sub: 'Apariencia, avisos, permisos', icono: 'grid', claves: 'configuracion preferencias opciones' },
-]
+const seccion = (s: Seccion, icono: IconoBuscador): SeccionCatalogo => ({
+  s,
+  titulo: tr(`compartido.buscador.seccion.${s}.titulo`),
+  sub: tr(`compartido.buscador.seccion.${s}.sub`),
+  icono,
+  claves: tr(`compartido.buscador.seccion.${s}.claves`),
+})
+
+export const secciones = (): SeccionCatalogo[] => [seccion('board', 'board'), seccion('biblioteca', 'library'), seccion('ajustes', 'grid')]
 
 const ICONO_LIB: Record<string, IconoBuscador> = { diagrama: 'diagrama', image: 'image', svg: 'image', gif: 'film', video: 'film', pdf: 'doc', html: 'doc', text: 'doc', markdown: 'doc', office: 'doc' }
-const KIND_LIB: Record<string, string> = { diagrama: 'Diagrama', image: 'Imagen', svg: 'Imagen', gif: 'Animación', video: 'Video', pdf: 'PDF', html: 'Página', text: 'Texto', markdown: 'Texto', office: 'Documento', remoto: 'Enlace', otro: 'Archivo' }
+const KIND_LIB: Record<string, string> = { diagrama: 'diagrama', image: 'imagen', svg: 'imagen', gif: 'animacion', video: 'video', pdf: 'pdf', html: 'pagina', text: 'texto', markdown: 'texto', office: 'documento', remoto: 'enlace', otro: 'archivo' }
+const kindLib = (kind: string) => tr(`compartido.buscador.kind.${KIND_LIB[kind] ?? 'archivo'}`)
 const ICONO_AVISO: Record<string, IconoBuscador> = { asks: 'ask', blocked: 'warn', done: 'check', terminal: 'terminal', test: 'bell' }
 
-const nombreTab = (label: string) => (/^\d+$/.test(label) ? `Tab ${label}` : label)
+const nombreTab = (label: string) => (/^\d+$/.test(label) ? tr('compartido.buscador.tabNumero', { n: label }) : label)
 
 export function construirCatalogo(f: Fuentes): Entrada[] {
   const out: Entrada[] = []
   const piezas = f.piezas ?? { secciones: [], acciones: [], avisos: [] }
   out.push(...pendientesDe({ board: f.board, permisos: f.permisos ?? [], pedidos: f.pedidos ?? [] }))
 
-  const [tablero, ...resto] = SECCIONES
+  const [tablero, ...resto] = secciones()
   for (const s of [tablero, ...piezas.secciones, ...resto]) {
     out.push({ id: `sec:${s.s}`, grupo: 'ir', titulo: s.titulo, sub: s.sub, icono: s.icono, claves: s.claves, destino: { t: 'seccion', s: s.s } })
   }
@@ -204,29 +202,30 @@ export function construirCatalogo(f: Fuentes): Entrada[] {
   }
   out.push(...comandosDe({ sesionAbierta: f.sesionAbierta ?? null }))
   out.push(
-    { id: 'acc:tema', grupo: 'accion', titulo: 'Cambiar tema', sub: f.tema === 'dark' ? 'Pasar a claro' : 'Pasar a oscuro', icono: 'sun', claves: 'claro oscuro dark light apariencia', destino: { t: 'accion', a: 'tema' } },
+    { id: 'acc:tema', grupo: 'accion', titulo: tr('compartido.buscador.tema'), sub: tr(f.tema === 'dark' ? 'compartido.buscador.temaClaro' : 'compartido.buscador.temaOscuro'), icono: 'sun', claves: tr('compartido.buscador.temaClaves'), destino: { t: 'accion', a: 'tema' } },
   )
 
+  const estadoEnTablero = new Map(armarArbol(f.board?.workspaces ?? []).workspaces.map((w) => [w.id, w.status]))
   for (const ws of f.board?.workspaces ?? []) {
     const primero = ws.tabs.flatMap((t) => [...t.agents.map((a) => a.pane_id), ...(t.terminales ?? []).map((x) => x.pane_id)])[0]
     out.push({
       id: `ws:${ws.id}`,
       grupo: 'tablero',
       titulo: ws.label,
-      sub: `Workspace ${ws.number} · ${ws.tabs.length} ${ws.tabs.length === 1 ? 'tab' : 'tabs'}`,
+      sub: tr('compartido.buscador.workspaceSub', { n: ws.number, tabs: tr('compartido.buscador.tabs', ws.tabs.length) }),
       icono: 'board',
       claves: '',
       destino: primero ? { t: 'pane', id: primero } : { t: 'seccion', s: 'board' },
-      tono: TONO[ws.status as keyof typeof TONO],
+      tono: TONO[(estadoEnTablero.get(ws.id) ?? ws.status) as keyof typeof TONO],
     })
     for (const tab of ws.tabs) {
       const agentes = tab.agents.filter((a) => a.pane_id)
       if (tab.label && (ws.tabs.length > 1 || tab.label !== ws.label)) {
         const pane = agentes[0]?.pane_id ?? tab.terminales?.[0]?.pane_id
-        if (pane) out.push({ id: `tab:${tab.id}`, grupo: 'tablero', titulo: nombreTab(tab.label), sub: `Tab · ${ws.label}`, icono: 'board', claves: '', destino: { t: 'pane', id: pane } })
+        if (pane) out.push({ id: `tab:${tab.id}`, grupo: 'tablero', titulo: nombreTab(tab.label), sub: tr('compartido.buscador.tabSub', { ws: ws.label }), icono: 'board', claves: '', destino: { t: 'pane', id: pane } })
       }
       for (const a of agentes) {
-        const titulo = a.title || tab.label || 'Sesión'
+        const titulo = a.title || tab.label || tr('compartido.buscador.sesion')
         out.push({
           id: `ses:${a.session_id ?? a.pane_id}`,
           grupo: 'sesion',
@@ -242,8 +241,8 @@ export function construirCatalogo(f: Fuentes): Entrada[] {
         out.push({
           id: `ter:${x.pane_id}`,
           grupo: 'sesion',
-          titulo: x.titulo || x.proceso || 'Terminal',
-          sub: `Terminal · ${ws.label}`,
+          titulo: x.titulo || x.proceso || tr('terminales.terminal'),
+          sub: tr('compartido.buscador.terminalSub', { ws: ws.label }),
           icono: 'terminal',
           claves: `${x.cwd} ${x.proceso}`,
           destino: { t: 'terminal', id: x.pane_id },
@@ -253,12 +252,12 @@ export function construirCatalogo(f: Fuentes): Entrada[] {
   }
 
   for (const i of f.items) {
-    const titulo = i.title || i.nombre || 'Sin título'
+    const titulo = i.title || i.nombre || tr('compartido.buscador.sinTitulo')
     out.push({
       id: `lib:${i.id}`,
       grupo: 'biblioteca',
       titulo,
-      sub: `${KIND_LIB[i.kind] ?? 'Archivo'}${i.session_titulo ? ` · ${i.session_titulo}` : ''}`,
+      sub: `${kindLib(i.kind)}${i.session_titulo ? ` · ${i.session_titulo}` : ''}`,
       icono: ICONO_LIB[i.kind] ?? 'doc',
       claves: `${i.caption} ${i.description} ${i.project} ${i.nombre}`,
       destino: { t: 'biblioteca', id: i.id },
@@ -303,8 +302,8 @@ export function inicial(catalogo: Entrada[], recientes: string[]): Seccionado[] 
   const rec = recientesDe(recientes, catalogo).filter((e) => !pend.some((p) => p.id === e.id))
   const base = buscar('', catalogo.filter((e) => e.grupo === 'ir' || e.grupo === 'accion'))
   const salida: Seccionado[] = []
-  if (pend.length) salida.push({ grupo: 'pendiente', titulo: GRUPOS.pendiente, items: pend.map((entrada) => ({ entrada, score: 0, marcas: [] })) })
-  if (rec.length) salida.push({ grupo: 'reciente', titulo: GRUPOS.reciente, items: rec.map((entrada) => ({ entrada, score: 0, marcas: [] })) })
+  if (pend.length) salida.push({ grupo: 'pendiente', titulo: grupoTitulo('pendiente'), items: pend.map((entrada) => ({ entrada, score: 0, marcas: [] })) })
+  if (rec.length) salida.push({ grupo: 'reciente', titulo: grupoTitulo('reciente'), items: rec.map((entrada) => ({ entrada, score: 0, marcas: [] })) })
   const vistos = new Set(rec.map((e) => e.id))
   for (const s of base) {
     const items = s.items.filter((r) => !vistos.has(r.entrada.id))

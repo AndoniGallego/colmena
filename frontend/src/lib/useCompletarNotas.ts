@@ -1,9 +1,10 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref } from 'vue'
 import type { Nota } from '../api/types'
+import { t } from '../i18n'
 
 export const DESHACER_MS = 5000
-export const ERR_HECHA = 'No pude marcarla. Probá de nuevo.'
-export const ERR_DESHACER = 'No pude deshacerlo. Probá de nuevo.'
+export const ERR_HECHA = () => t('notch.notas.errHecha')
+export const ERR_DESHACER = () => t('notch.notas.errDeshacer')
 
 interface Hecha {
   nota: Nota
@@ -60,7 +61,7 @@ export function useCompletarNotas(o: {
     } catch {
       deshacerPendiente.delete(n.id)
       soltar(n.id)
-      error.value = ERR_HECHA
+      error.value = ERR_HECHA()
     } finally {
       enVuelo.delete(n.id)
       marcando.delete(n.id)
@@ -82,7 +83,7 @@ export function useCompletarNotas(o: {
       await o.marcar(id, false)
       soltar(id)
     } catch {
-      error.value = ERR_DESHACER
+      error.value = ERR_DESHACER()
       timers.set(id, setTimeout(() => soltar(id), DESHACER_MS))
     } finally {
       enVuelo.delete(id)

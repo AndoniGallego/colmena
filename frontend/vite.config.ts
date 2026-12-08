@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import hoverSoloMouse from './postcss/hoverSoloMouse'
 import { fusionarManifest, leerManifestPieza, type ManifestPieza } from './src/lib/manifestPiezas'
-import { baseDeBuild, rebasarManifest } from './src/lib/modoDemo'
+import { baseDeBuild, esDemo, portadaDemo, rebasarManifest } from './src/lib/modoDemo'
 
 declare const process: { env: Record<string, string | undefined> }
 
@@ -51,10 +51,17 @@ const piezasManifest = () => {
   }
 }
 
+/** En la demo, la frase de presentación va en el título y la descripción de la página. */
+const portada = (demo: boolean) => ({
+  name: 'portada-demo',
+  apply: 'build' as const,
+  transformIndexHtml: (html: string) => (demo ? portadaDemo(html) : html),
+})
+
 export default defineConfig(({ command }) => ({
   base: baseDeBuild(process.env),
   define: { __APP_BUILD__: JSON.stringify(command === 'build' ? BUILD : 'dev') },
-  plugins: [vue(), swVersion(), piezasManifest()],
+  plugins: [vue(), swVersion(), piezasManifest(), portada(esDemo(process.env.VITE_DEMO))],
   css: { postcss: { plugins: [hoverSoloMouse()] } },
   server: {
     host: '127.0.0.1',
@@ -95,5 +102,5 @@ export default defineConfig(({ command }) => ({
     },
   },
   // Sin caché de módulos en disco: el registro de piezas sale de un glob y la caché lo dejaba viejo al sumar o sacar una pieza.
-  test: { environment: 'node', include: ['src/**/*.test.ts', 'postcss/**/*.test.ts'], fsModuleCache: false },
+  test: { environment: 'node', setupFiles: ['src/test-setup.ts'], include: ['src/**/*.test.ts', 'postcss/**/*.test.ts'], fsModuleCache: false },
 }))

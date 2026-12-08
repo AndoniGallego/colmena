@@ -10,15 +10,20 @@ import { setTheme, theme } from '../lib/theme'
 import { motionPref, setMotion, systemReduced } from '../motion'
 import { CLAVES, guardarTexto, leerTexto, type Theme } from '../lib/storage'
 import { gruposDeAtajos } from '../lib/atajos'
+import { cambiarPreferencia, preferenciaIdioma, t, type PreferenciaIdioma } from '../i18n'
 import { armarCombo, EDITABLES, partesCombo, validarCombo } from '../lib/teclas'
 import { atajosError, cambiarAtajo, capturandoAtajo, comboDe, efectivos, restaurarAtajo } from '../state/atajos'
+import { soltarCaptura, tomarCaptura } from '../state/atajosEstado'
 import Icon from './Icon.vue'
 import SegControl from './SegControl.vue'
 import ClaudePanel from './ClaudePanel.vue'
+import AtajosPcSection from './AtajosPcSection.vue'
 import NotificationsSection from './NotificationsSection.vue'
 import MemoriaSection from './MemoriaSection.vue'
 import RendimientoSection from './RendimientoSection.vue'
+import IasSection from './IasSection.vue'
 import PermisosHistorial from './PermisosHistorial.vue'
+import PermisosInterruptor from './PermisosInterruptor.vue'
 import ViewFrame from './ViewFrame.vue'
 
 type IconName = InstanceType<typeof Icon>['$props']['name']
@@ -31,25 +36,30 @@ const tablist = ref<HTMLElement | null>(null)
 const active = ref('')
 
 const sections = computed<{ id: string; title: string; desc: string; icon: IconName }[]>(() => [
-  { id: 'apariencia', title: 'Apariencia', desc: 'Cómo se ve y cómo se mueve.', icon: 'sun' },
-  { id: 'claude', title: 'Claude', desc: 'Cuánto usaron tus sesiones y cuánto te queda del plan.', icon: 'sparkle' },
-  { id: 'memoria', title: 'Memoria', desc: 'Lo que se guarda de tus sesiones pasadas.', icon: 'brain' },
-  { id: 'permisos', title: 'Permisos', desc: 'Lo que se decidió sobre los permisos que pidieron tus sesiones.', icon: 'lock' },
-  { id: 'avisos', title: 'Avisos', desc: 'Qué te llega al celu y cuándo.', icon: 'pulse' },
-  { id: 'atajos', title: 'Atajos', desc: 'Las teclas que te ahorran clics.', icon: 'keyboard' },
-  { id: 'rendimiento', title: 'Rendimiento', desc: 'Cuánto consumen la app de Windows y el servidor.', icon: 'pulse' },
-  ...(desktop.value ? [{ id: 'mantenimiento', title: 'Mantenimiento', desc: 'Ordená las sesiones que quedaron quietas.', icon: 'broom' as IconName }] : []),
-  { id: 'sesion', title: 'Sesión', desc: 'Salir en todos tus dispositivos.', icon: 'power' },
+  { id: 'apariencia', title: t('ajustes.sec.apariencia.titulo'), desc: t('ajustes.sec.apariencia.desc'), icon: 'sun' },
+  { id: 'ias', title: t('ajustes.sec.ias.titulo'), desc: t('ajustes.sec.ias.desc'), icon: 'sparkle' },
+  { id: 'memoria', title: t('ajustes.sec.memoria.titulo'), desc: t('ajustes.sec.memoria.desc'), icon: 'brain' },
+  { id: 'permisos', title: t('ajustes.sec.permisos.titulo'), desc: t('ajustes.sec.permisos.desc'), icon: 'lock' },
+  { id: 'avisos', title: t('ajustes.sec.avisos.titulo'), desc: t('ajustes.sec.avisos.desc'), icon: 'pulse' },
+  { id: 'atajos', title: t('ajustes.sec.atajos.titulo'), desc: t('ajustes.sec.atajos.desc'), icon: 'keyboard' },
+  { id: 'rendimiento', title: t('ajustes.sec.rendimiento.titulo'), desc: t('ajustes.sec.rendimiento.desc'), icon: 'pulse' },
+  ...(desktop.value ? [{ id: 'mantenimiento', title: t('ajustes.sec.mantenimiento.titulo'), desc: t('ajustes.sec.mantenimiento.desc'), icon: 'broom' as IconName }] : []),
+  { id: 'sesion', title: t('ajustes.sec.sesion.titulo'), desc: t('ajustes.sec.sesion.desc'), icon: 'power' },
 ])
 
-const THEMES = [
-  { value: 'light' as Theme, label: 'Claro' },
-  { value: 'dark' as Theme, label: 'Oscuro' },
-]
-const MOTIONS = [
-  { value: 'full' as const, label: 'Completas' },
-  { value: 'soft' as const, label: 'Suaves' },
-]
+const THEMES = computed(() => [
+  { value: 'light' as Theme, label: t('ajustes.tema.claro') },
+  { value: 'dark' as Theme, label: t('ajustes.tema.oscuro') },
+])
+const MOTIONS = computed(() => [
+  { value: 'full' as const, label: t('ajustes.animaciones.completas') },
+  { value: 'soft' as const, label: t('ajustes.animaciones.suaves') },
+])
+const IDIOMAS = computed(() => [
+  { value: 'auto' as PreferenciaIdioma, label: t('ajustes.idioma.auto') },
+  { value: 'es' as PreferenciaIdioma, label: t('ajustes.idioma.es') },
+  { value: 'en' as PreferenciaIdioma, label: t('ajustes.idioma.en') },
+])
 const motionValue = computed(() => (systemReduced.value ? 'soft' : motionPref.value))
 let themeSeg: HTMLElement | null = null
 const setSeg = (c: unknown) => (themeSeg = (c as { $el?: HTMLElement } | null)?.$el ?? null)
@@ -71,19 +81,19 @@ function limpiar() {
 
 const esMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '')
 const grupos = gruposDeAtajos()
-const teclasDe = (teclas: string[], mod?: boolean) => (esMac && mod ? teclas.map((t) => (t === 'Ctrl' ? '⌘' : t)) : teclas)
+const teclasDe = (teclas: string[], mod?: boolean) => (esMac && mod ? teclas.map((k) => (k === 'Ctrl' ? '⌘' : k)) : teclas)
 function partes(teclas: string[], mod?: boolean): { txt: string; tecla: boolean }[] {
   const out: { txt: string; tecla: boolean }[] = []
-  teclasDe(teclas, mod).forEach((t, i, arr) => {
-    if (t === '–') return void out.push({ txt: 'a', tecla: false })
+  teclasDe(teclas, mod).forEach((k, i, arr) => {
+    if (k === '–') return void out.push({ txt: t('ajustes.atajos.a'), tecla: false })
     if (i && arr[i - 1] !== '–') out.push({ txt: '+', tecla: false })
-    out.push({ txt: t, tecla: true })
+    out.push({ txt: k, tecla: true })
   })
   return out
 }
 
 const original = (id: string) => EDITABLES.find((a) => a.id === id)?.original
-const textoPartes = (id: string) => partesCombo(comboDe(id), esMac).flatMap((t, i) => (i ? [{ txt: '+', tecla: false }, { txt: t, tecla: true }] : [{ txt: t, tecla: true }]))
+const textoPartes = (id: string) => partesCombo(comboDe(id), esMac).flatMap((k, i) => (i ? [{ txt: '+', tecla: false }, { txt: k, tecla: true }] : [{ txt: k, tecla: true }]))
 
 const capturando = ref<string | null>(null)
 const errorAt = ref<{ id: string; texto: string } | null>(null)
@@ -93,12 +103,14 @@ function enfocarBoton(id: string) {
 }
 function terminarCaptura() {
   window.removeEventListener('keydown', onCaptura, true)
+  soltarCaptura(cancelarCaptura)
   capturando.value = null
   capturandoAtajo.value = false
 }
 function empezarCaptura(id: string) {
   errorAt.value = null
   atajosError.value = ''
+  tomarCaptura(cancelarCaptura)
   if (!capturando.value) window.addEventListener('keydown', onCaptura, true)
   capturando.value = id
   capturandoAtajo.value = true
@@ -127,18 +139,22 @@ function onCaptura(e: KeyboardEvent) {
   errorAt.value = null
   enfocarBoton(id)
   void cambiarAtajo(id, combo).then((ok) => {
-    if (!ok) errorAt.value = { id, texto: atajosError.value || 'No pude guardar el atajo' }
+    if (!ok) errorAt.value = { id, texto: atajosError.value || t('ajustes.atajos.noGuardo') }
   })
 }
 async function volverAlOriginal(id: string) {
   errorAt.value = null
-  if (!(await restaurarAtajo(id))) errorAt.value = { id, texto: atajosError.value || 'No pude guardar el atajo' }
+  if (!(await restaurarAtajo(id))) errorAt.value = { id, texto: atajosError.value || t('ajustes.atajos.noGuardo') }
 }
 onBeforeUnmount(terminarCaptura)
 
 const current = computed(() => sections.value.find((x) => x.id === active.value) ?? sections.value[0])
 
-const recordada = (): string => leerTexto(CLAVES.ajustesPestana) ?? ''
+// «claude» era la sección de uso de antes: ahora vive dentro de «ias».
+const recordada = (): string => {
+  const id = leerTexto(CLAVES.ajustesPestana) ?? ''
+  return id === 'claude' ? 'ias' : id
+}
 const recordar = (id: string) => void guardarTexto(CLAVES.ajustesPestana, id)
 active.value = sections.value.find((x) => x.id === recordada())?.id ?? sections.value[0].id
 
@@ -183,19 +199,19 @@ onMounted(async () => {
     :class="{ desk: desktop }"
     role="dialog"
     aria-modal="true"
-    aria-label="Ajustes"
+    :aria-label="t('ajustes.titulo')"
     tabindex="-1"
-    title="Ajustes"
+    :title="t('ajustes.titulo')"
     sticky-head
     show-back
     :back-icon="desktop ? 'close' : 'back'"
-    :back-label="desktop ? 'Cerrar Ajustes' : 'Volver'"
+    :back-label="desktop ? t('ajustes.cerrar') : t('ajustes.volver')"
     :style="keyboard.open.value && keyboard.height.value ? { height: `${keyboard.height.value}px`, top: `${keyboard.top.value}px`, bottom: 'auto' } : undefined"
     @back="closeAjustes"
     @keydown="onKeydown"
   >
     <template #back>
-      <button type="button" class="btn btn-back btn-icon" :aria-label="desktop ? 'Cerrar Ajustes' : 'Volver'" :title="desktop ? 'Cerrar (Esc)' : undefined" @click="closeAjustes">
+      <button type="button" class="btn btn-back btn-icon" :aria-label="desktop ? t('ajustes.cerrar') : t('ajustes.volver')" :title="desktop ? t('ajustes.cerrarEsc') : undefined" @click="closeAjustes">
         <Icon :name="desktop ? 'close' : 'back'" :size="18" />
       </button>
     </template>
@@ -207,7 +223,7 @@ onMounted(async () => {
         class="tabs"
         :class="{ nav: desktop }"
         :aria-orientation="desktop ? 'vertical' : 'horizontal'"
-        aria-label="Secciones de Ajustes"
+        :aria-label="t('ajustes.secciones')"
         @keydown="onTabsKey"
       >
         <button
@@ -241,20 +257,31 @@ onMounted(async () => {
 
             <div v-if="current.id === 'apariencia'" class="ui-card rows">
               <div class="row">
-                <span class="r-txt">Tema<small>Claro u oscuro, el cambio se nota en toda la app.</small></span>
-                <SegControl :ref="setSeg" :model-value="theme" :options="THEMES" label="Tema" class="r-seg" @update:model-value="pickTheme" />
+                <span class="r-txt">{{ t('ajustes.tema.titulo') }}<small>{{ t('ajustes.tema.nota') }}</small></span>
+                <SegControl :ref="setSeg" :model-value="theme" :options="THEMES" :label="t('ajustes.tema.titulo')" class="r-seg" @update:model-value="pickTheme" />
               </div>
               <div class="row">
-                <span class="r-txt">Animaciones<small>{{ systemReduced ? 'El sistema pide movimiento reducido.' : 'Suaves deja solo transiciones cortas.' }}</small></span>
-                <SegControl :model-value="motionValue" :options="MOTIONS" label="Animaciones" :disabled="systemReduced" class="r-seg" @update:model-value="setMotion" />
+                <span class="r-txt">{{ t('ajustes.animaciones.titulo') }}<small>{{ systemReduced ? t('ajustes.animaciones.reducido') : t('ajustes.animaciones.nota') }}</small></span>
+                <SegControl :model-value="motionValue" :options="MOTIONS" :label="t('ajustes.animaciones.titulo')" :disabled="systemReduced" class="r-seg" @update:model-value="setMotion" />
+              </div>
+              <div class="row">
+                <span class="r-txt">{{ t('ajustes.idioma.titulo') }}<small>{{ t('ajustes.idioma.nota') }}</small></span>
+                <SegControl :model-value="preferenciaIdioma" :options="IDIOMAS" :label="t('ajustes.idioma.titulo')" class="r-seg" @update:model-value="cambiarPreferencia" />
               </div>
             </div>
 
-            <ClaudePanel v-else-if="current.id === 'claude'" />
+            <template v-else-if="current.id === 'ias'">
+              <IasSection />
+              <h3 class="sub-tit">{{ t('ajustes.ias.usoClaude') }}</h3>
+              <ClaudePanel />
+            </template>
 
             <MemoriaSection v-else-if="current.id === 'memoria'" />
 
-            <PermisosHistorial v-else-if="current.id === 'permisos'" />
+            <template v-else-if="current.id === 'permisos'">
+              <PermisosInterruptor />
+              <PermisosHistorial />
+            </template>
 
             <div v-else-if="current.id === 'avisos'" class="ui-card notif"><NotificationsSection /></div>
 
@@ -262,53 +289,54 @@ onMounted(async () => {
             <RendimientoSection v-else-if="current.id === 'rendimiento'" />
 
             <div v-else-if="current.id === 'atajos'" class="atajos">
-              <p v-if="!desktop" class="at-nota">Los atajos son para teclado; en el celu sirven si conectás uno.</p>
+              <p v-if="!desktop" class="at-nota">{{ t('ajustes.atajos.nota') }}</p>
               <div v-for="g in grupos" :key="g.grupo" class="ui-card at-grupo">
                 <h3>{{ g.grupo }}</h3>
                 <ul>
                   <li v-for="(a, i) in g.items" :key="i" class="atajo">
-                    <span v-if="a.id && capturando === a.id" class="at-keys at-captura" role="status">Apretá la combinación nueva… Esc para cancelar</span>
+                    <span v-if="a.id && capturando === a.id" class="at-keys at-captura" role="status">{{ t('ajustes.atajos.capturando') }}</span>
                     <span v-else-if="a.teclas.length" class="at-keys">
                       <template v-for="(p, k) in (a.id ? textoPartes(a.id) : partes(a.teclas, a.mod))" :key="k">
                         <kbd v-if="p.tecla">{{ p.txt }}</kbd>
                         <span v-else class="at-plus" aria-hidden="true">{{ p.txt }}</span>
                       </template>
                       <template v-if="a.tambien && !a.id">
-                        <span class="at-o">o</span>
-                        <kbd v-for="(t, k) in teclasDe(a.tambien, a.mod)" :key="k">{{ t }}</kbd>
+                        <span class="at-o">{{ t('ajustes.atajos.o') }}</span>
+                        <kbd v-for="(tecla, k) in teclasDe(a.tambien, a.mod)" :key="k">{{ tecla }}</kbd>
                       </template>
                     </span>
                     <span class="at-txt">{{ a.que }}<small>{{ a.donde }}</small>
                       <small v-if="a.id && errorAt?.id === a.id" class="at-error" role="alert">{{ errorAt.texto }}</small>
                     </span>
                     <span v-if="a.id" class="at-acc">
-                      <button v-if="capturando === a.id" type="button" class="btn btn-ghost btn-sm" :data-atajo="a.id" @click="cancelarCaptura">Cancelar</button>
-                      <button v-else type="button" class="btn btn-ghost btn-sm" :data-atajo="a.id" :aria-label="`Cambiar el atajo de ${a.que}`" @click="empezarCaptura(a.id)">Cambiar</button>
-                      <button v-if="comboDe(a.id) !== original(a.id)" type="button" class="btn btn-ghost btn-sm" @click="volverAlOriginal(a.id)">Volver al original</button>
+                      <button v-if="capturando === a.id" type="button" class="btn btn-ghost btn-sm" :data-atajo="a.id" @click="cancelarCaptura">{{ t('comun.cancelar') }}</button>
+                      <button v-else type="button" class="btn btn-ghost btn-sm" :data-atajo="a.id" :aria-label="t('ajustes.atajos.cambiarDe', { que: a.que })" @click="empezarCaptura(a.id)">{{ t('ajustes.atajos.cambiar') }}</button>
+                      <button v-if="comboDe(a.id) !== original(a.id)" type="button" class="btn btn-ghost btn-sm" @click="volverAlOriginal(a.id)">{{ t('ajustes.atajos.original') }}</button>
                     </span>
                   </li>
                 </ul>
               </div>
+              <AtajosPcSection />
             </div>
 
             <div v-else-if="current.id === 'mantenimiento'" class="ui-card rows">
               <button class="row act" @click="limpiar">
-                <span class="r-txt">Limpiar sesiones<small>Cierra las que están quietas, con una revisión antes.</small></span>
+                <span class="r-txt">{{ t('ajustes.limpiar.titulo') }}<small>{{ t('ajustes.limpiar.nota') }}</small></span>
                 <Icon name="chevron" :size="16" />
               </button>
             </div>
 
             <div v-else class="ui-card rows">
               <div v-if="!confirming" class="row">
-                <span class="r-txt">Salir de Colmena<small>En todos tus dispositivos.</small></span>
-                <button type="button" class="btn btn-danger-soft" @click="confirming = true">Salir</button>
+                <span class="r-txt">{{ t('ajustes.salir.titulo') }}<small>{{ t('ajustes.salir.nota') }}</small></span>
+                <button type="button" class="btn btn-danger-soft" @click="confirming = true">{{ t('ajustes.salir.boton') }}</button>
               </div>
               <div v-else class="confirm">
-                <p>Salís de Colmena en todos tus dispositivos, este incluido, y vas a tener que poner el PIN de nuevo. Las terminales y las sesiones de Claude no se tocan.</p>
+                <p>{{ t('ajustes.salir.confirmar') }}</p>
                 <p v-if="revokeSessionsErr" class="revoke-err" role="alert">{{ revokeSessionsErr }}</p>
                 <div class="c-actions">
-                  <button type="button" class="btn btn-ghost" :disabled="revoking" @click="confirming = false">Cancelar</button>
-                  <button type="button" class="btn btn-danger" :disabled="revoking" @click="revoke">{{ revoking ? 'Saliendo…' : 'Salir' }}</button>
+                  <button type="button" class="btn btn-ghost" :disabled="revoking" @click="confirming = false">{{ t('comun.cancelar') }}</button>
+                  <button type="button" class="btn btn-danger" :disabled="revoking" @click="revoke">{{ revoking ? t('ajustes.salir.saliendo') : t('ajustes.salir.boton') }}</button>
                 </div>
               </div>
             </div>
@@ -324,7 +352,7 @@ onMounted(async () => {
 .aj {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-vista);
   background-image: radial-gradient(1000px 420px at 0% -10%, var(--accent-soft), transparent 60%);
   outline: none;
   overflow: hidden;
@@ -365,14 +393,14 @@ onMounted(async () => {
 .rows { padding: 4px 18px; }
 .row { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; padding: 16px 0; text-align: left; }
 .row + .row, .row + .confirm { border-top: 1px solid var(--line); }
-.r-txt { display: grid; gap: 3px; font-size: 14px; font-weight: 540; color: var(--text); }
-.r-txt small { font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--text-4); }
+.r-txt { display: grid; gap: 3px; font-size: var(--t-lg); font-weight: 540; color: var(--text); }
+.r-txt small { font-size: var(--t-sm); font-weight: 400; line-height: 1.4; color: var(--text-4); }
 .act { flex-direction: row; align-items: center; justify-content: space-between; color: var(--text-3); transition: color 0.2s; }
 .act:hover { color: var(--text); }
 .notif { padding: 6px 14px 10px; }
 .notif :deep(.notif) { border-bottom: 0; margin-bottom: 0; padding: 10px 2px 4px; }
 .confirm { padding: 16px 0; }
-.confirm p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.confirm p { margin: 0 0 14px; font-size: var(--t-md); line-height: 1.5; color: var(--text-2); }
 .c-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
 .desk .body { max-width: none; width: 100%; margin: 0; }
@@ -398,16 +426,17 @@ onMounted(async () => {
 .atajos { display: grid; gap: 14px; }
 .at-nota { margin: 0; font-size: var(--t-md); color: var(--text-3); }
 .at-grupo { padding: 14px 18px 6px; }
-.at-grupo h3 { margin: 0 0 4px; font-size: 12px; font-weight: 620; letter-spacing: 0.01em; color: var(--text-4); }
+.sub-tit { margin: 20px 4px 8px; font-size: var(--t-sm); font-weight: 620; letter-spacing: 0.01em; color: var(--text-4); }
+.at-grupo h3 { margin: 0 0 4px; font-size: var(--t-sm); font-weight: 620; letter-spacing: 0.01em; color: var(--text-4); }
 .at-grupo ul { list-style: none; margin: 0; padding: 0; }
 .atajo { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; }
 .atajo + .atajo { border-top: 1px solid var(--line); }
 .at-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.at-plus, .at-o { font-size: 12px; color: var(--text-4); }
+.at-plus, .at-o { font-size: var(--t-sm); color: var(--text-4); }
 kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: var(--r-xs); font: 600 12px/1 var(--font-mono); color: var(--text-2); background: var(--keycap); box-shadow: var(--sombra-aro); }
-.at-txt { display: grid; gap: 2px; font-size: 14px; color: var(--text); }
-.at-txt small { font-size: 12px; color: var(--text-4); }
-.at-captura { font-size: 13px; color: var(--accent); }
+.at-txt { display: grid; gap: 2px; font-size: var(--t-lg); color: var(--text); }
+.at-txt small { font-size: var(--t-sm); color: var(--text-4); }
+.at-captura { font-size: var(--t-md); color: var(--accent); }
 .at-error { color: var(--danger) !important; }
 .at-acc { display: flex; flex-wrap: wrap; gap: 8px; }
 .desk .atajo { flex-direction: row; align-items: center; gap: 20px; }

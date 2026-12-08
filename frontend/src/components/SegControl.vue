@@ -56,7 +56,7 @@ const index = computed(() => Math.max(0, props.options.findIndex((o) => o.value 
   z-index: 1;
   min-height: max(36px, var(--h-md));
   padding: 0 12px;
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 580;
   color: var(--text-3);
   transition: color 0.25s, scale 0.3s var(--spring);

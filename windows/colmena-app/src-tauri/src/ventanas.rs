@@ -1,4 +1,5 @@
 use colmena_nucleo::config::leer_config;
+use colmena_nucleo::textos::t;
 use colmena_nucleo::forma::RegionFisica;
 use colmena_nucleo::foco::{pasos_foco, PasoFoco};
 use colmena_nucleo::nudo::coords::{a_overlay, lado_hacia, origen_nudo, posicion_globo_evitando, RectLogico};
@@ -215,6 +216,22 @@ pub fn reposicionar_notch_actual(app: &AppHandle) -> Result<(), String> {
     ubicar_notch(app, &window, ancho, alto)
 }
 
+/// Cambió el idioma: las ventanas que ya están abiertas cambian su título.
+pub fn retitular(app: &AppHandle) {
+    for (etiqueta, clave) in [
+        ("origen", "win.colmena"),
+        ("colmena", "win.colmena"),
+        ("notebook", "win.notebook"),
+        ("atajos", "win.atajos"),
+        ("diagnostico", "win.diagnostico"),
+        ("reunion", "win.reunion"),
+    ] {
+        if let Some(w) = app.get_webview_window(etiqueta) {
+            let _ = w.set_title(t(clave));
+        }
+    }
+}
+
 pub fn crear_origen(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(w) = app.get_webview_window("origen") {
         w.show().map_err(|e| e.to_string())?;
@@ -222,7 +239,7 @@ pub fn crear_origen(app: &AppHandle) -> Result<WebviewWindow, String> {
         return Ok(w);
     }
     WebviewWindowBuilder::new(app, "origen", WebviewUrl::App("origen.html".into()))
-        .title("Colmena")
+        .title(t("win.colmena"))
         .inner_size(420.0, 260.0)
         .resizable(false)
         .additional_browser_args(ARGS)
@@ -237,7 +254,7 @@ pub fn crear_notebook(app: &AppHandle) -> Result<WebviewWindow, String> {
         return Ok(w);
     }
     WebviewWindowBuilder::new(app, "notebook", WebviewUrl::App("notebook.html".into()))
-        .title("Dirección de la notebook")
+        .title(t("win.notebook"))
         .inner_size(420.0, 300.0)
         .resizable(false)
         .additional_browser_args(ARGS)
@@ -252,7 +269,7 @@ pub fn crear_atajos(app: &AppHandle) -> Result<WebviewWindow, String> {
         return Ok(w);
     }
     let window = WebviewWindowBuilder::new(app, "atajos", WebviewUrl::App("atajos.html".into()))
-        .title("Atajos")
+        .title(t("win.atajos"))
         .inner_size(460.0, 340.0)
         .center()
         .resizable(false)
@@ -276,7 +293,7 @@ pub fn crear_diagnostico(app: &AppHandle) -> Result<WebviewWindow, String> {
         return Ok(w);
     }
     WebviewWindowBuilder::new(app, "diagnostico", WebviewUrl::App("diagnostico.html".into()))
-        .title("Diagnóstico")
+        .title(t("win.diagnostico"))
         .inner_size(520.0, 640.0)
         .center()
         .additional_browser_args(ARGS)
@@ -605,7 +622,7 @@ fn crear_reunion(app: &AppHandle, origen: &str) -> Result<(), String> {
         ETIQUETA_REUNION,
         WebviewUrl::External(url.parse().map_err(|_| "url inválida")?),
     )
-    .title("Reunión — Colmena")
+    .title(t("win.reunion"))
     .decorations(false)
     .transparent(true)
     .background_color(TRANSPARENTE)
@@ -913,7 +930,7 @@ pub fn abrir_colmena_url(app: &AppHandle, url: &str) -> Result<(), String> {
         "colmena",
         WebviewUrl::External(url.parse().map_err(|_| "url inválida")?),
     )
-    .title("Colmena")
+    .title(t("win.colmena"))
     .inner_size(1280.0, 820.0)
     .visible(false)
     .additional_browser_args(ARGS)

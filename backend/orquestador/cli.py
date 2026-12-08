@@ -157,6 +157,7 @@ def serve() -> int:
     nudo_socket = rutas.socket_nudo()
     if nudo_socket is None:
         log.warning("XDG_RUNTIME_DIR no definido; socket del nudo desactivado")
+    navegador_socket = rutas.socket_navegador()
     mcp_socket = rutas.socket_mcp()
     if mcp_socket is None:
         log.warning("XDG_RUNTIME_DIR no definido; canal del MCP desactivado")
@@ -177,6 +178,7 @@ def serve() -> int:
         ganchos_socket=ganchos_socket,
         recarga_socket=recarga_socket,
         nudo_socket=nudo_socket,
+        navegador_socket=navegador_socket,
         mcp_socket=mcp_socket,
     )
     asyncio.run(_run(app, cfg))
@@ -260,6 +262,10 @@ def main() -> None:
         from .nudo_cli import main_nudo
 
         sys.exit(main_nudo(sys.argv[2:]))
+    if sys.argv[1:2] == ["navegador"]:
+        from .navegador_pc_cli import main_navegador
+
+        sys.exit(main_navegador(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog="orquestador")
     parser.add_argument(
         "command",
@@ -273,6 +279,7 @@ def main() -> None:
     parser.add_argument("--si", action="store_true")
     parser.add_argument("--ensayo", action="store_true")
     parser.add_argument("--sin-servicios", action="store_true")
+    parser.add_argument("--chequear", action="store_true", help="instalar: solo muestra qué requisitos tenés y cuáles faltan")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--permitir-hallazgos", action="store_true")
@@ -285,6 +292,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "ganchos":
         sys.exit(instalador.ganchos(args.accion, args.settings, args.si))
+    if args.command == "instalar" and args.chequear:
+        sys.exit(instalador.chequear_requisitos())
     if args.command == "instalar":
         sys.exit(instalador.instalar(ensayo=args.ensayo, sin_servicios=args.sin_servicios, kit=args.kit))
     if args.command == "exportar":

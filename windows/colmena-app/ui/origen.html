@@ -135,7 +135,7 @@
   </head>
   <body>
     <form id="form">
-      <label for="origen">Dirección del servidor</label>
+      <label for="origen" data-i18n="origen.label">Dirección del servidor</label>
       <input
         id="origen"
         name="origen"
@@ -144,10 +144,11 @@
         autocomplete="url"
         required
       />
-      <p class="hint">HTTPS, sin ruta extra. Ejemplo: puerto 8444 de tu PC Linux.</p>
-      <button type="submit">Guardar</button>
+      <p class="hint" data-i18n="origen.hint">HTTPS, sin ruta extra. Ejemplo: puerto 8444 de tu PC Linux.</p>
+      <button type="submit" data-i18n="comun.guardar">Guardar</button>
     </form>
     <div id="error" role="alert"></div>
+    <script src="i18n.js"></script>
     <script>
       const form = document.getElementById('form');
       const error = document.getElementById('error');

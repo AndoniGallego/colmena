@@ -71,7 +71,7 @@ def test_size_limit_streaming(authed, tmp_path, monkeypatch):
 
 def test_content_length_over_limit_413(authed):
     r = authed.post("/api/uploads", content=b"x", headers={"content-type": "multipart/form-data; boundary=x",
-                                                           "content-length": str(uploads.MAX_UPLOAD + 10 ** 6)})
+                                                           "content-length": str(uploads.MAX_VIDEO + 10 ** 6)})
     assert r.status_code == 413
 
 

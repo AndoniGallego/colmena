@@ -1,5 +1,11 @@
 {
   "identifier": "notebook",
-  "windows": ["notebook"],
-  "permissions": ["allow-guardar-notebook", "allow-leer-notebook"]
+  "windows": [
+    "notebook"
+  ],
+  "permissions": [
+    "allow-guardar-notebook",
+    "allow-leer-notebook",
+    "allow-idioma-leer"
+  ]
 }

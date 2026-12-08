@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, watch } from 'vue'
 import { limiteEstado } from '../lib/usoClaude'
 import { gsap, isSoft, useGsap } from '../motion'
+import { t } from '../i18n'
 
 const props = defineProps<{ pct: number; titulo: string; reinicio: string; vencido?: boolean; delay?: number }>()
 const { run } = useGsap()
@@ -24,7 +25,7 @@ const dash = computed(() => `${view.p.toFixed(2)} 100`)
 </script>
 
 <template>
-  <div class="lr" :data-estado="estado" role="img" :aria-label="`${titulo}: ${vencido ? 'reiniciado' : `${Math.round(pct)}% usado`}, ${reinicio}`">
+  <div class="lr" :data-estado="estado" role="img" :aria-label="t('secciones.limite.aria', { titulo, estado: vencido ? t('secciones.limite.reiniciado') : t('secciones.limite.usadoPct', { pct: Math.round(pct) }), reinicio })">
     <div class="ring">
       <svg viewBox="0 0 180 180" aria-hidden="true">
         <circle class="track" cx="90" cy="90" :r="R" pathLength="100" />
@@ -33,7 +34,7 @@ const dash = computed(() => `${view.p.toFixed(2)} 100`)
       </svg>
       <div class="mid">
         <b class="num">{{ vencido ? '—' : `${Math.round(view.p)}%` }}</b>
-        <span class="sub">{{ vencido ? 'sin dato nuevo' : 'usado' }}</span>
+        <span class="sub">{{ vencido ? t('secciones.limite.sinDato') : t('secciones.limite.usado') }}</span>
       </div>
     </div>
     <div class="txt">
@@ -57,6 +58,6 @@ circle { fill: none; stroke-width: 14; }
 .num { font-family: var(--font-display); font-size: clamp(24px, 7.5vw, 30px); font-weight: 650; letter-spacing: -0.03em; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
 .sub { font-size: var(--t-sm); color: var(--text-3); }
 .txt { display: grid; gap: 2px; min-width: 0; }
-h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); }
-p { margin: 0; font-size: 12px; line-height: 1.35; color: var(--text-3); }
+h4 { margin: 0; font-size: var(--t-md); font-weight: 600; color: var(--text); }
+p { margin: 0; font-size: var(--t-sm); line-height: 1.35; color: var(--text-3); }
 </style>

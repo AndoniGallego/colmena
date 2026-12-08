@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 import { conteo, type CasoPrueba, type Pruebas } from '../lib/pruebas'
 import { cachedLibItem, fresh } from '../state/biblioteca'
@@ -18,7 +19,7 @@ const ancla = ref<HTMLElement | null>(null)
 
 const cuenta = computed(() => {
   const c = conteo(props.data)
-  return (['ok', 'falla', 'omitida'] as const).filter((k) => c[k] > 0).map((k) => `${c[k]} ${k}`)
+  return (['ok', 'falla', 'omitida'] as const).filter((k) => c[k] > 0).map((k) => `${c[k]} ${t(`tarjetas.pruebas.res.${k}`)}`)
 })
 
 const idDe = (c: CasoPrueba) => (c.evidencia ? props.evidencias?.[c.evidencia] : undefined)
@@ -46,7 +47,7 @@ function abrir(id: string, el: HTMLElement) {
 </script>
 
 <template>
-  <section class="pruebas ui-card" :aria-label="`Pruebas: ${data.titulo}`">
+  <section class="pruebas ui-card" :aria-label="t('tarjetas.pruebas.aria', { titulo: data.titulo })">
     <header class="cab">
       <span class="ico" aria-hidden="true"><Icon name="check" :size="15" /></span>
       <h3 class="tit">{{ data.titulo }}</h3>
@@ -58,7 +59,7 @@ function abrir(id: string, el: HTMLElement) {
         <span class="marca" aria-hidden="true">{{ MARCA[c.resultado] }}</span>
         <div class="cuerpo">
           <span class="nombre">{{ c.nombre }}</span>
-          <span class="sr-only"> ({{ c.resultado }})</span>
+          <span class="sr-only"> ({{ t(`tarjetas.pruebas.res.${c.resultado}`) }})</span>
           <p v-if="c.detalle" class="detalle">{{ c.detalle }}</p>
           <template v-if="c.evidencia">
             <button
@@ -68,7 +69,7 @@ function abrir(id: string, el: HTMLElement) {
               @click="abrir(idDe(c)!, $event.currentTarget as HTMLElement)"
             >
               <img v-if="urls[idDe(c)!]" :src="urls[idDe(c)!]" alt="" loading="lazy" decoding="async" />
-              <span>captura</span>
+              <span>{{ t('tarjetas.pruebas.captura') }}</span>
             </button>
             <span v-else class="ruta mono">{{ archivo(c.evidencia) }}</span>
           </template>
@@ -104,19 +105,19 @@ function abrir(id: string, el: HTMLElement) {
 }
 .tit {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .cuenta {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-2);
 }
 .resumen {
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
@@ -142,12 +143,12 @@ function abrir(id: string, el: HTMLElement) {
 }
 .cuerpo {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   overflow-wrap: anywhere;
 }
 .detalle {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-2);
 }
 .caso[data-res='falla'] .marca,
@@ -173,7 +174,7 @@ function abrir(id: string, el: HTMLElement) {
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--t-sm);
   cursor: pointer;
 }
 .captura img {
@@ -185,7 +186,7 @@ function abrir(id: string, el: HTMLElement) {
 .ruta {
   display: block;
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 .sr-only {

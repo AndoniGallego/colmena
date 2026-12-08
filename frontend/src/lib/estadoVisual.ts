@@ -1,4 +1,5 @@
 import type { Agent, AgentDisplayStatus } from '../api/types'
+import { t } from '../i18n'
 import { estadoEfectivo } from './fondo'
 
 /** Lo que se muestra en el tablero: el estado del agente más "te pregunta". */
@@ -13,14 +14,22 @@ export interface Apariencia {
 }
 
 /** Mapa único estado → texto, icono y color. Lo usan la fila, la cabecera del grupo y el chat. */
+const apariencia = (estado: EstadoVisual, icono: Apariencia['icono'], tono: AgentDisplayStatus): Apariencia => ({
+  get texto() {
+    return t(`compartido.estadoVisual.${estado}`)
+  },
+  icono,
+  tono,
+})
+
 export const ESTADOS: Record<EstadoVisual, Apariencia> = {
-  blocked: { texto: 'Bloqueado', icono: 'warn', tono: 'blocked' },
-  pregunta: { texto: 'Te pregunta', icono: 'ask', tono: 'blocked' },
-  working: { texto: 'Trabajando', icono: null, tono: 'working' },
-  fondo: { texto: 'En segundo plano', icono: null, tono: 'fondo' },
-  done: { texto: 'Terminado', icono: 'check', tono: 'done' },
-  idle: { texto: 'En espera', icono: null, tono: 'idle' },
-  unknown: { texto: 'Sin agente', icono: null, tono: 'unknown' },
+  blocked: apariencia('blocked', 'warn', 'blocked'),
+  pregunta: apariencia('pregunta', 'ask', 'blocked'),
+  working: apariencia('working', null, 'working'),
+  fondo: apariencia('fondo', null, 'fondo'),
+  done: apariencia('done', 'check', 'done'),
+  idle: apariencia('idle', null, 'idle'),
+  unknown: apariencia('unknown', null, 'unknown'),
 }
 
 /** Si hay más de uno, gana el que está antes: primero lo que te necesita. */

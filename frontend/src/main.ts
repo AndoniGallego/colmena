@@ -5,6 +5,7 @@ import '@fontsource-variable/jetbrains-mono/wght.css'
 import { createApp } from 'vue'
 import './styles/base.css'
 import './styles/ui.css'
+import './i18n'
 import { createHttpApi } from './api/http'
 import type { Api } from './api/types'
 import { boot, init, onUnauthorized } from './state/app'
@@ -14,20 +15,31 @@ import { aplicarBarraScroll } from './lib/scrollbar'
 import { instalarCopiaCodigo } from './lib/codeCopy'
 import { esRutaNotch, esVistaReunion } from './lib/notchPuente'
 import { precargarChat } from './lib/precarga'
+import { sincronizarThemeColor } from './lib/themeColor'
 import { correrGancho, piezas } from './piezas'
 import { bloquearRedEnDemo, DEMO } from './lib/demoActual'
 import { registrarServiceWorker, usarMock } from './lib/modoDemo'
 
 if (import.meta.env.DEV) void import('./lib/vitalsDev').then((m) => m.medirVitalsDev())
 
-document.documentElement.dataset.theme = loadTheme()
+const temaInicial = loadTheme()
+document.documentElement.dataset.theme = temaInicial
+sincronizarThemeColor(temaInicial)
 instalarCopiaCodigo(document)
 
 const notch = esRutaNotch(location.pathname)
 const vistaReunion = notch && esVistaReunion(location.search)
 
 let api: Api = createHttpApi(onUnauthorized, () => piezas().flatMap((p) => (p.avisos ? [p.avisos.kind] : [])))
-if (DEMO) bloquearRedEnDemo()
+if (DEMO) {
+  const { crearFetchDemo } = await import('./mock/rutasDemo')
+  bloquearRedEnDemo(window, crearFetchDemo())
+  const { recargarAlCambiarIdioma } = await import('./mock/tx')
+  recargarAlCambiarIdioma()
+  const { crearSocketDemo } = await import('./mock/socketDemo')
+  const { usarFabricaSocket } = await import('./lib/socketVivo')
+  usarFabricaSocket(crearSocketDemo)
+}
 if (usarMock({ demo: DEMO, dev: import.meta.env.DEV, search: location.search })) {
   for (const p of piezas()) await correrGancho(p, 'mock')
   const { createMockApi } = await import('./mock/mockApi')

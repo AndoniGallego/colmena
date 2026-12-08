@@ -95,5 +95,3 @@ export const vigentesDePlan = (msgs: Partial<MsgPlan>[]): Plan[] => [...ultimos(
 
 /** Lo que el chat ofrece a sus tarjetas de plan: la clave de la última versión de cada id. */
 export const PLAN_ULTIMOS: InjectionKey<Ref<Map<string, string>>> = Symbol('planUltimos')
-
-export const ETIQUETA_ESTADO: Record<EstadoPaso, string> = { pendiente: 'Pendiente', en_curso: 'En curso', hecho: 'Hecho', falla: 'Falló', omitido: 'Omitido' }

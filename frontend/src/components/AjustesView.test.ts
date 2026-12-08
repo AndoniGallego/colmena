@@ -31,10 +31,13 @@ vi.mock('../state/ajustes', () => ({ closeAjustes: vi.fn() }))
 vi.mock('../state/limpieza', () => ({ abrirLimpieza: vi.fn() }))
 
 vi.mock('./Icon.vue', () => ({ default: { name: 'Icon', render: () => null } }))
-vi.mock('./SegControl.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('./SegControl.vue', () => ({
+  default: { props: ['options', 'label'], template: '<div :data-seg="label"><span v-for="o in options">{{ o.label }}</span></div>' },
+}))
 vi.mock('./ClaudePanel.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./NotificationsSection.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('./PermisosHistorial.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('./PermisosHistorial.vue', () => ({ default: { template: '<div data-t="historial" />' } }))
+vi.mock('./PermisosInterruptor.vue', () => ({ default: { template: '<div data-t="interruptor" />' } }))
 vi.mock('./RendimientoSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./MemoriaSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./ViewFrame.vue', () => ({
@@ -57,5 +60,27 @@ describe('AjustesView', () => {
     expect(html).toContain('Memoria')
     expect(html).toContain('Permisos')
     expect(html).not.toMatch(/Centinela|Dios/)
+  })
+
+  it('en Apariencia deja elegir el idioma: automático, español o inglés', async () => {
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'colmena.ajustes.pestana' ? 'apariencia' : null), setItem: () => {} })
+    try {
+      const html = await renderToString(createSSRApp({ render: () => h(AjustesView) }))
+      const fila = html.slice(html.indexOf('data-seg="Idioma"')).split('</div>')[0].replace(/<!--.*?-->/g, '')
+      expect(fila).toContain('<span>Automático</span><span>Español</span><span>English</span>')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('en Permisos pone el interruptor antes del historial', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'permisos', setItem: () => {} })
+    try {
+      const html = await renderToString(createSSRApp({ render: () => h(AjustesView) }))
+      expect(html).toContain('data-t="interruptor"')
+      expect(html.indexOf('data-t="interruptor"')).toBeLessThan(html.indexOf('data-t="historial"'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

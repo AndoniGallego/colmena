@@ -1,7 +1,9 @@
 import type { DialogView, PedidoPermiso, PedidoPestana, PreguntaSesion, VistaCierrePedido } from '../api/types'
+import { t } from '../i18n'
 import { canApprove, toolTitle } from './dialogo'
 import {
   ariaAceptarPedidoPestana,
+  pedidoNoLanzable,
   ariaRechazarPedidoPestana,
   botonPedidoPestana,
   detallePedidoPestana,
@@ -18,12 +20,16 @@ export type FormaRespuesta =
       pedidoId: string
       titulo: string
       detalle: string
+      /** El pedido cierra algo: el botón de aceptar va en rojo. */
+      cierra?: boolean
       boton: string
       aviso: string
       enviando: boolean
       error: string
       /** Solo cierres: espacio e id del objetivo. */
       donde: string
+      /** Sin botón de aceptar (p. ej. IA desconocida): solo se puede rechazar. */
+      sinLanzar?: boolean
       ariaAceptar: string
       ariaRechazar: string
     }
@@ -53,7 +59,7 @@ function formaDialogo(view: DialogView): FormaRespuesta {
         via: 'dialogo',
       }
     }
-    return { tipo: 'abrir', motivo: 'Contestala en Colmena' }
+    return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
   }
   if (view.tipo === 'permiso') {
     return {
@@ -74,13 +80,13 @@ function formaDialogo(view: DialogView): FormaRespuesta {
       pedidoId: view.pedido.id,
     }
   }
-  return { tipo: 'abrir', motivo: 'Contestala en Colmena' }
+  return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
 }
 
 function formaPregunta(p: PreguntaSesion): FormaRespuesta {
-  if (p.preguntas.length > 1) return { tipo: 'abrir', motivo: `Tiene ${p.preguntas.length} preguntas` }
+  if (p.preguntas.length > 1) return { tipo: 'abrir', motivo: t('notch.fila.tienePreguntas', { n: p.preguntas.length }) }
   const q = p.preguntas[0]
-  if (!q?.opciones.length) return { tipo: 'abrir', motivo: 'Contestala en Colmena' }
+  if (!q?.opciones.length) return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
   return { tipo: 'opciones', pregunta: q.pregunta, opciones: q.opciones.map((o) => o.label), otro: true, via: 'sesion' }
 }
 
@@ -88,7 +94,7 @@ export function formaRespuesta(view: DialogView | null, cargando: boolean, pregu
   if (pregunta) return formaPregunta(pregunta)
   if (view) return formaDialogo(view)
   if (cargando) return { tipo: 'cargando' }
-  return { tipo: 'abrir', motivo: 'Contestala en Colmena' }
+  return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
 }
 
 export function formaPedido(
@@ -101,11 +107,13 @@ export function formaPedido(
     pedidoId: p.id,
     titulo: tituloPedidoPestana(p),
     detalle: detallePedidoPestana(p),
+    cierra: p.accion === 'cerrar',
     boton: botonPedidoPestana(p, vista),
     aviso: vista?.trabajando ? textoTrabajando(vista.estados) : '',
     enviando: !!accion?.enviando,
     error: accion?.error ?? '',
     donde: p.accion === 'cerrar' && p.cierre ? dondeCierre(p.cierre) : '',
+    sinLanzar: pedidoNoLanzable(p),
     ariaAceptar: ariaAceptarPedidoPestana(p, vista),
     ariaRechazar: ariaRechazarPedidoPestana(p),
   }

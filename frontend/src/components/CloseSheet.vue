@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { resumeCommand, soloUnknown, targetLine, unsafeCwd } from '../lib/cerrar'
@@ -17,9 +18,9 @@ import InlineAlert from './InlineAlert.vue'
 const { run } = useGsap()
 const panel = ref<HTMLElement | null>(null)
 const open = computed(() => !!close.target)
-const t = computed(() => close.target)
-const tipo = computed(() => t.value?.tipo ?? 'tab')
-const label = computed(() => close.preview?.label || t.value?.label || t.value?.targetId || '')
+const target = computed(() => close.target)
+const tipo = computed(() => target.value?.tipo ?? 'tab')
+const label = computed(() => close.preview?.label || target.value?.label || target.value?.targetId || '')
 const where = computed(() => (close.preview ? targetLine(close.preview) : ''))
 const blockers = computed(() => close.preview?.bloqueantes ?? [])
 const busy = computed(() => close.phase === 'closing')
@@ -41,7 +42,7 @@ useSheetSwipe(panel, dismissClose)
 watch(open, (on) => {
   clearTimeout(armTimer)
   if (!on) return
-  armed.value = !(tipo.value === 'workspace' && (t.value?.tabCount ?? 1) > 1)
+  armed.value = !(tipo.value === 'workspace' && (target.value?.tabCount ?? 1) > 1)
   if (!armed.value) armTimer = setTimeout(() => (armed.value = true), 1000)
 })
 onBeforeUnmount(() => clearTimeout(armTimer))
@@ -52,9 +53,9 @@ watch(
 )
 
 const primary = computed(() => {
-  if (busy.value) return 'Cerrando…'
-  if (blockers.value.length) return 'Frenala primero'
-  return tipo.value === 'tab' ? 'Cerrar tab' : 'Cerrar workspace'
+  if (busy.value) return t('hojas.cerrar.cerrando')
+  if (blockers.value.length) return t('hojas.cerrar.frenala')
+  return tipo.value === 'tab' ? t('hojas.cerrar.cerrarTab') : t('hojas.cerrar.cerrarWs')
 })
 const puedeForzar = computed(() => close.phase === 'ready' && soloUnknown(blockers.value))
 const puedeForzarYa = computed(() => puedeForzar.value && armed.value)
@@ -65,7 +66,7 @@ const commands = computed(() =>
   close.sesiones.map((s) => ({ titulo: s.titulo, cmd: resumeCommand(s) })).filter((c): c is { titulo: string; cmd: string } => !!c.cmd),
 )
 async function copy(cmd: string) {
-  if (!(await copyText(cmd))) return copiaFallo('No pude copiar el comando', copyBtn.value)
+  if (!(await copyText(cmd))) return copiaFallo(t('hojas.cerrar.noCopio'), copyBtn.value)
   await copiaOk()
 }
 
@@ -120,62 +121,62 @@ function onLeave(el: Element, done: () => void) {
           <template v-if="close.phase === 'done'">
             <div class="sheet-stagger cs-stagger done">
               <span class="done-mark"><Icon name="check" :size="20" /></span>
-              <h2 id="cs-title" class="sheet-title title">{{ tipo === 'tab' ? 'Tab cerrado' : 'Workspace cerrado' }}</h2>
+              <h2 id="cs-title" class="sheet-title title">{{ tipo === 'tab' ? t('hojas.cerrar.tabCerrado') : t('hojas.cerrar.wsCerrado') }}</h2>
               <template v-if="commands.length">
-                <p class="note">Las conversaciones de Claude quedaron guardadas. Para retomarlas:</p>
+                <p class="note">{{ t('hojas.cerrar.guardadas') }}</p>
                 <div v-for="c in commands" :key="c.cmd" class="cmd">
                   <span v-if="c.titulo" class="cmd-title">{{ c.titulo }}</span>
                   <code>{{ c.cmd }}</code>
-                  <button ref="copyBtn" type="button" class="btn btn-ghost btn-sm" :class="{ done: copiado, err: !!copiaErr }" @click="copy(c.cmd)"><Icon name="doc" :size="13" /> {{ copiaErr || (copiado ? 'Copiado' : 'Copiar comando para retomar') }}</button>
+                  <button ref="copyBtn" type="button" class="btn btn-ghost btn-sm" :class="{ done: copiado, err: !!copiaErr }" @click="copy(c.cmd)"><Icon name="doc" :size="13" /> {{ copiaErr || (copiado ? t('hojas.cerrar.copiado') : t('hojas.cerrar.copiarCmd')) }}</button>
                 </div>
               </template>
               <p v-for="m in manual" :key="m.session_id!" class="note">
-                {{ m.titulo || m.session_id }}: Ruta con caracteres raros: retomala a mano
+                {{ t('hojas.cerrar.rutaRara', { titulo: m.titulo || m.session_id }) }}
               </p>
               <div v-for="c in close.copias" :key="c.ruta" class="copia">
-                <p class="note">Copia del repo de la tarea: <code>{{ c.ruta }}</code> (rama {{ c.rama }})</p>
-                <p v-if="c.estado === 'borrada'" class="note copia-ok">Copia borrada.</p>
+                <p class="note">{{ t('hojas.cerrar.copiaRepo') }} <code>{{ c.ruta }}</code> {{ t('hojas.cerrar.copiaRama', { rama: c.rama }) }}</p>
+                <p v-if="c.estado === 'borrada'" class="note copia-ok">{{ t('hojas.cerrar.copiaBorrada') }}</p>
                 <template v-else-if="c.borrable">
                   <button type="button" class="btn btn-ghost btn-sm" :disabled="c.estado === 'borrando'" :aria-busy="c.estado === 'borrando'" @click="borrarCopia(c.ruta)">
-                    {{ c.estado === 'borrando' ? 'Borrando…' : 'Borrar también la copia del repo' }}
+                    {{ c.estado === 'borrando' ? t('hojas.cerrar.borrando') : t('hojas.cerrar.borrarCopia') }}
                   </button>
                   <p v-if="c.error" class="note copia-err" role="alert">{{ c.error }}</p>
                 </template>
-                <p v-else class="note">No la borro: {{ c.motivo.charAt(0).toLowerCase() + c.motivo.slice(1) }}.</p>
+                <p v-else class="note">{{ t('hojas.cerrar.noBorro', { motivo: c.motivo.charAt(0).toLowerCase() + c.motivo.slice(1) }) }}</p>
               </div>
-              <div class="sheet-actions actions"><button type="button" class="btn btn-primary" @click="dismissClose">Listo</button></div>
+              <div class="sheet-actions actions"><button type="button" class="btn btn-primary" @click="dismissClose">{{ t('hojas.cerrar.listo') }}</button></div>
             </div>
           </template>
 
           <template v-else-if="guardando">
             <div class="sheet-stagger cs-stagger">
-              <h2 id="cs-title" class="sheet-title title">Guardando antes de cerrar “{{ label }}”</h2>
+              <h2 id="cs-title" class="sheet-title title">{{ t('hojas.cerrar.guardando', { label }) }}</h2>
               <InlineAlert v-if="close.notice">{{ close.notice }}</InlineAlert>
               <GuardandoLote :lote="close.lote!" @accion="accionLoteSheet" />
-              <div class="sheet-actions actions"><button type="button" class="btn btn-ghost" @click="dismissClose">Cerrar esta ventana</button></div>
+              <div class="sheet-actions actions"><button type="button" class="btn btn-ghost" @click="dismissClose">{{ t('hojas.cerrar.cerrarVentana') }}</button></div>
             </div>
           </template>
 
           <template v-else-if="close.phase === 'gone' || close.phase === 'error'">
             <div class="sheet-stagger cs-stagger">
-              <h2 id="cs-title" class="sheet-title title">{{ close.phase === 'gone' ? 'Ya no está' : `No se puede cerrar ${tipo === 'tab' ? 'el tab' : 'el workspace'}` }}</h2>
+              <h2 id="cs-title" class="sheet-title title">{{ close.phase === 'gone' ? t('hojas.cerrar.yaNoEsta') : tipo === 'tab' ? t('hojas.cerrar.noSePuedeTab') : t('hojas.cerrar.noSePuedeWs') }}</h2>
               <InlineAlert>{{ close.error }}</InlineAlert>
-              <div class="sheet-actions actions"><button type="button" class="btn btn-ghost" @click="dismissClose">Entendido</button></div>
+              <div class="sheet-actions actions"><button type="button" class="btn btn-ghost" @click="dismissClose">{{ t('hojas.cerrar.entendido') }}</button></div>
             </div>
           </template>
 
           <template v-else>
             <div class="sheet-stagger cs-stagger">
-              <h2 id="cs-title" class="sheet-title title">¿Cerrar {{ tipo === 'tab' ? 'el tab' : 'el workspace' }} “{{ label }}”?</h2>
+              <h2 id="cs-title" class="sheet-title title">{{ tipo === 'tab' ? t('hojas.cerrar.preguntaTab', { label }) : t('hojas.cerrar.preguntaWs', { label }) }}</h2>
               <p v-if="where" class="where mono">{{ where }}</p>
               <InlineAlert v-if="close.notice">{{ close.notice }}</InlineAlert>
-              <p v-if="close.preview?.cierra_workspace" class="notice"><Icon name="warn" :size="13" /> Es el único tab: se cierra también el workspace</p>
+              <p v-if="close.preview?.cierra_workspace" class="notice"><Icon name="warn" :size="13" /> {{ t('hojas.cerrar.unicoTab') }}</p>
 
-              <div v-if="loading" class="skeleton" aria-label="Cargando" aria-busy="true"><i class="sk-sweep" /><i class="sk-sweep" /></div>
+              <div v-if="loading" class="skeleton" :aria-label="t('hojas.cerrar.cargando')" aria-busy="true"><i class="sk-sweep" /><i class="sk-sweep" /></div>
               <ClosePaneList v-if="showList" :panes="close.preview!.panes" :bloqueantes="blockers" actions />
 
               <p v-if="showList" class="note">
-                Antes de cerrar les pido a las sesiones que guarden en Engram. Las conversaciones de Claude quedan guardadas en disco: las podés retomar con <code>claude --resume</code>. Lo que corre en las terminales se corta.
+                {{ t('hojas.cerrar.notaA') }} <code data-i18n-ignorar>claude --resume</code>. {{ t('hojas.cerrar.notaB') }}
               </p>
 
               <div class="sheet-actions actions">
@@ -189,9 +190,9 @@ function onLeave(el: Element, done: () => void) {
                 >
                   <span v-if="busy" class="spin" aria-hidden="true" />{{ primary }}
                 </button>
-                <button v-if="puedeForzar && !busy" type="button" class="btn btn-danger" :disabled="!puedeForzarYa" @click="confirmClose(false, true)">Cerrar igual</button>
-                <button v-if="showList && !busy" type="button" class="btn btn-ghost" :disabled="!canConfirm" @click="confirmClose(true)">Cerrar sin guardar</button>
-                <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="busy" @click="dismissClose">Cancelar</button>
+                <button v-if="puedeForzar && !busy" type="button" class="btn btn-danger" :disabled="!puedeForzarYa" @click="confirmClose(false, true)">{{ t('hojas.cerrar.cerrarIgual') }}</button>
+                <button v-if="showList && !busy" type="button" class="btn btn-ghost" :disabled="!canConfirm" @click="confirmClose(true)">{{ t('hojas.cerrar.cerrarSinGuardar') }}</button>
+                <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="busy" @click="dismissClose">{{ t('comun.cancelar') }}</button>
               </div>
             </div>
           </template>
@@ -204,14 +205,14 @@ function onLeave(el: Element, done: () => void) {
 
 <style scoped>
 .cs {
-  z-index: 50;
+  z-index: var(--z-hoja);
 }
 .cs-panel {
   outline: none;
 }
 .where {
   margin: -4px 0 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
@@ -224,7 +225,7 @@ function onLeave(el: Element, done: () => void) {
 .note code,
 .cmd code {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--t-sm);
 }
 .notice {
   display: flex;

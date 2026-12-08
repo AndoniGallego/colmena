@@ -84,6 +84,7 @@ def test_migrar_items_convierte_e_idempotente():
 
 def test_biblioteca_migra_al_cargar_y_reescribe_atomico(env):
     path = env.data / "biblioteca.json"
+    env.lib.flush()  # lo pendiente de la biblioteca vacía se guarda antes, no encima del archivo viejo
     path.write_text(json.dumps({"v": 1, "files": {}, "items": _items_viejos(), "sessions": {}, "quitados": []}),
                     encoding="utf-8")
     lib = env.reload()
@@ -104,6 +105,7 @@ def test_biblioteca_migra_al_cargar_y_reescribe_atomico(env):
 
 def test_sin_formato_viejo_no_reescribe(env):
     path = env.data / "biblioteca.json"
+    env.lib.flush()  # lo pendiente de la biblioteca vacía se guarda antes, no encima del archivo viejo
     path.write_text(json.dumps({"v": 1, "files": {}, "items": {}, "sessions": {}, "quitados": []}), encoding="utf-8")
     antes = path.stat().st_mtime_ns
     env.reload()

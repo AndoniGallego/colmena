@@ -52,7 +52,7 @@ watch(enfocarAviso, async (id) => {
 }
 .avisos-accion {
   position: fixed;
-  z-index: 95;
+  z-index: var(--z-aviso);
   left: 50%;
   translate: -50% 0;
   bottom: calc(76px + env(safe-area-inset-bottom));

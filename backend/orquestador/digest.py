@@ -21,6 +21,14 @@ def is_system_text(obj: dict, text: str) -> bool:
     return bool(obj.get("isMeta") or obj.get("promptSource") == "system" or SKIP_PREFIX.match(text))
 
 
+# Claude Code envuelve el texto pegado de varias líneas; en el chat va solo lo que se mandó.
+PEGADO = re.compile(r'<pasted_content id="([^"<>]*)">\n?(.*?)\n?</pasted_content id="\1">', re.S)
+
+
+def sin_envoltorio_pegado(text: str) -> str:
+    return PEGADO.sub(lambda m: m.group(2), text) if "<pasted_content" in text else text
+
+
 def queued_prompt(obj: dict) -> str:
     """Mensaje humano que Claude Code absorbió a mitad de turno (no queda como entrada `user`)."""
     att = obj.get("attachment")
@@ -31,6 +39,7 @@ def queued_prompt(obj: dict) -> str:
     prompt = att.get("prompt")
     if att.get("commandMode") != "prompt" or not human or not isinstance(prompt, str):
         return ""
+    prompt = sin_envoltorio_pegado(prompt)
     return "" if is_system_text(obj, prompt) else prompt
 
 
@@ -43,7 +52,7 @@ OLD_TURN_CHARS = 1200
 PENDING_CHARS = 180
 
 _TITULO = re.compile(r'"(?:titulo|pregunta)"\s*:\s*"((?:[^"\\]|\\.){1,160})"')
-_NOMBRE = {"diagrama": "Diagrama", "opciones": "Opciones", "formulario": "Formulario", "plan": "Plan", LEGACY_FENCE: "Diagrama"}
+_NOMBRE = {"diagrama": "Diagrama", "opciones": "Opciones", "formulario": "Formulario", "plan": "Plan", "kanban": "Tablero", "timeline": "Línea de tiempo", "grafico": "Gráfico", LEGACY_FENCE: "Diagrama"}
 
 
 ESTADO_CHARS = LIMITES["estado"]["chars"]
@@ -102,11 +111,11 @@ def estados_todos_validos(text: str) -> bool:
 
 
 def sin_bloques(text: str) -> str:
-    """Cambia los bloques ```diagrama/opciones/formulario/plan``` por una frase legible: los avisos nunca muestran JSON."""
+    """Cambia los bloques ```diagrama/opciones/formulario/plan/kanban/timeline/grafico``` por una frase legible: los avisos nunca muestran JSON."""
     text = quitar_estado(text)
     out = []
     pos = 0
-    for b in de_tipos(text, ("diagrama", "opciones", "formulario", "plan"), legado=True):
+    for b in de_tipos(text, ("diagrama", "opciones", "formulario", "plan", "kanban", "timeline", "grafico"), legado=True):
         t = _TITULO.search(b.cuerpo)
         titulo = ""
         if t:
@@ -133,6 +142,8 @@ class Digest:
     local_tail: bool = False
     # Lo último que cuenta para el modelo: "claude_text", "claude_other" o "user" (comandos locales no cuentan).
     tail: str = ""
+    # uuid del último mensaje del modelo con texto: identifica la pregunta para no avisarla dos veces.
+    last_claude_id: str = ""
 
     @property
     def last_activity(self) -> str:
@@ -181,9 +192,10 @@ def clip_frase(text: str, limit: int) -> str:
 
 def _user_text(content) -> str:
     if isinstance(content, str):
-        return content
+        return sin_envoltorio_pegado(content)
     if isinstance(content, list):
-        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+        return sin_envoltorio_pegado(
+            "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"))
     return ""
 
 
@@ -237,6 +249,7 @@ def _apply_digest_line(digest: Digest, obj: dict, max_chars: int = MAX_TURN_CHAR
             digest.tail = "claude_text" if text else "claude_other"
             if text:
                 digest.turns.append({"role": "claude", "text": _clip(text, max_chars)})
+                digest.last_claude_id = obj.get("uuid") if isinstance(obj.get("uuid"), str) else ""
 
 
 def _parse_digest_lines(digest: Digest, raw_lines: list[bytes], max_chars: int = MAX_TURN_CHARS) -> None:

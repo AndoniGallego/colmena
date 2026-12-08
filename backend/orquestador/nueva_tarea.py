@@ -123,16 +123,45 @@ def validar_rama(rama: str) -> str:
     return rama
 
 
+def _entorno_git() -> dict:
+    return {**os.environ, **_GIT_ENV}
+
+
 def _git(cwd: str, *args: str, ok: tuple = (0,)) -> subprocess.CompletedProcess:
     """git sin shell, sin red ni preguntas, con tope de tiempo."""
     try:
         res = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=GIT_TIMEOUT,
-                             env={**os.environ, **_GIT_ENV}, stdin=subprocess.DEVNULL)
+                             env=_entorno_git(), stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise TraspasoError(503, "Git no respondió: no hice nada") from exc
     if res.returncode not in ok:
         raise TraspasoError(409, (res.stderr or res.stdout or "git falló").strip().splitlines()[-1][:200])
     return res
+
+
+def diff_con_tope(repo: str, base: str, tope: int) -> tuple[bytes, bool]:
+    """`git diff <base>...HEAD` sin shell, leyendo como mucho `tope` bytes. Devuelve (datos, si se cortó).
+
+    La base la valida quien llama (sin guion inicial y existente); igual va antes de `--`."""
+    argv = ["git", "--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", f"{base}...HEAD", "--"]
+    try:
+        proc = subprocess.Popen(argv, cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, env=_entorno_git())
+    except OSError as exc:
+        raise TraspasoError(503, "Git no respondió: no hice nada") from exc
+    try:
+        datos = proc.stdout.read(tope + 1)
+    finally:
+        proc.stdout.close()
+        try:
+            rc = proc.wait(timeout=GIT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            rc = proc.wait()
+    cortado = len(datos) > tope
+    if not cortado and rc != 0:
+        raise TraspasoError(503, "Git no respondió: no hice nada")
+    return datos[:tope], cortado
 
 
 def _existe(repo: str, ref: str) -> bool:
@@ -338,3 +367,41 @@ def sufijo_dependencias(repo: str, base: str) -> str:
         if len(texto) <= SUFIJO_MAX or len(cmds) <= 1:
             return texto[:SUFIJO_MAX]
         cmds.pop()
+
+
+def _worktree_de_rama(repo: str, rama: str) -> Optional[str]:
+    ruta = None
+    for linea in _git(repo, "worktree", "list", "--porcelain").stdout.splitlines():
+        if linea.startswith("worktree "):
+            ruta = linea[len("worktree "):]
+        elif linea == f"branch refs/heads/{rama}" and ruta and os.path.isdir(ruta):
+            return os.path.realpath(ruta)
+    return None
+
+
+def copia_de_rama(repo: str, rama: str) -> dict:
+    """Dónde abrir una sesión en la rama de un MR: la copia que ya la tiene ({"carpeta"}) o la remota de la que crear
+    una ({"base": "origin/<rama>"}). Trae la rama de origin; sin red alcanza con la que ya estaba bajada."""
+    validar_rama(rama)
+    _git(repo, "fetch", "--quiet", "origin", f"+refs/heads/{rama}:refs/remotes/origin/{rama}", ok=(0, 1, 128))
+    carpeta = _worktree_de_rama(repo, rama)
+    if carpeta:
+        return {"carpeta": carpeta}
+    if not _existe(repo, f"refs/remotes/origin/{rama}") and not _existe(repo, f"refs/heads/{rama}"):
+        raise TraspasoError(409, f"No encuentro la rama {rama} en origin")
+    return {"base": f"origin/{rama}"}
+
+
+def crear_worktree_rama(repo: str, rama: str, ruta: str) -> None:
+    """Copia en la rama de un MR: la local si ya existe; si no, una nueva que sigue a origin/<rama>."""
+    validar_rama(rama)
+    if os.path.lexists(ruta):
+        raise TraspasoError(409, "Esa carpeta ya existe")
+    if _existe(repo, f"refs/heads/{rama}"):
+        if _existe(repo, f"refs/remotes/origin/{rama}") and _git(
+                repo, "merge-base", "--is-ancestor", f"refs/heads/{rama}", f"refs/remotes/origin/{rama}",
+                ok=(0, 1)).returncode == 0:
+            _git(repo, "branch", "-f", rama, f"refs/remotes/origin/{rama}")
+        _git(repo, "worktree", "add", ruta, rama)
+    else:
+        _git(repo, "worktree", "add", "--track", "-b", rama, ruta, f"origin/{rama}")

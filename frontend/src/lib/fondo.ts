@@ -1,11 +1,11 @@
 import type { Agent, AgentDisplayStatus, FondoTarea } from '../api/types'
-import { plural } from './formato'
+import { t as tr } from '../i18n'
 
-const ROTULO: Record<FondoTarea['tipo'], string> = {
-  cursor: 'Cursor',
-  agente: 'Un agente',
-  comando: 'Un comando',
-  workflow: 'Workflow',
+const ROTULO_CLAVE: Record<FondoTarea['tipo'], string> = {
+  cursor: 'cursor',
+  agente: 'agente',
+  comando: 'comando',
+  workflow: 'workflow',
 }
 
 export function enSegundoPlano(agent: Pick<Agent, 'status' | 'fondo'>): boolean {
@@ -29,22 +29,22 @@ export function pillSesion(
   const otras = tareas.filter((t) => t.tipo !== 'agente').length
   if (!agentes && !otras) return { status }
   const partes = [
-    agentes ? plural(agentes, 'agente', 'agentes') : '',
-    otras ? plural(otras, 'tarea', 'tareas') : '',
+    agentes ? tr('compartido.fondo.agentes', agentes) : '',
+    otras ? tr('compartido.fondo.tareas', otras) : '',
   ].filter(Boolean)
-  return { status: 'fondo', label: `Esperándote · ${partes.join(' y ')} de fondo` }
+  return { status: 'fondo', label: tr('compartido.fondo.pill', { partes: partes.join(tr('compartido.fondo.y')) }) }
 }
 
 export function rotuloTarea(t: FondoTarea): string {
-  return `${ROTULO[t.tipo] ?? 'Tarea'} · ${t.texto}`
+  return `${tr(`compartido.fondo.rotulo.${ROTULO_CLAVE[t.tipo] ?? 'tarea'}`)} · ${t.texto}`
 }
 
 export function masFondo(cantidad: number): string {
   return cantidad > 1 ? `+${cantidad - 1}` : ''
 }
 
-export interface MetaCtx { unread: boolean; pide: boolean; pill: boolean; doing: boolean; mr: boolean; otroKind: boolean; fondo: boolean; traba?: boolean }
+export interface MetaCtx { unread: boolean; pide: boolean; pill: boolean; doing: boolean; mr: boolean; otroKind: boolean; fondo: boolean; traba?: boolean; subagentes?: boolean }
 
 export function mostrarMeta(c: MetaCtx): boolean {
-  return c.unread || c.pide || c.pill || c.doing || c.mr || c.otroKind || c.fondo || !!c.traba
+  return c.unread || c.pide || c.pill || c.doing || c.mr || c.otroKind || c.fondo || !!c.traba || !!c.subagentes
 }

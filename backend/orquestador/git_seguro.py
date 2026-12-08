@@ -11,7 +11,7 @@ from typing import Optional
 
 TIMEOUT = 10.0
 SUBCOMANDOS_LECTURA = frozenset({"rev-parse", "symbolic-ref", "merge-base", "rev-list", "log", "diff", "status",
-                                 "config"})
+                                 "config", "ls-files"})
 OPCIONES = ("--no-pager", "--literal-pathspecs",
             "-c", "core.quotepath=off", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
             "-c", "core.pager=cat", "-c", "core.untrackedCache=false", "-c", "protocol.allow=never",

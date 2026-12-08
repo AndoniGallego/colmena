@@ -1,6 +1,7 @@
 import { reactive, ref, watch } from 'vue'
 import {
   debeReemplazarAvisoActual,
+  esAvisoMr,
   esPedidoPestanaNotch,
   esTeTocaAviso,
   maxId,
@@ -65,6 +66,7 @@ function teTocaSids(): Set<string> {
 
 function esResuelto(a: AvisoNotch): boolean {
   if (esPedidoPestanaNotch(a)) return !pedidoPestanaPendiente(a.pedido)
+  if (esAvisoMr(a)) return false
   if (!esTeTocaAviso(a)) return false
   const meta = metaPorId.get(a.id)
   if (!meta) return false
@@ -108,7 +110,7 @@ let graciaVisibleTimer: ReturnType<typeof setTimeout> | undefined
 
 function programarGraciaVisible(a: AvisoNotch): void {
   clearTimeout(graciaVisibleTimer)
-  if (!esTeTocaAviso(a) || esPedidoPestanaNotch(a)) return
+  if (!esTeTocaAviso(a) || esPedidoPestanaNotch(a) || esAvisoMr(a)) return
   const id = a.id
   const meta = metaPorId.get(id)
   const llegada = meta?.llegada ?? Date.now()
@@ -126,7 +128,7 @@ function programarGraciaVisible(a: AvisoNotch): void {
 function intentarCierreAutomaticoTeToca(): void {
   if (!puedeCerrarAvisoAuto()) return
   const cur = avisoActual.value
-  if (!cur || !esTeTocaAviso(cur)) return
+  if (!cur || !esTeTocaAviso(cur) || esAvisoMr(cur)) return
   const meta = metaPorId.get(cur.id)
   if (!meta) return
 
@@ -193,7 +195,9 @@ function encolar(nuevos: AvisoNotch[]): void {
   const reemplazo = debeReemplazarAvisoActual(avisoActual.value, nuevos, teTocaSids(), esResuelto)
   if (reemplazo) {
     const actual = avisoActual.value
-    if (actual) metaPorId.delete(actual.id)
+    // El MR tapado vuelve a la cola; un done tapado se descarta.
+    if (actual && esAvisoMr(actual)) cola.unshift(actual)
+    else if (actual) metaPorId.delete(actual.id)
     clearTimeout(cerrarTimer)
     clearTimeout(recogerAvisoTimer)
     clearTimeout(graciaVisibleTimer)
@@ -338,7 +342,7 @@ export function iniciarAvisosNotch(deps?: { sonar?: () => void }): void {
     marcarVistoTeToca()
 
     const cur = avisoActual.value
-    if (!cur || !esTeTocaAviso(cur)) return
+    if (!cur || !esTeTocaAviso(cur) || esAvisoMr(cur)) return
     const meta = metaPorId.get(cur.id)
     if (!meta) return
 

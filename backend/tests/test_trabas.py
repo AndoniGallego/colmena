@@ -179,3 +179,96 @@ def test_umbrales_se_leen_del_toml_y_descartan_lo_invalido():
     for i in range(4):
         ls += llamada("Grep", {"pattern": "foo"}, i, m=0)
     assert run(ls, 1, umbrales=u) == []
+
+
+# ---- navegador: probar una pantalla no es un bucle ----
+
+CHROME = "mcp__claude-in-chrome__"
+
+
+def test_capturas_de_chrome_repetidas_no_saltan():
+    ls = [prompt()]
+    for i in range(10):
+        ls += llamada(CHROME + "computer", {"action": "screenshot", "tabId": 7}, i, m=i * 0.1)
+    assert run(ls, 2) == []
+
+
+def test_esperas_y_read_page_de_chrome_repetidas_no_saltan():
+    ls = [prompt()]
+    for i in range(6):
+        ls += llamada(CHROME + "computer", {"action": "wait", "duration": 2, "tabId": 7}, 2 * i, m=i * 0.1)
+        ls += llamada(CHROME + "read_page", {"tabId": 7, "filter": "interactive"}, 2 * i + 1, m=i * 0.1)
+    assert run(ls, 2) == []
+
+
+def test_orquestador_navegador_captura_repetido_no_salta():
+    ls = [prompt()]
+    for i in range(8):
+        ls += llamada("Bash", {"command": "orquestador navegador captura"}, i, m=i * 0.1)
+    for i in range(8, 14):
+        ls += llamada("Bash", {"command": "cd /repo && ~/.local/bin/orquestador navegador esperar --ms 500"}, i, m=1)
+    assert run(ls, 2) == []
+
+
+def test_captura_de_chrome_en_bucle_largo_si_salta():
+    ls = [prompt()]
+    for i in range(20):
+        ls += llamada(CHROME + "computer", {"action": "screenshot", "tabId": 7}, i, m=i * 0.1)
+    out = run(ls, 3)
+    assert tipos(out) == ["repetida"]
+    assert "computer" in out[0].detalle
+
+
+def test_bucle_real_entre_capturas_sigue_saltando():
+    ls = [prompt()]
+    for i in range(4):
+        ls += llamada("Grep", {"pattern": "foo", "path": "src"}, 2 * i, m=i * 0.1)
+        ls += llamada(CHROME + "computer", {"action": "screenshot", "tabId": 7}, 2 * i + 1, m=i * 0.1)
+    out = run(ls, 1)
+    assert tipos(out) == ["repetida"]
+    assert "Grep" in out[0].detalle
+
+
+def test_bash_que_no_es_el_navegador_sigue_contando():
+    ls = [prompt()]
+    for i in range(4):
+        ls += llamada("Bash", {"command": "echo orquestador navegador captura"}, i, m=i * 0.1)
+    assert tipos(run(ls, 1)) == ["repetida"]
+
+
+def test_clics_y_capturas_intercalados_largos_no_saltan():
+    ls = [prompt()]
+    for i in range(30):
+        ls += llamada(CHROME + "computer", {"action": "left_click", "coordinate": [i, i], "tabId": 7}, 2 * i, m=i * 0.1)
+        ls += llamada(CHROME + "computer", {"action": "screenshot", "tabId": 7}, 2 * i + 1, m=i * 0.1)
+    assert run(ls, 5) == []
+
+
+def test_navegador_con_sleep_o_variable_antes_no_salta():
+    ls = [prompt()]
+    for i in range(5):
+        ls += llamada("Bash", {"command": "sleep 2 && orquestador navegador captura"}, i, m=i * 0.1)
+    for i in range(5, 10):
+        ls += llamada("Bash", {"command": "VAR=1 orquestador navegador captura"}, i, m=i * 0.1)
+    assert run(ls, 2) == []
+
+
+def test_otro_comando_pegado_al_navegador_sigue_contando():
+    ls = [prompt()]
+    for i in range(4):
+        ls += llamada("Bash", {"command": "orquestador navegador captura; npm test"}, i, m=i * 0.1)
+    assert tipos(run(ls, 1)) == ["repetida"]
+
+
+def test_capturas_no_tapan_un_bucle_real_en_la_ventana():
+    ls = [prompt()]
+    n = 0
+    for i in range(6):
+        ls += llamada("Grep", {"pattern": "foo", "path": "src"}, n, m=i * 0.1)
+        n += 1
+        for j in range(3):
+            ls += llamada(CHROME + "computer", {"action": "screenshot", "tabId": 7}, n, m=i * 0.1)
+            n += 1
+    out = run(ls, 1)
+    assert tipos(out) == ["repetida"]
+    assert "Grep" in out[0].detalle

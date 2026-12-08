@@ -10,6 +10,7 @@ from typing import Callable, Optional
 from .claude_cli import args_headless, headless_env, json_suelto, parse_headless, resultado_headless, run_claude
 from .config import Config
 from .reunion import CLAVE_POR_LLAMADA, ITEMS_POR_LLAMADA, LINEA_MAX, SIN_RESUMEN, TIPOS_DETECTADOS, AjustesReunion, _limpio, recortar_linea
+from .textos import Textos, nota_respaldo
 from .uso import usage_from
 
 log = logging.getLogger(__name__)
@@ -85,18 +86,26 @@ def _lista(valor: object, maximo: int, largo: int) -> list[str]:
     return out
 
 
+def _tiene(data: Optional[dict], clave: str) -> bool:
+    if not data:
+        return False
+    return isinstance(data.get(clave), list if clave == "items" else str) if clave else True
+
+
 class Detector:
-    def __init__(self, cfg: Config, uso, workdir: Path, ajustes: AjustesReunion, runner: Optional[Callable] = None):
+    def __init__(self, cfg: Config, uso, workdir: Path, ajustes: AjustesReunion, runner: Optional[Callable] = None,
+                 textos: Optional[Textos] = None):
         self.cfg, self.uso, self.workdir, self.ajustes = cfg, uso, Path(workdir), ajustes
         self.runner = runner or run_claude
+        self.textos = textos
 
     def args(self, modelo: str, budget: float) -> list[str]:
         binary = self.cfg.claude_bin or shutil.which("claude") or "claude"
         # Sin transcript: la charla no queda en ~/.claude/projects ni la indexa Memoria.
         return [*args_headless(binary, modelo, budget), "--no-session-persistence"]
 
-    async def _llamar(self, modelo: str, budget: float, prompt: str) -> Optional[dict]:
-        """El JSON del resultado, o None ante cualquier falla (sin texto de la charla en el log)."""
+    async def _claude(self, modelo: str, budget: float, prompt: str) -> Optional[str]:
+        """El texto del resultado de Claude, o None ante cualquier falla (sin texto de la charla en el log)."""
         try:
             self.workdir.mkdir(parents=True, exist_ok=True)
             rc, out, _err = await self.runner(self.args(modelo, budget), prompt.encode(), str(self.workdir),
@@ -113,14 +122,28 @@ class Detector:
         texto = resultado_headless(rc, obj)
         if texto is None:
             log.warning("reunión: claude salió con %s", rc)
-            return None
-        return json_suelto(texto)
+        return texto
+
+    async def _llamar(self, modelo: str, budget: float, prompt: str, trabajo: str = "reunion",
+                      clave: str = "", modelo_de_ajustes: bool = False) -> tuple[Optional[dict], str]:
+        """El JSON del resultado y la nota de respaldo (vacía si no hubo), o None ante cualquier falla.
+
+        `modelo_de_ajustes`: con Claude, el modelo de Ajustes de IAs pisa al de Reunión (solo el resumen, por costo)."""
+        if self.textos is None:
+            texto, nota = await self._claude(modelo, budget, prompt), ""
+        else:
+            if modelo_de_ajustes:
+                modelo = self.textos.modelo_claude(trabajo) or modelo
+            r = await self.textos.completar(trabajo, prompt, lambda p: self._claude(modelo, budget, p),
+                                            valido=lambda t: _tiene(json_suelto(t), clave))
+            texto, nota = r.texto, nota_respaldo(r)
+        return (json_suelto(texto) if texto is not None else None), nota
 
     async def detectar(self, tramo: str, previas: list[str], tema: str = "") -> list[dict]:
         prompt = PROMPT_DETECTAR.format(
             previas=_dato("\n".join(_limpio(p) for p in previas) or "(ninguna)"), max_items=ITEMS_POR_LLAMADA, max_clave=CLAVE_POR_LLAMADA,
             max_texto=LINEA_MAX, charla=_dato(_limpio(tramo)), tema=_bloque_tema(tema, EXTRA_DETECTAR))
-        data = await self._llamar(self.ajustes.modelo, BUDGET_DETECTAR, prompt)
+        data, _nota = await self._llamar(self.ajustes.modelo, BUDGET_DETECTAR, prompt, clave="items")
         items = data.get("items") if data else None
         out = []
         for it in items if isinstance(items, list) else []:
@@ -137,10 +160,14 @@ class Detector:
         marcadas = "\n".join(_limpio(str(t.get("texto", ""))) for t in tocadas if isinstance(t, dict)) or "(ninguna)"
         prompt = PROMPT_RESUMIR.format(tocadas=_dato(marcadas), titulo_max=TITULO_MAX, puntos=PUNTOS_MAX,
                                        charla=_dato(charla), tema=_bloque_tema(tema, EXTRA_RESUMEN))
-        data = await self._llamar(self.ajustes.modelo_resumen, BUDGET_RESUMEN, prompt)
+        data, nota = await self._llamar(self.ajustes.modelo_resumen, BUDGET_RESUMEN, prompt, clave="titulo",
+                                       modelo_de_ajustes=True)
         if not data:
             return dict(SIN_RESUMEN)
         titulo = _limpio(data["titulo"] if isinstance(data.get("titulo"), str) else "")[:TITULO_MAX].strip()
-        return {"titulo": titulo or SIN_RESUMEN["titulo"],
-                "resumen": _lista(data.get("resumen"), PUNTOS_MAX, PUNTO_MAX),
-                "pendientes": _lista(data.get("pendientes"), PUNTOS_MAX, PUNTO_MAX)}
+        out = {"titulo": titulo or SIN_RESUMEN["titulo"],
+               "resumen": _lista(data.get("resumen"), PUNTOS_MAX, PUNTO_MAX),
+               "pendientes": _lista(data.get("pendientes"), PUNTOS_MAX, PUNTO_MAX)}
+        if nota:
+            out["nota"] = nota
+        return out

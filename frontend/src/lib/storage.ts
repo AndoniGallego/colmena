@@ -26,6 +26,7 @@ export const CLAVES = {
   terminalVivoLetra: 'colmena.vivo.letra',
   terminalWrap: 'orq.terminal.wrap',
   anchoTablero: 'orq.anchoTablero',
+  idioma: 'colmena.idioma',
 } as const
 
 /** Texto crudo guardado, o null si no hay nada o el almacenamiento no anda. */

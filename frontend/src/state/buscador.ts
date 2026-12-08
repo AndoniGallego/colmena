@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { computed, ref, watch } from 'vue'
 import { aplanar, buscar, construirCatalogo, inicial, sumarReciente, type Destino, type Entrada, type PiezasCatalogo, type Seccion, type Seccionado } from '../lib/buscador'
 import { loadRecientes, saveRecientes } from '../lib/storage'
@@ -34,7 +35,7 @@ function ubicarSesion() {
   for (const ws of boardState.value.board?.workspaces ?? []) {
     for (const tab of ws.tabs) {
       const a = tab.agents.find((x) => x.session_id === id)
-      if (a) return { id, titulo: a.title || a.doing || 'Sesión', paneId: a.pane_id, ws, tab }
+      if (a) return { id, titulo: a.title || a.doing || tr('compartido.buscador.sesion'), paneId: a.pane_id, ws, tab }
     }
   }
   return null

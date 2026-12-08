@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import type { Agent } from '../api/types'
+import { t as tr } from '../i18n'
 import { enSegundoPlano, rotuloTarea } from '../lib/fondo'
 import { digests, loadDigest } from '../state/app'
 import { renderMarkdown } from '../lib/markdown'
@@ -25,14 +26,14 @@ onMounted(() => {
 
 <template>
   <div class="preview" :class="{ asking }">
-    <div v-if="loading" class="skeleton" aria-label="Cargando">
+    <div v-if="loading" class="skeleton" :aria-label="tr('tablero.cargando')">
       <span v-for="i in 2" :key="i" class="sk-sweep" :style="{ width: `${100 - i * 22}%`, '--sk-delay': `${i * 0.12}s` }" />
     </div>
     <template v-else-if="source">
-      <span class="who mono"><Icon v-if="asking" name="warn" :size="12" />{{ asking ? 'Te pregunta' : fondo ? `En segundo plano · ${fondoTxt}` : 'Último estado' }}</span>
+      <span class="who mono"><Icon v-if="asking" name="warn" :size="12" />{{ asking ? tr('tablero.preview.pregunta') : fondo ? tr('tablero.preview.fondo', { tarea: fondoTxt }) : tr('tablero.preview.ultimo') }}</span>
       <div class="md body" v-html="html" />
     </template>
-    <p v-else class="empty">Todavía no escribió nada.</p>
+    <p v-else class="empty">{{ tr('tablero.preview.nada') }}</p>
   </div>
 </template>
 
@@ -57,7 +58,7 @@ onMounted(() => {
   max-height: 4.5em;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.5;
   color: var(--text-2);
   -webkit-mask-image: linear-gradient(#000 62%, transparent);

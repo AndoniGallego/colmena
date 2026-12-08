@@ -55,3 +55,48 @@ describe('push en el programa de Windows', () => {
     expect(pushState.status).toBe('unsupported')
   })
 })
+
+describe('idioma de la suscripción', () => {
+  function conSuscripcion() {
+    stubs('')
+    const sub = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/x',
+      toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'abcdefgh', auth: 'abcdefgh' } }),
+    }
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+      platform: 'Win32',
+      maxTouchPoints: 0,
+      serviceWorker: { getRegistration: vi.fn().mockResolvedValue({ pushManager: { getSubscription: vi.fn().mockResolvedValue(sub) } }) },
+    })
+    const f = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+    vi.stubGlobal('fetch', f)
+    return f
+  }
+  const cuerpos = (f: ReturnType<typeof vi.fn>) =>
+    f.mock.calls.filter((c) => c[0] === '/api/push/subscribe').map((c) => JSON.parse(c[1].body))
+
+  it('al cambiar el idioma re-registra la suscripción de este dispositivo con el idioma nuevo', async () => {
+    const f = conSuscripcion()
+    vi.resetModules()
+    const { cambiarPreferencia } = await import('../i18n')
+    await import('./push')
+    cambiarPreferencia('es')
+    await vi.waitFor(() => expect(cuerpos(f).at(-1)?.idioma).toBe('es'))
+    cambiarPreferencia('en')
+    await vi.waitFor(() => expect(cuerpos(f).at(-1)?.idioma).toBe('en'))
+  })
+
+  it('sin suscripción no manda nada', async () => {
+    const f = conSuscripcion()
+    ;(navigator.serviceWorker.getRegistration as ReturnType<typeof vi.fn>).mockResolvedValue(null)
+    vi.resetModules()
+    const { cambiarPreferencia } = await import('../i18n')
+    await import('./push')
+    cambiarPreferencia('es')
+    cambiarPreferencia('en')
+    cambiarPreferencia('es')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(cuerpos(f)).toEqual([])
+  })
+})

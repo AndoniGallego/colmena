@@ -1,3 +1,4 @@
+import { localeIntl, t } from '../i18n'
 import { fmtTokens } from './formato'
 
 export interface DiosTokens {
@@ -60,8 +61,10 @@ export interface ClaudeUso {
 
 export const RANGOS: UsoRango[] = ['hoy', '7d', '30d']
 export const AGRUPAR: UsoAgrupar[] = ['sesiones', 'proyectos', 'modelos']
-export const RANGO_LABEL: Record<UsoRango, string> = { hoy: 'Hoy', '7d': '7 días', '30d': '30 días' }
-export const AGRUPAR_LABEL: Record<UsoAgrupar, string> = { sesiones: 'Sesiones', proyectos: 'Proyectos', modelos: 'Modelos' }
+const RANGO_CLAVE: Record<UsoRango, string> = { hoy: 'hoy', '7d': 'd7', '30d': 'd30' }
+export const rangoLabel = (r: UsoRango): string => t(`secciones.uso.rango.${RANGO_CLAVE[r]}`)
+export const rangoSufijo = (r: UsoRango): string => t(`secciones.uso.rangoSufijo.${RANGO_CLAVE[r]}`)
+export const agruparLabel = (a: UsoAgrupar): string => t(`secciones.uso.agrupar.${a}`)
 
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0)
 const s = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -139,44 +142,42 @@ export function pctLabel(pct: number, n: number): string {
   return pct < 1 && n > 0 ? '<1' : String(Math.round(pct))
 }
 
-const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+const DIAS = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab']
 
 /** «se reinicia en 2 h 10 min» o «se reinicia el lun 3 a las 14:00». */
 export function reinicioLabel(lim: UsoLimite, now: Date = new Date()): string {
-  if (lim.vencido) return 'ya se reinició'
-  if (!lim.resetsAt) return 'sin hora de reinicio'
+  if (lim.vencido) return t('secciones.uso.reinicio.ya')
+  if (!lim.resetsAt) return t('secciones.uso.reinicio.sinHora')
   const at = new Date(lim.resetsAt)
   const min = Math.round((at.getTime() - now.getTime()) / 60_000)
-  if (min <= 0) return 'ya se reinició'
-  if (min < 60) return `se reinicia en ${min} min`
+  if (min <= 0) return t('secciones.uso.reinicio.ya')
+  if (min < 60) return t('secciones.uso.reinicio.min', { min })
   if (min < 24 * 60) {
     const h = Math.floor(min / 60)
     const m = min % 60
-    return `se reinicia en ${h} h${m ? ` ${m} min` : ''}`
+    return m ? t('secciones.uso.reinicio.horasMin', { h, m }) : t('secciones.uso.reinicio.horas', { h })
   }
   const hh = String(at.getHours()).padStart(2, '0')
   const mm = String(at.getMinutes()).padStart(2, '0')
-  return `se reinicia el ${DIAS[at.getDay()]} ${at.getDate()} a las ${hh}:${mm}`
+  return t('secciones.uso.reinicio.fecha', { dia: t(`secciones.dia.${DIAS[at.getDay()]}`), n: at.getDate(), hora: `${hh}:${mm}` })
 }
 
 export type LimiteEstado = 'ok' | 'aviso' | 'tope'
 export const limiteEstado = (pct: number): LimiteEstado => (pct >= 95 ? 'tope' : pct >= 75 ? 'aviso' : 'ok')
 
 /** Una línea con el detalle por tipo de token, para el hover y la vista expandida. */
-export function detalleTokens(t: DiosTokens): string {
-  const cache = t.cache_read + t.cache_write
-  return `${fmtTokens(t.input)} entrada · ${fmtTokens(cache)} caché · ${fmtTokens(t.output)} salida · ${t.mensajes} ${t.mensajes === 1 ? 'mensaje' : 'mensajes'}`
+export function detalleTokens(tk: DiosTokens): string {
+  const cache = tk.cache_read + tk.cache_write
+  return t('secciones.uso.detalleTokens', { entrada: fmtTokens(tk.input), cache: fmtTokens(cache), salida: fmtTokens(tk.output), mensajes: t('secciones.uso.mensajes', { n: tk.mensajes }, tk.mensajes) })
 }
-
-const USD = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD' })
 
 /** Dólares equivalentes en la API; «—» si el modelo no tiene precio (nunca $0). */
 export function fmtUsd(usd: number | null | undefined): string {
-  return usd === null || usd === undefined ? '—' : USD.format(usd)
+  return usd === null || usd === undefined ? '—' : new Intl.NumberFormat(localeIntl(), { style: 'currency', currency: 'USD' }).format(usd)
 }
 
 /** «312 k tok · ≈ US$ 4,10 hoy» para la tarjeta de la sesión; vacío si hoy no usó nada. */
 export function usoHoyLine(uso: UsoHoy | null | undefined): string {
   if (!uso || uso.total <= 0) return ''
-  return `${fmtTokens(uso.total)} tok · ≈ ${fmtUsd(uso.usd)} hoy`
+  return t('compartido.uso.hoy', { tokens: fmtTokens(uso.total), usd: fmtUsd(uso.usd) })
 }

@@ -1,5 +1,7 @@
 //! Ítem "Buscar actualización" de la bandeja: textos y transiciones, sin Tauri.
 
+use crate::textos::{idioma_actual, texto, texto_con, Idioma};
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum EstadoItem {
     Inicial,
@@ -19,18 +21,22 @@ pub enum Paso {
 }
 
 pub fn texto_item(estado: &EstadoItem) -> String {
+    texto_item_en(estado, idioma_actual())
+}
+
+pub fn texto_item_en(estado: &EstadoItem, i: Idioma) -> String {
     match estado {
-        EstadoItem::Inicial => "Buscar actualización".into(),
-        EstadoItem::Buscando => "Buscando…".into(),
-        EstadoItem::AlDia => "Ya está al día".into(),
-        EstadoItem::Instalando => "Instalando…".into(),
+        EstadoItem::Inicial => texto("act.inicial", i).into(),
+        EstadoItem::Buscando => texto("act.buscando", i).into(),
+        EstadoItem::AlDia => texto("act.al_dia", i).into(),
+        EstadoItem::Instalando => texto("act.instalando", i).into(),
         EstadoItem::Lista(v) => match fecha_de_version(v) {
-            Some(f) => format!("Lista: versión del {f} (se instala sola)"),
-            None => format!("Lista: versión {v} (se instala sola)"),
+            Some(f) => texto_con("act.lista_fecha", i, &[&f]),
+            None => texto_con("act.lista_ver", i, &[v]),
         },
         EstadoItem::Hay(v) => match fecha_de_version(v) {
-            Some(f) => format!("Actualizar a la versión del {f}"),
-            None => format!("Actualizar a la versión {v}"),
+            Some(f) => texto_con("act.hay_fecha", i, &[&f]),
+            None => texto_con("act.hay_ver", i, &[v]),
         },
     }
 }
@@ -171,9 +177,13 @@ pub fn pantalla_ocupada(estado: i32) -> bool {
 }
 
 pub fn texto_actualizada(version: &str) -> String {
+    texto_actualizada_en(version, idioma_actual())
+}
+
+pub fn texto_actualizada_en(version: &str, i: Idioma) -> String {
     match fecha_de_version(version) {
-        Some(f) => format!("Se actualizó a la versión del {f}"),
-        None => format!("Se actualizó a la versión {version}"),
+        Some(f) => texto_con("act.hecha_fecha", i, &[&f]),
+        None => texto_con("act.hecha_ver", i, &[version]),
     }
 }
 
@@ -215,6 +225,17 @@ mod tests {
             "Actualizar a la versión del 25/11 14:30"
         );
         assert_eq!(texto_item(&EstadoItem::Hay("0.2.0".into())), "Actualizar a la versión 0.2.0");
+    }
+
+    #[test]
+    fn textos_del_item_en_ingles() {
+        assert_eq!(texto_item_en(&EstadoItem::Inicial, Idioma::En), "Check for updates");
+        assert_eq!(texto_item_en(&EstadoItem::Hay("0.2.0".into()), Idioma::En), "Update to version 0.2.0");
+        assert_eq!(
+            texto_item_en(&EstadoItem::Lista("0.20261125.1430".into()), Idioma::En),
+            "Ready: version from 25/11 14:30 (installs itself)"
+        );
+        assert_eq!(texto_actualizada_en("0.2.0", Idioma::En), "Updated to version 0.2.0");
     }
 
     #[test]

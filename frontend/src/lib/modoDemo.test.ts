@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseDeBuild, BASE_DEMO, esDemo, rebasarManifest, redBloqueadaEnDemo, registrarServiceWorker, usarMock } from './modoDemo'
+import { baseDeBuild, BASE_DEMO, esDemo, FRASE_DEMO, portadaDemo, rebasarManifest, redBloqueadaEnDemo, registrarServiceWorker, usarMock } from './modoDemo'
 
 describe('esDemo', () => {
   it('solo VITE_DEMO=1 (o true) prende el modo demo', () => {
@@ -90,5 +90,26 @@ describe('redBloqueadaEnDemo', () => {
     const r = redBloqueadaEnDemo()
     expect(r.status).toBe(404)
     expect(await r.json()).toEqual({ error: 'No disponible en la demo' })
+  })
+})
+
+describe('portadaDemo', () => {
+  const html = '<html lang="es">\n  <head>\n    <title>Colmena</title>\n  </head>\n</html>'
+
+  it('pone la frase en el título y en la descripción para la vista previa del link', () => {
+    const out = portadaDemo(html)
+    expect(out).toContain('<title>Colmena — The self-hosted workstation for coding agents</title>')
+    expect(out).toContain(`<meta name="description" content="${FRASE_DEMO}`)
+    expect(out).toContain('<meta property="og:title" content="Colmena"')
+    expect(out).toContain(`<meta property="og:description" content="${FRASE_DEMO}`)
+    expect(out).not.toContain('<title>Colmena</title>')
+  })
+
+  it('la frase es la del README', () => {
+    expect(FRASE_DEMO).toMatch(/^The self-hosted workstation for coding agents\. More than remote control/)
+  })
+
+  it('sin título que reemplazar deja el html igual', () => {
+    expect(portadaDemo('<html></html>')).toBe('<html></html>')
   })
 })

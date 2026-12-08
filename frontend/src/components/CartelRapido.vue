@@ -23,7 +23,7 @@ const left = computed(() => {
 <style scoped>
 .cartel {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-hoja-2);
   translate: -50% 0;
   display: grid;
   gap: 2px;

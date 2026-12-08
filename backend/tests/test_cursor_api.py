@@ -21,6 +21,9 @@ class RunnerFalso:
     def disponible(self):
         return True
 
+    def disponibles(self):
+        return {"claude": True, "cursor": True, "codex": False, "gemini": False}
+
     def corriendo(self):
         return 1
 
@@ -47,7 +50,8 @@ def _cliente(runner):
 def test_estado_y_lista():
     c = _cliente(RunnerFalso())
     r = c.get("/api/cursor/estado")
-    assert r.json() == {"disponible": True, "corriendo": 1, "max_simultaneos": 2}
+    assert r.json() == {"disponible": True, "corriendo": 1, "max_simultaneos": 2,
+                        "disponibles": {"claude": True, "cursor": True, "codex": False, "gemini": False}}
     assert r.headers["cache-control"] == "no-store"
     lista = c.get("/api/cursor/trabajadores").json()["trabajadores"]
     assert lista[0]["id"] == TID and len(lista[0]["pedido"]) == 200

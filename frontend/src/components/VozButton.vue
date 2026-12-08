@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Voz } from '../state/voz'
+import { t } from '../i18n'
 import { partesDe } from '../state/atajosEstado'
 import Icon from './Icon.vue'
 
@@ -10,12 +11,12 @@ const phase = computed(() => props.voz.snap.value.phase)
 const recording = computed(() => phase.value === 'recording')
 const working = computed(() => phase.value === 'requesting' || phase.value === 'transcribing')
 const label = computed(() => {
-  if (recording.value) return 'Terminar y transcribir'
-  if (phase.value === 'requesting') return 'Esperando el permiso del micrófono'
-  if (phase.value === 'transcribing') return 'Transcribiendo'
-  return 'Dictar con el micrófono'
+  if (recording.value) return t('chat.voz.terminar')
+  if (phase.value === 'requesting') return t('chat.voz.esperandoPermiso')
+  if (phase.value === 'transcribing') return t('chat.voz.transcribiendo')
+  return t('chat.voz.dictar')
 })
-const tip = computed(() => (recording.value ? `Terminar (${partesDe('dictar').join('+')}) · Esc cancela` : `Dictar (${partesDe('dictar').join('+')}). El audio se transcribe en tu notebook y nunca se envía solo.`))
+const tip = computed(() => t(recording.value ? 'chat.voz.tipTerminar' : 'chat.voz.tipDictar', { atajo: partesDe('dictar').join('+') }))
 
 function press() {
   if (working.value && phase.value !== 'requesting') return

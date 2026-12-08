@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import type { Agent, AgentStatus } from '../api/types'
+import { t as tr } from '../i18n'
 import { masFondo, mostrarMeta, rotuloTarea } from '../lib/fondo'
 import { capitalize } from '../lib/formato'
 import { ESTADOS, estadoDeFila } from '../lib/estadoVisual'
@@ -9,6 +10,7 @@ import { ago } from '../lib/time'
 import { plainPreview } from '../lib/preview'
 import { lineasEstado } from '../lib/estado'
 import { tituloTarjeta } from '../lib/cardTitle'
+import { etiquetaModo, puedePasarAAuto } from '../lib/modoPermisos'
 import { highlight, loadDigest, marcarPreguntaVista } from '../state/app'
 import { cargarSessionPreview } from '../lib/precarga'
 import Icon from './Icon.vue'
@@ -26,6 +28,8 @@ import { esSesionTerminal, esTerminalPropia } from '../lib/terminalPropia'
 import { abrirMudanza, puedeMudar } from '../state/mudanza'
 import { abrirDespertar, relojDeSesion } from '../state/despertadores'
 import { silenciadasGuardado, silencioError, silenciarSesion } from '../state/ordenTablero'
+import { abrirModoAuto, modoAutoPin } from '../state/modoAuto'
+import ModoAutoPinSheet from './ModoAutoPinSheet.vue'
 import { irAPcAviso, irAPcEnviando, irAPcSesion } from '../state/irAPc'
 import { abrirVivo, loadTerminalConfig, vivoHabilitado } from '../state/terminalVivo'
 import { tconfig } from '../state/terminalActions'
@@ -48,6 +52,7 @@ const props = withDefaults(
   { closable: true },
 )
 const open = ref(false)
+const etiquetaDeModo = computed(() => etiquetaModo(props.agent.modo))
 const opened = ref(false)
 
 const title = computed(() =>
@@ -71,6 +76,7 @@ const fondoLinea = computed(() => {
 const trabaRotulo = computed(() => (props.agent.traba ? rotuloTraba(props.agent.traba, props.now) : ''))
 const meta = computed(() => !!props.agent.plan || mostrarMeta({
   traba: !!props.agent.traba,
+  subagentes: !!props.agent.subagentes_trabajando,
   unread: !!props.agent.unread, pide: !!props.agent.asks_user || !!props.agent.pendiente, pill: showPill.value, doing: resumenEnCabecera.value && showDoing.value, mr: !!mr.value,
   otroKind: !!props.agent.kind && props.agent.kind !== 'claude', fondo: resumenEnCabecera.value && !!fondoLinea.value,
 }))
@@ -147,7 +153,7 @@ watch(
       tl.fromTo(flash.value, { opacity: 0, scaleX: 0.15 }, { opacity: 1, scaleX: 1, duration: 0.45, ease: 'expo.out' })
         .to(flash.value, { opacity: 0, duration: 1.4, ease: 'power2.out' }, 0.5)
       const pill = el.querySelector('.meta .pill')
-      if (pill) tl.fromTo(pill, { scale: 0.7 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.2, 0.4)' }, 0.05)
+      if (pill) tl.fromTo(pill, { scale: 0.7 }, { scale: 1, duration: 0.6, ease: 'power3.out' }, 0.05)
       if (needsYou(st, asks) && !needsYou(pst, pasks)) {
         tl.fromTo(el, { x: 0 }, { keyframes: { x: [0, -4, 4, -2, 0] }, duration: 0.4, ease: 'none' }, 0.1)
       }
@@ -169,7 +175,7 @@ watch(
     await nextTick()
     const el = chip.value
     if (!el) return
-    run(() => gsap.fromTo(el, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.8, ease: 'elastic.out(1.1, 0.45)' }))
+    run(() => gsap.fromTo(el, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.6, ease: 'power3.out' }))
     ring(el, getComputedStyle(el).color, 40)
   },
 )
@@ -252,7 +258,7 @@ function contestar() {
           class="tlink"
           role="link"
           tabindex="0"
-          :aria-label="`Abrir el chat de ${title}`"
+          :aria-label="tr('tablero.agente.abrirChatDe', { titulo: title })"
           @click.stop="openChat"
           @keydown.enter.stop.prevent="openChat"
           @keydown.space.stop.prevent="openChat"
@@ -261,13 +267,14 @@ function contestar() {
           <Icon name="arrow-right" :size="13" class="tarrow" />
         </span>
         <span v-else class="title">{{ title }}</span>
+        <span v-if="etiquetaDeModo" class="modo-chip" :title="tr('tablero.agente.modoPermisos', { modo: etiquetaDeModo })">{{ etiquetaDeModo }}</span>
         <span class="tfill" />
         <Icon v-if="silenciada" name="bell-off" :size="12" class="silencio-ind" />
         <button
           v-if="reloj"
           type="button"
           class="despertar-ind hit"
-          :aria-label="`Despertador ${reloj}: ver o cambiar`"
+          :aria-label="tr('tablero.agente.despertador', { reloj })"
           @click.stop="despertar"
           @keydown.enter.stop
           @keydown.space.stop
@@ -276,15 +283,16 @@ function contestar() {
         <CtxRing v-if="agent.ctx" class="ctx-ring" :ctx="agent.ctx" :title="ctxText" />
       </div>
       <div v-if="meta" class="meta">
-        <span v-if="agent.unread" ref="chip" class="new-chip"><i aria-hidden="true" />Nueva respuesta</span>
+        <span v-if="agent.unread" ref="chip" class="new-chip"><i aria-hidden="true" />{{ tr('tablero.agente.nuevaRespuesta') }}</span>
         <span v-if="agent.traba" class="traba-chip" role="status" :title="agent.traba.detalle"><Icon name="warn" :size="12" />{{ trabaRotulo }}</span>
+        <span v-if="agent.subagentes_trabajando" class="subagentes-chip" role="status"><i aria-hidden="true" />{{ tr('tablero.agente.subagentes', { n: agent.subagentes_trabajando }, agent.subagentes_trabajando) }}</span>
         <StatusPill v-if="showPill" :status="estadoFila" small />
-        <button v-if="agent.asks_user && canOpen" type="button" class="marcar-leido hit" :disabled="marcando" @click.stop="marcarLeido"><Icon name="check" :size="12" />Marcar leído</button>
-        <button v-if="agent.pendiente && !agent.asks_user && canOpen" type="button" class="pendiente-chip hit" title="Marcada como leída: tocá para contestar" aria-label="Pendiente: abrir el chat para contestar" @click.stop="contestar"><i aria-hidden="true" />Pendiente</button>
-        <button v-if="teNecesita && canOpen" type="button" class="respond hit" aria-label="Abrir el chat de la sesión" @click.stop="contestar">Responder</button>
-        <button v-if="mr" type="button" class="mr-chip hit" :aria-label="`Abrir el MR !${mr.iid}`" @click.stop="irAMr(mr.ref)"><MrPipe :estado="mr.pipeline.estado" compact /><span class="mono">!{{ mr.iid }}</span></button>
+        <button v-if="agent.asks_user && canOpen" type="button" class="marcar-leido hit" :disabled="marcando" @click.stop="marcarLeido"><Icon name="check" :size="12" />{{ tr('tablero.agente.marcarLeido') }}</button>
+        <button v-if="agent.pendiente && !agent.asks_user && canOpen" type="button" class="pendiente-chip hit" :title="tr('tablero.agente.marcadaLeida')" :aria-label="tr('tablero.agente.pendienteAbrir')" @click.stop="contestar"><i aria-hidden="true" />{{ tr('tablero.agente.pendiente') }}</button>
+        <button v-if="teNecesita && canOpen" type="button" class="respond hit" :aria-label="tr('tablero.agente.abrirChatSesion')" @click.stop="contestar">{{ tr('tablero.agente.responder') }}</button>
+        <button v-if="mr" type="button" class="mr-chip hit" :aria-label="tr('tablero.agente.abrirMr', { iid: mr.iid })" @click.stop="irAMr(mr.ref)"><MrPipe :estado="mr.pipeline.estado" compact /><span class="mono">!{{ mr.iid }}</span></button>
         <span v-if="agent.kind && agent.kind !== 'claude'" class="kind mono">{{ capitalize(agent.kind) }}</span>
-        <span v-if="agent.plan" class="plan-chip mono" :class="{ 'plan-chip--falla': agent.plan.falla }" :title="agent.plan.actual ? `${agent.plan.titulo}: ${agent.plan.actual}` : agent.plan.titulo">Plan {{ agent.plan.hechos }}/{{ agent.plan.total }}</span>
+        <span v-if="agent.plan" class="plan-chip mono" :class="{ 'plan-chip--falla': agent.plan.falla }" :title="agent.plan.actual ? `${agent.plan.titulo}: ${agent.plan.actual}` : agent.plan.titulo">{{ tr('tablero.agente.plan', { hechos: agent.plan.hechos, total: agent.plan.total }) }}</span>
         <span v-if="resumenEnCabecera && showDoing" class="doing">{{ doing }}</span>
         <span v-if="resumenEnCabecera && fondoLinea" class="fondo">{{ fondoLinea }}</span>
       </div>
@@ -312,53 +320,63 @@ function contestar() {
             </p>
           </div>
           <p v-if="ctxText" class="ctx-line">{{ ctxText }}</p>
-          <p v-if="usoText" class="ctx-line uso-line" title="Equivalente a precio de API, no lo que pagás con el plan">{{ usoText }}</p>
-          <p v-if="terminalPropia" class="ctx-line">En tu terminal propia</p>
+          <p v-if="usoText" class="ctx-line uso-line" :title="tr('tablero.agente.equivalenteApi')">{{ usoText }}</p>
+          <p v-if="terminalPropia" class="ctx-line">{{ tr('tablero.agente.terminalPropia') }}</p>
           <SessionPreview v-if="opened && agent.session_id && !pending" :agent="agent" />
           <div class="btns">
-            <button v-if="mudable" type="button" class="act-btn" @click="abrirMudanza(agent.pane_id)"><Icon name="terminal" :size="15" /><span>Pasar a terminal propia</span></button>
+            <button v-if="mudable" type="button" class="act-btn" @click="abrirMudanza(agent.pane_id)"><Icon name="terminal" :size="15" /><span>{{ tr('tablero.agente.pasarTerminal') }}</span></button>
             <button
               v-if="terminalPropia && vivoHabilitado"
               type="button"
               class="act-btn"
               @click="abrirVivo(agent.pane_id, title)"
             >
-              <Icon name="terminal" :size="15" /><span>Ver terminal</span>
+              <Icon name="terminal" :size="15" /><span>{{ tr('tablero.agente.verTerminal') }}</span>
             </button>
             <button
               v-if="agent.session_id && !silenciada"
               type="button"
               class="act-btn"
-              aria-label="Silenciar avisos"
+              :aria-label="tr('tablero.agente.silenciarAvisos')"
               @click="silenciarSesion(agent.session_id, true)"
             >
-              <Icon name="bell" :size="15" /><span>Silenciar</span>
+              <Icon name="bell" :size="15" /><span>{{ tr('tablero.agente.silenciar') }}</span>
             </button>
             <button
               v-else-if="agent.session_id"
               type="button"
               class="act-btn"
-              aria-label="Volver a avisar"
+              :aria-label="tr('tablero.agente.volverAvisar')"
               @click="silenciarSesion(agent.session_id, false)"
             >
-              <Icon name="bell-off" :size="15" /><span>Avisar</span>
+              <Icon name="bell-off" :size="15" /><span>{{ tr('tablero.agente.avisar') }}</span>
             </button>
-            <button v-if="despertable" type="button" class="act-btn" aria-label="Programar un despertador" @click="despertar">
-              <Icon name="clock" :size="15" /><span>Despertar…</span>
+            <button v-if="despertable" type="button" class="act-btn" :aria-label="tr('tablero.agente.programarDespertador')" @click="despertar">
+              <Icon name="clock" :size="15" /><span>{{ tr('tablero.agente.despertar') }}</span>
             </button>
             <button
               v-if="puedeIrAPc"
               type="button"
               class="act-btn"
-              aria-label="Ir a PC"
-              title="Abre una terminal en la notebook"
+              :aria-label="tr('tablero.agente.irPc')"
+              :title="tr('tablero.agente.irPcTitulo')"
               :disabled="!!irAPcEnviando[agent.session_id!]"
               @click="irAPcSesion(agent.session_id!)"
             >
-              <Icon name="monitor" :size="15" /><span>Ir a PC</span>
+              <Icon name="monitor" :size="15" /><span>{{ tr('tablero.agente.irPc') }}</span>
             </button>
-            <button v-if="tabId && closable" type="button" class="act-btn act-btn--close" aria-label="Cerrar tab" @click="closeTab"><Icon name="close" :size="15" /><span>Cerrar</span></button>
+            <button
+              v-if="puedePasarAAuto(agent)"
+              type="button"
+              class="act-btn"
+              :aria-label="tr('tablero.agente.pasarAuto')"
+              @click="abrirModoAuto(agent.session_id!)"
+            >
+              <Icon name="play" :size="15" /><span>{{ tr('tablero.agente.pasarAuto') }}</span>
+            </button>
+            <button v-if="tabId && closable" type="button" class="act-btn act-btn--close" :aria-label="tr('tablero.card.cerrarTab')" @click="closeTab"><Icon name="close" :size="15" /><span>{{ tr('comun.cerrar') }}</span></button>
           </div>
+          <ModoAutoPinSheet v-if="modoAutoPin.sid === agent.session_id" />
         </div>
       </div>
     </div>
@@ -366,6 +384,15 @@ function contestar() {
 </template>
 
 <style scoped>
+.modo-chip {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: var(--t-xs);
+  line-height: 16px;
+}
 .flash {
   position: absolute;
   inset: 0;
@@ -379,7 +406,7 @@ function contestar() {
   height: 24px;
   padding: 0 10px;
   border-radius: var(--r-sm);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 620;
   color: var(--st-blocked);
   background: var(--st-blocked-soft);
@@ -393,7 +420,7 @@ function contestar() {
   height: 24px;
   padding: 0 10px 0 8px;
   border-radius: var(--r-sm);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 560;
   color: var(--text-3);
   background: transparent;
@@ -421,7 +448,7 @@ function contestar() {
   height: 19px;
   padding: 0 7px 0 6px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 560;
   color: var(--st-idle);
   background: var(--st-idle-soft);
@@ -434,6 +461,27 @@ function contestar() {
   background: currentColor;
   opacity: 0.7;
 }
+.subagentes-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  font-size: var(--t-xs);
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  color: var(--st-working);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subagentes-chip i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--r-circulo);
+  background: currentColor;
+}
 .traba-chip {
   display: inline-flex;
   align-items: center;
@@ -441,7 +489,7 @@ function contestar() {
   height: 20px;
   padding: 0 8px 0 6px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--st-blocked);
@@ -504,7 +552,7 @@ function contestar() {
 .title {
   min-width: 0;
   font-weight: 560;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.35;
   letter-spacing: -0.005em;
   overflow: hidden;
@@ -528,9 +576,10 @@ function contestar() {
 .when {
   flex: none;
   padding-top: 2px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .mr-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; padding: 0 8px 0 2px; border-radius: var(--r-pill); font-size: var(--t-sm); font-weight: 600; color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro); transition: background 0.2s, scale 0.3s var(--spring); }
 .mr-chip:hover { background: var(--surface-hover); color: var(--text); }
@@ -560,7 +609,7 @@ function contestar() {
 }
 .fondo {
   flex: 1 1 100%;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-variant-numeric: tabular-nums;
   color: var(--st-fondo);
   overflow: hidden;
@@ -585,7 +634,7 @@ function contestar() {
   display: flex;
   gap: 6px;
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.45;
   color: var(--text-2);
 }
@@ -627,7 +676,7 @@ function contestar() {
   height: 20px;
   padding: 0 7px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--accent);
@@ -645,12 +694,12 @@ function contestar() {
 .despertar-ind:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .silencio-err {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--danger);
 }
 .ir-pc-aviso {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-2);
 }
 .ir-pc-aviso--error {
@@ -731,7 +780,7 @@ function contestar() {
   height: 36px;
   padding: 0 11px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 560;
   color: var(--text-2);
   background: color-mix(in srgb, var(--bg-2) 70%, transparent);
@@ -814,7 +863,7 @@ function contestar() {
   height: 20px;
   padding: 0 8px 0 7px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--accent);
@@ -825,7 +874,7 @@ function contestar() {
   width: 6px;
   height: 6px;
   border-radius: var(--r-circulo);
-  background: var(--accent);
+  background: var(--accent-marca);
   box-shadow: var(--sombra-brillo-8);
 }
 .glow {

@@ -4,7 +4,7 @@ import time
 
 from conftest import SID
 from orquestador.digest import DigestService
-from orquestador.subagentes import SubagentService
+from orquestador.subagentes import ConteoSubagentes, SubagentService
 
 SECRET = "sk-SECRETO-123"
 
@@ -127,13 +127,13 @@ def test_parent_status_cached_until_parent_changes(tmp_path, projects, monkeypat
         "<tool-use-id>toolu_x</tool-use-id><status>completed</status>"}) + "\n")
     s = svc(projects)
     tails = []
-    orig_tail = sa._read_tail
+    orig_tail = sa._read_range
 
-    def spy_tail(path, n):
+    def spy_tail(path, a, b):
         tails.append(1)
-        return orig_tail(path, n)
+        return orig_tail(path, a, b)
 
-    monkeypatch.setattr(sa, "_read_tail", spy_tail)
+    monkeypatch.setattr(sa, "_read_range", spy_tail)
     s._parent_status(parent)
     s._parent_status(parent)
     assert len(tails) == 1
@@ -142,3 +142,221 @@ def test_parent_status_cached_until_parent_changes(tmp_path, projects, monkeypat
     assert len(tails) == 2
     s._parent_status(parent)
     assert len(tails) == 2
+
+
+def _notificar(projects, tool_id, status="completed", ts=None):
+    parent = projects / "-proj" / f"{SID}.jsonl"
+    linea = {"type": "queue-operation", "operation": "enqueue", "content":
+             f"<task-notification>\n<tool-use-id>{tool_id}</tool-use-id>\n<status>{status}</status>\n</task-notification>"}
+    if ts:
+        linea["timestamp"] = ts
+    parent.write_text(parent.read_text() + json.dumps(linea) + "\n")
+
+
+def test_reanudado_tras_la_notificacion_sigue_trabajando(tmp_path, projects):
+    # Como en la demo: terminó, llegó la notificación y se reanudó con SendMessage con el mismo id.
+    make_agent(projects, "res1", [tu("Read", {"file_path": "a.py"}),
+                                  {**tu("Edit", {"file_path": "b.py"}, "m2"), "timestamp": "2026-10-01T19:05:00.000Z"}],
+               tool_id="toolu_res")
+    _notificar(projects, "toolu_res", ts="2026-10-01T19:00:30.000Z")
+    it = svc(projects).listar(SID)[0]
+    assert it["estado"] == "trabajando" and it["paso"] == "Editando b.py"
+
+
+def test_notificacion_posterior_al_ultimo_evento_lo_termina(tmp_path, projects):
+    make_agent(projects, "fin1", [tu("Read", {"file_path": "a.py"})], tool_id="toolu_fin")
+    _notificar(projects, "toolu_fin", ts="2026-10-01T19:01:00.000Z")
+    assert svc(projects).listar(SID)[0]["estado"] == "termino"
+
+
+def test_reanudado_y_vuelto_a_notificar_termina(tmp_path, projects):
+    make_agent(projects, "res2", [tu("Read", {"file_path": "a.py"}),
+                                  {**tu("Edit", {"file_path": "b.py"}, "m2"), "timestamp": "2026-10-01T19:05:00.000Z"}],
+               tool_id="toolu_r2")
+    _notificar(projects, "toolu_r2", ts="2026-10-01T19:00:30.000Z")
+    _notificar(projects, "toolu_r2", status="killed", ts="2026-10-01T19:06:00.000Z")
+    assert svc(projects).listar(SID)[0]["estado"] == "termino"
+
+
+def test_conteo_cuenta_solo_los_que_trabajan(tmp_path, projects):
+    make_agent(projects, "w1", [tu("Read", {"file_path": "a"})], desc="a")
+    make_agent(projects, "h1", [tu("SubagentHandback", {"message": "x"})], desc="b")
+    c = ConteoSubagentes(svc(projects))
+    c.actualizar([SID])
+    assert c.trabajando(SID) == 1
+
+
+def test_conteo_usa_cache_hasta_el_ttl():
+    llamadas, t = [], [100.0]
+
+    class Fake:
+        def listar(self, sid):
+            llamadas.append(sid)
+            return [{"estado": "trabajando"}]
+    c = ConteoSubagentes(Fake(), ttl=15.0, ahora=lambda: t[0])
+    c.actualizar(["s"])
+    c.actualizar(["s"])
+    assert c.trabajando("s") == 1 and len(llamadas) == 1
+    t[0] += 15.1
+    c.actualizar(["s"])
+    assert len(llamadas) == 2
+
+
+def test_conteo_si_falla_da_cero():
+    class Rota:
+        def listar(self, sid):
+            raise OSError("x")
+    c = ConteoSubagentes(Rota())
+    c.actualizar(["s"])
+    assert c.trabajando("s") == 0
+
+
+def test_trabajando_no_lee_disco():
+    class Fake:
+        def listar(self, sid):
+            raise AssertionError("no debe leer disco")
+    c = ConteoSubagentes(Fake())
+    assert c.trabajando("s") == 0
+
+
+def test_actualizar_no_corre_en_dos_hilos_a_la_vez():
+    import threading
+    estado = {"activos": 0, "max": 0}
+    guarda = threading.Lock()
+    soltar = threading.Event()
+
+    class Fake:
+        def listar(self, sid):
+            with guarda:
+                estado["activos"] += 1
+                estado["max"] = max(estado["max"], estado["activos"])
+            soltar.wait(0.2)
+            with guarda:
+                estado["activos"] -= 1
+            return []
+    c = ConteoSubagentes(Fake(), tope=1)
+    hilos = [threading.Thread(target=c.actualizar, args=([f"s{i}"],)) for i in range(4)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    assert estado["max"] == 1
+
+
+def test_finished_by_task_id_when_resumed(tmp_path, projects):
+    """Retomado con SendMessage: la notificación trae otro tool-use-id, pero el task-id es el del agente."""
+    make_agent(projects, "af59a945c592908ae", [tu("Read", {"file_path": "a.py"})], tool_id="toolu_orig", old=3600)
+    parent = projects / "-proj" / f"{SID}.jsonl"
+    parent.write_text(parent.read_text() + json.dumps({"type": "queue-operation", "content":
+        "<task-notification>\n<task-id>af59a945c592908ae</task-id>\n<tool-use-id>toolu_sendmsg</tool-use-id>\n"
+        "<status>completed</status>\n</task-notification>"}) + "\n")
+    assert svc(projects).listar(SID)[0]["estado"] == "termino"
+
+
+def test_finished_notification_older_than_tail(tmp_path, projects, monkeypatch):
+    """Transcripts enormes: la notificación de fin de un agente viejo queda lejos del final y igual cuenta."""
+    from orquestador import subagentes as sa
+
+    monkeypatch.setattr(sa, "PARENT_TAIL_BYTES", 4096)
+    make_agent(projects, "viejo1", [tu("Read", {"file_path": "a.py"})], tool_id="toolu_viejo", old=3600)
+    parent = projects / "-proj" / f"{SID}.jsonl"
+    filler = json.dumps({"type": "user", "message": {"content": "x" * 500}}) + "\n"
+    parent.write_text(parent.read_text() + json.dumps({"type": "queue-operation", "content":
+        "<task-notification>\n<task-id>viejo1</task-id>\n<tool-use-id>toolu_viejo</tool-use-id>\n"
+        "<status>completed</status>\n</task-notification>"}) + "\n" + filler * 40)
+    s = svc(projects)
+    assert s.listar(SID)[0]["estado"] == "termino"
+    parent.write_text(parent.read_text() + filler * 5)
+    assert s.listar(SID)[0]["estado"] == "termino"
+
+
+def test_listar_sin_completo_lee_solo_la_cola(tmp_path, projects, monkeypatch):
+    """El vigía de trabas corre en el loop: nunca dispara la lectura completa de un transcript enorme."""
+    from orquestador import subagentes as sa
+
+    monkeypatch.setattr(sa, "PARENT_TAIL_BYTES", 4096)
+    make_agent(projects, "nuevo1", [tu("Read", {"file_path": "a.py"})], tool_id="toolu_nuevo")
+    parent = projects / "-proj" / f"{SID}.jsonl"
+    filler = json.dumps({"type": "user", "message": {"content": "x" * 500}}) + "\n"
+    parent.write_text(parent.read_text() + filler * 200 + json.dumps({"type": "queue-operation", "content":
+        "<task-id>nuevo1</task-id><tool-use-id>toolu_nuevo</tool-use-id><status>completed</status>"}) + "\n")
+    leidos = []
+    orig = sa._read_range
+
+    def spy(path, a, b):
+        leidos.append(b - a)
+        return orig(path, a, b)
+
+    monkeypatch.setattr(sa, "_read_range", spy)
+    s = svc(projects)
+    assert s.listar(SID, completo=False)[0]["estado"] == "termino"
+    assert sum(leidos) <= 4096
+    assert s.listar(SID)[0]["estado"] == "termino"
+
+
+def _iso(epoch):
+    from datetime import datetime, timezone
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def test_retomado_despues_de_terminar_vuelve_a_trabajando(tmp_path, projects):
+    """Terminó (aviso de fin), lo retomaron con SendMessage y sigue escribiendo: no es «terminó»."""
+    now = time.time()
+    log = make_agent(projects, "retom1", [
+        tu("SubagentHandback", {"message": "listo"}, "m1"),
+        {"type": "user", "timestamp": "2026-10-01T19:01:00.000Z",
+         "message": {"role": "user", "content": "The coordinator sent a message while you were working: seguí"}},
+        {**tu("Read", {"file_path": "b.py"}, "m2"), "timestamp": _iso(now - 5)},
+    ], tool_id="toolu_r1")
+    os.utime(log, (now - 5, now - 5))
+    parent = projects / "-proj" / f"{SID}.jsonl"
+    parent.write_text(parent.read_text() + json.dumps({"type": "queue-operation", "timestamp": _iso(now - 300), "content":
+        "<task-notification>\n<task-id>retom1</task-id>\n<tool-use-id>toolu_r1</tool-use-id>\n"
+        "<status>completed</status>\n</task-notification>"}) + "\n")
+    it = svc(projects).listar(SID)[0]
+    assert it["estado"] == "trabajando" and it["paso"] == "Leyendo b.py"
+
+
+def test_aviso_de_fin_posterior_a_la_ultima_escritura_es_termino(tmp_path, projects):
+    log = make_agent(projects, "fin2", [tu("Read", {"file_path": "a.py"})], tool_id="toolu_f2")
+    now = time.time()
+    os.utime(log, (now - 60, now - 60))
+    parent = projects / "-proj" / f"{SID}.jsonl"
+    parent.write_text(parent.read_text() + json.dumps({"type": "queue-operation", "timestamp": _iso(now - 58), "content":
+        "<task-notification>\n<task-id>fin2</task-id>\n<tool-use-id>toolu_f2</tool-use-id>\n"
+        "<status>completed</status>\n</task-notification>"}) + "\n")
+    assert svc(projects).listar(SID)[0]["estado"] == "termino"
+
+
+def test_handback_seguido_de_un_mensaje_nuevo_no_es_termino(tmp_path, projects):
+    make_agent(projects, "hb2", [
+        tu("SubagentHandback", {"message": "listo"}, "m1"),
+        {"type": "user", "timestamp": "2026-10-01T19:01:00.000Z",
+         "message": {"role": "user", "content": [{"type": "text", "text": "The coordinator sent a message: seguí"}]}},
+    ])
+    it = svc(projects).listar(SID)[0]
+    assert it["estado"] == "trabajando"
+
+
+def test_aviso_consumido_tarde_no_cuenta_la_hora_del_consumo():
+    """La copia «remove» del aviso trae la hora en que el padre lo leyó, no la del fin del agente."""
+    from orquestador.subagentes import terminados
+
+    body = "<task-notification>\\n<task-id>ag1</task-id>\\n<status>completed</status>\\n</task-notification>"
+    enq = '{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-08T18:00:00.000Z","content":"' + body + '"}'
+    rem = '{"type":"queue-operation","operation":"remove","timestamp":"2026-12-08T18:05:00.000Z","content":"' + body + '"}'
+    got = terminados(enq + "\n" + rem)
+    assert got["ag1"] == iso_epoch("2026-12-08T18:00:00.000Z")
+
+
+def test_linea_con_separador_unicode_no_se_parte():
+    from orquestador.subagentes import terminados
+
+    linea = ('{"type":"attachment","attachment":{"prompt":"<task-id>ag2</task-id> <status>completed</status> '
+             'resumen otra"},"timestamp":"2026-12-08T18:00:00.000Z"}')
+    assert terminados(linea)["ag2"] == iso_epoch("2026-12-08T18:00:00.000Z")
+
+
+def iso_epoch(s):
+    from orquestador.subagentes import iso_a_epoch
+    return iso_a_epoch(s)

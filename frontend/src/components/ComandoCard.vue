@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { ApiError } from '../api/types'
 import {
-  CARPETA_DISTINTA,
   carpetaDistinta,
   claveComando,
   estadoComando,
@@ -11,6 +10,7 @@ import {
   type Comando,
 } from '../lib/comando'
 import { claveNo } from '../lib/telemetria'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 
 const props = defineProps<{
@@ -28,8 +28,8 @@ const YA_CORRIDO = 'Ese comando ya se corrió'
 const clave = computed(() => (props.sessionId && props.mid ? claveComando(props.sessionId, props.mid, props.indice ?? 0) : ''))
 const estado = computed(() => (clave.value ? estadoComando(clave.value) : { fase: 'listo' as const }))
 const tramos = computed(() => tramosComando(props.data.comando))
-const raro = computed(() => tramos.value.some((t) => t.raro))
-const invalido = computed(() => props.data.error ?? (carpetaDistinta(props.data.carpeta, props.cwd) ? CARPETA_DISTINTA : ''))
+const raro = computed(() => tramos.value.some((x) => x.raro))
+const invalido = computed(() => props.data.error ?? (carpetaDistinta(props.data.carpeta, props.cwd) ? t('tarjetas.comando.carpetaDistinta') : ''))
 const puede = computed(() => !!clave.value && !invalido.value)
 const abierta = computed(() => puede.value && (estado.value.fase === 'listo' || estado.value.fase === 'error'))
 
@@ -43,11 +43,11 @@ async function correr() {
     await correrComando(props.sessionId, { mid: props.mid, indice: props.indice ?? 0, comando: props.data.comando })
     ponerEstadoComando(k, { fase: 'corrido' })
   } catch (e) {
-    if (e instanceof ApiError && e.status === 409 && e.detail === YA_CORRIDO) {
+    if (e instanceof ApiError && e.status === 409 && e.original === YA_CORRIDO) {
       ponerEstadoComando(k, { fase: 'corrido', ya: true })
       return
     }
-    const detalle = e instanceof ApiError && e.detail ? e.detail : 'No pude correrlo: revisá la conexión y probá de nuevo'
+    const detalle = e instanceof ApiError && e.detail ? e.detail : t('tarjetas.comando.errorCorrer')
     ponerEstadoComando(k, { fase: 'error', detalle })
   }
 }
@@ -87,29 +87,29 @@ function onKey(e: KeyboardEvent) {
     class="cc"
     :class="estado.fase"
     :tabindex="abierta ? 0 : undefined"
-    :aria-label="`La sesión pide correr: ${data.comando}`"
+    :aria-label="t('tarjetas.comando.aria', { comando: data.comando })"
     @keydown="onKey"
   >
     <header class="top">
-      <span class="kicker"><Icon name="terminal" :size="13" /> Pide correr un comando</span>
-      <span v-if="abierta" class="kbd mono" aria-hidden="true">Enter corre · Esc no</span>
+      <span class="kicker"><Icon name="terminal" :size="13" /> {{ t('tarjetas.comando.pide') }}</span>
+      <span v-if="abierta" class="kbd mono" aria-hidden="true">{{ t('tarjetas.comando.teclas') }}</span>
     </header>
-    <pre class="cmd mono" dir="ltr"><template v-for="(t, i) in tramos" :key="i"><mark v-if="t.raro" class="rara">{{ t.texto }}</mark><template v-else>{{ t.texto }}</template></template></pre>
-    <p v-if="raro" class="aviso-raro">Tiene caracteres no comunes: revisá los resaltados antes de correrlo</p>
+    <pre class="cmd mono" dir="ltr"><template v-for="(tr, i) in tramos" :key="i"><mark v-if="tr.raro" class="rara">{{ tr.texto }}</mark><template v-else>{{ tr.texto }}</template></template></pre>
+    <p v-if="raro" class="aviso-raro">{{ t('tarjetas.comando.raro') }}</p>
     <p v-if="data.motivo" class="motivo">{{ data.motivo }}</p>
-    <p v-if="cwd" class="carpeta mono" :title="cwd">Corre en: {{ cwd }}</p>
-    <p v-else class="carpeta mono">Corre en la carpeta de la sesión</p>
-    <p v-if="invalido" class="err" role="alert">No se puede correr: {{ invalido }}</p>
+    <p v-if="cwd" class="carpeta mono" :title="cwd">{{ t('tarjetas.comando.correEn', { cwd }) }}</p>
+    <p v-else class="carpeta mono">{{ t('tarjetas.comando.correEnSesion') }}</p>
+    <p v-if="invalido" class="err" role="alert">{{ t('tarjetas.comando.noSePuede', { motivo: invalido }) }}</p>
     <p v-else-if="estado.fase === 'error'" class="err" role="alert">{{ estado.detalle }}</p>
     <div v-if="abierta" class="actions">
-      <button type="button" class="btn primary correr" @click="correr">Correr</button>
-      <button type="button" class="btn ghost no" @click="descartar">No</button>
+      <button type="button" class="btn primary correr" @click="correr">{{ t('tarjetas.comando.correr') }}</button>
+      <button type="button" class="btn ghost no" @click="descartar">{{ t('tarjetas.comando.no') }}</button>
     </div>
-    <p v-else-if="estado.fase === 'corriendo'" class="fin mono" role="status"><span class="spin" /> Corriendo…</p>
+    <p v-else-if="estado.fase === 'corriendo'" class="fin mono" role="status"><span class="spin" /> {{ t('tarjetas.comando.corriendo') }}</p>
     <p v-else-if="estado.fase === 'corrido'" class="fin ok mono" role="status">
-      <Icon name="check" :size="13" /> {{ estado.ya ? 'Ya se corrió' : 'Corrido' }} · la salida le llega a la sesión
+      <Icon name="check" :size="13" /> {{ estado.ya ? t('tarjetas.comando.yaCorrido') : t('tarjetas.comando.corrido') }} · {{ t('tarjetas.comando.salida') }}
     </p>
-    <p v-else-if="estado.fase === 'descartado'" class="fin mono" role="status">Descartado</p>
+    <p v-else-if="estado.fase === 'descartado'" class="fin mono" role="status">{{ t('tarjetas.comando.descartado') }}</p>
   </article>
 </template>
 
@@ -148,7 +148,7 @@ function onKey(e: KeyboardEvent) {
 }
 .kbd {
   display: none;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-4);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -209,15 +209,16 @@ function onKey(e: KeyboardEvent) {
   min-height: 36px;
   padding: 0 16px;
   border-radius: var(--r-pill);
-  font-size: 13px;
+  font-size: var(--t-md);
   transition: filter 0.2s, scale 0.25s var(--spring);
 }
 .btn:active {
   scale: var(--press-scale);
 }
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
+  box-shadow: var(--sombra-aro-fill);
 }
 .ghost {
   color: var(--text-2);
@@ -229,7 +230,7 @@ function onKey(e: KeyboardEvent) {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .fin.ok {

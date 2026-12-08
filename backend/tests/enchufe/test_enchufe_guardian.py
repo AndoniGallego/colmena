@@ -642,7 +642,8 @@ def test_arrancar_claude_guardian_viejo_sin_eco_cierra_y_falla():
     asyncio.run(_con_cliente(g, caso))
 
 
-def test_arrancar_claude_modo_que_relaja_no_se_manda():
+@pytest.mark.parametrize("modo", ["auto", "dontAsk", "bypassPermissions"])
+def test_arrancar_claude_modo_que_relaja_no_se_manda(modo):
     g = GuardianEnchufe()
     pedidos: list = []
 
@@ -654,7 +655,7 @@ def test_arrancar_claude_modo_que_relaja_no_se_manda():
 
     async def caso(c):
         with pytest.raises(ValueError):
-            await c.arrancar_claude("g1:p2", "x", modo="auto")
+            await c.arrancar_claude("g1:p2", "x", modo=modo)
         assert pedidos == []
 
     asyncio.run(_con_cliente(g, caso))
@@ -680,3 +681,67 @@ def test_arrancar_claude_manda_dirs_extra_solo_con_copiloto():
             await c.arrancar_claude("g1:p2", "x", dirs_extra=["/a"])
 
     asyncio.run(_con_cliente(g, caso))
+
+
+def test_subir_a_auto_manda_solo_auto_y_exige_eco():
+    g = GuardianEnchufe()
+    pedidos: list = []
+
+    async def subir_a_auto(sesion_id, modo="auto"):
+        pedidos.append((sesion_id, modo))
+        return {"modo": "auto", "relanzado": True}
+
+    g.subir_a_auto = subir_a_auto  # type: ignore[attr-defined]
+
+    async def caso(c):
+        assert "subir_a_auto" in c.capacidades
+        await c.subir_a_auto("g1:p2")
+        assert pedidos == [("g1:p2", "auto")]
+
+    asyncio.run(_con_cliente(g, caso))
+
+
+def test_subir_a_auto_sin_eco_es_guardian_viejo():
+    g = GuardianEnchufe()
+
+    async def subir_a_auto(sesion_id, modo="auto"):
+        return {}
+
+    g.subir_a_auto = subir_a_auto  # type: ignore[attr-defined]
+
+    async def caso(c):
+        with pytest.raises(NoDisponible, match="Actualizá el guardián"):
+            await c.subir_a_auto("g1:p2")
+
+    asyncio.run(_con_cliente(g, caso))
+
+
+def test_subir_a_auto_ocupada_llega_como_ocupada():
+    from orquestador.enchufe import Ocupada
+    from orquestador.guardian.protocolo import OCUPADA, ErrorProtocolo
+
+    g = GuardianEnchufe()
+
+    async def subir_a_auto(sesion_id, modo="auto"):
+        raise ErrorProtocolo(OCUPADA, "sesión ocupada")
+
+    g.subir_a_auto = subir_a_auto  # type: ignore[attr-defined]
+
+    async def caso(c):
+        with pytest.raises(Ocupada):
+            await c.subir_a_auto("g1:p2")
+
+    asyncio.run(_con_cliente(g, caso))
+
+
+def test_subir_a_auto_tiene_el_timeout_de_un_arranque():
+    c = ClienteGuardian(Path("/x"), timeout=1.0)
+    assert c._timeout_de("subir_a_auto") == c._timeout_de("arrancar_claude") == 45.0
+
+
+def test_fake_subir_a_auto_registra():
+    from orquestador.enchufe import FakeTerminales
+
+    f = FakeTerminales()
+    asyncio.run(f.subir_a_auto("g1:p1"))
+    assert f.calls_of("subir_a_auto") == [("subir_a_auto", "g1:p1")]

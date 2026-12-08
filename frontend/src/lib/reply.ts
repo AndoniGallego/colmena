@@ -1,10 +1,12 @@
+import { t } from '../i18n'
+
 export const MAX_TEXTO = 20000
 export const BLOCKED_REPLY = 'Está esperando una aprobación en la terminal'
 
 export function textoProblem(texto: string): string | null {
   const n = texto.trim().length
-  if (n === 0) return 'Escribí el mensaje'
-  return n > MAX_TEXTO ? `Máximo ${MAX_TEXTO} caracteres (van ${n})` : null
+  if (n === 0) return t('chat.composer.vacio')
+  return n > MAX_TEXTO ? t('chat.composer.maximo', { max: MAX_TEXTO, n }) : null
 }
 
 /** A message may be only attachments; the server fills in the wording. */

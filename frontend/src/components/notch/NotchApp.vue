@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { idioma, t } from '../../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { debeFundirTextoResumen, partesResumen, textoResumen } from '../../lib/notchCeldas'
 import {
@@ -10,7 +11,7 @@ import {
 } from '../../lib/notchFoco'
 import { esCampoTextoNotch } from '../../lib/notchTeclado'
 import { guiaMontada } from '../../lib/notchGuia'
-import { crearPuente, escuchar as escucharApp, escucharDato } from '../../lib/notchPuente'
+import { avisarIdioma, crearPuente, escuchar as escucharApp, escucharDato } from '../../lib/notchPuente'
 import { crearReporteConexion, iniciarRegistroNotch } from '../../lib/registroPuente'
 import {
   type AccionPuerta,
@@ -197,7 +198,6 @@ watch(modo, (m, prev) => {
 const capturaVisible = ref(false)
 const capturaClave = ref(0)
 const confirmacion = ref<{ texto: string; sinConexion: boolean } | null>(null)
-const SIN_CONEXION = 'sin conexión, la guardo cuando vuelva'
 const CIERRE_CAPTURA_MS = 700
 /** Tras guardar, el renglón nuevo entra en la lista y el notch se cierra este tiempo después. */
 const CIERRE_GUARDADA_MS = 700
@@ -238,8 +238,8 @@ function confirmarGuardada() {
   clearTimeout(guardadaTimer)
   clearTimeout(confirmacionTimer)
   confirmacion.value = r.sinConexion
-    ? { texto: SIN_CONEXION, sinConexion: true }
-    : { texto: r.tipo === 'recordatorio' ? 'Guardada · Para hacer' : 'Guardada · Apunte', sinConexion: false }
+    ? { texto: t('notch.app.sinConexionGuardo'), sinConexion: true }
+    : { texto: r.tipo === 'recordatorio' ? t('notch.app.guardadaParaHacer') : t('notch.app.guardadaApunte'), sinConexion: false }
   confirmacionTimer = setTimeout(() => (confirmacion.value = null), r.sinConexion ? 4000 : 2600)
   latirMarca()
 }
@@ -317,12 +317,18 @@ function abrirDesdeAviso(sid: string) {
   cerrarAviso()
 }
 
+function abrirColmenaDesdeAviso() {
+  abrirColmena()
+  cerrarAviso()
+}
+
 let detenerRegistro: () => void = () => {}
 let detenerContador: () => void = () => {}
 
 onMounted(() => {
   document.documentElement.classList.add('notch')
   setPuente(crearPuente())
+  avisarIdioma(idioma.value)
   detenerRegistro = iniciarRegistroNotch()
   iniciarEscuchaNotas()
   // La ventana "Reunión" no tiene el lector: el cierre (que vuelca la cola de texto) lo hace el notch.
@@ -361,6 +367,8 @@ onBeforeUnmount(() => {
 watch(modo, (m) => {
   aplicarFoco({ tipo: 'modo_cambio', modo: m })
 })
+
+watch(idioma, (i) => avisarIdioma(i))
 
 watch(avisoActual, (a, prev) => {
   aplicarFoco({
@@ -450,8 +458,8 @@ watch(
         :class="{ 'sin-conexion': confirmacion.sinConexion }"
         role="status"
       >{{ confirmacion.texto }}</span>
-      <span v-else-if="auth === 'login'" class="lbl">Entrá con tu PIN</span>
-      <span v-else-if="auth === 'forbidden' || auth === 'offline'" class="lbl">Sin conexión</span>
+      <span v-else-if="auth === 'login'" class="lbl">{{ t('notch.app.entraPin') }}</span>
+      <span v-else-if="auth === 'forbidden' || auth === 'offline'" class="lbl">{{ t('notch.app.sinConexion') }}</span>
       <span
         v-else-if="etiquetaAviso"
         class="lbl lbl-aviso"
@@ -460,7 +468,7 @@ watch(
         <span class="k-dot" aria-hidden="true" />{{ etiquetaAviso }}
       </span>
       <span v-else ref="lbl" class="lbl">
-        <template v-if="!partes.length">Todo tranquilo</template>
+        <template v-if="!partes.length">{{ t('notch.resumen.tranquilo') }}</template>
         <template v-else>
           <template v-for="(p, i) in partes" :key="i">
             <b v-if="p.alerta" class="need">{{ p.texto }}</b>
@@ -480,6 +488,7 @@ watch(
         @pointerdown="onAvisoPointerDown"
         @cerrar="cerrarAviso"
         @abrir-sesion="abrirDesdeAviso"
+        @abrir-colmena="abrirColmenaDesdeAviso"
       />
       <NotchNotas v-else-if="capturaVisible" :key="capturaClave" :anotar="false" @pointerdown="onAvisoPointerDown">
         <NotchCaptura @guardada="onNotaGuardada" @cerrar="cerrarNotas" />

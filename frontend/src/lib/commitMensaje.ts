@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /** Reglas del mensaje de commit del lado del cliente; el servidor vuelve a limpiarlo y validarlo. */
 export const MAX_TITULO = 72
 
@@ -7,18 +9,16 @@ export const largoTitulo = (m: string): number => titulo(m).length
 
 /** '' si se puede commitear; si no, qué falta, en simple. */
 export function problemaMensaje(m: string): string {
-  if (!m.trim()) return 'Escribí un mensaje para el commit'
-  const t = titulo(m)
-  if (!t.trim()) return 'La primera línea es el título: no la dejes en blanco'
-  if (t.length > MAX_TITULO) return `El título pasa de ${MAX_TITULO} caracteres: acortalo o pasá el resto abajo`
+  if (!m.trim()) return t('cambios.lib.escribi')
+  const tit = titulo(m)
+  if (!tit.trim()) return t('cambios.lib.primeraLinea')
+  if (tit.length > MAX_TITULO) return t('cambios.lib.tituloLargo', { max: MAX_TITULO })
   return ''
 }
 
-const archivos = (n: number, adj: string) => (n === 1 ? `1 archivo ${adj}` : `${n} archivos ${adj}s`)
-
-export const resumenPreparado = (n: number): string => (n ? archivos(n, 'preparado') : 'Nada preparado')
+export const resumenPreparado = (n: number): string => (n ? t('cambios.lib.preparados', { n }, n) : t('cambios.lib.nada'))
 
 export function textoBarra(preparados: number, sinPreparar: number): string {
   const base = resumenPreparado(preparados)
-  return sinPreparar ? `${base} · ${sinPreparar} sin preparar` : base
+  return sinPreparar ? t('cambios.lib.barra', { base, n: sinPreparar }) : base
 }

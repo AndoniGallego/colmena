@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import type { DecisionPropuesta, Propuesta, ResumenSemanal } from '../api/types'
+import { t } from '../i18n'
 import { detalleDe, seccionesDe } from '../lib/resumen'
 import { marcarPropuesta } from '../state/app'
 import { briefPropuesta } from '../lib/briefPropuesta'
@@ -12,11 +13,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ hacer: [propuesta: Propuesta] }>()
 
-const DECISIONES: { valor: DecisionPropuesta; label: string; marca: string }[] = [
-  { valor: 'hacer', label: 'Hacer', marca: 'hacer' },
-  { valor: 'ignorar', label: 'Ignorar 30 días', marca: 'ignorar' },
-  { valor: 'mas_adelante', label: 'Más adelante', marca: 'más adelante' },
-]
+const decisiones = computed<{ valor: DecisionPropuesta; label: string; marca: string }[]>(() => [
+  { valor: 'hacer', label: t('tarjetas.resumen.hacer'), marca: t('tarjetas.resumen.marcaHacer') },
+  { valor: 'ignorar', label: t('tarjetas.resumen.ignorar'), marca: t('tarjetas.resumen.marcaIgnorar') },
+  { valor: 'mas_adelante', label: t('tarjetas.resumen.masAdelante'), marca: t('tarjetas.resumen.marcaMasAdelante') },
+])
 
 const marcadas = reactive<Record<string, DecisionPropuesta>>({})
 const fallaron = reactive<Record<string, boolean>>({})
@@ -35,8 +36,8 @@ const secciones = computed(() => seccionesDe(props.data))
 const nuevas = computed(() => props.data.propuestas?.nuevas ?? [])
 const pie = computed(() => props.data.propuestas?.mas_adelante ?? [])
 const seguimiento = computed(() => props.data.propuestas?.seguimiento ?? [])
-const rango = computed(() => [props.data.desde, props.data.hasta].filter(Boolean).join(' al '))
-const marcaDe = (id: string) => DECISIONES.find((d) => d.valor === marcadas[id])?.marca ?? ''
+const rango = computed(() => [props.data.desde, props.data.hasta].filter(Boolean).join(` ${t('tarjetas.resumen.al')} `))
+const marcaDe = (id: string) => decisiones.value.find((d) => d.valor === marcadas[id])?.marca ?? ''
 
 async function decidir(p: Propuesta, decision: DecisionPropuesta) {
   if (ocupadas[p.id]) return
@@ -58,28 +59,29 @@ async function decidir(p: Propuesta, decision: DecisionPropuesta) {
 }
 
 const alternar = (clave: string) => (abiertas.value = { ...abiertas.value, [clave]: !abiertas.value[clave] })
-const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igual: 'Igual' }
+const TENDENCIAS = ['bajo', 'subio', 'igual']
+const tendencia = (k: string) => (TENDENCIAS.includes(k) ? t(`tarjetas.resumen.tendencia.${k}`) : '')
 </script>
 
 <template>
-  <article class="resumen" :aria-label="`Resumen de la semana ${data.semana}`">
+  <article class="resumen" :aria-label="t('tarjetas.resumen.aria', { semana: data.semana })">
     <header class="cab">
       <span class="ico" aria-hidden="true">📊</span>
-      <h3 class="tit">Resumen de la semana</h3>
+      <h3 class="tit">{{ t('tarjetas.resumen.titulo') }}</h3>
       <span v-if="rango" class="rango mono">{{ rango }}</span>
     </header>
 
-    <section class="bloque" aria-label="Propuestas">
-      <h4>Propuestas</h4>
-      <p v-if="!nuevas.length" class="vacio">Esta semana no hay nada para proponer</p>
+    <section class="bloque" :aria-label="t('tarjetas.resumen.propuestas')">
+      <h4>{{ t('tarjetas.resumen.propuestas') }}</h4>
+      <p v-if="!nuevas.length" class="vacio">{{ t('tarjetas.resumen.nadaProponer') }}</p>
       <ul v-else class="props">
         <li v-for="p in nuevas" :key="p.id" class="propuesta">
           <p class="texto">
-            <b v-if="p.volvio" class="volvio mono">Volvió</b>{{ p.texto }}
+            <b v-if="p.volvio" class="volvio mono">{{ t('tarjetas.resumen.volvio') }}</b>{{ p.texto }}
           </p>
-          <div class="botones" role="group" :aria-label="`Qué hacer con: ${p.texto}`">
+          <div class="botones" role="group" :aria-label="t('tarjetas.resumen.queHacer', { texto: p.texto })">
             <button
-              v-for="d in DECISIONES"
+              v-for="d in decisiones"
               :key="d.valor"
               type="button"
               class="decision"
@@ -89,14 +91,14 @@ const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igua
               @click="decidir(p, d.valor)"
             >{{ d.label }}</button>
           </div>
-          <p v-if="marcadas[p.id]" class="marca" role="status">Marcada: {{ marcaDe(p.id) }}</p>
-          <p v-if="fallaron[p.id]" class="error" role="alert">No pude guardar la marca. Probá de nuevo.</p>
+          <p v-if="marcadas[p.id]" class="marca" role="status">{{ t('tarjetas.resumen.marcada', { marca: marcaDe(p.id) }) }}</p>
+          <p v-if="fallaron[p.id]" class="error" role="alert">{{ t('tarjetas.resumen.falloMarca') }}</p>
         </li>
       </ul>
     </section>
 
-    <section class="bloque" aria-label="Números de la semana">
-      <h4>La semana en números</h4>
+    <section class="bloque" :aria-label="t('tarjetas.resumen.numerosAria')">
+      <h4>{{ t('tarjetas.resumen.numeros') }}</h4>
       <ul class="secs">
         <li v-for="s in secciones" :key="s.clave" class="sec">
           <button
@@ -112,20 +114,20 @@ const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igua
           </button>
           <div v-if="abiertas[s.clave]" :id="`sec-${itemId}-${s.clave}`" class="sec-cuerpo">
             <template v-if="s.clave === 'errores'">
-              <p v-if="!(data.resumen.errores?.top ?? []).length" class="vacio">Sin errores repetidos.</p>
+              <p v-if="!(data.resumen.errores?.top ?? []).length" class="vacio">{{ t('tarjetas.resumen.sinErrores') }}</p>
               <ul v-else class="detalle">
                 <li v-for="(e, i) in data.resumen.errores.top" :key="i">
                   <span class="mono">{{ e.tipo_exc }}</span> · {{ e.plantilla }}
-                  <span class="chico">{{ e.n }} veces{{ e.hace ? `, ${e.hace}` : '' }}</span>
+                  <span class="chico">{{ t('tarjetas.resumen.veces', { n: e.n }) }}{{ e.hace ? `, ${e.hace}` : '' }}</span>
                 </li>
               </ul>
             </template>
             <template v-else-if="s.clave === 'seguimiento'">
-              <p v-if="!seguimiento.length" class="vacio">Nada en seguimiento.</p>
+              <p v-if="!seguimiento.length" class="vacio">{{ t('tarjetas.resumen.nadaSeguimiento') }}</p>
               <ul v-else class="detalle">
                 <li v-for="x in seguimiento" :key="x.id">
                   {{ x.texto }}
-                  <span class="chico">{{ TENDENCIA[x.tendencia ?? ''] ?? '' }}{{ x.base != null && x.valor != null ? ` (de ${x.base} a ${x.valor})` : '' }}</span>
+                  <span class="chico">{{ tendencia(x.tendencia ?? '') }}{{ x.base != null && x.valor != null ? ` ${t('tarjetas.resumen.deA', { base: x.base, valor: x.valor })}` : '' }}</span>
                 </li>
               </ul>
             </template>
@@ -137,14 +139,14 @@ const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igua
       </ul>
     </section>
 
-    <section v-if="pie.length" class="bloque pie" aria-label="Para más adelante">
-      <h4>Para más adelante</h4>
+    <section v-if="pie.length" class="bloque pie" :aria-label="t('tarjetas.resumen.paraMasAdelante')">
+      <h4>{{ t('tarjetas.resumen.paraMasAdelante') }}</h4>
       <ul class="props">
         <li v-for="p in pie" :key="p.id" class="propuesta">
           <p class="texto">{{ p.texto }}</p>
-          <div class="botones" role="group" :aria-label="`Qué hacer con: ${p.texto}`">
+          <div class="botones" role="group" :aria-label="t('tarjetas.resumen.queHacer', { texto: p.texto })">
             <button
-              v-for="d in DECISIONES"
+              v-for="d in decisiones"
               :key="d.valor"
               type="button"
               class="decision"
@@ -154,8 +156,8 @@ const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igua
               @click="decidir(p, d.valor)"
             >{{ d.label }}</button>
           </div>
-          <p v-if="marcadas[p.id]" class="marca" role="status">Marcada: {{ marcaDe(p.id) }}</p>
-          <p v-if="fallaron[p.id]" class="error" role="alert">No pude guardar la marca. Probá de nuevo.</p>
+          <p v-if="marcadas[p.id]" class="marca" role="status">{{ t('tarjetas.resumen.marcada', { marca: marcaDe(p.id) }) }}</p>
+          <p v-if="fallaron[p.id]" class="error" role="alert">{{ t('tarjetas.resumen.falloMarca') }}</p>
         </li>
       </ul>
     </section>
@@ -192,7 +194,7 @@ const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igua
   text-wrap: balance;
 }
 .rango {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 .bloque {
@@ -202,7 +204,7 @@ const TENDENCIA: Record<string, string> = { bajo: 'Bajó', subio: 'Subió', igua
 }
 h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-2);
@@ -216,7 +218,7 @@ ul {
 }
 .vacio {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   text-wrap: pretty;
 }
@@ -231,7 +233,7 @@ ul {
 }
 .texto {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.45;
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -258,7 +260,7 @@ ul {
   min-height: 44px;
   padding: 0 14px;
   border-radius: var(--r-pill);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text);
   box-shadow: var(--sombra-aro-2);
   touch-action: manipulation;
@@ -271,8 +273,8 @@ ul {
   opacity: 0.6;
 }
 .decision.marcado {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: none;
 }
 .decision:focus-visible,
@@ -289,12 +291,12 @@ ul {
 }
 .marca {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--accent);
 }
 .error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--danger);
 }
 .sec {
@@ -331,10 +333,10 @@ ul {
   gap: 2px;
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
 }
 .frase {
-  font-size: 12px;
+  font-size: var(--t-sm);
   line-height: 1.35;
   color: var(--text-2);
   text-wrap: pretty;
@@ -354,7 +356,7 @@ ul {
 }
 .sec-cuerpo {
   padding: 0 12px 12px;
-  font-size: 13px;
+  font-size: var(--t-md);
   min-width: 0;
 }
 .detalle {
@@ -388,7 +390,7 @@ ul {
 }
 .chico {
   display: block;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 @media (max-width: 519px) {

@@ -98,3 +98,58 @@ def test_service_default_clock_is_live(monkeypatch, tmp_path):
     svc._clock()
     svc._clock()
     assert len(calls) - before == 2
+
+
+def test_agente_retomado_termina_por_task_id():
+    """Un agente retomado con SendMessage avisa el fin con el id del SendMessage y su agentId como task-id."""
+    lines = [
+        tu("Agent", {"description": "Arreglos", "prompt": "x", "run_in_background": "true"}, "toolu_ag"),
+        tr("toolu_ag", "Async agent launched successfully.\nagentId: af59a945c592908ae (internal ID)"),
+        tu("SendMessage", {"to": "af59a945c592908ae", "message": "seguí"}, "toolu_sm"),
+        tr("toolu_sm", '{"success":true,"resumedAgentId":"af59a945c592908ae"}'),
+    ]
+    now = _epoch(TS1)
+    assert len(tareas_pendientes(lines, now=now)) == 1
+    body = ("<task-notification>\n<task-id>af59a945c592908ae</task-id>\n<tool-use-id>toolu_sm</tool-use-id>\n"
+            "<output-file>/x</output-file>\n<status>completed</status>\n</task-notification>")
+    lines.append(json.dumps({"type": "queue-operation", "timestamp": TS1, "content": body}))
+    assert tareas_pendientes(lines, now=now) == []
+
+
+def test_agente_retomado_despues_de_terminar_vuelve_a_estar_de_fondo():
+    """Terminó, lo retomaron con SendMessage: vuelve a figurar de fondo hasta su nuevo aviso de fin."""
+    TS2 = "2026-11-04T12:10:00.000Z"
+    lines = [
+        tu("Agent", {"description": "Arreglos", "prompt": "x", "run_in_background": True}, "toolu_ag"),
+        tr("toolu_ag", "Async agent launched successfully.\nagentId: abc123"),
+        json.dumps({"type": "queue-operation", "timestamp": TS1, "content":
+            "<task-notification>\n<task-id>abc123</task-id>\n<tool-use-id>toolu_ag</tool-use-id>\n<status>completed</status>\n</task-notification>"}),
+        tu("SendMessage", {"to": "abc123", "summary": "Seguir", "message": "seguí"}, "toolu_sm", ts=TS2),
+        tr("toolu_sm", '{"success":true,"message":"Resuming agent abc123","resumedAgentId":"abc123"}', ts=TS2),
+    ]
+    now = _epoch(TS2)
+    out = tareas_pendientes(lines, now=now)
+    assert [(t["id"], t["tipo"], t["texto"]) for t in out] == [("toolu_sm", "agente", "Arreglos")]
+    lines.append(json.dumps({"type": "queue-operation", "timestamp": TS2, "content":
+        "<task-notification>\n<task-id>abc123</task-id>\n<tool-use-id>toolu_sm</tool-use-id>\n<status>completed</status>\n</task-notification>"}))
+    assert tareas_pendientes(lines, now=now) == []
+
+
+def test_sendmessage_a_un_agente_vivo_no_suma_otra_tarea():
+    lines = [
+        tu("Agent", {"description": "Arreglos", "prompt": "x", "run_in_background": True}, "toolu_ag"),
+        tr("toolu_ag", "Async agent launched successfully.\nagentId: abc123"),
+        tu("SendMessage", {"to": "abc123", "message": "dato"}, "toolu_sm"),
+        tr("toolu_sm", '{"success":true,"message":"Message queued for delivery"}'),
+    ]
+    out = tareas_pendientes(lines, now=_epoch(TS1))
+    assert [t["id"] for t in out] == ["toolu_ag"]
+
+
+def test_retomado_sin_el_lanzamiento_a_mano_usa_el_resumen():
+    lines = [
+        tu("SendMessage", {"to": "abc123", "summary": "Retomar arreglos", "message": "seguí"}, "toolu_sm"),
+        tr("toolu_sm", '{"success":true,"resumedAgentId":"abc123"}'),
+    ]
+    out = tareas_pendientes(lines, now=_epoch(TS1))
+    assert [t["texto"] for t in out] == ["Retomar arreglos"]

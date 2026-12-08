@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ACCEPT } from '../lib/attachments'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 
 defineProps<{ disabled?: boolean; count?: number }>()
@@ -16,7 +17,7 @@ function onChange(e: Event) {
 </script>
 
 <template>
-  <button type="button" class="clip keycap" :class="{ has: !!count }" :disabled="disabled" aria-label="Adjuntar archivo" @click.stop="input?.click()">
+  <button type="button" class="clip keycap" :class="{ has: !!count }" :disabled="disabled" :aria-label="t('chat.adjuntar')" @click.stop="input?.click()">
     <Icon name="clip" :size="17" />
     <span v-if="count" class="badge mono">{{ count }}</span>
   </button>
@@ -61,11 +62,11 @@ function onChange(e: Event) {
   height: 15px;
   padding: 0 4px;
   border-radius: var(--r-pill);
-  font-size: 9.5px;
+  font-size: var(--t-2xs);
   line-height: 15px;
   text-align: center;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
   animation: badge-pop 0.5s var(--spring);
 }
 @keyframes badge-pop {

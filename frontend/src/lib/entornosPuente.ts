@@ -1,4 +1,5 @@
 import { NOMBRE_RE } from '../api/entornosApi'
+import { t } from '../i18n'
 import { ErrorUsuario } from './errores'
 import './notchPuente'
 
@@ -13,12 +14,12 @@ export interface EstadoEntornos {
   tuneles: Record<string, EstadoTunel>
 }
 
-export const SOLO_APP = 'Para abrir entornos usá la app de Windows'
+export const soloApp = () => t('compartido.entornos.soloApp')
 
 export interface PuenteEntornos {
   enPrograma: boolean
   estado(): Promise<EstadoEntornos>
-  abrir(nombre: string, puertos: number[], principal: number): Promise<EstadoTunel>
+  abrir(nombre: string, puertos: number[], principal: number, destino?: 'navegador'): Promise<EstadoTunel>
   cerrar(nombre: string): Promise<void>
   ajusteNotebook(): Promise<void>
 }
@@ -42,18 +43,18 @@ export function crearPuenteEntornos(w: Window = window): PuenteEntornos {
         throw rechazoInvoke(e)
       }
     },
-    async abrir(nombre, puertos, principal) {
-      if (!enPrograma) throw new ErrorUsuario(SOLO_APP)
-      if (!NOMBRE_RE.test(nombre)) throw new ErrorUsuario('nombre inválido')
+    async abrir(nombre, puertos, principal, destino) {
+      if (!enPrograma) throw new ErrorUsuario(soloApp())
+      if (!NOMBRE_RE.test(nombre)) throw new ErrorUsuario(t('compartido.entornos.nombreInvalido'))
       try {
-        return (await invoke!('entorno_abrir', { nombre, puertos, principal })) as EstadoTunel
+        return (await invoke!('entorno_abrir', destino ? { nombre, puertos, principal, destino } : { nombre, puertos, principal })) as EstadoTunel
       } catch (e) {
         throw rechazoInvoke(e)
       }
     },
     async cerrar(nombre) {
-      if (!enPrograma) throw new ErrorUsuario(SOLO_APP)
-      if (!NOMBRE_RE.test(nombre)) throw new ErrorUsuario('nombre inválido')
+      if (!enPrograma) throw new ErrorUsuario(soloApp())
+      if (!NOMBRE_RE.test(nombre)) throw new ErrorUsuario(t('compartido.entornos.nombreInvalido'))
       try {
         await invoke!('entorno_cerrar', { nombre })
       } catch (e) {
@@ -61,7 +62,7 @@ export function crearPuenteEntornos(w: Window = window): PuenteEntornos {
       }
     },
     async ajusteNotebook() {
-      if (!enPrograma) throw new ErrorUsuario(SOLO_APP)
+      if (!enPrograma) throw new ErrorUsuario(soloApp())
       try {
         await invoke!('abrir_ajuste_notebook')
       } catch (e) {

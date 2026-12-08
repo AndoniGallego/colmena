@@ -2,6 +2,7 @@ import type { Agent, Board } from '../api/types'
 import { hueDe } from './hue'
 import { estadoEfectivo } from './fondo'
 import type { TeTocaItem, TeTocaMotivo } from './teToca'
+import { t as tr } from '../i18n'
 
 export type EstadoCelda = 'te-toca' | 'trabajando' | 'termino' | 'tranquila' | 'vacia'
 export type EstadoSesion = Exclude<EstadoCelda, 'vacia'>
@@ -28,7 +29,7 @@ export interface SesionesInput {
   enviadas?: ReadonlySet<string>
 }
 
-const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : `Tab ${label || i + 1}`)
+const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : tr('notch.donde.tab', { n: label || i + 1 }))
 
 function activityMs(iso: string | null | undefined): number {
   if (!iso) return 0
@@ -68,7 +69,7 @@ export function sesionesNotch(i: SesionesInput): SesionNotch[] {
   const porSid = new Map(items.map((it) => [it.sid, it]))
   const out: SesionNotch[] = []
   for (const ws of board.workspaces) {
-    const wsLabel = ws.label || `Workspace ${ws.number}`
+    const wsLabel = ws.label || tr('notch.donde.workspace', { n: ws.number })
     const hue = hueDe(wsLabel)
     ws.tabs.forEach((tab, ti) => {
       const donde = `${wsLabel} · ${tabLabel(tab.label, ti)}`
@@ -207,14 +208,14 @@ export function resumenNotch(s: SesionNotch[]): Resumen {
 export function partesResumen(r: Resumen): { texto: string; alerta: boolean }[] {
   const out: { texto: string; alerta: boolean }[] = []
   if (r.teToca) {
-    out.push({ texto: r.teToca === 1 ? '1 te toca' : `${r.teToca} te tocan`, alerta: true })
+    out.push({ texto: tr('notch.resumen.teToca', { n: r.teToca }, r.teToca), alerta: true })
   }
   if (r.trabajando) {
-    out.push({ texto: `${r.trabajando} trabajando`, alerta: false })
+    out.push({ texto: tr('notch.resumen.trabajando', { n: r.trabajando }), alerta: false })
   }
   if (r.termino) {
     out.push({
-      texto: r.termino === 1 ? '1 terminó' : `${r.termino} terminaron`,
+      texto: tr('notch.resumen.termino', { n: r.termino }, r.termino),
       alerta: false,
     })
   }
@@ -223,7 +224,7 @@ export function partesResumen(r: Resumen): { texto: string; alerta: boolean }[] 
 
 export function textoResumen(r: Resumen): string {
   const partes = partesResumen(r)
-  if (!partes.length) return 'Todo tranquilo'
+  if (!partes.length) return tr('notch.resumen.tranquilo')
   return partes.map((p) => p.texto).join(' · ')
 }
 

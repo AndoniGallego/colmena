@@ -1,16 +1,19 @@
 import { normalizeDialog, PIN_WRONG } from '../lib/dialogo'
 import type { DialogView, PedidoPermiso, PreguntaSesion } from './types'
 import { createSSEParser } from '../lib/sse'
-import { AVISO_TAG_RE, normalizeAvisos, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeConsumo, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizeVistaCierrePedido } from './normalize'
+import { AVISO_TAG_RE, normalizeAvisos, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVideoEstado, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeConsumo, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizePedidosResueltos, normalizeVistaCierrePedido, normalizePermisosAjustes } from './normalize'
 import { libQuery } from '../lib/biblioteca'
 import { EVENTO_CURSOR, EVENTO_PROGRAMADAS } from '../lib/tareas'
 import { normalizeClaudeUso } from '../lib/usoClaude'
 import { extFor } from '../lib/voz'
 import { tracked } from '../lib/update'
 import { deviceId } from '../lib/device'
+import { endpointPush } from '../lib/endpointPush'
 import { ApiError, type Api, type CategoriaPermiso, type PrepararResumen, type ConnectionState, type LimpiezaHandlers, type RegistroPermiso, type SubscribeOpts } from './types'
-import { SE_CORTO } from '../lib/errores'
-import { alPerderSesion, request } from './cliente'
+import { seCorto } from '../lib/errores'
+import { alPerderSesion, CABECERA_IDIOMA, request } from './cliente'
+import { idioma } from '../i18n'
+import { watch } from 'vue'
 
 let mirando: string | null = null
 let reportNow: (() => void) | null = null
@@ -115,8 +118,9 @@ function uploadWithProgress(file: File, onProgress: (fraction: number) => void, 
     form.append('file', file, file.name)
     xhr.open('POST', '/api/uploads')
     xhr.withCredentials = true
+    xhr.setRequestHeader(CABECERA_IDIOMA, idioma.value)
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
-    xhr.onerror = () => reject(new ApiError(0, SE_CORTO))
+    xhr.onerror = () => reject(new ApiError(0, seCorto()))
     xhr.onabort = () => reject(new DOMException('aborted', 'AbortError'))
     xhr.onload = () => {
       let body: any = null
@@ -126,7 +130,11 @@ function uploadWithProgress(file: File, onProgress: (fraction: number) => void, 
         /* not json */
       }
       if (xhr.status >= 200 && xhr.status < 300) resolve(normalizeUpload(body))
-      else reject(new ApiError(xhr.status, typeof body?.detail === 'string' ? body.detail : `HTTP ${xhr.status}`))
+      else {
+        const detalle = typeof body?.detail === 'string' ? body.detail : `HTTP ${xhr.status}`
+        const original = typeof body?.detail_original === 'string' ? body.detail_original : detalle
+        reject(new ApiError(xhr.status, detalle, null, [], false, undefined, undefined, original))
+      }
     }
     signal.addEventListener('abort', () => xhr.abort(), { once: true })
     xhr.send(form)
@@ -163,7 +171,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
       guard(
         json('/api/tablero/orden').then((raw) => {
           const o =
-            raw && typeof raw === 'object' ? (raw as { orden?: unknown; pestanas?: unknown; plegadas?: unknown; silenciadas?: unknown }) : {}
+            raw && typeof raw === 'object' ? (raw as { orden?: unknown; pestanas?: unknown; plegadas?: unknown; desplegadas?: unknown; silenciadas?: unknown }) : {}
           const orden = Array.isArray(o.orden) ? o.orden.filter((x): x is string => typeof x === 'string') : []
           const pestanas: Record<string, string[]> = {}
           if (o.pestanas && typeof o.pestanas === 'object' && !Array.isArray(o.pestanas)) {
@@ -175,7 +183,8 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           }
           const plegadas = Array.isArray(o.plegadas) ? o.plegadas.filter((x): x is string => typeof x === 'string') : []
           const silenciadas = Array.isArray(o.silenciadas) ? o.silenciadas.filter((x): x is string => typeof x === 'string') : []
-          return { orden, pestanas, plegadas, silenciadas }
+          const desplegadas = Array.isArray(o.desplegadas) ? o.desplegadas.filter((x): x is string => typeof x === 'string') : []
+          return { orden, pestanas, plegadas, desplegadas, silenciadas }
         }),
       ),
     getAtajos: () =>
@@ -189,6 +198,8 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
     setOrdenTablero: (orden) => guard(request('/api/tablero/orden', { method: 'PUT', body: JSON.stringify({ orden }) }).then(() => undefined)),
     setOrdenPestanas: (grupo, orden) =>
       guard(request('/api/tablero/orden-pestanas', { method: 'PUT', body: JSON.stringify({ grupo, orden }) }).then(() => undefined)),
+    setDesplegadas: (desplegadas) =>
+      guard(request('/api/tablero/desplegadas', { method: 'PUT', body: JSON.stringify({ desplegadas }) }).then(() => undefined)),
     setPlegadas: (plegadas) =>
       guard(request('/api/tablero/plegadas', { method: 'PUT', body: JSON.stringify({ plegadas }) }).then(() => undefined)),
     setSilencio: (sid, on) =>
@@ -198,12 +209,17 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
         ),
       ),
 
+    pasarAModoAuto: (sid, pin) =>
+      guard(post(`/api/sesiones/${encodeURIComponent(sid)}/modo-auto`, { pin }).then(() => undefined)),
+
     getAvisos: (limite = 50, antes = 0, incluirPrueba = false) =>
       guard(
         json(`/api/avisos?limite=${limite}${antes ? `&antes=${antes}` : ''}${incluirPrueba ? '&incluir_prueba=1' : ''}`).then((raw) =>
           normalizeAvisos(raw, incluirPrueba, kindsAviso()),
         ),
       ),
+    descartarPedidoResuelto: (id) => guard(post(`/api/pedidos-pestana/resueltos/${encodeURIComponent(id)}/descartar`).then(() => undefined)),
+    getPedidosResueltos: () => guard(json('/api/pedidos-pestana/resueltos').then(normalizePedidosResueltos)),
     getPedidosPestana: () => guard(json('/api/pedidos-pestana').then(normalizePedidosPestana)),
     abrirPedidoPestana: (id, opciones) =>
       guard(
@@ -261,10 +277,11 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           .then((d) => Math.max(0, Number(d?.no_leidos) || 0)),
       ),
 
-    subscribeBoard({ onBoard, onState, onSession, onLibrary, onBuild, onAviso, onAvisosLeidos, onOrdenTablero, onOrdenPestanas, onPlegadas, onSilenciadas, onMrs, onNotas, onDespertadores, onPermisos, onGuardado, onAbrirTerminal, onPedidoPestana, onNudo, onGuia, onReunion, onPcListo }, opts?: SubscribeOpts) {
+    subscribeBoard({ onBoard, onState, onSession, onLibrary, onBuild, onAviso, onAvisosLeidos, onOrdenTablero, onOrdenPestanas, onPlegadas, onDesplegadas, onSilenciadas, onMrs, onNotas, onDespertadores, onPermisos, onPermisosAjustes, onGuardado, onAbrirTerminal, onPedidoPestana, onPedidosResueltos, onNudo, onNavegador, onAtajosPc, onAtajosPcPedido, onGuia, onReunion, onPcListo }, opts?: SubscribeOpts) {
       const presencia = opts?.presencia !== false
       const escritorio = opts?.escritorio
       const pcNudo = opts?.pcNudo === true
+      const vistaReunion = opts?.vistaReunion === true
       let es: EventSource | null = null
       let timer: ReturnType<typeof setTimeout> | undefined
       let watchdog: ReturnType<typeof setTimeout> | undefined
@@ -273,12 +290,25 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
       let hiddenAt = 0
       const device = deviceId(pcNudo)
       let lastReport = 0
+      let reportes = 0
+      let endpoint: string | null = null
 
       // El servidor no manda push mientras la app está a la vista; solo avisamos cuando cambia (o cada ~1 min como renovación).
       const seen = () => document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus())
       const report = (visible = seen()) => {
         if (closed || !presencia) return
         lastReport = Date.now()
+        const turno = ++reportes
+        send(visible, visible ? endpoint : null)
+        if (!visible) return
+        // Si la suscripción push cambió, se repite con el endpoint nuevo, salvo que ya haya salido otro reporte.
+        void endpointPush().then((nuevo) => {
+          if (nuevo === endpoint) return
+          endpoint = nuevo
+          if (!closed && turno === reportes) send(true, nuevo)
+        })
+      }
+      const send = (visible: boolean, endpoint: string | null) => {
         void fetch('/api/presencia', {
           method: 'POST',
           credentials: 'same-origin',
@@ -289,6 +319,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
             device,
             ...(mirando ? { mirando } : {}),
             ...(escritorio ? { escritorio: escritorio() } : {}),
+            ...(endpoint ? { endpoint } : {}),
           }),
         }).catch(() => undefined)
       }
@@ -330,7 +361,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
       const connect = () => {
         if (closed) return
         setState(attempt === 0 ? 'connecting' : 'reconnecting')
-        es = new EventSource(`/api/events?cid=${device}${pcNudo ? '&pc=1' : ''}`, { withCredentials: true })
+        es = new EventSource(`/api/events?cid=${device}${pcNudo ? '&pc=1' : ''}${pcNudo && vistaReunion ? '&vista=reunion' : ''}&idioma=${idioma.value}`, { withCredentials: true })
         es.addEventListener('open', () => {
           attempt = 0
           setState('live')
@@ -371,9 +402,28 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           if (e) onPedidoPestana?.(e)
           feed()
         })
+        es.addEventListener('pedidos_resueltos', () => {
+          onPedidosResueltos?.()
+          feed()
+        })
         es.addEventListener('nudo', (ev) => {
           const data = parseData((ev as MessageEvent).data)
           if (data) onNudo?.(data, device)
+          feed()
+        })
+        es.addEventListener('navegador', (ev) => {
+          const data = parseData((ev as MessageEvent).data)
+          if (data) onNavegador?.(data, device)
+          feed()
+        })
+        es.addEventListener('atajos_pc_pedido', (ev) => {
+          const data = parseData((ev as MessageEvent).data)
+          if (data) onAtajosPcPedido?.(data, device)
+          feed()
+        })
+        es.addEventListener('atajos_pc', (ev) => {
+          const data = parseData((ev as MessageEvent).data)
+          if (data) onAtajosPc?.(data)
           feed()
         })
         es.addEventListener('guia', (ev) => {
@@ -428,6 +478,11 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           onPlegadas?.(plegadas)
           feed()
         })
+        es.addEventListener('desplegadas', (ev) => {
+          const raw = parseData((ev as MessageEvent).data)?.desplegadas
+          onDesplegadas?.(Array.isArray(raw) ? raw.filter((x: unknown) => typeof x === 'string') : [])
+          feed()
+        })
         es.addEventListener('silenciadas', (ev) => {
           const raw = parseData((ev as MessageEvent).data)?.silenciadas
           onSilenciadas?.(Array.isArray(raw) ? raw.filter((x: unknown) => typeof x === 'string') : [])
@@ -454,6 +509,10 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
             .filter((v: DialogView): v is { tipo: 'pedido'; pedido: PedidoPermiso } => v.tipo === 'pedido')
             .map((v: { tipo: 'pedido'; pedido: PedidoPermiso }) => v.pedido)
           onPermisos?.(pedidos)
+        })
+        es.addEventListener('permisos_ajustes', (ev) => {
+          const data = parseData((ev as MessageEvent).data)
+          if (data && typeof data === 'object') onPermisosAjustes?.(normalizePermisosAjustes(data))
         })
         es.addEventListener('error', () => {
           clearTimeout(watchdog)
@@ -482,8 +541,11 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
       window.addEventListener('blur', onFocusChange)
       window.addEventListener('pagehide', onPageHide)
       connect()
+      // El servidor traduce lo que manda por esta conexión: con otro idioma hay que reabrirla.
+      const stopIdioma = watch(idioma, () => restart())
       return () => {
         closed = true
+        stopIdioma()
         reportNow = null
         clearTimeout(timer)
         clearTimeout(watchdog)
@@ -511,6 +573,9 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
     uploadFile: (file, onProgress, signal) => guard(tracked(uploadWithProgress(file, onProgress, signal))),
 
     getVozEstado: () => guard(json('/api/voz/estado').then(normalizeVozEstado)),
+
+    getVideoEstado: (id, signal) =>
+      guard(request(`/api/uploads/${encodeURIComponent(id)}/video`, { signal }).then((r) => r.json()).then(normalizeVideoEstado)),
 
     transcribirVoz(audio, signal) {
       const form = new FormData()
@@ -612,7 +677,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
         return { ok: d?.ok === true, interrumpida: d?.interrumpida === true }
       } catch (e) {
         // A wrong PIN is also a 401, but the session is fine: only a real 401 sends the user to the login.
-        if (e instanceof ApiError && e.status === 401 && e.detail !== PIN_WRONG) onUnauthorized()
+        if (e instanceof ApiError && e.status === 401 && e.original !== PIN_WRONG) onUnauthorized()
         throw e
       }
     },
@@ -624,7 +689,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
         if (v.tipo !== 'pedido') throw new ApiError(0, 'Respuesta inválida')
         return v.pedido
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401 && e.detail !== PIN_WRONG) onUnauthorized()
+        if (e instanceof ApiError && e.status === 401 && e.original !== PIN_WRONG) onUnauthorized()
         throw e
       }
     },
@@ -641,6 +706,14 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
         }),
       ),
 
+    getPermisosAjustes: () => guard(json('/api/permisos/ajustes').then(normalizePermisosAjustes)),
+    setPermisosAjustes: (desdeApp, pin) =>
+      guard(
+        json('/api/permisos/ajustes', {
+          method: 'PUT',
+          body: JSON.stringify(desdeApp ? { desde_app: true, pin } : { desde_app: false }),
+        }).then(normalizePermisosAjustes),
+      ),
     getPermisosRegistro: () => guard(json('/api/permisos/registro').then(normalizePermisosRegistro)),
 
     async getHandoff(name) {
@@ -701,11 +774,12 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
       }
       return {
         carpetas: carpetas
-          .filter((c: unknown): c is { ruta: string; nombre: string; repo?: unknown; real?: unknown } => !!c && typeof c === 'object' && typeof (c as { ruta?: unknown }).ruta === 'string' && typeof (c as { nombre?: unknown }).nombre === 'string')
-          .map((c: { ruta: string; nombre: string; repo?: unknown; real?: unknown }) => ({
+          .filter((c: unknown): c is { ruta: string; nombre: string; repo?: unknown; copia?: unknown; real?: unknown } => !!c && typeof c === 'object' && typeof (c as { ruta?: unknown }).ruta === 'string' && typeof (c as { nombre?: unknown }).nombre === 'string')
+          .map((c: { ruta: string; nombre: string; repo?: unknown; copia?: unknown; real?: unknown }) => ({
             ruta: c.ruta,
             nombre: c.nombre,
             repo: c.repo === true,
+            copia: c.copia === true,
             ...(typeof c.real === 'string' && c.real.startsWith('/') ? { real: c.real } : {}),
           })),
         grupos: gruposRaw.filter(grupoOk).map((g: { id: string; nombre: string; carpeta: string | null }) => ({
@@ -802,7 +876,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
         const d = await post('/api/terminales/ventana', { pin }).then((r) => r.json())
         return { token: str(d?.token), vence_en: Number(d?.vence_en) || 0, inactividad: Number(d?.inactividad) || 0 }
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401 && e.detail !== PIN_WRONG) onUnauthorized()
+        if (e instanceof ApiError && e.status === 401 && e.original !== PIN_WRONG) onUnauthorized()
         throw e
       }
     },

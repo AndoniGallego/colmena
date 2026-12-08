@@ -1,7 +1,9 @@
 import type { Aviso } from '../api/types'
 import type { ModoNotch } from './notchMovimiento'
+import { t } from '../i18n'
+import { textosVivos } from './textosVivos'
 
-export type KindNotch = 'asks' | 'blocked' | 'done' | 'pestana'
+export type KindNotch = 'asks' | 'blocked' | 'done' | 'pestana' | 'mr'
 
 export interface AvisoNotch {
   id: number
@@ -15,34 +17,32 @@ export interface AvisoNotch {
 export const DURACION_TERMINO_S = 4.5
 export const MAX_ESPERA_TERMINO_MS = 30_000
 
-const SUFIJO: Record<KindNotch, string> = {
-  done: ' terminó',
-  asks: ' te pregunta',
-  blocked: ' espera una aprobación',
-  pestana: '',
+// Lo que el servidor le pone al nombre de la sesión, en castellano y en inglés (traduce según el idioma).
+const SUFIJOS: Record<KindNotch, string[]> = {
+  done: [' terminó', ' finished'],
+  asks: [' te pregunta', ' is asking you something'],
+  blocked: [' espera una aprobación', ' is waiting for approval'],
+  pestana: [''],
+  mr: [''],
 }
 
 /** Nombre de la sesión sin el verbo del título del backend; si no matchea, el título entero. */
 export function nombreAviso(titulo: string, kind: KindNotch): string {
-  const sufijo = SUFIJO[kind]
-  if (!titulo.endsWith(sufijo)) return titulo
+  const sufijo = SUFIJOS[kind].find((x) => titulo.endsWith(x))
+  if (sufijo === undefined) return titulo
   const nombre = titulo.slice(0, -sufijo.length)
   if (nombre.trim() === '') return titulo
   return nombre
 }
 
-export const ETIQUETA_AVISO: Record<KindNotch, string> = {
-  done: 'Terminó',
-  asks: 'Te pregunta',
-  blocked: 'Espera tu aprobación',
-  pestana: 'Pedido de pestaña',
-}
+export const ETIQUETA_AVISO: Record<KindNotch, string> = textosVivos(['done', 'asks', 'blocked', 'pestana', 'mr'], (k) => t(`notch.aviso.etiqueta.${k}`))
 
 export const BRILLO_AVISO_KIND: Record<KindNotch, string> = {
   done: 'var(--st-done)',
   asks: 'var(--st-working)',
   blocked: 'var(--st-blocked)',
   pestana: 'var(--accent)',
+  mr: 'var(--accent)',
 }
 
 export function brilloPillDesdeAviso(
@@ -63,6 +63,13 @@ export function msRestanteCierreDone(deadlineMs: number, ahoraMs: number): numbe
 export function abrirSesionDesdeAvisoSimple(session_id: string): string | null {
   const sid = session_id.trim()
   return sid ? sid : null
+}
+
+/** Qué abre el toque en el aviso: la sesión que lo generó, o Colmena para un MR (no tiene sesión). */
+export function toqueAviso(a: AvisoNotch): { abrir: 'sesion'; sid: string } | { abrir: 'colmena' } | null {
+  if (esAvisoMr(a)) return { abrir: 'colmena' }
+  const sid = abrirSesionDesdeAvisoSimple(a.session_id)
+  return sid ? { abrir: 'sesion', sid } : null
 }
 
 export type TweenCierreDone = { pause(): void; resume(): void; kill(): void }
@@ -148,7 +155,7 @@ export function crearControlCierreDone(opts: CrearControlCierreDoneOpts): Contro
   }
 }
 
-const KINDS: ReadonlySet<string> = new Set(['asks', 'blocked', 'done', 'pestana'])
+const KINDS: ReadonlySet<string> = new Set(['asks', 'blocked', 'done', 'pestana', 'mr'])
 
 function esKindNotch(k: string): k is KindNotch {
   return KINDS.has(k)
@@ -178,6 +185,9 @@ export const esTeTocaAviso = (a: AvisoNotch): boolean => a.kind !== 'done'
 
 export const esPedidoPestanaNotch = (a: AvisoNotch): boolean => a.kind === 'pestana'
 
+/** Un aviso de MR no depende de ninguna sesión: queda hasta que Ando lo toca o lo cierra. */
+export const esAvisoMr = (a: AvisoNotch): boolean => a.kind === 'mr'
+
 export type OpcionesSiguienteAviso = {
   ahora?: number
   llegada?: (a: AvisoNotch) => number | undefined
@@ -189,7 +199,7 @@ function teTocaSaltear(
   teToca: ReadonlySet<string>,
   resuelto?: (a: AvisoNotch) => boolean,
 ): boolean {
-  if (!esTeTocaAviso(a)) return false
+  if (!esTeTocaAviso(a) || esAvisoMr(a)) return false
   return resuelto ? resuelto(a) : !teToca.has(a.session_id)
 }
 
@@ -256,7 +266,9 @@ export function siguienteAviso(
     pendientes.push(a)
   }
 
-  const avisoTeToca = pendientes.find((a) => esTeTocaAviso(a))
+  // Una sesión esperando respuesta pasa adelante de los avisos de MR.
+  const avisoTeToca =
+    pendientes.find((a) => esTeTocaAviso(a) && !esAvisoMr(a)) ?? pendientes.find((a) => esAvisoMr(a))
   if (avisoTeToca) {
     const resto = pendientes.filter((a) => a.id !== avisoTeToca.id)
     return { aviso: avisoTeToca, resto, descartados }
@@ -275,13 +287,16 @@ export function siguienteAviso(
   return { aviso, resto, descartados }
 }
 
-/** Si se muestra un done y llega te-toca vigente de la misma sesión, devuelve el aviso que lo reemplaza. */
+/** Si se muestra un done y llega te-toca vigente de la misma sesión, o un MR y llega cualquier te-toca de sesión, devuelve el aviso que lo reemplaza. */
 export function debeReemplazarAvisoActual(
   actual: AvisoNotch | null,
   nuevos: AvisoNotch[],
   teToca: ReadonlySet<string>,
   resuelto?: (a: AvisoNotch) => boolean,
 ): AvisoNotch | null {
+  if (actual && esAvisoMr(actual)) {
+    return nuevos.find((a) => !esAvisoMr(a) && teTocaVigente(a, teToca, resuelto)) ?? null
+  }
   if (!actual || esTeTocaAviso(actual)) return null
   const sid = actual.session_id
   for (const a of nuevos) {

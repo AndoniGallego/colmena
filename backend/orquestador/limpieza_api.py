@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, ValidationError
 from .cierre import CierreBody, PreviewBody
 from .dominio import TraspasoError
 from .enchufe import TerminalesError
+from .idiomas import idioma_de, traducir_campos
 from .estado_sesiones import agentes_del_tablero
 from .sse_gzip import sse
 
@@ -83,6 +84,7 @@ def build_router(*, cierres, guardado, hub, limpieza, copias_huerfanas) -> APIRo
 
     @router.post("/limpieza/ejecutar")
     async def limpieza_ejecutar(request: Request):
+        idioma = idioma_de(request)
         try:
             body = LimpiezaEjecutarBody.model_validate(await request.json())
         except (ValidationError, ValueError):
@@ -120,7 +122,7 @@ def build_router(*, cierres, guardado, hub, limpieza, copias_huerfanas) -> APIRo
                         raise
                     cerrados += 1 if result["ok"] else 0
                     salteados += 0 if result["ok"] else 1
-                    yield sse("item", result)
+                    yield sse("item", traducir_campos(result, idioma))
                 yield sse("fin", {"cerrados": cerrados, "salteados": salteados})
             finally:
                 limpieza.lote_activo = False
@@ -153,7 +155,7 @@ def build_router(*, cierres, guardado, hub, limpieza, copias_huerfanas) -> APIRo
                     except (TerminalesError, TraspasoError, ValueError):
                         error = "No pude revisarlo"
                     salteados += 1
-                    yield sse("item", {"target_id": item.target_id, "ok": False, "salteado": True, "error": error})
+                    yield sse("item", traducir_campos({"target_id": item.target_id, "ok": False, "salteado": True, "error": error}, idioma))
                 if entradas:
                     tarea = asyncio.ensure_future(guardado.iniciar_tanda(
                         lote_id, entradas, origen="limpieza", listener=lambda l: cola.put_nowait(l.public())))
@@ -165,11 +167,11 @@ def build_router(*, cierres, guardado, hub, limpieza, copias_huerfanas) -> APIRo
                             for key, _cuerpo, _h in entradas:
                                 if key not in emitidos:
                                     salteados += 1
-                                    yield sse("item", {"target_id": por_id[key].target_id, "ok": False, "salteado": True,
-                                                       "error": "No pude revisarlo"})
+                                    yield sse("item", traducir_campos({"target_id": por_id[key].target_id, "ok": False,
+                                                                           "salteado": True, "error": "No pude revisarlo"}, idioma))
                             break
                         continue
-                    yield sse("guardando", pub)
+                    yield sse("guardando", traducir_campos(pub, idioma))
                     for target in pub["targets"]:
                         if target["key"] in emitidos or target["estado"] not in ("cerrado", "error", "cancelado"):
                             continue
@@ -177,7 +179,7 @@ def build_router(*, cierres, guardado, hub, limpieza, copias_huerfanas) -> APIRo
                         result = resultado_item(por_id[target["key"]], target)
                         cerrados += 1 if result["ok"] else 0
                         salteados += 0 if result["ok"] else 1
-                        yield sse("item", result)
+                        yield sse("item", traducir_campos(result, idioma))
                     if pub["terminado"]:
                         break
                 yield sse("fin", {"cerrados": cerrados, "salteados": salteados})

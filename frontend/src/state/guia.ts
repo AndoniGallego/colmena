@@ -4,6 +4,7 @@ import type { Invoke } from '../lib/nudoPuente'
 import { anotarNotch } from '../lib/registroPuente'
 import { modo } from './notchEstado'
 import { enCurso, reunion } from './reunion'
+import { t } from '../i18n'
 
 export type EstadoCajita = 'vacia' | 'preparando' | 'mirando' | 'paso' | 'fin' | 'no_encontrado' | 'error' | 'terminado' | 'reunion'
 
@@ -58,17 +59,17 @@ export function aplicarEventoGuia(e: EstadoGuiaFront, data: unknown): EstadoGuia
 export function textoCajita(e: EstadoGuiaFront): string {
   switch (e.estado) {
     case 'preparando':
-      return 'Preparando…'
+      return t('notch.guia.preparando')
     case 'mirando':
-      return 'Mirando la pantalla…'
+      return t('notch.guia.mirando')
     case 'paso':
     case 'fin':
-      return `Paso ${e.paso} de ${e.total}: ${e.texto}`
+      return t('notch.guia.cajitaPaso', { paso: e.paso, total: e.total, texto: e.texto })
     case 'no_encontrado':
     case 'error':
       return e.texto
     case 'terminado':
-      return 'Terminado'
+      return t('notch.guia.terminado')
     case 'reunion':
       return MENSAJE_GUIA.reunion
     default:

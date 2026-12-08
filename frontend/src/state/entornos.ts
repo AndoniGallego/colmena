@@ -69,13 +69,13 @@ export async function cargarEntornos(): Promise<void> {
   entornos.cargando = false
 }
 
-export async function abrirPuerto(e: Entorno, puerto: number): Promise<void> {
+export async function abrirPuerto(e: Entorno, puerto: number, destino?: 'navegador'): Promise<void> {
   const { puente } = getDeps()
   if (entornos.abriendo.includes(e.nombre)) return
   entornos.abriendo.push(e.nombre)
   delete entornos.errores[e.nombre]
   try {
-    await puente.abrir(e.nombre, puertosTunel(e), puerto)
+    await (destino ? puente.abrir(e.nombre, puertosTunel(e), puerto, destino) : puente.abrir(e.nombre, puertosTunel(e), puerto))
   } catch (err) {
     entornos.errores[e.nombre] = mensajeError(err)
   } finally {
@@ -87,6 +87,11 @@ export async function abrirPuerto(e: Entorno, puerto: number): Promise<void> {
 export async function abrirEntorno(e: Entorno): Promise<void> {
   if (e.principal === null) return
   await abrirPuerto(e, e.principal)
+}
+
+export async function abrirEnNavegador(e: Entorno): Promise<void> {
+  if (e.principal === null) return
+  await abrirPuerto(e, e.principal, 'navegador')
 }
 
 export async function cerrarEntorno(nombre: string): Promise<void> {

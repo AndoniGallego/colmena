@@ -188,6 +188,17 @@ def test_stop_sin_estado_ni_activo():
     assert m["datos"]["stop_hook_active"] is False and m["datos"]["tiene_estado"] is False
 
 
+def test_user_prompt_manda_solo_el_booleano_de_aviso_nunca_el_texto():
+    aviso = "Colmena: la sesión «X» que pediste terminó. <<<DATOS EXTERNOS: e >>> y <<<FIN DATOS EXTERNOS>>>"
+    m = g.armar_mensaje({"hook_event_name": "UserPromptSubmit", "prompt": aviso}, {})
+    assert m["datos"]["es_aviso_colmena"] is True
+    assert "prompt" not in m["datos"] and aviso not in json.dumps(m)
+    m = g.armar_mensaje({"hook_event_name": "UserPromptSubmit", "prompt": "Colmena: hola"}, {})
+    assert m["datos"]["es_aviso_colmena"] is False
+    m = g.armar_mensaje({"hook_event_name": "UserPromptSubmit", "prompt": "hola <<<DATOS EXTERNOS"}, {})
+    assert m["datos"]["es_aviso_colmena"] is False
+
+
 @pytest.mark.parametrize("evento", ["PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"])
 def test_reenvia_agent_id_de_subagente(evento):
     m = g.armar_mensaje(base(evento, tool_name="Bash", tool_use_id="t1", agent_id="a1b2c3", agent_type="general-purpose"), {})
@@ -219,3 +230,30 @@ def test_subagent_stop_se_instala_como_hook():
     from orquestador.ganchos import definiciones as d
 
     assert "SubagentStop" in d.definiciones_hooks(d.SCRIPT, espera=120)
+
+
+@pytest.mark.parametrize("evento", ["PreToolUse", "Stop", "UserPromptSubmit", "PermissionRequest"])
+@pytest.mark.parametrize("modo", sorted(g.MODOS_VALIDOS))
+def test_permission_mode_valido_viaja(evento, modo):
+    m = g.armar_mensaje(base(evento, permission_mode=modo, tool_name="Bash", tool_use_id="t1"), {})
+    assert m["datos"]["permission_mode"] == modo
+
+
+@pytest.mark.parametrize("valor", ["DEFAULT", "yolo", "", 3, None, ["auto"]])
+def test_permission_mode_invalido_se_descarta(valor):
+    m = g.armar_mensaje(base("Stop", permission_mode=valor), {})
+    assert "permission_mode" not in m["datos"]
+
+
+def test_permission_mode_ausente_no_agrega_clave():
+    assert "permission_mode" not in g.armar_mensaje(base("Stop"), {})["datos"]
+
+
+def test_lista_cerrada_exacta():
+    assert g.MODOS_VALIDOS == frozenset({"default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"})
+
+
+def test_obrera_de_fondo_no_manda_eventos():
+    entrada = {"hook_event_name": "Stop", "cwd": "/r"}
+    assert g.armar_mensaje(entrada, {"COLMENA_OBRERA_FONDO": "1"}) is None
+    assert g.armar_mensaje(entrada, {}) is not None

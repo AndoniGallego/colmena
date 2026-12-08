@@ -34,5 +34,9 @@ def socket_nudo(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
     return _socket("colmena", "nudo.sock", environ)
 
 
+def socket_navegador(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
+    return _socket("colmena", "navegador.sock", environ)
+
+
 def socket_guardian(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
     return _socket("colmena-guardian", "guardian.sock", environ)

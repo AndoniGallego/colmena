@@ -17,7 +17,7 @@ function trayOut(el: Element, done: () => void) {
 }
 function tileIn(el: Element, done: () => void) {
   if (isSoft()) return done()
-  gsap.from(el, { scale: 0.6, opacity: 0, y: 8, duration: 0.55, ease: 'back.out(2)', onComplete: () => (gsap.set(el, { clearProps: 'all' }), done()) })
+  gsap.from(el, { scale: 0.6, opacity: 0, y: 8, duration: 0.55, ease: 'orq.spring', onComplete: () => (gsap.set(el, { clearProps: 'all' }), done()) })
 }
 function tileOut(el: Element, done: () => void) {
   if (isSoft()) return done()
@@ -72,7 +72,7 @@ function tileOut(el: Element, done: () => void) {
 }
 .notice {
   margin: 6px 2px 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--danger);
 }
 .scroller + .notice {

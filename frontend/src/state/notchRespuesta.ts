@@ -10,11 +10,12 @@ import { answerPermiso, answerPregunta, decidirPedido, dlg, loadDialog } from '.
 import { enviadas, sesiones } from './notchEstado'
 import { abrirPedidoPestana, pedidosDeSesion, pedidosPestana, rechazarPedidoPestana } from './pedidosPestana'
 import { detalleApi } from '../lib/errores'
+import { t } from '../i18n'
 
-export const MENSAJE_CAMBIO = 'La sesión cambió, abrila en Colmena'
-export const MENSAJE_ENVIADO = '✓ Enviado a la sesión'
-export const MENSAJE_PREGUNTA_CAMBIO = 'La pregunta cambió'
-export const MENSAJE_YA_MANDADO = 'Ya se mandó'
+export const MENSAJE_CAMBIO = () => t('notch.fila.cambio')
+export const MENSAJE_ENVIADO = () => t('notch.fila.enviado')
+export const MENSAJE_PREGUNTA_CAMBIO = () => t('notch.fila.preguntaCambio')
+export const MENSAJE_YA_MANDADO = () => t('notch.fila.yaMandado')
 
 export type FaseFila = 'idle' | 'enviando' | 'enviado' | 'cambio' | 'error'
 export interface EstadoFila {
@@ -110,7 +111,7 @@ function marcarEnviado(sid: string) {
   )
 }
 
-function marcarCambio(sid: string, mensaje = MENSAJE_CAMBIO) {
+function marcarCambio(sid: string, mensaje = MENSAJE_CAMBIO()) {
   anclaPregunta.set(sid, anclaDe(sid))
   limpiarTimer(sid)
   filas[sid] = { fase: 'cambio', mensaje }
@@ -156,7 +157,7 @@ export function activar(sessionId: string, s?: SesionNotch): void {
 export function formaDe(s: SesionNotch): FormaRespuesta {
   if (s.motivo === 'pedido') {
     const p = pedidosDeSesion(s.session_id)[0]
-    return p ? formaPedido(p, pedidosPestana.porId[p.id]) : { tipo: 'abrir', motivo: 'Abrila en Colmena' }
+    return p ? formaPedido(p, pedidosPestana.porId[p.id]) : { tipo: 'abrir', motivo: t('notch.fila.abrilaEnColmena') }
   }
   const p = activa.value === s.session_id ? preguntas[s.session_id] : undefined
   if (conPregunta(s) && !p?.caida) {
@@ -260,11 +261,11 @@ async function enviar(sid: string, fn: () => Promise<unknown>, sesion = false): 
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) {
       if (!sesion) marcarCambio(sid)
-      else if (e.detail === 'YA_CONTESTADA') {
+      else if (e.original === 'YA_CONTESTADA') {
         intentos.delete(sid)
-        marcarCambio(sid, MENSAJE_PREGUNTA_CAMBIO)
+        marcarCambio(sid, MENSAJE_PREGUNTA_CAMBIO())
         void cargarPregunta(sid)
-      } else if (YA_MANDADO.test(e.detail)) marcarCambio(sid, MENSAJE_YA_MANDADO)
+      } else if (YA_MANDADO.test(e.original)) marcarCambio(sid, MENSAJE_YA_MANDADO())
       else marcarError(sid, e.detail)
     } else marcarError(sid, detalleApi(e))
   } finally {

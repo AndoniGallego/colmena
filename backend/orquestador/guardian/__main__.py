@@ -11,6 +11,7 @@ from pathlib import Path
 from orquestador.guardian.lanzador import ConfigInvalida, ajustes_de, es_carpeta_interna, escribir_hooks
 from orquestador.guardian.nucleo import Guardian
 from orquestador.guardian.registro import Registro
+from orquestador.ias_config import contexto_guardado
 from orquestador.guardian.servidor import ServidorGuardian
 from orquestador import logs
 from orquestador.rutas import socket_guardian, socket_mcp
@@ -107,6 +108,8 @@ async def _correr(
 ) -> None:
     from importlib.metadata import version
 
+    from orquestador.config import data_dir
+
     settings = escribir_hooks(socket_path.parent, espera)
     mcp_config, claude_version = await _preparar_mcp(socket_path.parent, ajustes)
     registro = Registro(registro_path)
@@ -118,6 +121,7 @@ async def _correr(
         cwd_confiable=cwd_confiable,
         mcp_config=mcp_config,
         claude_version=claude_version,
+        contexto=lambda: contexto_guardado(data_dir(), "claude"),
     )
     await guardian.retomar()
 

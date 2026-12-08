@@ -1,4 +1,4 @@
-"""Pedido de trabajador Cursor: `[colmena-pestana] {"accion":"cursor",…}` → pedido pendiente → Ando aprueba."""
+"""Pedido de Obrera Cursor: `[colmena-pestana] {"accion":"cursor",…}` → pedido pendiente → Ando aprueba."""
 from __future__ import annotations
 
 import pytest
@@ -52,9 +52,9 @@ def test_hook_crea_pedido_cursor_con_carpeta_permitida(apagada_app, tmp_path):
     assert len(pendientes) == 1
     p = pendientes[0]
     assert p["accion"] == "cursor" and p["carpeta"] == str(repo) and p["nombre"] == "Renombrar"
-    assert p["mensaje"] == "Hacé X" and p["cursor"] == {"modelo": "composer-2.5-fast"}
+    assert p["mensaje"] == "Hacé X" and p["cursor"] == {"modelo": "composer-2.5-fast", "ia": "cursor"}
     aviso = [e for e in push.avisos.items if e["kind"] == "pestana"][0]
-    assert aviso["titulo"] == "Pedido de trabajador Cursor"
+    assert aviso["titulo"] == "Pedido de Obrera Cursor"
     assert aviso["cuerpo"].endswith("quiere que Cursor haga: Renombrar")
 
 
@@ -219,3 +219,81 @@ def test_tope_durante_el_lanzamiento_vuelve_a_pendiente(apagada_app, tmp_path):
     app.state.cursor_runner = RunnerFalso(TraspasoError(429, "tope", {"retry_after": 60}))
     assert c.post(f"/api/pedidos-pestana/{pid}/abrir").status_code == 429
     assert c.post(f"/api/pedidos-pestana/{pid}/rechazar").status_code == 200
+
+
+def test_pedido_cursor_guarda_la_ia_elegida_o_la_de_ajustes(apagada_app, tmp_path):
+    c, app, _, _, _ = apagada_app
+    app.state.pedidos_sesion.obrera = lambda: ("codex", "m-ajustes")
+    pid_con, repo = _pedido(c, app, tmp_path, ia="cursor")
+    store = app.state.pedidos_pestana
+    assert store.get(pid_con)["cursor"] == {"modelo": "", "ia": "cursor"}
+    store.marcar(pid_con, "rechazado")
+    store._ultimo.clear()
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(accion="cursor", carpeta=str(repo), nombre="Otro",
+                                                          pedido="Hacé Y")), "w1:p1")
+    pid_sin = c.get("/api/pedidos-pestana").json()[0]["id"]
+    assert store.get(pid_sin)["cursor"] == {"modelo": "m-ajustes", "ia": "codex"}
+
+
+def test_ia_invalida_no_forma_pedido():
+    from orquestador.colmena_pestana import pedido_desde_dict
+
+    base = {"accion": "cursor", "carpeta": "/r", "nombre": "n", "pedido": "p"}
+    assert pedido_desde_dict({**base, "ia": "gpt"}) is None
+    assert pedido_desde_dict({**base, "ia": 3}) is None
+    assert pedido_desde_dict({**base, "ia": "claude"})["ia"] == "claude"
+
+
+def test_aprobar_lanza_con_la_ia_del_pedido(apagada_app, tmp_path):
+    c, app, _, _, _ = apagada_app
+    pid, _ = _pedido(c, app, tmp_path, ia="codex")
+    runner = RunnerFalso()
+    app.state.cursor_runner = runner
+    assert c.post(f"/api/pedidos-pestana/{pid}/abrir").status_code == 200
+    assert runner.llamadas[0]["ia"] == "codex"
+
+
+def test_modelo_de_ajustes_solo_si_la_ia_es_la_de_ajustes(apagada_app, tmp_path):
+    c, app, _, _, _ = apagada_app
+    app.state.pedidos_sesion.obrera = lambda: ("codex", "gpt-5")
+    pid, _ = _pedido(c, app, tmp_path, ia="cursor")
+    assert app.state.pedidos_pestana.get(pid)["cursor"] == {"modelo": "", "ia": "cursor"}
+
+
+def test_gemini_no_forma_pedido_y_la_marca_recibe_el_motivo(apagada_app, tmp_path):
+    c, app, push, _, _ = apagada_app
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    descartes = []
+    app.state.pedidos_pestana.on_descarte(lambda o, m: descartes.append(m))
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(accion="cursor", carpeta=str(repo), nombre="X",
+                                                          pedido="y", ia="gemini")), "w1:p1")
+    assert c.get("/api/pedidos-pestana").json() == [] and descartes == ["ia_sin_aislamiento"]
+
+
+def test_ia_de_ajustes_sin_aislamiento_tampoco_forma_pedido(apagada_app, tmp_path):
+    c, app, _, _, _ = apagada_app
+    app.state.pedidos_sesion.obrera = lambda: ("gemini", "")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(accion="cursor", carpeta=str(repo), nombre="X",
+                                                          pedido="y")), "w1:p1")
+    assert c.get("/api/pedidos-pestana").json() == []
+
+
+def test_pedido_viejo_sin_ia_se_lanza_con_cursor(apagada_app, tmp_path):
+    c, app, _, _, _ = apagada_app
+    pid, _ = _pedido(c, app, tmp_path)
+    app.state.pedidos_pestana.get(pid)["cursor"] = {"modelo": ""}
+    runner = RunnerFalso()
+    app.state.cursor_runner = runner
+    assert c.post(f"/api/pedidos-pestana/{pid}/abrir").status_code == 200
+    assert runner.llamadas[0]["ia"] == "cursor"
+
+
+def test_el_aviso_nombra_a_la_obrera_elegida(apagada_app, tmp_path):
+    c, app, push, _, _ = apagada_app
+    _pedido(c, app, tmp_path, ia="codex")
+    aviso = [e for e in push.avisos.items if e["kind"] == "pestana"][0]
+    assert aviso["titulo"] == "Pedido de Obrera Codex"
+    assert aviso["cuerpo"].endswith("quiere que Codex haga: Renombrar")

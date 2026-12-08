@@ -6,7 +6,7 @@ import pytest
 from conftest import make_snapshot
 from terminales_support import aplicar_snapshot
 
-from orquestador import app as app_mod
+from orquestador import montaje as app_mod
 from orquestador import board as board_mod
 
 

@@ -1,4 +1,5 @@
 import type { Estado } from '../lib/estado'
+import type { Ia } from '../lib/ias'
 export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown'
 export type FondoTipo = 'cursor' | 'agente' | 'comando' | 'workflow'
 export interface FondoTarea {
@@ -26,6 +27,8 @@ export interface AgentCtx {
   ultima_compactacion: CtxCompact | null
 }
 
+export type PermisosAjustes = { desde_app: boolean; origen: 'app' | 'config'; espera: number }
+
 export interface Agent {
   pane_id: string
   kind: string
@@ -33,6 +36,8 @@ export interface Agent {
   session_id: string | null
   /** Carpeta de la sesión (el servidor la manda; falta en tableros viejos). */
   cwd?: string
+  /** Modo de permisos de Claude Code, cuando el servidor lo conoce. */
+  modo?: string
   title: string
   doing: string
   pending: string
@@ -51,6 +56,9 @@ export interface Agent {
   fondo?: FondoTarea[]
   /** La sesión parece trabada o en loop; el servidor la saca solo cuando se va la condición. */
   traba?: Traba
+  /** Agentes de fondo de la sesión que siguen trabajando; ausente si no hay. */
+  subagentes_trabajando?: number
+  origen?: { session_id?: string; pane_id?: string }
   ctx?: AgentCtx | null
   /** Tokens y costo equivalente en la API de lo que la sesión usó hoy. */
   uso?: { total: number; usd: number | null } | null
@@ -165,6 +173,8 @@ export interface Workspace {
   pinned?: boolean
   status: AgentStatus
   tabs: Tab[]
+  /** Solo del front: todas las descendientes (hijas, nietas) de las madres de este espacio. */
+  ayudantes?: Agent[]
 }
 
 export interface Board {
@@ -241,7 +251,13 @@ export interface Upload {
   id: string
   name: string
   size: number
-  kind: 'image' | 'pdf' | 'text'
+  kind: 'image' | 'pdf' | 'text' | 'video'
+}
+
+export interface VideoEstado {
+  estado: 'preparando' | 'listo' | 'error'
+  progreso: number
+  error?: string
 }
 
 export interface VozEstado {
@@ -468,14 +484,24 @@ export interface BoardHandlers {
   /** Cambió algún despertador: la app vuelve a pedir la lista. */
   onDespertadores?: () => void
   onPermisos?: (pedidos: PedidoPermiso[]) => void
+  onPermisosAjustes?: (a: PermisosAjustes) => void
   onGuardado?: (g: Guardado) => void
   onAbrirTerminal?: (e: { pane_id: string; titulo: string }) => void
   onPedidoPestana?: (e: { id: string; estado: PedidoPestanaEstado }) => void
+  /** Se decidió un pedido (en cualquier dispositivo): hay que releer los resueltos. */
+  onPedidosResueltos?: () => void
   onOrdenTablero?: (orden: string[]) => void
   onOrdenPestanas?: (e: { grupo: string; orden: string[] }) => void
   onPlegadas?: (plegadas: string[]) => void
+  onDesplegadas?: (desplegadas: string[]) => void
   onSilenciadas?: (silenciadas: string[]) => void
   onNudo?: (orden: unknown, device: string) => void
+  /** Evento `navegador`: orden de una sesión para el Navegador de Colmena; solo la atiende el notch de la PC. */
+  onNavegador?: (orden: unknown, device: string) => void
+  /** Evento `atajos_pc_pedido`: cambio de un atajo de la app de Windows; solo lo atiende el notch de la PC. */
+  onAtajosPcPedido?: (pedido: unknown, device: string) => void
+  /** Evento `atajos_pc`: último informe de los atajos de la PC; llega a todos los clientes. */
+  onAtajosPc?: (data: unknown) => void
   /** Evento `guia` de la guía por atajo (G2); solo llega a la PC dueña. */
   onGuia?: (data: unknown, device: string) => void
   /** Eventos `reunion-*` del copiloto de reuniones; `device` es el id de esta conexión. */
@@ -484,8 +510,20 @@ export interface BoardHandlers {
   onPcListo?: (device: string) => void
 }
 
-export type OrdenTableroData = { orden: string[]; pestanas: Record<string, string[]>; plegadas: string[]; silenciadas: string[] }
+export type OrdenTableroData = { orden: string[]; pestanas: Record<string, string[]>; plegadas: string[]; desplegadas?: string[]; silenciadas: string[] }
 
+export interface PedidoResuelto {
+  id: string
+  accion: string
+  titulo: string
+  estado: 'lanzada' | 'rechazada'
+  origen: { session_id: string; pane_id: string }
+  /** Sesión nueva que abrió el pedido, si la hay. */
+  pane_id?: string
+  /** Se abrió pero el mensaje no llegó a pegarse. */
+  sin_pegar?: boolean
+  ts: number
+}
 export type PedidoPestanaEstado = 'pendiente' | 'abierto' | 'rechazado' | 'vencido' | 'descartado'
 
 export interface PedidoPestanaOrigen {
@@ -535,25 +573,6 @@ export interface VistaCierrePedido {
   huella: string
 }
 
-export interface PedidoMrError {
-  ref: string
-  project_id: number
-  iid: number
-  titulo: string
-  repo_corto: string
-  url: string
-  pipeline_id: number
-  job: { id: number; nombre: string; etapa: string; url: string }
-  /** Otros jobs que fallaron sin permiso para fallar. */
-  mas: number
-  /** Cola del log, ya redactada en el backend. */
-  log: string
-  session_id: string
-  pane_id: string
-  nombre_sesion: string
-  auto: boolean
-}
-
 export interface PedidoPestana {
   id: string
   carpeta: string
@@ -563,19 +582,19 @@ export interface PedidoPestana {
   pestanas?: PedidoPestanaTab[]
   /** Sin acción, el pedido abre pestañas; 'cerrar' pide cerrar `terminal`; 'cursor' pide un trabajador Cursor.
    *  'mensaje', 'programada' y 'tarea' los pide una sesión por el MCP de Colmena. */
-  accion?: 'cerrar' | 'cursor' | 'mensaje' | 'programada' | 'tarea' | 'mr_error'
+  accion?: 'cerrar' | 'cursor' | 'mensaje' | 'programada' | 'tarea' | 'mr_sesion'
+  /** accion 'mr_sesion': lo arma Colmena (sin pane de origen) cuando un MR propio tiene novedades y no hay sesión en su rama. */
+  mr_sesion?: { ref: string; repo: string; rama: string; repo_corto: string }
   terminal?: PedidoPestanaTerminal
   /** Con accion 'cerrar' de sesión, pestaña o tarjeta (sin `terminal`). */
   cierre?: PedidoPestanaCierre
   /** Solo con accion 'cursor': `nombre` es la etiqueta, `mensaje` el pedido y `carpeta` el repo. */
-  cursor?: { modelo?: string }
+  cursor?: { modelo?: string; ia?: Ia; iaDesconocida?: string }
   /** accion 'mensaje': sesión destino; `mensaje` es el texto. */
   envio?: { pane_id: string; nombre: string }
   /** accion 'programada': hora HH:MM (vacía si es por minutos o por evento), el cuándo en palabras y la sesión
    *  destino; `mensaje` es el texto. */
   programada?: { cuando: string; cuando_texto?: string; pane_id: string; nombre: string }
-  /** accion 'mr_error': lo arma Colmena cuando falla el pipeline de una sesión (origen sin pane). */
-  mr_error?: PedidoMrError
   /** accion 'tarea': con ticket es la tarea de un ticket (`mensaje` es la nota); sin ticket es una copia aparte
    *  (`mensaje` es el pedido, `rama` la rama nueva y, con base 'mi_rama', `origen_*` la sesión de la que parte). */
   tarea?: { ticket?: string; base?: 'defecto' | 'mi_rama'; rama?: string; origen_rama?: string; origen_nombre?: string }
@@ -676,6 +695,8 @@ export interface LimpiezaPreviewItem {
   target_id: string
   preview: ClosePreview | null
   error: string
+  /** El error en castellano, tal como lo escribió el servidor (para comparar cuando `error` viene traducido). */
+  errorOriginal?: string
   bloqueantes: CloseBlocker[]
 }
 
@@ -852,9 +873,20 @@ export class ApiError extends Error {
     public sinCuerpo?: boolean,
     public codigo?: string,
     public confianza?: ConfianzaPreparar,
+    /** El detalle en castellano, como lo armó el servidor: para comparar, nunca para mostrar. */
+    public original: string = detail,
   ) {
     super(detail)
   }
+}
+
+/**
+ * El texto en castellano de un error del servidor, aunque la pantalla esté en inglés: las comparaciones
+ * contra lo que dice el servidor ('PIN incorrecto', 'ya no está pendiente'…) van contra esto.
+ */
+export function textoOriginal(e: unknown): string {
+  if (e instanceof ApiError) return e.original
+  return e instanceof Error ? e.message : ''
 }
 
 export type DecisionPropuesta = 'hacer' | 'ignorar' | 'mas_adelante'
@@ -1014,6 +1046,8 @@ export interface SubscribeOpts {
   presencia?: boolean
   /** La página del notch dentro de la app de Windows atiende las órdenes del nudo. */
   pcNudo?: boolean
+  /** La ventana de reunión: usa pc=1 para la reunión, pero no es destino de atajos ni de navegador. */
+  vistaReunion?: boolean
   /** Si el cliente es Colmena de escritorio (evita import circular con viewport). */
   escritorio?: () => boolean
 }
@@ -1028,16 +1062,24 @@ export interface Api {
   getAtajos(): Promise<Record<string, string>>
   setAtajos(atajos: Record<string, string>): Promise<void>
   setPlegadas(plegadas: string[]): Promise<void>
+  setDesplegadas(desplegadas: string[]): Promise<void>
   setSilencio(sid: string, on: boolean): Promise<void>
   irAPc(sid: string): Promise<void>
+  pasarAModoAuto(sid: string, pin: string): Promise<void>
+  getPermisosAjustes(): Promise<PermisosAjustes>
+  setPermisosAjustes(desdeApp: boolean, pin?: string): Promise<PermisosAjustes>
   setOrdenPestanas(grupo: string, orden: string[]): Promise<void>
   subscribeBoard(handlers: BoardHandlers, opts?: SubscribeOpts): () => void
   accionGuardado(loteId: string, accion: GuardadoAccion): Promise<Guardado>
   getAvisos(limite?: number, antes?: number, incluirPrueba?: boolean): Promise<AvisosPage>
   getPedidosPestana(): Promise<PedidoPestana[]>
+  /** Pedidos ya decididos (lanzada / rechazada), guardados en el servidor. */
+  getPedidosResueltos(): Promise<PedidoResuelto[]>
+  /** Saca un resuelto de la vista (en el servidor, para todos los dispositivos). */
+  descartarPedidoResuelto(id: string): Promise<void>
   abrirPedidoPestana(
     id: string,
-    opciones?: { huella?: string; forzar?: boolean; session_id?: string; confirmo_colmena?: boolean },
+    opciones?: { huella?: string; forzar?: boolean; confirmo_colmena?: boolean },
   ): Promise<AbrirPedidoPestanaResult>
   vistaCierrePedido(id: string): Promise<VistaCierrePedido>
   rechazarPedidoPestana(id: string): Promise<{ ok: true }>
@@ -1048,6 +1090,7 @@ export interface Api {
   getSubagentes(sessionId: string): Promise<Subagente[]>
   uploadFile(file: File, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<Upload>
   getVozEstado(): Promise<VozEstado>
+  getVideoEstado(id: string, signal: AbortSignal): Promise<VideoEstado>
   transcribirVoz(audio: Blob, signal: AbortSignal): Promise<VozResultado>
   abrirEnPc(paneId: string, titulo: string): Promise<AbrirEnPcResult>
   markSeen(sessionId: string): Promise<void>
@@ -1079,7 +1122,7 @@ export interface Api {
   quitarLibrary(ids: string[]): Promise<number>
   getTerminalSalida(paneId: string, rev: string, signal: AbortSignal): Promise<TerminalSalida>
   getTerminalConfig(): Promise<TerminalConfig>
-  getTerminalesCarpetas(): Promise<{ carpetas: { ruta: string; real?: string; nombre: string; repo?: boolean }[]; grupos: { id: string; nombre: string; carpeta: string | null }[] }>
+  getTerminalesCarpetas(): Promise<{ carpetas: { ruta: string; real?: string; nombre: string; repo?: boolean; copia?: boolean }[]; grupos: { id: string; nombre: string; carpeta: string | null }[] }>
   postTerminalesNuevaTarea(body: { id: string; repo: string; tarea: string; nombre?: string; rama?: string }): Promise<{ ok: true; pane_id: string; ruta: string; rama: string; pegado?: false; preparar?: PrepararResumen }>
   postTerminalesNuevaTareaConfiar(body: { repo: string; setup_sha256: string; script_sha256: string | null; base?: string }): Promise<{ ok: true }>
   postBorrarCopia(ruta: string): Promise<{ ok: true }>

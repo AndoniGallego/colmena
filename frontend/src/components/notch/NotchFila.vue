@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { FormaRespuesta } from '../../lib/notchRespuesta'
 import { opcionesApiladas, type SesionNotch } from '../../lib/notchCeldas'
@@ -88,9 +89,9 @@ function onRowKeydown(e: KeyboardEvent) {
 }
 
 function enviarTexto() {
-  const t = textoLibre.value.trim()
-  if (!t || bloqueado()) return
-  emit('texto', t)
+  const texto = textoLibre.value.trim()
+  if (!texto || bloqueado()) return
+  emit('texto', texto)
   textoLibre.value = ''
   otroAbierto.value = false
   marcarRetenerRespuestaAviso(false)
@@ -132,8 +133,8 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
               <button
                 type="button"
                 class="titulo"
-                title="Abrir en Colmena"
-                :aria-label="`Abrir ${sesion.titulo} en Colmena`"
+                :title="t('notch.fila.abrirEnColmena')"
+                :aria-label="t('notch.fila.abrirTitulo', { titulo: sesion.titulo })"
                 @click.stop="emit('abrir', sesion.session_id)"
               >
                 <span class="titulo-text">{{ sesion.titulo }}</span>
@@ -159,7 +160,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
         </template>
       </div>
       <template v-if="estado?.fase === 'enviado'">
-        <p class="sent">{{ MENSAJE_ENVIADO }}</p>
+        <p class="sent">{{ MENSAJE_ENVIADO() }}</p>
       </template>
       <template v-else-if="sesion.estado === 'te-toca' && formaPedido">
         <p class="pedido-titulo">{{ formaPedido.titulo }}</p>
@@ -171,9 +172,10 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
         <p v-if="formaPedido.error" class="pedido-error" role="alert">{{ formaPedido.error }}</p>
         <div class="acts" :class="{ 'pedido-envia': formaPedido.enviando }">
           <button
+            v-if="!formaPedido.sinLanzar"
             type="button"
             class="chip rec chip-pedido"
-            :class="{ peligro: formaPedido.titulo.startsWith('Cerrar') }"
+            :class="{ peligro: formaPedido.cierra }"
             :disabled="formaPedido.enviando"
             :aria-label="formaPedido.ariaAceptar"
             @click.stop="emit('pedido', 'aceptar', formaPedido.pedidoId)"
@@ -184,25 +186,25 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
             :disabled="formaPedido.enviando"
             :aria-label="formaPedido.ariaRechazar"
             @click.stop="emit('pedido', 'rechazar', formaPedido.pedidoId)"
-          >No</button>
+          >{{ t('notch.fila.no') }}</button>
         </div>
       </template>
       <template v-else-if="sesion.estado === 'te-toca' && forma">
         <template v-if="estado?.fase === 'cambio' || estado?.fase === 'error'">
-          <p class="warn">{{ estado.mensaje ?? (estado.fase === 'cambio' ? MENSAJE_CAMBIO : '') }}</p>
+          <p class="warn">{{ estado.mensaje ?? (estado.fase === 'cambio' ? MENSAJE_CAMBIO() : '') }}</p>
           <div class="acts">
-            <button type="button" class="chip rec" @click.stop="emit('abrir', sesion.session_id)">Abrir en Colmena</button>
+            <button type="button" class="chip rec" @click.stop="emit('abrir', sesion.session_id)">{{ t('notch.fila.abrirEnColmena') }}</button>
           </div>
         </template>
         <template v-else-if="!activa">
           <p>{{ sesion.linea }}</p>
           <div class="acts">
-            <button type="button" class="chip" @click.stop="emit('activar', sesion.session_id)">Ver opciones</button>
+            <button type="button" class="chip" @click.stop="emit('activar', sesion.session_id)">{{ t('notch.fila.verOpciones') }}</button>
           </div>
         </template>
         <template v-else>
           <template v-if="forma.tipo === 'cargando'">
-            <p class="skel" role="status" aria-label="Cargando">…</p>
+            <p class="skel" role="status" :aria-label="t('notch.fila.cargando')">…</p>
           </template>
           <template v-else>
             <p v-if="forma.tipo === 'abrir'">{{ forma.motivo }}</p>
@@ -241,8 +243,8 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
                   ref="inputLibre"
                   v-model="textoLibre"
                   type="text"
-                  placeholder="Escribí tu respuesta…"
-                aria-label="Tu respuesta"
+                  :placeholder="t('notch.fila.escribiRespuesta')"
+                  :aria-label="t('notch.fila.tuRespuesta')"
                   :disabled="bloqueado()"
                   @focus="onFocusLibre"
                   @input="onInputLibre"
@@ -253,7 +255,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
                 <button
                   type="button"
                   class="send send-round"
-                  aria-label="Enviar"
+                  :aria-label="t('notch.fila.enviar')"
                   :disabled="bloqueado() || !textoLibreOk"
                   @click.stop="enviarTexto"
                 >
@@ -289,9 +291,9 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
                       />
                     </svg>
                   </span>
-                  <span class="lb">Escribir otra respuesta…</span>
+                  <span class="lb">{{ t('notch.fila.escribirOtra') }}</span>
                 </template>
-                <template v-else>Otra cosa…</template>
+                <template v-else>{{ t('notch.fila.otraCosa') }}</template>
               </button>
             </div>
 
@@ -304,8 +306,8 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
                 ref="inputLibre"
                 v-model="textoLibre"
                 type="text"
-                placeholder="Escribí tu respuesta…"
-                aria-label="Tu respuesta"
+                :placeholder="t('notch.fila.escribiRespuesta')"
+                :aria-label="t('notch.fila.tuRespuesta')"
                 :disabled="bloqueado()"
                 @focus="onFocusLibre"
                 @input="onInputLibre"
@@ -316,7 +318,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
               <button
                 type="button"
                 class="send send-round"
-                aria-label="Enviar"
+                :aria-label="t('notch.fila.enviar')"
                 :disabled="bloqueado() || !textoLibreOk"
                 @click.stop="enviarTexto"
               >
@@ -341,13 +343,13 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
                 :disabled="bloqueado()"
                 @click.stop="emit('permiso', 'permitir')"
               >
-                Permitir
+                {{ t('notch.fila.permitir') }}
               </button>
-              <button type="button" class="chip" :disabled="bloqueado()" @click.stop="emit('permiso', 'rechazar')">Rechazar</button>
+              <button type="button" class="chip" :disabled="bloqueado()" @click.stop="emit('permiso', 'rechazar')">{{ t('notch.fila.rechazar') }}</button>
             </div>
 
             <div v-if="forma.tipo === 'abrir'" class="acts">
-              <button type="button" class="chip rec" @click.stop="emit('abrir', sesion.session_id)">Abrir en Colmena</button>
+              <button type="button" class="chip rec" @click.stop="emit('abrir', sesion.session_id)">{{ t('notch.fila.abrirEnColmena') }}</button>
             </div>
           </template>
         </template>
@@ -668,16 +670,17 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
 }
 .chip.rec {
   font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   border-color: transparent;
+  box-shadow: var(--sombra-aro-fill);
 }
 .row.need .chip.rec {
   font-weight: 600;
   border-color: transparent;
 }
 .chip.rec:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, white);
+  background: color-mix(in srgb, var(--accent-fill) 88%, white);
 }
 .chip.ghost {
   background: transparent;
@@ -742,13 +745,14 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
   font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   border: 0;
   border-radius: var(--r-md);
   padding: 5px 12px;
   cursor: pointer;
   flex: none;
+  box-shadow: var(--sombra-aro-fill);
 }
 .send.send-round {
   display: inline-flex;
@@ -761,7 +765,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
   margin-right: 4px;
 }
 .send:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, white);
+  background: color-mix(in srgb, var(--accent-fill) 88%, white);
 }
 .send:disabled {
   opacity: 0.45;

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Attachment } from '../state/attachments'
-import { extOf, uploadSrc } from '../lib/attachments'
+import { extOf, posterSrc, uploadSrc } from '../lib/attachments'
+import { t } from '../i18n'
 import { formatSize } from '../lib/formato'
 import { haptic, isSoft, ring } from '../motion'
 import Icon from './Icon.vue'
@@ -15,16 +16,24 @@ const remoteBroken = ref(false)
 
 // El blob local sale primero; si el navegador no lo puede pintar, se cae al archivo ya subido.
 const src = computed(() => {
+  if (props.item.kind === 'video') return props.item.status === 'ready' && props.item.id && !remoteBroken.value ? posterSrc(props.item.id) : ''
   if (props.item.kind !== 'image') return ''
   if (props.item.preview && !blobBroken.value) return props.item.preview
   return props.item.id && !remoteBroken.value ? uploadSrc(props.item.id) : ''
 })
 const C = 2 * Math.PI * 14
+const enCurso = computed(() => props.item.status === 'uploading' || props.item.status === 'preparing')
+const meta = computed(() => {
+  if (props.item.status === 'error') return props.item.error
+  if (props.item.status !== 'preparing') return formatSize(props.item.size)
+  const p = Math.round(props.item.progress * 100)
+  return p > 0 ? t('compartido.adjuntos.preparandoPct', { p }) : t('compartido.adjuntos.preparando')
+})
 
 watch(
   () => props.item.status,
   (st, prev) => {
-    if (st !== 'ready' || prev !== 'uploading' || isSoft() || !thumb.value) return
+    if (st !== 'ready' || (prev !== 'uploading' && prev !== 'preparing') || isSoft() || !thumb.value) return
     ring(thumb.value, getComputedStyle(thumb.value).getPropertyValue('--st-done'), 56)
     haptic(10)
   },
@@ -34,12 +43,12 @@ watch(
 <template>
   <li class="chip" :data-st="item.status" :style="{ '--p': item.status === 'ready' ? 1 : item.progress }">
     <span ref="thumb" class="thumb">
-      <img v-if="src" :src="src" alt="" @error="item.preview && !blobBroken ? (blobBroken = true) : (remoteBroken = true)" />
+      <img v-if="src" :src="src" alt="" @error="item.kind !== 'video' && item.preview && !blobBroken ? (blobBroken = true) : (remoteBroken = true)" />
       <span v-else class="fallback">
-        <Icon :name="item.kind === 'image' ? 'image' : 'doc'" :size="20" />
+        <Icon :name="item.kind === 'image' ? 'image' : item.kind === 'video' ? 'film' : 'doc'" :size="20" />
         <b class="ext mono">{{ extOf(item.name) }}</b>
       </span>
-      <span v-if="item.status === 'uploading'" class="veil">
+      <span v-if="enCurso" class="veil">
         <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
           <circle class="track" cx="16" cy="16" r="14" />
           <circle class="arc" cx="16" cy="16" r="14" :stroke-dasharray="C" :stroke-dashoffset="C * (1 - Math.max(0.06, item.progress))" />
@@ -52,7 +61,7 @@ watch(
     </span>
     <button type="button" class="x" :aria-label="`Quitar ${item.name}`" @click.stop="$emit('remove')"><Icon name="close" :size="11" /></button>
     <span class="name">{{ item.name }}</span>
-    <span class="meta mono">{{ item.status === 'error' ? item.error : formatSize(item.size) }}</span>
+    <span class="meta mono" :title="item.status === 'ready' ? undefined : meta" :aria-live="item.status === 'preparing' ? 'polite' : undefined">{{ meta }}</span>
   </li>
 </template>
 
@@ -98,7 +107,7 @@ watch(
   gap: 2px;
 }
 .ext {
-  font-size: 9.5px;
+  font-size: var(--t-2xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -180,14 +189,24 @@ watch(
   white-space: nowrap;
 }
 .name {
-  font-size: 11px;
+  font-size: var(--t-xs);
   line-height: 1.3;
   color: var(--text-2);
 }
 .meta {
-  font-size: 9.5px;
+  font-size: var(--t-2xs);
   line-height: 1.2;
   color: var(--text-3);
 }
 .chip[data-st='error'] .meta { color: var(--danger); }
+.chip[data-st='preparing'] .meta { color: var(--text-2); }
+/* "Preparando video… 42%" o el error no entran en 64 px: hasta 3 renglones en vez de cortarlo. */
+.chip:is([data-st='preparing'], [data-st='error']) .meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 </style>

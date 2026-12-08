@@ -402,3 +402,42 @@ def test_no_es_repo_colmena_otro_repo(tmp_path, monkeypatch):
     assert not es_repo_colmena(str(otro_wt))
     assert not es_repo_colmena(str(engano))
     assert not es_repo_colmena(str(tmp_path))
+
+
+def _tablero_con_vacios(base, interna):
+    t = _tablero_g(("g1", "Alpha", str(base)), ("g2", "Guía", str(interna)), ("g3", "Guía", str(base)),
+                   ("g4", "Copiloto", str(interna)))
+    espacios = (*t.espacios, Espacio("g5", "Copiloto", ()), Espacio("g6", "Guía", ()), Espacio("g7", "Vacío", ()))
+    return Tablero(espacios, t.lineas, t.sesiones, 0)
+
+
+def test_grupos_desde_tablero_esconde_espacios_de_ayudantes(tmp_path):
+    from orquestador.internas import predicado_de_carpetas
+
+    base, interna = tmp_path / "proj", tmp_path / "guia"
+    base.mkdir()
+    interna.mkdir()
+    tab = _tablero_con_vacios(base, interna)
+    gs = grupos_desde_tablero(tab, [str(base)], predicado_de_carpetas([interna]))
+    assert [g["id"] for g in gs] == ["g1", "g3", "g7"]
+
+
+def test_enumerar_marca_copias(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    base = tmp_path / "P"
+    clon, wt, tarea, otro = (base / n for n in ("clon", "wt", "tarea", "otro"))
+    (clon / ".git").mkdir(parents=True)
+    wt.mkdir()
+    (wt / ".git").write_text(f"gitdir: {clon}/.git/worktrees/wt\n")
+    (tarea / ".git").mkdir(parents=True)
+    otro.mkdir()
+    out = enumerar_carpetas([str(base) + "/*"], copias=[str(tarea)])
+    assert {c["nombre"]: c["copia"] for c in out} == {"clon": False, "wt": True, "tarea": True, "otro": False}
+
+
+def test_get_carpetas_marca_copias_del_registro(authed_mux, app_mux, tmp_path, cfg):
+    base = _roots(tmp_path, None, cfg)
+    copia = base / "orq"
+    app_mux.state.tacciones.worktrees.agregar({"ruta": str(copia), "repo": str(base), "rama": "r", "base": "main"})
+    data = authed_mux.get("/api/terminales/carpetas").json()
+    assert {c["nombre"]: c["copia"] for c in data["carpetas"]} == {"orq": True}

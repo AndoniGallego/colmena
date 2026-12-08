@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { CloseBlocker, ClosePane } from '../api/types'
+import { t } from '../i18n'
 import { blockerHint, paneLine } from '../lib/cerrar'
 import { stopping, stopSession } from '../state/app'
 import Icon from './Icon.vue'
@@ -29,7 +30,7 @@ const blocking = computed(() => new Map(props.bloqueantes.map((b) => [b.pane_id,
         :disabled="stopping[p.pane_id]"
         @click="stopSession(p.pane_id)"
       >
-        <Icon name="stop" :size="11" /> Frenar
+        <Icon name="stop" :size="11" /> {{ t('hojas.cerrar.frenar') }}
       </button>
     </li>
   </ul>
@@ -77,7 +78,7 @@ const blocking = computed(() => new Map(props.bloqueantes.map((b) => [b.pane_id,
   gap: 2px;
 }
 .line {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -88,7 +89,7 @@ const blocking = computed(() => new Map(props.bloqueantes.map((b) => [b.pane_id,
   color: var(--text);
 }
 .hint {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--st-blocked);
 }
 .stop {
@@ -99,7 +100,7 @@ const blocking = computed(() => new Map(props.bloqueantes.map((b) => [b.pane_id,
   height: 28px;
   padding: 0 11px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 580;
   color: var(--text);
   background: var(--surface-2);

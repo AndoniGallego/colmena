@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { PedidoPermiso } from '../api/types'
-import { MENSAJE_ESTADO, detalleEntrada } from '../lib/pedidoCard'
+import { detalleEntrada } from '../lib/pedidoCard'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ pedido: PedidoPermiso; busy?: boolean; done?: boolean; changed?: boolean }>()
@@ -11,7 +12,8 @@ const motivo = ref('')
 const mostrarRegla = ref(false)
 const abierto = computed(() => props.pedido.estado === 'abierto')
 const detalle = computed(() => detalleEntrada(props.pedido))
-const aviso = computed(() => MENSAJE_ESTADO[props.pedido.estado])
+const ESTADOS_AVISO = ['enviando', 'permitido', 'rechazado', 'siempre', 'terminal', 'vencido', 'dialogo']
+const aviso = computed(() => (ESTADOS_AVISO.includes(props.pedido.estado) ? t(`tarjetas.pedido.estado.${props.pedido.estado}`) : ''))
 const puede = computed(() => abierto.value && !props.busy && !props.done && !props.changed)
 
 function onPermitir() {
@@ -37,31 +39,31 @@ function onSiempre() {
 <template>
   <div class="pc stagger">
     <div class="top">
-      <span class="kicker">Permiso</span>
+      <span class="kicker">{{ t('tarjetas.pedido.permiso') }}</span>
       <span class="tool mono">{{ pedido.herramienta }}</span>
-      <span v-if="done" class="stamp"><Icon name="check" :size="12" /> Respondido</span>
+      <span v-if="done" class="stamp"><Icon name="check" :size="12" /> {{ t('tarjetas.pedido.respondido') }}</span>
     </div>
-    <h2 class="title">Quiere usar {{ pedido.herramienta }}</h2>
+    <h2 class="title">{{ t('tarjetas.pedido.quiereUsar', { herramienta: pedido.herramienta }) }}</h2>
     <pre v-if="detalle" class="code mono">{{ detalle }}</pre>
 
     <p v-if="aviso" class="info">{{ aviso }}</p>
 
     <template v-else-if="abierto">
       <div v-if="mostrarRegla && pedido.regla" class="regla">
-        <p class="regla-t">Regla que se guarda</p>
+        <p class="regla-t">{{ t('tarjetas.pedido.regla') }}</p>
         <p class="mono regla-c">{{ pedido.regla.contenido }}</p>
         <p class="mono regla-a">{{ pedido.regla.archivo }}</p>
-        <button type="button" class="btn always" :disabled="!puede" @click="onSiempre">Confirmar y pedir PIN</button>
+        <button type="button" class="btn always" :disabled="!puede" @click="onSiempre">{{ t('tarjetas.pedido.confirmarPin') }}</button>
       </div>
       <template v-else>
         <label class="motivo">
-          <span class="motivo-l">Motivo (opcional, al rechazar)</span>
-          <textarea v-model="motivo" rows="2" placeholder="Por qué no" :disabled="!puede" />
+          <span class="motivo-l">{{ t('tarjetas.pedido.motivo') }}</span>
+          <textarea v-model="motivo" rows="2" :placeholder="t('tarjetas.pedido.porQueNo')" :disabled="!puede" />
         </label>
         <div class="actions">
-          <button type="button" class="btn primary" :disabled="!puede" @click="onPermitir">Permitir</button>
-          <button type="button" class="btn ghost" :disabled="!puede" @click="onRechazar">Rechazar</button>
-          <button v-if="pedido.regla" type="button" class="btn always" :disabled="!puede" @click="onSiempre">Permitir siempre</button>
+          <button type="button" class="btn primary" :disabled="!puede" @click="onPermitir">{{ t('tarjetas.pedido.permitir') }}</button>
+          <button type="button" class="btn ghost" :disabled="!puede" @click="onRechazar">{{ t('tarjetas.pedido.rechazar') }}</button>
+          <button v-if="pedido.regla" type="button" class="btn always" :disabled="!puede" @click="onSiempre">{{ t('tarjetas.pedido.permitirSiempre') }}</button>
         </div>
       </template>
     </template>
@@ -87,7 +89,7 @@ function onSiempre() {
   color: var(--st-blocked);
 }
 .tool {
-  font-size: 11px;
+  font-size: var(--t-xs);
   padding: 2px 7px;
   border-radius: var(--r-xs);
   color: var(--text-3);
@@ -133,7 +135,7 @@ function onSiempre() {
 }
 .info {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.45;
   color: var(--text-2);
 }
@@ -142,7 +144,7 @@ function onSiempre() {
   gap: 6px;
 }
 .motivo-l {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .motivo textarea {
@@ -168,7 +170,7 @@ function onSiempre() {
 }
 .regla-t {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 600;
   color: var(--text-2);
 }
@@ -191,15 +193,16 @@ function onSiempre() {
   height: 46px;
   padding: 0 16px;
   border-radius: var(--r-12);
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 620;
 }
 .btn:disabled {
   opacity: 0.5;
 }
 .primary {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
+  box-shadow: var(--sombra-aro-fill);
 }
 .ghost {
   color: var(--text-2);

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { CloseBlocker, ClosePane, ClosePreview, CloseRequest, CloseSession, CloseTipo, Tab, Workspace } from '../api/types'
 
 const SESSION = /^[A-Za-z0-9_-]{8,64}$/
@@ -16,8 +17,8 @@ export const closeBody = (r: { id: string; tipo: CloseTipo; targetId: string; hu
 
 /** Row text for the confirmation list: "Claude · Arreglando el login", "Terminal · node". */
 export function paneLine(p: ClosePane): { who: string; what: string } {
-  if (p.kind) return { who: p.kind === 'claude' ? 'Claude' : p.kind, what: p.titulo || 'Sin título' }
-  return { who: 'Terminal', what: p.proceso ?? '' }
+  if (p.kind) return { who: p.kind === 'claude' ? 'Claude' : p.kind, what: p.titulo || t('compartido.cerrar.sinTitulo') }
+  return { who: t('terminales.terminal'), what: p.proceso ?? '' }
 }
 
 const quote = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`
@@ -36,8 +37,8 @@ export function resumeCommand(s: CloseSession): string | null {
 /** What the server says is about to close, by its own names and id; never what Centinela called it. */
 export function targetLine(p: ClosePreview): string {
   const name = p.label || p.target_id
-  if (p.tipo === 'workspace') return `Workspace ${name} (${p.target_id})`
-  return `Workspace ${p.workspace_label || 'sin nombre'} · tab ${name} (${p.target_id})`
+  if (p.tipo === 'workspace') return t('compartido.cerrar.workspace', { nombre: name, id: p.target_id })
+  return t('compartido.cerrar.tab', { workspace: p.workspace_label || t('compartido.cerrar.sinNombre'), nombre: name, id: p.target_id })
 }
 
 /** True when every blocker is "no sé si está trabajando": the only kind the user may override with "Cerrar igual". */
@@ -45,10 +46,10 @@ export const soloUnknown = (bs: CloseBlocker[]): boolean => bs.length > 0 && bs.
 
 /** Sessions that are blocking, with the reason the UI should give for each. */
 export function blockerHint(status: string): string {
-  if (status === 'working') return 'Está trabajando'
-  if (status === 'fondo') return 'Tiene trabajo en segundo plano'
-  if (status === 'blocked') return 'Espera una respuesta tuya en la terminal'
-  return 'No sé si está trabajando: revisala en la terminal'
+  if (status === 'working') return t('compartido.cerrar.hint.working')
+  if (status === 'fondo') return t('compartido.cerrar.hint.fondo')
+  if (status === 'blocked') return t('compartido.cerrar.hint.blocked')
+  return t('compartido.cerrar.hint.unknown')
 }
 
 /**

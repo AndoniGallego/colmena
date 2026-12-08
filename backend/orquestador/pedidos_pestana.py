@@ -17,7 +17,7 @@ MAX_DESCARTES_SESION = 20
 DESCARTES_TTL = 3600
 # Una lectura de otra sesión marca el próximo pedido si fue hace menos de esto.
 LECTURA_VIGENTE_S = 30 * 60
-ACCIONES_DATOS = ("envio", "programada", "tarea", "mr_error")
+ACCIONES_DATOS = ("envio", "programada", "tarea", "mr_sesion")
 
 
 class PedidosPestanaStore:

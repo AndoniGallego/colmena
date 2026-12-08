@@ -9,7 +9,7 @@ from . import kit_trabajo
 from .comando_sesion import bloques_comando, cwd_de, puede_tener_comando
 from .captura_rutas import local_paths_en_markdown, quitar_imagenes_locales
 from .contexto import _boundary
-from .digest import DigestService, _clip, is_system_text, queued_prompt
+from .digest import DigestService, _clip, is_system_text, queued_prompt, sin_envoltorio_pegado
 from .jsonl_incremental import read_new_lines
 from .statusline import build, ctx_dir, parse_timestamp, read_snapshot, read_ticket, used_tokens
 
@@ -123,7 +123,7 @@ def _apply_transcript_line(ctx: dict, obj: dict) -> None:
     ts = obj.get("timestamp") if isinstance(obj.get("timestamp"), str) else ""
     content = (obj.get("message") or {}).get("content")
     if obj["type"] == "user":
-        text = _user_text(content)
+        text = sin_envoltorio_pegado(_user_text(content))
         if obj.get("isCompactSummary"):
             if text.strip():
                 _flush_fotos(items, foto_buf, ts)

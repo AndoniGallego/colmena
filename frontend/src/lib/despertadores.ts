@@ -1,16 +1,17 @@
 import type { Despertador, DisparoDespertador } from '../api/despertadoresApi'
+import { t } from '../i18n'
 
 export type ChipId = '15' | '30' | '60' | '120' | 'hora' | 'fin'
-export const CHIPS: { id: ChipId; label: string }[] = [
-  { id: '15', label: '15 min' },
-  { id: '30', label: '30 min' },
-  { id: '60', label: '1 h' },
-  { id: '120', label: '2 h' },
-  { id: 'hora', label: 'Hora…' },
-  { id: 'fin', label: 'Cuando termine…' },
+export const chips = (): { id: ChipId; label: string }[] => [
+  { id: '15', label: t('hojas.despertar.c15') },
+  { id: '30', label: t('hojas.despertar.c30') },
+  { id: '60', label: t('hojas.despertar.c60') },
+  { id: '120', label: t('hojas.despertar.c120') },
+  { id: 'hora', label: t('hojas.despertar.chipHora') },
+  { id: 'fin', label: t('hojas.despertar.chipFin') },
 ]
 
-export const TEXTO_SUGERIDO = 'Retomá donde quedaste y contame en qué estás'
+export const textoSugerido = () => t('hojas.despertar.textoSugerido')
 
 export interface Fin {
   tipo: 'sesion' | 'mr'
@@ -37,18 +38,8 @@ export function disparoDe(sel: { chip: ChipId | null; hora?: string; fin?: Fin |
 const VIVOS = new Set(['pendiente', 'por_entregar'])
 export const vivo = (d: Despertador) => VIVOS.has(d.estado)
 
-const ESTADOS: Record<string, string> = {
-  pendiente: 'Pendiente',
-  por_entregar: 'Por entregar',
-  entregado: 'Entregado',
-  salteado: 'Salteado',
-  cancelado: 'Cancelado',
-  vencido: 'Vencido',
-  sin_destino: 'Sin sesión',
-  fallido: 'Falló',
-  incierto: 'Puede que haya llegado',
-}
-export const estadoDespertador = (e: string) => ESTADOS[e] ?? e
+const ESTADOS = new Set(['pendiente', 'por_entregar', 'entregado', 'salteado', 'cancelado', 'vencido', 'sin_destino', 'fallido', 'incierto'])
+export const estadoDespertador = (e: string) => (ESTADOS.has(e) ? t(`hojas.despertar.estado.${e}`) : e)
 
 /** Lo que muestra el relojito: el próximo vivo de esa sesión; los de hora antes que los de evento. */
 export function relojDe(items: Despertador[], pane: string): string {

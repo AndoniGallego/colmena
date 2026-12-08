@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 export const TECLAS_BARRA = [
   'esc',
   'tab',
@@ -33,12 +35,12 @@ export function manejarErrorEscritura(codigo: 'ventana' | 'apagado' | 'caido'): 
   aviso: string
 } {
   if (codigo === 'ventana') {
-    return { soloLectura: true, forget: true, aviso: 'Se cerró la ventana de escritura' }
+    return { soloLectura: true, forget: true, aviso: t('terminales.vivo.ventanaCerrada') }
   }
   if (codigo === 'apagado') {
-    return { soloLectura: true, forget: false, aviso: 'La escritura remota está apagada' }
+    return { soloLectura: true, forget: false, aviso: t('terminales.vivo.escrituraApagada') }
   }
-  return { soloLectura: true, forget: false, aviso: 'No pude escribir en la terminal' }
+  return { soloLectura: true, forget: false, aviso: t('terminales.vivo.noPudeEscribir') }
 }
 
 const ROTULOS: Record<TeclaBarra, string> = {

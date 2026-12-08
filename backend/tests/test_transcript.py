@@ -332,3 +332,21 @@ def test_pending_con_un_resultado_grande_en_paralelo(tmp_path):
     out = parse_pending(p)
     assert [u["id"] for u in out["pendientes"]] == ["toolu_lento"]
     assert out["version"] == "2.1.0"
+
+
+def test_texto_pegado_se_muestra_sin_el_envoltorio_de_claude_code(projects):
+    """Claude Code envuelve el texto pegado de varias líneas; el chat muestra solo lo que mandó Ando."""
+    pegado = 'Formulario «X»:\n- a: 1. Sí'
+    envuelto = f'<pasted_content id="7a5e">\n{pegado}\n</pasted_content id="7a5e">'
+    lines = [{"type": "user", "timestamp": "t1", "message": {"content": envuelto}},
+             {"type": "user", "timestamp": "t2", "message": {"content": [
+                 {"type": "text", "text": f'Mirá esto: <pasted_content id="b1">\nuno\ndos\n</pasted_content id="b1"> y listo'}]}},
+             *queued_lines(f'<pasted_content id="q9">\nen cola\n</pasted_content id="q9">')]
+    items = parse_items(write_lines(projects, lines))
+    assert [i["text"] for i in items] == [pegado, "Mirá esto: uno\ndos y listo", "en cola"]
+
+
+def test_envoltorio_sin_cierre_que_coincida_queda_como_esta(projects):
+    raro = '<pasted_content id="a">\nhola\n</pasted_content id="b">'
+    items = parse_items(write_lines(projects, [{"type": "user", "timestamp": "t1", "message": {"content": raro}}]))
+    assert items[0]["text"] == raro

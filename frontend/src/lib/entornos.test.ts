@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/types'
 import {
-  NO_LLEGO,
+  noLlego,
   claseCodigo,
   conEnlace,
   cuerpoLegible,
@@ -40,17 +40,17 @@ describe('entornos', () => {
 
   it('explica los errores de red de ssh', () => {
     expect(explicarError('usuario@192.168.1.50: Permission denied (publickey).')).toEqual({
-      texto: NO_LLEGO,
+      texto: noLlego(),
       original: 'usuario@192.168.1.50: Permission denied (publickey).',
     })
-    expect(explicarError('ssh: connect to host 192.168.1.250 port 22: Connection timed out').texto).toBe(NO_LLEGO)
-    expect(explicarError('ssh: connect to host 192.168.1.9 port 22: No route to host').texto).toBe(NO_LLEGO)
-    expect(explicarError('ssh: connect to host 192.168.1.50 port 22: Connection refused').texto).toBe(NO_LLEGO)
+    expect(explicarError('ssh: connect to host 192.168.1.250 port 22: Connection timed out').texto).toBe(noLlego())
+    expect(explicarError('ssh: connect to host 192.168.1.9 port 22: No route to host').texto).toBe(noLlego())
+    expect(explicarError('ssh: connect to host 192.168.1.50 port 22: Connection refused').texto).toBe(noLlego())
     expect(
       explicarError(
         'ssh: Could not resolve hostname notebook.local: Temporary failure in name resolution',
       ).texto,
-    ).toBe(NO_LLEGO)
+    ).toBe(noLlego())
     expect(explicarError('el puerto 8770 está bloqueado por seguridad')).toEqual({
       texto: 'el puerto 8770 está bloqueado por seguridad',
       original: null,

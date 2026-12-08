@@ -1,9 +1,9 @@
 import type { Agent, Workspace } from '../api/types'
 import { agentNeedsUser, aplicarOrdenPestanas, claveGrupoPestanas, sortAgents } from './order'
 
-/** Las sesiones de una tarjeta en el orden en que se ven (pestañas en orden, dentro de cada una por atención). */
+/** Las sesiones de una tarjeta en el orden en que se ven (pestañas en orden, dentro de cada una por atención), y al final sus ayudantes. */
 function agentesDe(ws: Workspace): Agent[] {
-  return ws.tabs.flatMap((t) => sortAgents(t.agents)).filter((a) => !!a.session_id)
+  return [...ws.tabs.flatMap((t) => sortAgents(t.agents)), ...(ws.ayudantes ?? [])].filter((a) => !!a.session_id)
 }
 
 /** Tarjeta N (desde 1) del orden visible: su primera sesión que espera al usuario o, si no hay, la primera. */
@@ -29,10 +29,11 @@ export function agentesVisibles(ws: Workspace, ordenPestanas: Record<string, str
     .filter((a) => !!a.session_id)
 }
 
-/** La tarjeta que contiene la sesión abierta, o null si no hay o no está en el tablero. */
+/** La tarjeta que contiene la sesión abierta (también como ayudante colgado), o null si no hay o no está en el tablero. */
 export function tarjetaDeSesion(visibles: Workspace[], abiertaId: string | null): Workspace | null {
   if (!abiertaId) return null
-  return visibles.find((ws) => ws.tabs.some((t) => t.agents.some((a) => a.session_id === abiertaId))) ?? null
+  const esLa = (a: Agent) => a.session_id === abiertaId
+  return visibles.find((ws) => ws.tabs.some((t) => t.agents.some(esLa)) || !!ws.ayudantes?.some(esLa)) ?? null
 }
 
 /**

@@ -40,7 +40,7 @@ onMounted(() => (shown.value = false))
   border: 1px solid var(--line-2);
   background: var(--bg-2);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--t-md);
   cursor: pointer;
   transition: border-color 0.2s, color 0.2s, background 0.2s;
 }

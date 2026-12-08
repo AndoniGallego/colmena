@@ -1,6 +1,7 @@
+import { t as tr } from '../i18n'
 import type { Agent, Board, PedidoPermiso, PedidoPestana } from '../api/types'
 import type { Entrada } from './buscadorTipos'
-import { clip, plural } from './formato'
+import { clip } from './formato'
 
 /**
  * Ctrl+K lleva a los pendientes y abre hojas de confirmación; nunca aprueba ni manda nada:
@@ -21,14 +22,8 @@ const agentes = (board: Board | null): { agent: Agent; ws: string }[] =>
 
 const irA = (a: Agent) => (a.session_id ? ({ t: 'sesion', id: a.session_id } as const) : ({ t: 'pane', id: a.pane_id } as const))
 
-const ETIQUETA_PEDIDO: Record<string, string> = {
-  cerrar: 'Cerrar',
-  cursor: 'Trabajador Cursor',
-  tarea: 'Tarea',
-  mensaje: 'Mensaje',
-  programada: 'Mensaje programado',
-  mr_error: 'Pipeline con error',
-}
+const ETIQUETAS_PEDIDO = ['cerrar', 'cursor', 'tarea', 'mensaje', 'programada', 'mr_sesion']
+const etiquetaPedido = (accion: string) => tr(`compartido.comandos.pedido.${ETIQUETAS_PEDIDO.includes(accion) ? accion : 'abrir'}`)
 
 export function pendientesDe(ctx: ContextoPendientes): Entrada[] {
   const todos = agentes(ctx.board)
@@ -40,10 +35,10 @@ export function pendientesDe(ctx: ContextoPendientes): Entrada[] {
     out.push({
       id: `pen:preg:${agent.session_id ?? agent.pane_id}`,
       grupo: 'pendiente',
-      titulo: `Responder: ${agent.title || agent.doing || 'Sesión'}`,
-      sub: n > 0 ? `${plural(n, 'pregunta', 'preguntas')} · ${ws}` : `Pregunta · ${ws}`,
+      titulo: tr('compartido.comandos.responder', { que: agent.title || agent.doing || tr('compartido.buscador.sesion') }),
+      sub: n > 0 ? tr('compartido.comandos.preguntasWs', { n: tr('compartido.comandos.preguntas', n), ws }) : tr('compartido.comandos.preguntaWs', { ws }),
       icono: 'ask',
-      claves: `pregunta responder ${agent.pending}`,
+      claves: `${tr('compartido.comandos.clavesPregunta')} ${agent.pending}`,
       destino: irA(agent),
       tono: 'blocked',
     })
@@ -54,10 +49,10 @@ export function pendientesDe(ctx: ContextoPendientes): Entrada[] {
     out.push({
       id: `pen:perm:${p.id}`,
       grupo: 'pendiente',
-      titulo: `Revisar permiso: ${p.herramienta}`,
-      sub: `Permiso · ${dueño?.title || 'sesión'}`,
+      titulo: tr('compartido.comandos.revisarPermiso', { herramienta: p.herramienta }),
+      sub: tr('compartido.comandos.permisoSub', { sesion: dueño?.title || tr('compartido.comandos.sesionMin') }),
       icono: 'warn',
-      claves: 'permiso aprobar autorizar',
+      claves: tr('compartido.comandos.clavesPermiso'),
       destino: p.session_id ? { t: 'sesion', id: p.session_id } : { t: 'pane', id: p.pane_id },
       tono: 'blocked',
     })
@@ -67,10 +62,10 @@ export function pendientesDe(ctx: ContextoPendientes): Entrada[] {
     out.push({
       id: `pen:ped:${p.id}`,
       grupo: 'pendiente',
-      titulo: `Revisar pedido: ${clip(p.nombre || p.tarjeta || p.carpeta, 60)}`,
-      sub: `${ETIQUETA_PEDIDO[p.accion ?? ''] ?? 'Abrir pestañas'} · pedido de una sesión`,
+      titulo: tr('compartido.comandos.revisarPedido', { nombre: clip(p.nombre || p.tarjeta || p.carpeta, 60) }),
+      sub: tr('compartido.comandos.pedidoSub', { que: etiquetaPedido(p.accion ?? ''), de: p.accion === 'mr_sesion' ? 'Colmena' : tr('compartido.comandos.deSesion') }),
       icono: 'bell',
-      claves: 'pedido pestaña aprobar',
+      claves: tr('compartido.comandos.clavesPedido'),
       destino: { t: 'pedido', id: p.id },
     })
   }
@@ -82,10 +77,10 @@ export function comandosDe(ctx: ContextoComandos): Entrada[] {
     {
       id: 'cmd:nueva-pestana',
       grupo: 'accion',
-      titulo: 'Nueva pestaña',
-      sub: 'Abrir una terminal o una sesión nueva',
+      titulo: tr('compartido.comandos.nueva.titulo'),
+      sub: tr('compartido.comandos.nueva.sub'),
       icono: 'terminal',
-      claves: 'nueva terminal pestaña sesión abrir crear',
+      claves: tr('compartido.comandos.nueva.claves'),
       destino: { t: 'accion', a: 'nueva-pestana' },
     },
   ]
@@ -93,20 +88,20 @@ export function comandosDe(ctx: ContextoComandos): Entrada[] {
     out.push({
       id: 'cmd:despertar',
       grupo: 'accion',
-      titulo: 'Despertar esta sesión',
-      sub: `Programar un aviso · ${ctx.sesionAbierta.titulo}`,
+      titulo: tr('compartido.comandos.despertar.titulo'),
+      sub: tr('compartido.comandos.despertar.sub', { titulo: ctx.sesionAbierta.titulo }),
       icono: 'clock',
-      claves: 'despertador programar recordar alarma',
+      claves: tr('compartido.comandos.despertar.claves'),
       destino: { t: 'accion', a: 'despertar' },
     })
     if (ctx.sesionAbierta.cerrable !== false) {
       out.push({
         id: 'cmd:cerrar-sesion',
         grupo: 'accion',
-        titulo: 'Cerrar esta sesión',
-        sub: `Pide confirmación · ${ctx.sesionAbierta.titulo}`,
+        titulo: tr('compartido.comandos.cerrar.titulo'),
+        sub: tr('compartido.comandos.cerrar.sub', { titulo: ctx.sesionAbierta.titulo }),
         icono: 'warn',
-        claves: 'cerrar sesión pestaña terminar',
+        claves: tr('compartido.comandos.cerrar.claves'),
         destino: { t: 'accion', a: 'cerrar-sesion' },
       })
     }

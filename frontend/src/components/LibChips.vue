@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import type { LibItem } from '../api/types'
+import { t } from '../i18n'
 import { KIND_LABEL, safeClaudeUrl } from '../lib/biblioteca'
 import { cachedLibItem, openInLibrary, openOverlay } from '../state/biblioteca'
 import Icon from './Icon.vue'
@@ -23,25 +24,25 @@ const rest = computed(() => {
   // flows open from the icon inside their own card
   return props.library ? r.filter((i) => i.kind !== 'diagrama').slice(0, 1) : r
 })
-const label = (i: LibItem) => (i.kind === 'html' ? i.title || 'Página' : i.kind === 'diagrama' ? i.title || KIND_LABEL[i.kind] : i.title || i.nombre || KIND_LABEL[i.kind])
+const label = (i: LibItem) => (i.kind === 'html' ? i.title || t('biblioteca.tipo.html') : i.kind === 'diagrama' ? i.title || KIND_LABEL[i.kind] : i.title || i.nombre || KIND_LABEL[i.kind])
 </script>
 
 <template>
   <div v-if="items.length" class="chips">
     <div v-if="thumbs.length" class="strip">
-      <button v-for="t in thumbs" :key="t.id" class="thumb" :title="label(t)" @click="openOverlay(t.id)">
-        <img :src="t.src" :alt="label(t)" loading="lazy" decoding="async" />
+      <button v-for="th in thumbs" :key="th.id" class="thumb" :title="label(th)" @click="openOverlay(th.id)">
+        <img :src="th.src" :alt="label(th)" loading="lazy" decoding="async" />
       </button>
       <span v-if="extra" class="more mono">+{{ extra }}</span>
     </div>
     <div v-for="i in rest" :key="i.id" class="row">
       <button v-if="!library" class="chip main" @click="openOverlay(i.id)">
         <Icon :name="i.kind === 'diagrama' ? 'diagrama' : i.kind === 'html' ? 'library' : 'doc'" :size="13" />
-        Ver en la app
+        {{ t('biblioteca.verEnApp') }}
         <span class="what">{{ label(i) }}</span>
       </button>
-      <button v-else class="chip main" @click="openInLibrary(i.id)"><Icon name="library" :size="13" /> Abrir en Biblioteca</button>
-      <a v-if="safeClaudeUrl(i.url)" class="chip" :href="safeClaudeUrl(i.url)" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="12" /> Abrir en claude.ai</a>
+      <button v-else class="chip main" @click="openInLibrary(i.id)"><Icon name="library" :size="13" /> {{ t('biblioteca.abrirBib') }}</button>
+      <a v-if="safeClaudeUrl(i.url)" class="chip" :href="safeClaudeUrl(i.url)" target="_blank" rel="noopener noreferrer"><Icon name="external" :size="12" /> {{ t('biblioteca.abrirClaude') }}</a>
     </div>
   </div>
 </template>
@@ -68,7 +69,7 @@ const label = (i: LibItem) => (i.kind === 'html' ? i.title || 'Página' : i.kind
   height: 26px;
   padding: 0 11px 0 9px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 540;
   color: var(--text-2);
   background: var(--surface);
@@ -120,7 +121,7 @@ const label = (i: LibItem) => (i.kind === 'html' ? i.title || 'Página' : i.kind
   display: block;
 }
 .more {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
 }
 </style>

@@ -21,9 +21,6 @@ export function clip(v: unknown, max: number): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
 }
 
-/** "1 archivo" / "3 archivos". */
-export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
-
 /** 999 -> "999", 179402 -> "179k", 1000000 -> "1M", 1500000 -> "1,5M". */
 export function fmtTokens(n: number): string {
   if (n < 1000) return String(Math.round(n))

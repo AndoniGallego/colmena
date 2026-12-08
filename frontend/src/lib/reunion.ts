@@ -1,3 +1,4 @@
+import { localeIntl } from '../i18n'
 import { clipPalabras } from './estado'
 
 export interface ReunionGuardada {
@@ -11,6 +12,8 @@ export interface ReunionGuardada {
   resumen: string[]
   pendientes: string[]
   tocadas: { texto: string; tipo: string; respuesta: string; archivos: string[] }[]
+  /** Si otra IA falló y el resumen lo hizo Claude, el aviso (ya en el idioma de la pantalla). */
+  nota: string
 }
 
 export const MOTIVO_LABEL: Record<ReunionGuardada['motivo'], string> = {
@@ -31,8 +34,8 @@ export function fechaReunion(v: unknown): string {
   if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) return '—'
   const d = new Date(v * 1000)
   if (Number.isNaN(d.getTime())) return '—'
-  const dia = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short' }).format(d)
-  const hora = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
+  const dia = new Intl.DateTimeFormat(localeIntl(), { day: 'numeric', month: 'short' }).format(d)
+  const hora = new Intl.DateTimeFormat(localeIntl(), { hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
   return `${dia} · ${hora}`
 }
 
@@ -75,6 +78,7 @@ export function toReunion(raw: unknown): ReunionGuardada | null {
     resumen: lista(o.resumen, MAX_LISTA),
     pendientes: lista(o.pendientes, MAX_LISTA),
     tocadas,
+    nota: txt(o.nota, 200),
   }
 }
 

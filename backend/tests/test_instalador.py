@@ -416,18 +416,91 @@ def test_instalar_sh_existe_y_bash_n():
     subprocess.run(["bash", "-n", str(script)], check=True)
 
 
-def test_instalar_sh_falta_uv(tmp_path):
-    script = REPO / "instalar.sh"
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
-    r = subprocess.run(
-        ["bash", str(script)],
+def _bin_falso(tmp_path, *, uname="Linux", systemctl=True, uv=False):
+    """PATH aislado: solo lo que instalar.sh necesita, con uname/systemctl/uv/curl falsos."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for real in ("dirname", "sh", "mkdir", "cp"):
+        ruta = shutil.which(real)
+        assert ruta, real
+        (bin_ / real).symlink_to(ruta)
+    log = tmp_path / "log"
+
+    def falso(ruta, cuerpo):
+        ruta.write_text("#!/bin/sh\n" + cuerpo + "\n")
+        ruta.chmod(0o755)
+
+    falso(bin_ / "uname", f"echo {uname}")
+    if systemctl:
+        falso(bin_ / "systemctl", "exit 0")
+    uv_falso = tmp_path / "uv-falso"
+    falso(uv_falso, f'echo "uv $*" >> {log}')
+    if uv:
+        (bin_ / "uv").symlink_to(uv_falso)
+    # El curl falso "baja" un instalador que deja uv en ~/.local/bin, como el oficial.
+    falso(bin_ / "curl", f'echo "curl $*" >> {log}; '
+                         f'echo \'mkdir -p "$HOME/.local/bin" && cp {uv_falso} "$HOME/.local/bin/uv"\'')
+    return bin_, log
+
+
+def _correr_sh(tmp_path, bin_, entrada="", *args):
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    return subprocess.run(
+        ["/bin/bash", str(REPO / "instalar.sh"), *args],
+        input=entrada,
         capture_output=True,
         text=True,
-        env=env,
+        env={"PATH": str(bin_), "HOME": str(home)},
         cwd=str(REPO),
     )
+
+
+def test_instalar_sh_falta_uv(tmp_path):
+    bin_, log = _bin_falso(tmp_path)
+    r = _correr_sh(tmp_path, bin_)
     assert r.returncode == 1
     assert "uv" in (r.stdout + r.stderr).lower()
+
+
+def test_instalar_sh_muestra_el_comando_oficial_de_uv_y_no_lo_corre_sin_confirmar(tmp_path):
+    bin_, log = _bin_falso(tmp_path)
+    r = _correr_sh(tmp_path, bin_, "n\n")
+    assert r.returncode == 1
+    assert "curl -LsSf https://astral.sh/uv/install.sh | sh" in r.stdout
+    assert not log.exists()
+
+
+def test_instalar_sh_instala_uv_confirmado_y_sigue(tmp_path):
+    bin_, log = _bin_falso(tmp_path)
+    r = _correr_sh(tmp_path, bin_, "s\n", "--ensayo")
+    assert r.returncode == 0, r.stdout + r.stderr
+    lineas = log.read_text().splitlines()
+    assert lineas[0] == "curl -LsSf https://astral.sh/uv/install.sh"
+    assert lineas[1:] == ["uv sync", "uv run orquestador instalar --ensayo"]
+
+
+def test_instalar_sh_no_linux_corta_antes_de_tocar_nada(tmp_path):
+    bin_, log = _bin_falso(tmp_path, uname="Darwin", uv=True)
+    r = _correr_sh(tmp_path, bin_)
+    assert r.returncode == 1
+    assert "Linux" in r.stdout
+    assert not log.exists()
+
+
+def test_instalar_sh_sin_systemd_corta_antes_de_tocar_nada(tmp_path):
+    bin_, log = _bin_falso(tmp_path, systemctl=False, uv=True)
+    r = _correr_sh(tmp_path, bin_)
+    assert r.returncode == 1
+    assert "systemd" in r.stdout
+    assert not log.exists()
+
+
+def test_instalar_sh_con_uv_delega_el_chequeo_en_el_instalador(tmp_path):
+    bin_, log = _bin_falso(tmp_path, uv=True)
+    r = _correr_sh(tmp_path, bin_, "", "--chequear")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert log.read_text().splitlines() == ["uv sync", "uv run orquestador instalar --chequear"]
 
 
 def _ctx_basico(home, repo, data, **kw):
@@ -622,7 +695,7 @@ def test_correr_oserror(repo_falso):
 
 
 def _kit_minimo(repo: Path) -> None:
-    for rel in ("kit/reglas/colmena/estado-sesion.md", "kit/ganchos/andokit-stop-bloques.sh"):
+    for rel in ("kit/reglas/trabajo/estado-sesion.md", "kit/ganchos/andokit-stop-bloques.sh"):
         p = repo / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("x\n", encoding="utf-8")
@@ -658,7 +731,7 @@ def test_paso_kit_instala_links(tmp_path, repo_falso, monkeypatch):
     home, ctx = _ctx_kit(FakeCtx, tmp_path, repo_falso, monkeypatch)
     assert ejecutar_instalador(ctx, ensayo=False, sin_servicios=True) == 0
     regla = home / ".claude" / "rules" / "estado-sesion.md"
-    assert os.readlink(regla) == str(repo_falso / "kit" / "reglas" / "colmena" / "estado-sesion.md")
+    assert os.readlink(regla) == str(repo_falso / "kit" / "reglas" / "trabajo" / "estado-sesion.md")
 
 
 def test_paso_kit_ensayo_no_escribe(tmp_path, repo_falso, monkeypatch):
@@ -696,10 +769,12 @@ def test_paso_kit_units_respetan_config_home(tmp_path, repo_falso, monkeypatch, 
     assert not (home / ".config" / "systemd" / "user" / "kit-update-all.path").exists()
 
 
-def test_paso_kit_regla_duplicada_corta_con_mensaje(tmp_path, repo_falso, monkeypatch):
+def test_paso_kit_destino_duplicado_corta_con_mensaje(tmp_path, repo_falso, monkeypatch):
     _kit_minimo(repo_falso)
-    (repo_falso / "kit" / "reglas" / "trabajo").mkdir(parents=True)
-    (repo_falso / "kit" / "reglas" / "trabajo" / "estado-sesion.md").write_text("x\n", encoding="utf-8")
+    for sub in ("bin", "statusline"):
+        p = repo_falso / "kit" / sub / "dup"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x\n", encoding="utf-8")
     _sin_andokit(monkeypatch)
     _, ctx = _ctx_kit(FakeCtx, tmp_path, repo_falso, monkeypatch)
     assert ejecutar_instalador(ctx, ensayo=False, sin_servicios=True) == 1

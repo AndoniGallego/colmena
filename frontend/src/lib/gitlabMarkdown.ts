@@ -1,5 +1,6 @@
 import MarkdownIt, { type StateBlock, type StateCore, type StateInline, type Token } from 'markdown-it'
 import DOMPurify from 'dompurify'
+import { idioma, t as tr } from '../i18n'
 import { applyBaseRules, SANITIZE } from './markdown'
 
 /** Contexto para resolver links relativos, menciones y referencias del proyecto en GitLab. */
@@ -192,13 +193,13 @@ function imageTokens(state: StateCore, img: Token, ctx: GitlabCtx | null): Token
   const src = String(img.attrGet('src') ?? '')
   const abs = /^https?:\/\//i.test(src) ? resolveUrl(src, ctx) : null
   const href = abs ?? ctx?.mrUrl ?? ''
-  const label = alt ? `imagen: ${alt}` : 'imagen'
+  const label = alt ? tr('compartido.gitlab.imagenAlt', { alt }) : tr('compartido.gitlab.imagen')
   const text = new state.Token('text', '', 0)
   if (!href) {
     text.content = `[${label}]`
     return [text]
   }
-  text.content = abs ? label : `${label} · ver en GitLab`
+  text.content = abs ? label : tr('compartido.gitlab.verEnGitlab', { label })
   const open = new state.Token('link_open', 'a', 1)
   open.attrs = [['href', href], ['class', 'md-img']]
   return [open, text, new state.Token('link_close', 'a', -1)]
@@ -256,31 +257,31 @@ export function renderGitlabMarkdown(src: string, ctx: GitlabCtx | null = null):
 
 // ---------- notas de sistema ----------
 
-const SISTEMA: [RegExp, (...g: string[]) => string][] = [
-  [/^added (\d+) (?:new )?commits?/i, (n) => (n === '1' ? 'sumó 1 commit' : `sumó ${n} commits`)],
-  [/^approved this merge request/i, () => 'aprobó el MR'],
-  [/^unapproved this merge request/i, () => 'sacó su aprobación'],
-  [/^changed the description/i, () => 'cambió la descripción'],
-  [/^changed title/i, () => 'cambió el título'],
-  [/^requested review from (.+?) and removed review request for (.+)$/i, (a, b) => `pidió revisión a ${a} y sacó a ${b}`],
-  [/^requested review from (.+)$/i, (a) => `pidió revisión a ${a}`],
-  [/^removed review request for (.+)$/i, (a) => `sacó la revisión de ${a}`],
-  [/^assigned to (.+)$/i, (a) => `asignó a ${a}`],
-  [/^unassigned (.+)$/i, (a) => `desasignó a ${a}`],
-  [/^marked this merge request as ready/i, () => 'lo marcó listo para revisar'],
-  [/^marked this merge request as draft/i, () => 'lo pasó a draft'],
-  [/^marked as a draft/i, () => 'lo pasó a draft'],
-  [/^resolved all threads/i, () => 'resolvió todos los hilos'],
-  [/^mentioned in merge request (.+)$/i, (a) => `lo mencionó en el MR ${a}`],
-  [/^mentioned in commit ([0-9a-f]{7})/i, (a) => `lo mencionó en el commit ${a}`],
-  [/^mentioned in issue (.+)$/i, (a) => `lo mencionó en ${a}`],
-  [/^changed this line in version (\d+) of the diff/i, (n) => `cambió una línea comentada (versión ${n})`],
-  [/^changed target branch from (.+) to (.+)$/i, (_a, b) => `cambió el destino a ${b}`],
-  [/^enabled an automatic merge/i, () => 'activó el merge automático'],
-  [/^canceled the automatic merge/i, () => 'canceló el merge automático'],
-  [/^merged$/i, () => 'mergeó el MR'],
-  [/^closed$/i, () => 'cerró el MR'],
-  [/^reopened$/i, () => 'reabrió el MR'],
+const SISTEMA: [RegExp, string][] = [
+  [/^added (\d+) (?:new )?commits?/i, 'commits'],
+  [/^approved this merge request/i, 'aprobo'],
+  [/^unapproved this merge request/i, 'desaprobo'],
+  [/^changed the description/i, 'descripcion'],
+  [/^changed title/i, 'titulo'],
+  [/^requested review from (.+?) and removed review request for (.+)$/i, 'pidioYSaco'],
+  [/^requested review from (.+)$/i, 'pidio'],
+  [/^removed review request for (.+)$/i, 'saco'],
+  [/^assigned to (.+)$/i, 'asigno'],
+  [/^unassigned (.+)$/i, 'desasigno'],
+  [/^marked this merge request as ready/i, 'listo'],
+  [/^marked this merge request as draft/i, 'draft'],
+  [/^marked as a draft/i, 'draft2'],
+  [/^resolved all threads/i, 'hilos'],
+  [/^mentioned in merge request (.+)$/i, 'menMr'],
+  [/^mentioned in commit ([0-9a-f]{7})/i, 'menCommit'],
+  [/^mentioned in issue (.+)$/i, 'menIssue'],
+  [/^changed this line in version (\d+) of the diff/i, 'linea'],
+  [/^changed target branch from (.+) to (.+)$/i, 'destino'],
+  [/^enabled an automatic merge/i, 'automatico'],
+  [/^canceled the automatic merge/i, 'cancelo'],
+  [/^merged$/i, 'mergeo'],
+  [/^closed$/i, 'cerro'],
+  [/^reopened$/i, 'reabrio'],
 ]
 
 /** Primera línea de una nota de sistema en texto plano y en castellano cuando es una conocida. */
@@ -297,9 +298,13 @@ export function resumirSistema(body: string): string {
     .replace(/&quot;/g, '"')
     .replace(/\s+/g, ' ')
     .trim()
-  for (const [re, fn] of SISTEMA) {
+  const unir = idioma.value === 'es' ? ' y ' : ' and '
+  for (const [re, id] of SISTEMA) {
     const m = re.exec(plain)
-    if (m) return fn(...m.slice(1).map((g) => (g ?? '').replace(/ and /g, ' y ')))
+    if (!m) continue
+    const n = m[1]
+    const [a, b] = m.slice(1).map((g) => (g ?? '').replace(/ and /g, unir))
+    return tr(`compartido.gitlab.sistema.${id}`, { n: n ?? '', a: a ?? '', b: id === 'destino' ? (m[2] ?? '') : (b ?? '') }, Number(n) || 1)
   }
   return plain.length > 160 ? `${plain.slice(0, 159)}…` : plain
 }
@@ -324,7 +329,7 @@ export interface EventoAgrupado {
 export function agruparActividad(eventos: EventoSistema[]): EventoAgrupado[] {
   const out: EventoAgrupado[] = []
   for (const e of eventos) {
-    const quien = e.mio ? 'Vos' : e.autor.nombre || e.autor.username || 'GitLab'
+    const quien = e.mio ? tr('compartido.gitlab.vos') : e.autor.nombre || e.autor.username || 'GitLab'
     const texto = resumirSistema(e.cuerpo)
     if (!texto) continue
     const prev = out[out.length - 1]

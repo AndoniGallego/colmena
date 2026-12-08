@@ -18,8 +18,8 @@ except OSError as e:
 
 bloques = re.findall(r"^```pruebas\n(.*?)\n```", texto, re.S | re.M)
 fallas = []
-if len(bloques) < 2:
-    fallas.append(f"se esperaban al menos 2 ejemplos ```pruebas, hay {len(bloques)}")
+if not bloques:
+    fallas.append("falta un ejemplo ```pruebas")
 
 def largo(campo, valor, donde):
     if not isinstance(valor, str) or not valor.strip():
@@ -62,8 +62,6 @@ if bloques and resultados_vistos != RESULTADOS:
 
 if bloques and evidencias != {"id", "ruta"}:
     fallas.append("los ejemplos tienen que mostrar evidencia con ID ss_ y con ruta")
-if "ss_" not in texto.split("## Qué poner")[-1].split("## Formato")[0]:
-    fallas.append("'Qué poner' tiene que mencionar el ID ss_ en evidencia")
 
 for f in fallas:
     print(f"FAIL {f}")

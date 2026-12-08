@@ -1,4 +1,5 @@
-import { reactive } from 'vue'
+import { idioma, t as tr } from '../i18n'
+import { reactive, watch } from 'vue'
 import { httpPushApi, type AvisoPruebaDestino } from '../api/pushApi'
 import { enAppWindows } from '../lib/appWindows'
 import { detalleTecnico, ErrorUsuario, mensajeError } from '../lib/errores'
@@ -41,7 +42,7 @@ export const pushState = reactive({
 })
 
 async function registration(): Promise<ServiceWorkerRegistration> {
-  const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new ErrorUsuario('El service worker no está activo')), 4000))
+  const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new ErrorUsuario(tr('compartido.push.sw'))), 4000))
   return Promise.race([navigator.serviceWorker.ready, timeout])
 }
 
@@ -51,8 +52,8 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 }
 
 async function sync(sub: PushSubscription) {
-  const body = subscribeRequest(sub.toJSON(), pushState.device, pushState.prefs)
-  if (!body) throw new ErrorUsuario('El navegador no devolvió las claves de la suscripción')
+  const body = subscribeRequest(sub.toJSON(), pushState.device, pushState.prefs, idioma.value)
+  if (!body) throw new ErrorUsuario(tr('compartido.push.claves'))
   await httpPushApi.subscribe(body)
 }
 
@@ -118,7 +119,7 @@ export async function enablePush(): Promise<boolean> {
     pushState.status = 'on'
     return true
   } catch (e) {
-    asignarErrorPush(e, 'No se pudo activar')
+    asignarErrorPush(e, tr('compartido.push.activar'))
     return false
   } finally {
     pushState.busy = false
@@ -141,7 +142,7 @@ export async function disablePush(): Promise<boolean> {
     pushState.status = 'off'
     return true
   } catch (e) {
-    asignarErrorPush(e, 'No se pudo desactivar')
+    asignarErrorPush(e, tr('compartido.push.desactivar'))
     return false
   } finally {
     pushState.busy = false
@@ -160,9 +161,22 @@ export async function setPushPref(key: keyof PushPrefs, value: boolean) {
   } catch (e) {
     pushState.prefs = before
     savePrefs(before)
-    asignarErrorPush(e, 'No se pudo guardar')
+    asignarErrorPush(e, tr('compartido.push.guardar'))
   }
 }
+
+/** Los avisos salen en el idioma que el servidor tiene anotado para este dispositivo: al cambiarlo se re-registra. */
+export async function actualizarIdiomaPush() {
+  if (MOCK || PROGRAMA) return
+  try {
+    const sub = await currentSubscription()
+    if (sub) await sync(sub)
+  } catch {
+    // Sin servidor o sin permiso: el próximo registro (al abrir la app) lo vuelve a mandar.
+  }
+}
+
+watch(idioma, () => void actualizarIdiomaPush())
 
 export const testPush = () => probarEnvio((endpoint) => httpPushApi.test(endpoint))
 
@@ -177,11 +191,11 @@ export async function probarEnvio(send: (endpoint: string) => Promise<void>): Pr
       return true
     }
     const sub = await currentSubscription()
-    if (!sub) throw new ErrorUsuario('Este dispositivo no está suscripto')
+    if (!sub) throw new ErrorUsuario(tr('compartido.push.noSuscripto'))
     await send(sub.endpoint)
     return true
   } catch (e) {
-    asignarErrorPush(e, 'No se pudo enviar')
+    asignarErrorPush(e, tr('compartido.push.enviar'))
     return false
   } finally {
     pushState.busy = false
@@ -202,7 +216,7 @@ export async function runProbarAviso(kind: string, destino: AvisoPruebaDestino):
     const raw = e instanceof Error ? e.message : String(e)
     const low = raw.toLowerCase()
     if (low.includes('no hay dispositivos suscriptos') || low.includes('404') || low.includes('not found')) {
-      return { ok: false, message: 'No hay celus suscriptos' }
+      return { ok: false, message: tr('compartido.push.sinCelus') }
     }
     const short = raw.length > 72 ? `${raw.slice(0, 69)}…` : raw
     return { ok: false, message: mensajeError(e, short) }

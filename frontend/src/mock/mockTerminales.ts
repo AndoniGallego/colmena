@@ -1,3 +1,4 @@
+import { tx } from './tx'
 import { ApiError, type Board, type ComandoBody, type VentanaAbierta, type RepetirPrep, type Terminal, type TerminalAuditoria, type TerminalConfig, type TerminalEstado, type TerminalPreview, type TerminalSalida } from '../api/types'
 
 const E = '\x1b'
@@ -14,21 +15,28 @@ const term = (pane: string, titulo: string, cwd: string, proceso: string, estado
   protegida,
 })
 
-const LARGO = 'usuario@usuario-notebook: ~/proyectos/tienda-demo/src/modules'
+const PROMPT = 'usuario@equipo'
 
-const PLAN: Record<string, Terminal[]> = {
-  'w1:t2': [term('w1:pT1', LARGO, '~/proyectos/acme', 'bash', 'prompt')],
-  'w1:t3': [term('w1:pT3', 'claude', '~/Proyectos/orquestador', 'claude', 'corriendo')],
-  'wA:t1': [term('wA:pT1', 'npm run dev', '~/Proyectos/orquestador/frontend', 'node', 'corriendo'), term('wA:pT2', 'bash', '~/Proyectos/acmekit', 'bash', 'prompt')],
-  'wP:t1': [term('wP:pT1', 'tail -f deploy.log', '~/proyectos/tienda-demo/var/log', 'tail', 'corriendo')],
-  'w8:t2': [term('w8:pT1', 'bash', '~/proyectos/tienda-demo', 'bash', 'prompt')],
+const construirPlan = (): Record<string, Terminal[]> => ({
+  'w1:t2': [term('w1:pT1', `${PROMPT}: ~/proyectos/app-recetas/src/components`, '~/proyectos/app-recetas', 'bash', 'prompt')],
+  'w1:t3': [term('w1:pT3', 'claude', '~/proyectos/app-recetas', 'claude', 'corriendo')],
+  'wC:t1': [term('wC:pT1', 'npm run dev', '~/proyectos/tienda-demo/frontend', 'node', 'corriendo'), term('wC:pT2', 'bash', '~/proyectos/tienda-demo', 'bash', 'prompt')],
+  'wC:t2': [term('wC:pT3', 'bash', '~/proyectos/tienda-demo-demo-42', 'bash', 'prompt')],
+  'wP:t1': [term('wP:pT1', 'tail -f deploy.log', '~/proyectos/api-pagos-demo/var/log', 'tail', 'corriendo')],
+  'wP:t2': [term('wP:pT2', 'bash', '~/proyectos/api-pagos-demo', 'bash', 'prompt')],
   'w5:tH': [term('w5:pH1', 'docker compose logs', '~/proyectos/tienda-demo', 'docker', 'corriendo'), term('w5:pH2', 'psql', '~/proyectos/tienda-demo', 'psql', 'corriendo')],
-  'wS:t2': [term('wS:pT1', 'salida hostil de prueba', '~/Proyectos/orquestador', 'cat', 'corriendo')],
-  'w9:t2': [term('w9:pT1', 'bash', '~/Proyectos/gastos-casa', 'bash', 'prompt')],
-}
+  'wS:t2': [term('wS:pT1', tx('salida hostil de prueba', 'hostile test output'), '~/proyectos/blog-estatico', 'cat', 'corriendo')],
+  'wG:t1': [term('wG:pT1', 'bash', '~/proyectos/app-recetas', 'bash', 'prompt')],
+})
+
+let planActual: Record<string, Terminal[]> | null = null
+const PLAN = (): Record<string, Terminal[]> => (planActual ??= construirPlan())
 
 export function attachTerminales(board: Board) {
-  for (const w of board.workspaces) for (const t of w.tabs) t.terminales = structuredClone(PLAN[t.id] ?? [])
+  planActual = construirPlan()
+  audit.length = 0
+  const plan = planActual
+  for (const w of board.workspaces) for (const t of w.tabs) t.terminales = structuredClone(plan[t.id] ?? [])
 }
 
 function vite(): string {
@@ -62,39 +70,48 @@ function tail(): string {
   }
   const pct = Math.min(100, (n * 7) % 140)
   let bar = ''
-  for (let p = 0; p <= pct; p += 10) bar += `Descargando [${'#'.repeat(p / 10)}${' '.repeat(10 - p / 10)}] ${p}%\r`
+  for (let p = 0; p <= pct; p += 10) bar += `${tx('Descargando', 'Downloading')} [${'#'.repeat(p / 10)}${' '.repeat(10 - p / 10)}] ${p}%\r`
   out.push(`${bar}`)
   return out.join('\r\n') + '\r\n'
 }
 
-const bash = (cwd: string) => `${sgr('1;32', 'cc@notebook')}:${sgr('1;34', cwd)}$ git status\r\nOn branch main\r\nnothing to commit, working tree clean\r\n${sgr('1;32', 'cc@notebook')}:${sgr('1;34', cwd)}$ `
+const bash = (cwd: string) => {
+  const prompt = `${sgr('1;32', 'usuario@equipo')}:${sgr('1;34', cwd)}$`
+  const limpio = tx('En la rama main\r\nNo hay nada para confirmar, el árbol de trabajo está limpio', 'On branch main\r\nnothing to commit, working tree clean')
+  return `${prompt} git status\r\n${limpio}\r\n${prompt} `
+}
 
 function hostile(): string {
   return [
     '<script>window.__pwn = 1; alert("xss")</script>',
     '<img src=x onerror="window.__pwn = 2">',
-    `${E}]8;;javascript:alert(1)${'\x07'}enlace OSC 8 (no debe ser clicable)${E}]8;;${'\x07'}`,
-    `${E}]52;c;SGVsbG8gcG9ydGFwYXBlbGVz${'\x07'}texto tras OSC 52`,
-    `${E}[2J${E}[H${E}[?1049h pantalla alternativa descartada`,
+    `${E}]8;;javascript:alert(1)${'\x07'}${tx('enlace OSC 8 (no debe ser clicable)', 'OSC 8 link (must not be clickable)')}${E}]8;;${'\x07'}`,
+    `${E}]52;c;SGVsbG8gcG9ydGFwYXBlbGVz${'\x07'}${tx('texto tras OSC 52', 'text after OSC 52')}`,
+    `${E}[2J${E}[H${E}[?1049h ${tx('pantalla alternativa descartada', 'alternate screen discarded')}`,
     'bidi: abc‮def‬ ghi ⁦x⁩',
-    'ancho cero: a​b‍c﻿d',
+    `${tx('ancho cero', 'zero width')}: a​b‍c﻿d`,
     '\u009B31mC1 CSI no es color',
-    `${E}[38;5;196mrojo 256${E}[0m ${E}[1;4;9;38;2;255;0;200mnegrita subrayado tachado${E}[0m ${E}[7minvertido${E}[0m`,
-    'tabs:\tuno\tdos\tdos',
-    ...Array.from({ length: 480 }, (_, i) => `línea ${String(i).padStart(3, '0')} ${'x'.repeat(i % 90)}`),
+    `${E}[38;5;196m${tx('rojo 256', 'red 256')}${E}[0m ${E}[1;4;9;38;2;255;0;200m${tx('negrita subrayado tachado', 'bold underline strikethrough')}${E}[0m ${E}[7m${tx('invertido', 'inverted')}${E}[0m`,
+    `tabs:\t${tx('uno', 'one')}\t${tx('dos', 'two')}\t${tx('dos', 'two')}`,
+    ...Array.from({ length: 480 }, (_, i) => `${tx('línea', 'line')} ${String(i).padStart(3, '0')} ${'x'.repeat(i % 90)}`),
   ].join('\r\n') + '\r\n'
 }
 
 const BODY: Record<string, () => string> = {
-  'wA:pT1': vite,
-  'wA:pT2': () => bash('~/Proyectos/acmekit'),
+  'wC:pT1': vite,
+  'wC:pT2': () => bash('~/proyectos/tienda-demo'),
+  'wC:pT3': () => bash('~/proyectos/tienda-demo-demo-42'),
   'wP:pT1': tail,
-  'w8:pT1': () => bash('~/proyectos/tienda-demo'),
+  'wP:pT2': () => bash('~/proyectos/api-pagos-demo'),
   'w5:pH1': () => Array.from({ length: 30 }, (_, i) => `${sgr('36', 'web-1')}  | GET /health 200 ${i}ms`).join('\r\n') + '\r\n',
   'w5:pH2': () => `psql (16.2)\r\ntienda_b=# `,
   'wS:pT1': hostile,
-  'w9:pT1': () => bash('~/Proyectos/gastos-casa'),
-  'w1:pT1': () => bash('~/proyectos/acme') + Array.from({ length: 6 }, (_, i) => `${'ancho '.repeat(40)}${i}`).join('\r\n') + '\r\n',
+  'wG:pT1': () => bash('~/proyectos/app-recetas'),
+  'w1:pT1': () => bash('~/proyectos/app-recetas') + Array.from({ length: 6 }, (_, i) => `${tx('ancho ', 'wide ').repeat(40)}${i}`).join('\r\n') + '\r\n',
+}
+
+export function textoPantalla(paneId: string): string | null {
+  return BODY[paneId]?.() ?? null
 }
 
 function digest(text: string): string {
@@ -117,10 +134,12 @@ export async function mockSalida(paneId: string, rev: string, signal: AbortSigna
       rej(new DOMException('aborted', 'AbortError'))
     })
   })
-  if (paneId.startsWith('mock:')) throw new ApiError(404, 'la terminal ya no está')
+  // Una sesión de Claude que el tablero todavía no marcó como agente: el servidor la rechaza con 403.
+  if (paneId.startsWith('claude:')) throw new ApiError(403, tx('es una sesión de agente', "it's an agent session"), null, [], false, undefined, undefined, 'es una sesión de agente')
+  if (paneId.startsWith('mock:')) throw new ApiError(404, tx('la terminal ya no está', 'the terminal is gone'))
   const body = BODY[paneId]
-  if (!body) throw new ApiError(404, 'la terminal ya no está')
-  const t = Object.values(PLAN).flat().find((x) => x.pane_id === paneId)!
+  if (!body) throw new ApiError(404, tx('la terminal ya no está', 'the terminal is gone'))
+  const t = Object.values(PLAN()).flat().find((x) => x.pane_id === paneId)!
   const ansi = body()
   const revision = digest(ansi)
   const base = { revision, cwd: t.cwd, proceso: t.proceso, estado: t.estado, ...escritura(t) }
@@ -133,15 +152,15 @@ const audit: TerminalAuditoria[] = []
 
 function forcedError(): ApiError | null {
   const code = Number(new URLSearchParams(location.search).get('mockerr'))
-  if (code === 409) return new ApiError(409, 'la terminal cambió, revisala de nuevo')
-  if (code === 429) return new ApiError(429, 'demasiadas acciones seguidas', 23)
-  if (code === 502) return new ApiError(502, 'Las terminales no respondieron: socket')
+  if (code === 409) return new ApiError(409, tx('la terminal cambió, revisala de nuevo', 'the terminal changed, check it again'))
+  if (code === 429) return new ApiError(429, tx('demasiadas acciones seguidas', 'too many actions in a row'), 23)
+  if (code === 502) return new ApiError(502, tx('Las terminales no respondieron: socket', 'The terminals did not respond: socket'))
   return null
 }
 
 function find(paneId: string): Terminal {
-  const t = Object.values(PLAN).flat().find((x) => x.pane_id === paneId)
-  if (!t) throw new ApiError(404, 'la terminal ya no está')
+  const t = Object.values(PLAN()).flat().find((x) => x.pane_id === paneId)
+  if (!t) throw new ApiError(404, tx('la terminal ya no está', 'the terminal is gone'))
   return t
 }
 
@@ -154,7 +173,7 @@ export async function mockTerminalConfig(): Promise<TerminalConfig> {
 export async function mockPreview(paneId: string): Promise<TerminalPreview> {
   await sleepMs(220)
   const t = find(paneId)
-  const ws = Object.entries(PLAN).find(([, v]) => v.includes(t))![0]
+  const ws = Object.entries(PLAN()).find(([, v]) => v.includes(t))![0]
   return {
     huella: `h-${paneId}`,
     pane_id: paneId,
@@ -165,7 +184,7 @@ export async function mockPreview(paneId: string): Promise<TerminalPreview> {
     proceso: t.proceso,
     estado: t.estado,
     protegida: t.protegida,
-    cierra: PLAN[ws].length > 1 ? 'terminal' : 'pestana',
+    cierra: PLAN()[ws].length > 1 ? 'terminal' : 'pestana',
     ...escritura(t),
   }
 }
@@ -193,7 +212,8 @@ export async function mockCerrar(paneId: string): Promise<void> {
     throw err
   }
   record('cerrar_terminal', paneId)
-  for (const k of Object.keys(PLAN)) PLAN[k] = PLAN[k].filter((t) => t.pane_id !== paneId)
+  const plan = PLAN()
+  for (const k of Object.keys(plan)) plan[k] = plan[k].filter((t) => t.pane_id !== paneId)
 }
 
 export async function mockRepetirPreparar(paneId: string): Promise<RepetirPrep> {
@@ -216,7 +236,7 @@ export async function mockAuditoria(): Promise<TerminalAuditoria[]> {
   if (!audit.length) {
     const now = Date.now()
     for (const [i, a] of ([['ctrl_c', 'npm run dev', ''], ['repetir_ejecutar', 'bash', 'docker compose ps'], ['rechazo', 'bash', '']] as const).entries())
-      audit.push({ ts: new Date(now - (i + 1) * 3_600_000).toISOString(), accion: a[0], dispositivo: 'iPhone', workspace: 'Orquestador', proceso: a[1], comando: a[2], ok: a[0] !== 'rechazo', error: a[0] === 'rechazo' ? 'workspace protegido' : '' })
+      audit.push({ ts: new Date(now - (i + 1) * 3_600_000).toISOString(), accion: a[0], dispositivo: 'iPhone', workspace: tx('Tienda demo', 'Demo store'), proceso: a[1], comando: a[2], ok: a[0] !== 'rechazo', error: a[0] === 'rechazo' ? tx('workspace protegido', 'protected workspace') : '' })
   }
   return audit.slice(0, 20)
 }
@@ -225,22 +245,22 @@ export const MOCK_TOKEN = 'mock-token-no-es-un-secreto'
 
 export async function mockAbrirVentana(pin: string): Promise<VentanaAbierta> {
   await sleepMs(500)
-  if (!/^\d{8}$/.test(pin) || pin === '00000000') throw new ApiError(401, 'PIN incorrecto')
+  if (!/^\d{8}$/.test(pin) || pin === '00000000') throw new ApiError(401, tx('PIN incorrecto', 'Wrong PIN'))
   return { token: MOCK_TOKEN, vence_en: 300, inactividad: 120 }
 }
 
 export async function mockComando(body: ComandoBody, token: string): Promise<void> {
   await sleepMs(420)
-  if (token !== MOCK_TOKEN) throw new ApiError(401, 'abrí la escritura de nuevo')
+  if (token !== MOCK_TOKEN) throw new ApiError(401, tx('abrí la escritura de nuevo', 'open writing again'))
   const err = forcedError()
   if (err) throw err
   record('comando', body.pane_id, body.comando ?? '')
 }
 
-const MOCK_CARPETAS = [
-  { ruta: '~/Proyectos/orquestador', nombre: 'orquestador', repo: true },
+const carpetasDemo = () => [
   { ruta: '~/proyectos/tienda-demo', nombre: 'tienda-demo', repo: true },
-  { ruta: '~/Proyectos/acmekit', nombre: 'acmekit', repo: true },
+  { ruta: '~/proyectos/api-pagos-demo', nombre: 'api-pagos-demo', repo: true },
+  { ruta: '~/proyectos/app-recetas', nombre: 'app-recetas', repo: true },
 ]
 
 const nuevasPorId = new Map<string, { ok: true; espacio_id: string; sesion_id: string }>()
@@ -249,10 +269,10 @@ let nuevaSeq = 0
 export async function mockTerminalesCarpetas() {
   await sleepMs(120)
   return {
-    carpetas: MOCK_CARPETAS,
+    carpetas: carpetasDemo(),
     grupos: [
-      { id: 'g1', nombre: 'orquestador', carpeta: '~/Proyectos/orquestador' },
-      { id: 'g2', nombre: 'acmekit', carpeta: null },
+      { id: 'g1', nombre: 'tienda-demo', carpeta: '~/proyectos/tienda-demo' },
+      { id: 'g2', nombre: 'api-pagos-demo', carpeta: null },
     ],
   }
 }
@@ -260,9 +280,8 @@ export async function mockTerminalesCarpetas() {
 export async function mockTerminalesNuevaTarea(body: { id: string; repo: string; tarea: string; rama?: string }) {
   await sleepMs(400)
   const n = ++nuevaSeq
-  const nombre = body.repo.split('/').pop() ?? 'repo'
   const slug = body.tarea.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'tarea'
-  return { ok: true as const, pane_id: `g${n}:p1`, ruta: `${body.repo}-${slug}`, rama: body.rama || `feature/${nombre === 'orquestador' ? 'kit-' : ''}${slug}` }
+  return { ok: true as const, pane_id: `g${n}:p1`, ruta: `${body.repo}-${slug}`, rama: body.rama || `feature/${slug}` }
 }
 
 export async function mockBorrarCopia() {

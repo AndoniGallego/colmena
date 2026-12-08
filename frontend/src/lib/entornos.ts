@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import type { Entorno, EstadoServicio, PuertoEntorno, SaludEntorno, ServicioEntorno } from '../api/entornosApi'
 import type { EstadoTunel } from './entornosPuente'
 
@@ -24,7 +25,8 @@ export function faseDe(nombre: string, s: EstadoVista): VistaTunel {
   return { fase: 'cerrado', error: null }
 }
 
-export const NO_LLEGO = 'No llego a la notebook. ¿Estás en la red de casa y la dirección es la correcta?'
+/** Solo para comparar en tests (en el idioma al cargar); `explicarError` lo arma al llamarse. */
+export const noLlego = () => tr('terminales.entornos.noLlego')
 
 export { mensajeErrorRed } from './errores'
 
@@ -36,7 +38,7 @@ export function explicarError(error: string): { texto: string; original: string 
     error.includes('Connection refused') ||
     error.includes('Could not resolve hostname')
   ) {
-    return { texto: NO_LLEGO, original: error }
+    return { texto: noLlego(), original: error }
   }
   return { texto: error, original: null }
 }
@@ -55,31 +57,19 @@ export function conEnlace(p: PuertoEntorno, v: VistaTunel, t?: EstadoTunel): boo
 
 export function haceTexto(s: number | null): string {
   if (s === null) return ''
-  if (s < 60) return 'hace segundos'
-  if (s < 3600) return `hace ${Math.floor(s / 60)} min`
-  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`
+  if (s < 60) return tr('terminales.entornos.haceSegundos')
+  if (s < 3600) return tr('terminales.entornos.haceMin', { n: Math.floor(s / 60) })
+  if (s < 86400) return tr('terminales.entornos.haceHoras', { n: Math.floor(s / 3600) })
   const d = Math.floor(s / 86400)
-  return d === 1 ? 'hace 1 día' : `hace ${d} días`
-}
-
-const ETIQUETA_ESTADO: Record<EstadoServicio, string> = {
-  corriendo: 'Corriendo',
-  arrancando: 'Arrancando',
-  enfermo: 'Con problemas',
-  reiniciando: 'Reiniciándose',
-  pausado: 'En pausa',
-  caido: 'Caído',
-  terminado: 'Terminó',
+  return tr('terminales.entornos.haceDias', { n: d }, d)
 }
 
 export function etiquetaEstado(estado: EstadoServicio): string {
-  return ETIQUETA_ESTADO[estado]
+  return tr(`terminales.entornos.estado.${estado}`)
 }
 
 export function ariaSalud(salud: SaludEntorno): string | null {
-  if (salud === 'verde') return 'Salud: todo bien'
-  if (salud === 'amarillo') return 'Salud: con problemas'
-  if (salud === 'rojo') return 'Salud: caído'
+  if (salud === 'verde' || salud === 'amarillo' || salud === 'rojo') return tr(`terminales.entornos.salud.${salud}`)
   return null
 }
 
@@ -91,7 +81,7 @@ export function lineaServicioProblema(s: ServicioEntorno): string {
   let t = `${s.servicio} · ${etiquetaEstado(s.estado)}`
   const hace = haceTexto(s.hace_s)
   if (hace) t += ` · ${hace}`
-  if (s.codigo !== null && s.codigo !== 0) t += ` · código ${s.codigo}`
+  if (s.codigo !== null && s.codigo !== 0) t += ` · ${tr('terminales.entornos.codigo', { codigo: s.codigo })}`
   return t
 }
 
@@ -121,8 +111,7 @@ export function resumenEntornos(
   const total = nombres.length
   const abiertos = nombres.filter((n) => faseDe(n, s).fase === 'abierto').length
   if (total === 0) return { total: 0, abiertos: 0, texto: '' }
-  const tEnt =
-    total === 1 ? '1 entorno' : `${total} entornos`
-  const tAbi = abiertos === 1 ? '1 abierto' : `${abiertos} abiertos`
+  const tEnt = tr('terminales.entornos.cantidad', { n: total }, total)
+  const tAbi = tr('terminales.entornos.abiertos', { n: abiertos }, abiertos)
   return { total, abiertos, texto: `${tEnt} · ${tAbi}` }
 }

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ERR_INVALIDO;
+use crate::textos::{t, t_con};
 
 pub const PASOS_MAX: u32 = 15;
 
@@ -23,6 +24,7 @@ pub struct GloboGuia {
     pub mirando: bool,
 }
 
+/// Textos en castellano; el globo usa `t("guia.mirando")` / `t("guia.buscando")` según el idioma.
 pub const CABECERA_MIRANDO: &str = "Mirando la pantalla…";
 pub const TEXTO_MIRANDO: &str = "Busco el paso que sigue";
 
@@ -33,11 +35,11 @@ pub fn acotar_paso(paso: u32, total: u32, fin: bool) -> PasoGuia {
 
 pub fn globo_guia(p: Option<PasoGuia>) -> GloboGuia {
     match p {
-        None => GloboGuia { cabecera: "Guía".into(), siguiente: true, listo: false, paso: 0, total: 0, mirando: false },
+        None => GloboGuia { cabecera: t("guia.cabecera").into(), siguiente: true, listo: false, paso: 0, total: 0, mirando: false },
         Some(p) => {
             let p = acotar_paso(p.paso, p.total, p.fin);
             GloboGuia {
-                cabecera: format!("Paso {} de {}", p.paso, p.total),
+                cabecera: t_con("guia.paso", &[&p.paso.to_string(), &p.total.to_string()]),
                 siguiente: !p.fin,
                 listo: p.fin,
                 paso: p.paso,
@@ -51,7 +53,7 @@ pub fn globo_guia(p: Option<PasoGuia>) -> GloboGuia {
 /// El globo que queda a la vista desde "Hecho" hasta el paso nuevo; `p` es el paso que se acaba de hacer.
 pub fn globo_mirando(p: Option<PasoGuia>) -> GloboGuia {
     let (paso, total) = p.map(|p| acotar_paso(p.paso, p.total, p.fin)).map(|p| (p.paso, p.total)).unwrap_or((0, 0));
-    GloboGuia { cabecera: CABECERA_MIRANDO.into(), siguiente: false, listo: false, paso, total, mirando: true }
+    GloboGuia { cabecera: t("guia.mirando").into(), siguiente: false, listo: false, paso, total, mirando: true }
 }
 
 /// La guía de un globo que se vuelve a dibujar: el globo mirando se queda; el resto muestra el paso vigente.
@@ -125,7 +127,7 @@ mod tests {
     #[test]
     fn sin_globo_de_guia_el_atajo_abre_la_cajita() {
         assert_eq!(atajo_guia(None), AtajoGuia::AbrirCajita);
-        let sin_botones = GloboGuia { cabecera: "Guía".into(), siguiente: false, listo: false, paso: 0, total: 0, mirando: false };
+        let sin_botones = GloboGuia { cabecera: "Exploradora".into(), siguiente: false, listo: false, paso: 0, total: 0, mirando: false };
         assert_eq!(atajo_guia(Some(&sin_botones)), AtajoGuia::AbrirCajita);
     }
 
@@ -140,7 +142,7 @@ mod tests {
     fn globo_guia_sin_paso_paso_y_fin() {
         assert_eq!(
             globo_guia(None),
-            GloboGuia { cabecera: "Guía".into(), siguiente: true, listo: false, paso: 0, total: 0, mirando: false }
+            GloboGuia { cabecera: "Exploradora".into(), siguiente: true, listo: false, paso: 0, total: 0, mirando: false }
         );
         assert_eq!(
             globo_guia(Some(PasoGuia { paso: 2, total: 4, fin: false })),

@@ -353,3 +353,67 @@ def test_post_tool_use_failure_limpia_pendientes_y_sigue_working(agg):
     a.recibir(ev("PostToolUseFailure", "t1", error="Exit code 1"), "w1:p1")
     assert a._pre_pendientes["w1:p1"] == set()
     assert a.estado_de("w1:p1").estado == "working"
+
+
+def test_modo_guarda_el_ultimo_valido_y_no_se_pisa(agg):
+    a, _ = agg
+    a.recibir(ev("SessionStart", permission_mode="plan"), "w1:p1")
+    assert a.estado_de("w1:p1").modo == "plan"
+    a.recibir(ev("UserPromptSubmit"), "w1:p1")
+    a.recibir(ev("Stop", permission_mode="yolo"), "w1:p1")
+    assert a.estado_de("w1:p1").modo == "plan"
+    a.recibir(ev("PreToolUse", tool_use_id="t9", permission_mode="auto"), "w1:p1")
+    assert a.estado_de("w1:p1").modo == "auto"
+
+
+def test_sin_modo_nunca_visto_es_none(agg):
+    a, _ = agg
+    a.recibir(ev("SessionStart"), "w1:p1")
+    assert a.estado_de("w1:p1").modo is None
+
+
+def test_modo_de_un_subagente_no_pisa_el_de_la_sesion(agg):
+    a, _ = agg
+    a.recibir(ev("SessionStart", permission_mode="plan"), "w1:p1")
+    a.recibir(ev("PreToolUse", tool_use_id="t1", permission_mode="auto", agent_id="sub1"), "w1:p1")
+    assert a.estado_de("w1:p1").modo == "plan"
+
+
+def test_fijar_modo_actualiza_el_modo_conocido_de_la_sesion(agg):
+    a, _ = agg
+    a.recibir(ev("SessionStart", permission_mode="default"), "w1:p1")
+    a.fijar_modo("w1:p1", "auto")
+    assert a.estado_de("w1:p1").modo == "auto"
+    a.fijar_modo("w9:p9", "auto")
+    assert a.estado_de("w9:p9") is None
+
+
+def test_session_start_por_compactar_no_corta_el_turno(agg):
+    # Al compactar a mitad de turno Claude Code manda SessionStart(source=compact): el turno sigue, no terminó.
+    a, r = agg
+    a.recibir(ev("SessionStart"), "w1:p1")
+    r.t += 1
+    a.recibir(ev("UserPromptSubmit"), "w1:p1")
+    r.t += 30
+    assert a.recibir(ev("SessionStart", source="compact"), "w1:p1") is True
+    assert a.estado_de("w1:p1").estado == "working"
+
+
+def test_session_start_por_compactar_en_reposo_sigue_en_reposo(agg):
+    a, _ = agg
+    a.recibir(ev("SessionStart"), "w1:p1")
+    a.recibir(ev("SessionStart", source="compact"), "w1:p1")
+    assert a.estado_de("w1:p1").estado == "idle"
+
+
+def test_registro_distingue_si_el_prompt_fue_un_aviso_de_colmena(agg):
+    a, r = agg
+    a.recibir(ev("UserPromptSubmit", es_aviso_colmena=True), "w1:p1")
+    reg = a.estado_de("w1:p1")
+    assert reg.es_aviso is True
+    r.t += 5
+    a.recibir(ev("UserPromptSubmit", es_aviso_colmena=False), "w1:p1")
+    assert reg.es_aviso is False
+    r.t += 5
+    a.recibir(ev("UserPromptSubmit"), "w1:p1")
+    assert reg.es_aviso is None

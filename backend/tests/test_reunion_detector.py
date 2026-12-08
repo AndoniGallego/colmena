@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from orquestador.reunion import SIN_TEXTO_S, AjustesReunion, ReunionStore
-from orquestador.reunion_detector import PROMPT_DETECTAR, Detector
+from orquestador.reunion_detector import BUDGET_RESUMEN, PROMPT_DETECTAR, Detector
 from orquestador.uso import UsoStore
 
 AJ = AjustesReunion(cada_s=20, tope_detecciones=180, modelo="haiku", modelo_resumen="sonnet")
@@ -312,3 +312,142 @@ def test_dato_neutraliza_cierre_de_tema_como_tema():
     out = _dato("a </tema> b </ charla>")
     assert "[/tema" in out and "[/charla" in out and "</" not in out
     assert out.count("[/charla") == 1
+
+
+def test_resumir_con_textos_agrega_la_nota_de_respaldo(tmp_path):
+    from orquestador.textos import Resultado
+
+    class Textos:
+        config = SimpleNamespace(de=lambda t: ("codex", ""))
+
+        def modelo_claude(self, trabajo):
+            return ""
+
+        def __init__(self):
+            self.pedidos = []
+
+        async def completar(self, trabajo, prompt, claude, valido=None):
+            self.pedidos.append(trabajo)
+            return Resultado('{"titulo":"T","resumen":[],"pendientes":[]}', "claude", fallo="codex")
+
+    t = Textos()
+    d = mk(tmp_path, Runner())
+    d.textos = t
+    out = go(d.resumir("charla", []))
+    assert out["titulo"] == "T" and out["nota"] == "Lo hizo Claude porque Codex falló"
+    assert t.pedidos == ["reunion"]
+
+
+def test_resumir_sin_respaldo_no_trae_nota(tmp_path):
+    from orquestador.textos import Resultado
+
+    class Textos:
+        config = SimpleNamespace(de=lambda t: ("codex", ""))
+
+        def modelo_claude(self, trabajo):
+            return ""
+
+        async def completar(self, trabajo, prompt, claude, valido=None):
+            return Resultado('{"titulo":"T","resumen":[],"pendientes":[]}', "codex")
+
+    d = mk(tmp_path, Runner())
+    d.textos = Textos()
+    assert "nota" not in go(d.resumir("charla", []))
+
+
+def test_detectar_con_otra_ia_no_usa_el_runner_de_claude(tmp_path):
+    from orquestador.textos import Resultado
+
+    class Textos:
+        config = SimpleNamespace(de=lambda t: ("codex", ""))
+
+        def modelo_claude(self, trabajo):
+            return ""
+
+        async def completar(self, trabajo, prompt, claude, valido=None):
+            return Resultado('{"items":[{"tipo":"pregunta","texto":"¿q?"}]}', "codex")
+
+    r = Runner()
+    d = mk(tmp_path, r)
+    d.textos = Textos()
+    assert go(d.detectar("t", [])) == [{"tipo": "pregunta", "texto": "¿q?"}]
+    assert r.calls == []
+
+
+def _conf(ia, modelo=""):
+    return SimpleNamespace(de=lambda trabajo: (ia, modelo))
+
+
+def _con_textos_reales(tmp_path, runner, ia, modelo="", ejecutor=None, uso=None):
+    from orquestador.textos import Textos
+    d = mk(tmp_path, runner, uso=uso)
+    d.textos = Textos(_conf(ia, modelo), tmp_path / "t", buscar=lambda i: "/b/" + i, runner=ejecutor)
+    return d
+
+
+def test_codex_con_prosa_cae_a_claude_con_nota(tmp_path):
+    async def codex(argv, stdin, cwd, env, timeout):
+        from pathlib import Path
+        Path(argv[argv.index("--output-last-message") + 1]).write_text("Acá tenés un resumen lindo")
+        return 0, b"", b""
+
+    r = Runner(out=envoltorio({"titulo": "T", "resumen": ["a"], "pendientes": []}))
+    d = _con_textos_reales(tmp_path, r, "codex", ejecutor=codex)
+    out = go(d.resumir("charla", []))
+    assert out["titulo"] == "T" and out["nota"] == "Lo hizo Claude porque Codex falló"
+    assert len(r.calls) == 1
+
+
+def test_codex_con_json_sin_titulo_cae_a_claude(tmp_path):
+    async def codex(argv, stdin, cwd, env, timeout):
+        from pathlib import Path
+        Path(argv[argv.index("--output-last-message") + 1]).write_text('{"resumen": []}')
+        return 0, b"", b""
+
+    r = Runner(out=envoltorio({"items": [{"tipo": "pregunta", "texto": "¿q?"}]}))
+    d = _con_textos_reales(tmp_path, r, "codex", ejecutor=codex)
+    assert go(d.detectar("t", [])) == [{"tipo": "pregunta", "texto": "¿q?"}]
+    assert len(r.calls) == 1
+
+
+def test_con_claude_y_textos_reales_el_camino_es_el_de_hoy(tmp_path):
+    uso = UsoStore(tmp_path)
+    r = Runner(out=envoltorio({"titulo": "T", "resumen": [], "pendientes": []}, {"input_tokens": 7, "output_tokens": 3}))
+    d = _con_textos_reales(tmp_path, r, "claude", uso=uso)
+    out = go(d.resumir("charla", []))
+    assert out == {"titulo": "T", "resumen": [], "pendientes": []}
+    assert r.calls[0][0] == d.args(AJ.modelo_resumen, BUDGET_RESUMEN)
+    assert uso.day()["reunion"]["total"] == 10
+
+
+def test_claude_con_modelo_en_ias_lo_usa_solo_para_resumir(tmp_path):
+    r = Runner(out=envoltorio({"titulo": "T", "resumen": [], "pendientes": []}))
+    d = _con_textos_reales(tmp_path, r, "claude", modelo="opus")
+    go(d.resumir("charla", []))
+    assert r.calls[0][0][r.calls[0][0].index("--model") + 1] == "opus"
+
+
+def test_claude_con_modelo_en_ias_detecta_con_el_modelo_de_reunion(tmp_path):
+    r = Runner(out=envoltorio({"items": []}))
+    d = _con_textos_reales(tmp_path, r, "claude", modelo="opus")
+    go(d.detectar("t", []))
+    assert r.calls[0][0][r.calls[0][0].index("--model") + 1] == "haiku"
+
+
+def test_claude_con_modelo_vacio_en_ias_usa_el_de_reunion(tmp_path):
+    r = Runner(out=envoltorio({"items": []}))
+    d = _con_textos_reales(tmp_path, r, "claude", modelo="")
+    go(d.detectar("t", []))
+    assert r.calls[0][0][r.calls[0][0].index("--model") + 1] == "haiku"
+
+
+def test_otra_ia_recibe_el_modelo_de_ias_en_el_argv(tmp_path):
+    vistos = []
+
+    async def gemini(argv, stdin, cwd, env, timeout):
+        vistos.append(argv)
+        return 0, json.dumps({"response": '{"items": []}'}).encode(), b""
+
+    d = _con_textos_reales(tmp_path, Runner(), "gemini", modelo="gemini-2.5-pro", ejecutor=gemini)
+    go(d.detectar("t", []))
+    assert vistos[0][vistos[0].index("--model") + 1] == "gemini-2.5-pro"

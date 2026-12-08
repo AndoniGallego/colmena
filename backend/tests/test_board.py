@@ -1,5 +1,6 @@
 import json
 import asyncio
+import threading
 
 import pytest
 
@@ -189,10 +190,11 @@ def test_pending_hides_blocks(projects):
     assert board["workspaces"][0]["tabs"][0]["agents"][0]["pending"] == "Te lo dibujo\nDiagrama: Mapa."
 
 
-def _append_assistant(projects, text):
+def _append_assistant(projects, text, uuid="a1"):
     path = projects / "-proj" / f"{SID}.jsonl"
     with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}) + "\n")
+        fh.write(json.dumps({"type": "assistant", "uuid": uuid,
+                             "message": {"content": [{"type": "text", "text": text}]}}) + "\n")
 
 
 def test_asks_user_when_last_block_is_opciones(projects):
@@ -349,3 +351,121 @@ def test_observer_que_falla_loguea_traceback(caplog, projects):
     asyncio.run(hub.refresh())
     rec = next(r for r in caplog.records if "observer del board" in r.getMessage())
     assert rec.exc_info and rec.exc_info[0] is KeyError
+
+
+def test_pregunta_id_es_el_mensaje_que_pregunta(projects):
+    _append_assistant(projects, "¿Seguimos?")
+    agent = build_board(make_snapshot("idle"), DigestService(projects))["workspaces"][0]["tabs"][0]["agents"][0]
+    assert agent["asks_user"] is True and agent["pregunta_id"] == "a1"
+
+
+def test_board_marca_subagentes_trabajando_y_lo_saca(projects):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    n = 2
+    visto = []
+    hub.subagentes_actualizar = lambda sids: visto.append(list(sids))
+    hub.subagentes_trabajando = lambda sid: n if sid == SID else 0
+
+    async def refrescar_y_contar():
+        board = await hub.refresh()
+        await hub._tarea_subagentes
+        return board
+
+    agent = asyncio.run(refrescar_y_contar())["workspaces"][0]["tabs"][0]["agents"][0]
+    assert agent["subagentes_trabajando"] == 2 and agent["status"] == "idle"
+    assert visto and SID in visto[0]
+    n = 0
+    agent = asyncio.run(hub.refresh())["workspaces"][0]["tabs"][0]["agents"][0]
+    assert "subagentes_trabajando" not in agent
+
+
+def test_conteo_lento_de_subagentes_no_demora_la_publicacion_ni_se_lanza_dos_veces(projects):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    suelta = threading.Event()
+    llamadas = []
+
+    def lento(sids):
+        llamadas.append(list(sids))
+        suelta.wait(5)
+
+    hub.subagentes_actualizar = lento
+    hub.subagentes_trabajando = lambda sid: 0
+
+    async def correr():
+        await hub.refresh()
+        await hub.refresh()
+        sin_esperar = not suelta.is_set()
+        suelta.set()
+        await hub._tarea_subagentes
+        return sin_esperar
+
+    assert asyncio.run(asyncio.wait_for(correr(), 3)) is True
+    assert len(llamadas) == 1
+
+
+def test_si_falla_el_conteo_de_subagentes_se_loguea(projects, caplog):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+
+    def roto(sids):
+        raise RuntimeError("x")
+
+    hub.subagentes_actualizar = roto
+    hub.subagentes_trabajando = lambda sid: 0
+
+    async def correr():
+        await hub.refresh()
+        await asyncio.wait([hub._tarea_subagentes])
+
+    asyncio.run(correr())
+    assert "subagentes_actualizar falló" in caplog.text
+
+
+def test_board_marca_origen_en_la_hija_y_lo_saca(projects):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    vivo = True
+    hub.origen_de = lambda p: {"session_id": "s-madre", "pane_id": "w2:p9"} if p == "w1:p1" and vivo else None
+    tabs = asyncio.run(hub.refresh())["workspaces"]
+    filas = {a["pane_id"]: a for w in tabs for t in w["tabs"] for a in t["agents"]}
+    assert filas["w1:p1"]["origen"] == {"session_id": "s-madre", "pane_id": "w2:p9"}
+    assert "origen" not in filas["w2:p9"]
+    vivo = False
+    tabs = asyncio.run(hub.refresh())["workspaces"]
+    filas = {a["pane_id"]: a for w in tabs for t in w["tabs"] for a in t["agents"]}
+    assert "origen" not in filas["w1:p1"]
+
+
+def test_board_avisa_panes_vistos_con_tablero_bueno(projects):
+    """Cuenta las panes de sesiones y también las de terminales: una hija cuyo Claude salió sigue presente."""
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    vistos = []
+    hub.panes_vistos = vistos.append
+    asyncio.run(hub.refresh())
+    assert vistos == [frozenset({"w1:p1", "w2:p9", "w2:p1"})]
+
+
+def test_board_no_avisa_panes_con_tablero_malo(projects):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    vistos = []
+    hub.panes_vistos = vistos.append
+    hub._publicar({"workspaces": [], "terminales": "ok"}, fresco=True)
+    hub._publicar({"workspaces": [{"tabs": []}], "terminales": "sin_conexion"}, fresco=True)
+    assert vistos == []
+
+
+def test_board_no_avisa_panes_con_guardian_caido(projects):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    vistos = []
+    hub.panes_vistos = vistos.append
+    hub._publicar({"terminales": "ok", "workspaces": [{"tabs": []}], "caidos": ["guardian"]}, fresco=True)
+    assert vistos == []
+
+
+def test_reaplicar_no_renueva_panes_vistos(projects):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    vistos = []
+    hub.panes_vistos = vistos.append
+    asyncio.run(hub.refresh())
+    assert len(vistos) == 1
+    hub.crudo = hub.board
+    hub.reaplicar()
+    assert len(vistos) == 1

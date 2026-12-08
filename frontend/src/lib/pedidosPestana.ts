@@ -1,5 +1,7 @@
 import { PEDIDO_PESTANA_ID_RE } from '../api/normalize'
-import type { PedidoPestana, PedidoPestanaCierre, VistaCierrePedido } from '../api/types'
+import { t } from '../i18n'
+import { nombreObreraDe } from './ias'
+import type { Board, PedidoPestana, PedidoPestanaCierre, PedidoResuelto, VistaCierrePedido } from '../api/types'
 
 export const PEDIDO_ID_RE = PEDIDO_PESTANA_ID_RE
 
@@ -18,20 +20,19 @@ export function limpiarPedidoEnUrl(pathAndSearch: string): string {
 
 export function textoVencePedidoPestana(venceS: number, ahoraS: number): string {
   const restante = Math.ceil((venceS - ahoraS) / 60)
-  if (restante <= 0) return 'venció'
-  if (restante === 1) return 'vence en 1 min'
-  return `vence en ${restante} min`
+  if (restante <= 0) return t('compartido.pedidos.vencio')
+  return t('compartido.pedidos.vence', restante)
 }
 
 export function mensajeErrorAbrirPedidoPestana(status: number): string {
-  if (status === 404) return 'Ya no está disponible'
-  if (status === 409) return 'Ya se decidió'
-  if (status === 429) return 'Llegaste al tope de pestañas por hora'
-  return 'No pude abrir la pestaña'
+  if (status === 404) return t('compartido.pedidos.error.noDisponible')
+  if (status === 409) return t('compartido.pedidos.error.yaDecidido')
+  if (status === 429) return t('compartido.pedidos.error.tope')
+  return t('compartido.pedidos.error.noAbrir')
 }
 
 export function nombreSesionPedidoPestana(p: { origen: { nombre: string }; nombre?: string }): string {
-  return p.nombre?.trim() || p.origen.nombre.trim() || 'Una sesión'
+  return p.nombre?.trim() || p.origen.nombre.trim() || t('compartido.pedidos.unaSesion')
 }
 
 export function recortarCarpeta(carpeta: string, max = 48): string {
@@ -55,15 +56,6 @@ export function hayMensajeParaClaude(p: {
   return !!p.mensaje.trim()
 }
 
-const TITULO_MCP = { mensaje: 'Mandar mensaje', programada: 'Mensaje programado', tarea: 'Tarea de ticket' } as const
-const BOTON_MCP = { mensaje: 'Mandar', programada: 'Programar', tarea: 'Crear' } as const
-const ARIA_MCP = {
-  mensaje: ['Mandar el mensaje', 'No mandar'],
-  programada: ['Programar el mensaje', 'No programar'],
-  tarea: ['Crear la tarea', 'No crear'],
-} as const
-const ARIA_COPIA = ['Crear la copia aparte', 'No crear la copia'] as const
-
 function accionMcp(p: PedidoPestana): 'mensaje' | 'programada' | 'tarea' | null {
   return p.accion === 'mensaje' || p.accion === 'programada' || p.accion === 'tarea' ? p.accion : null
 }
@@ -73,29 +65,32 @@ export function esCopiaAparte(p: PedidoPestana): boolean {
   return p.accion === 'tarea' && !p.tarea?.ticket
 }
 
+/** Un pedido de una IA que el front no conoce se muestra, pero no se lanza. */
+export function pedidoNoLanzable(p: PedidoPestana): boolean {
+  return p.accion === 'cursor' && !!p.cursor?.iaDesconocida
+}
+
 export function tituloPedidoPestana(p: PedidoPestana): string {
-  if (p.accion === 'mr_error') return 'Falló el pipeline'
-  if (esCopiaAparte(p)) return 'Sesión en copia aparte'
+  if (esCopiaAparte(p)) return t('compartido.pedidos.titulo.copia')
   const mcp = accionMcp(p)
-  if (mcp) return TITULO_MCP[mcp]
-  if (p.accion === 'cursor') return 'Trabajador Cursor'
+  if (mcp) return t(`compartido.pedidos.titulo.${mcp}`)
+  if (p.accion === 'mr_sesion') return t('compartido.pedidos.titulo.mrSesion')
+  if (p.accion === 'cursor') return nombreObreraDe(p.cursor?.ia, p.cursor?.iaDesconocida)
   if (p.accion === 'cerrar') {
-    if (!p.cierre) return 'Cerrar terminal'
-    return { sesion: 'Cerrar sesión', pestana: 'Cerrar pestaña', tarjeta: 'Cerrar tarjeta' }[p.cierre.objetivo]
+    if (!p.cierre) return t('compartido.pedidos.titulo.cerrarTerminal')
+    return t(`compartido.pedidos.titulo.cerrar.${p.cierre.objetivo}`)
   }
-  if (p.tarjeta?.trim()) return 'Abrir tarjeta'
-  return (p.pestanas?.length ?? 0) > 1 ? 'Abrir pestañas' : 'Abrir pestaña'
+  if (p.tarjeta?.trim()) return t('compartido.pedidos.titulo.abrirTarjeta')
+  return (p.pestanas?.length ?? 0) > 1 ? t('compartido.pedidos.titulo.abrirPestanas') : t('compartido.pedidos.titulo.abrirPestana')
 }
 
 export function botonPedidoPestana(p: PedidoPestana, vista?: VistaCierrePedido): string {
-  if (p.accion === 'mr_error') return 'Mandar'
   const mcp = accionMcp(p)
-  if (mcp) return BOTON_MCP[mcp]
-  if (p.accion === 'cerrar') return p.cierre && vista?.trabajando ? 'Cerrar igual' : 'Cerrar'
-  return p.accion === 'cursor' ? 'Lanzar' : 'Abrir'
+  if (mcp) return t(`compartido.pedidos.boton.${mcp}`)
+  if (p.accion === 'mr_sesion') return t('compartido.pedidos.boton.mrSesion')
+  if (p.accion === 'cerrar') return p.cierre && vista?.trabajando ? t('compartido.pedidos.boton.cerrarIgual') : t('compartido.pedidos.boton.cerrar')
+  return p.accion === 'cursor' ? t('compartido.pedidos.boton.lanzar') : t('compartido.pedidos.boton.abrir')
 }
-
-const OBJETIVO_TXT = { sesion: 'sesión', pestana: 'pestaña', tarjeta: 'tarjeta' } as const
 
 /** El espacio del objetivo. El id interno (w2:t1) no se muestra: va solo en el `title` del nombre. */
 export function dondeCierre(c: Pick<PedidoPestanaCierre, 'workspace_label' | 'target_id'>): string {
@@ -104,46 +99,57 @@ export function dondeCierre(c: Pick<PedidoPestanaCierre, 'workspace_label' | 'ta
 
 export function ariaAceptarPedidoPestana(p: PedidoPestana, vista?: VistaCierrePedido): string {
   if (p.accion === 'cerrar' && p.cierre) {
-    const o = OBJETIVO_TXT[p.cierre.objetivo]
-    return vista?.trabajando ? `Cerrar la ${o} igual` : `Cerrar la ${o}`
+    return t(`compartido.pedidos.aria.${vista?.trabajando ? 'cerrarIgual' : 'cerrar'}.${p.cierre.objetivo}`)
   }
-  if (p.accion === 'cerrar') return 'Cerrar la terminal'
-  if (p.accion === 'mr_error') return `Mandarle el error a ${p.mr_error?.nombre_sesion ?? 'la sesión'}`
-  if (esCopiaAparte(p)) return ARIA_COPIA[0]
+  if (p.accion === 'cerrar') return t('compartido.pedidos.aria.cerrarTerminal')
+  if (esCopiaAparte(p)) return t('compartido.pedidos.aria.copia')
   const mcp = accionMcp(p)
-  if (mcp) return ARIA_MCP[mcp][0]
-  if (p.accion === 'cursor') return 'Lanzar el trabajador Cursor'
-  return (p.pestanas?.length ?? 0) > 0 ? 'Abrir pestañas' : 'Abrir pestaña'
+  if (mcp) return t(`compartido.pedidos.aria.${mcp}`)
+  if (p.accion === 'mr_sesion') return t('compartido.pedidos.aria.mrSesion')
+  if (p.accion === 'cursor') return t('compartido.pedidos.aria.cursor', { obrera: nombreObreraDe(p.cursor?.ia, p.cursor?.iaDesconocida) })
+  return (p.pestanas?.length ?? 0) > 0 ? t('compartido.pedidos.titulo.abrirPestanas') : t('compartido.pedidos.titulo.abrirPestana')
 }
 
 export function ariaRechazarPedidoPestana(p: PedidoPestana): string {
-  if (p.accion === 'mr_error') return 'No mandar el error'
-  if (esCopiaAparte(p)) return ARIA_COPIA[1]
+  if (esCopiaAparte(p)) return t('compartido.pedidos.noAria.copia')
   const mcp = accionMcp(p)
-  if (mcp) return ARIA_MCP[mcp][1]
-  if (p.accion === 'cerrar') return 'No cerrar'
-  return p.accion === 'cursor' ? 'No lanzar' : 'No abrir'
+  if (mcp) return t(`compartido.pedidos.noAria.${mcp}`)
+  if (p.accion === 'cerrar') return t('compartido.pedidos.noAria.cerrar')
+  return p.accion === 'cursor' ? t('compartido.pedidos.noAria.cursor') : t('compartido.pedidos.noAria.abrir')
 }
 
 export function textoTrabajando(estados: string[]): string {
-  if (estados.includes('working')) return 'Está trabajando'
-  if (estados.includes('blocked')) return 'Está esperando un permiso'
-  if (estados.includes('fondo')) return 'Tiene trabajo en segundo plano'
-  return 'No sé si está trabajando'
+  if (estados.includes('working')) return t('compartido.pedidos.trabajando.working')
+  if (estados.includes('blocked')) return t('compartido.pedidos.trabajando.blocked')
+  if (estados.includes('fondo')) return t('compartido.pedidos.trabajando.fondo')
+  return t('compartido.pedidos.trabajando.unknown')
 }
 
 export function conteoCierre(c: PedidoPestanaCierre): string {
   const partes: string[] = []
-  if (c.sesiones > 0) partes.push(`${c.sesiones} ${c.sesiones === 1 ? 'sesión' : 'sesiones'} de Claude`)
-  if (c.terminales > 0) partes.push(`${c.terminales} ${c.terminales === 1 ? 'terminal' : 'terminales'}`)
-  return partes.length ? partes.join(' · ') : 'Vacía'
+  if (c.sesiones > 0) partes.push(t('compartido.pedidos.conteo.sesiones', c.sesiones))
+  if (c.terminales > 0) partes.push(t('compartido.pedidos.conteo.terminales', c.terminales))
+  return partes.length ? partes.join(' · ') : t('compartido.pedidos.conteo.vacia')
 }
 
 /** Una línea para el notch. */
 export function detallePedidoPestana(p: PedidoPestana): string {
   if (p.cierre) return p.cierre.objetivo === 'sesion' ? p.cierre.label : `${p.cierre.label} · ${conteoCierre(p.cierre)}`
-  if (p.accion === 'cerrar') return p.terminal?.titulo || p.terminal?.proceso || 'Terminal'
+  if (p.accion === 'cerrar') return p.terminal?.titulo || p.terminal?.proceso || t('terminales.terminal')
   if (p.accion === 'cursor') return p.nombre ?? ''
-  if (p.mr_error) return `${p.mr_error.repo_corto} !${p.mr_error.iid} · ${p.mr_error.job.nombre}`
+  if (p.accion === 'mr_sesion' && p.mr_sesion) return `${p.mr_sesion.repo_corto} · ${p.mr_sesion.rama}`
   return p.tarjeta?.trim() || recortarCarpeta(p.carpeta, 40)
+}
+
+/** Margen para que la sesión recién lanzada aparezca en el tablero antes de darla por cerrada. */
+export const GRACIA_ARRANQUE_S = 60
+
+/** Una «Lanzada ✓» queda mientras su sesión o terminal siga en el tablero; las «Rechazada», siempre. */
+export function resueltoSigueVivo(r: PedidoResuelto, board: Board | null | undefined, ahoraS: number): boolean {
+  if (r.estado !== 'lanzada' || !r.pane_id || !board) return true
+  if (ahoraS - r.ts < GRACIA_ARRANQUE_S) return true
+  for (const ws of board.workspaces)
+    for (const tab of ws.tabs)
+      if (tab.agents.some((a) => a.pane_id === r.pane_id) || tab.terminales?.some((x) => x.pane_id === r.pane_id)) return true
+  return false
 }

@@ -1,4 +1,6 @@
 import type { Invoke } from './nudoPuente'
+import { t } from '../i18n'
+import { textosVivos } from './textosVivos'
 
 export interface CapturaPc {
   foto: number
@@ -9,14 +11,10 @@ export interface CapturaPc {
 
 export type ErrorMostrar = 'apagado' | 'sin_ventana' | 'ocupado' | 'grande' | 'sin_pregunta' | 'fallo'
 
-export const MENSAJE_MOSTRAR: Record<ErrorMostrar, string> = {
-  apagado: 'Prendé el nudo en la bandeja',
-  sin_ventana: 'No hay una ventana para mirar',
-  ocupado: 'El Copiloto está ocupado: probá en un rato',
-  grande: 'La captura es muy grande',
-  sin_pregunta: 'Escribí qué querés que te muestre',
-  fallo: 'No pude mirar la ventana',
-}
+export const MENSAJE_MOSTRAR: Record<ErrorMostrar, string> = textosVivos(
+  ['apagado', 'sin_ventana', 'ocupado', 'grande', 'sin_pregunta', 'fallo'],
+  (k) => t(`notch.mostrar.${k}`),
+)
 
 const LADO_MAX = 1568
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)

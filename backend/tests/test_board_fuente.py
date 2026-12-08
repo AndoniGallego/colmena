@@ -243,3 +243,29 @@ def test_reaplicar_no_modifica_crudo_ni_lo_comparte_con_el_publicado(hub):
         assert hub.crudo == antes
 
     asyncio.run(esc())
+
+
+@pytest.mark.parametrize("fuente", ["ganchos", "ganchos_con_respaldo"])
+def test_agente_lleva_modo_conocido(fuente):
+    estados = EstadoSesiones()
+    estados.recibir(ev("SessionStart", permission_mode="acceptEdits"), "w1:p1")
+    assert agente(aplicar_fuente(crudo_minimo(), estados, fuente))["modo"] == "acceptEdits"
+
+
+def test_guardian_con_fuente_herdr_lleva_modo_aunque_conserve_blocked():
+    board = crudo_minimo()
+    a = board["workspaces"][0]["tabs"][0]["agents"][0]
+    a["pane_id"], a["status"] = "g1:p1", "blocked"
+    estados = EstadoSesiones()
+    estados.recibir(
+        MensajeGancho("SessionStart", "global", Ids("g1:p1", None, None, None, SID), {"permission_mode": "default"}),
+        "g1:p1",
+    )
+    out = agente(aplicar_fuente(board, estados, "herdr"))
+    assert out["modo"] == "default" and out["status"] == "blocked"
+
+
+def test_sin_modo_no_agrega_clave():
+    estados = EstadoSesiones()
+    estados.recibir(ev("SessionStart"), "w1:p1")
+    assert "modo" not in agente(aplicar_fuente(crudo_minimo(), estados, "ganchos"))

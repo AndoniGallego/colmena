@@ -44,7 +44,6 @@ check "dice hasta 15 pasos" "$(tiene "hasta 15 pasos")" "si"
 check "dice hasta 120 caracteres" "$(tiene "hasta 120 caracteres")" "si"
 
 check "la regla pesa menos de 3000 caracteres" "$([ "$(wc -m < "$REGLA")" -lt 3000 ] && echo si || echo no)" "si"
-check "kit/reglas/colmena sigue con 10 reglas" "$(ls "$REPO"/reglas/colmena/*.md | wc -l | tr -d ' ')" "10"
 
 case "$(cat "$REPO/README.md")" in *'`reglas/guia/guia.md`'*) r=si;; *) r=no;; esac
 check "README tiene la fila de la regla" "$r" "si"

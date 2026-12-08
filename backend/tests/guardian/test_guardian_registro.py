@@ -108,3 +108,34 @@ def test_resume_de_copiloto_mantiene_el_perfil(tmp_path):
     r2.cargar()
     assert r2.sesiones[s.id].modo_permisos == "copiloto"
     assert r2.modo_de_claude("c1") == "copiloto"
+
+
+def test_modo_elevado_auto_persiste_y_los_que_relajan_caen_a_default(tmp_path):
+    r = Registro(tmp_path / "r.json")
+    e = r.nuevo_espacio("e", str(tmp_path))
+    l = r.nueva_linea(e.id, "l")
+    s = r.nueva_sesion(l.id, "s", str(tmp_path), "claude", "00000000-0000-0000-0000-000000000001")
+    r.actualizar_sesion(s.id, modo_permisos="auto")
+    r.recordar_modo_claude("c1", "auto")
+    r2 = Registro(tmp_path / "r.json")
+    r2.cargar()
+    assert r2.sesiones[s.id].modo_permisos == "auto" and r2.modo_de_claude("c1") == "auto"
+    datos = json.loads((tmp_path / "r.json").read_text())
+    datos["modos_claude"].update({"c2": "bypassPermissions", "c3": "dontAsk"})
+    for raw in datos["sesiones"]:
+        raw["modo_permisos"] = "dontAsk"
+    (tmp_path / "r.json").write_text(json.dumps(datos))
+    r3 = Registro(tmp_path / "r.json")
+    r3.cargar()
+    assert r3.modo_de_claude("c2") == "default" and r3.modo_de_claude("c3") == "default"
+    assert r3.sesiones[s.id].modo_permisos == "default"
+
+
+def test_olvidar_modo_claude_borra_y_persiste(tmp_path):
+    r = Registro(tmp_path / "r.json")
+    r.recordar_modo_claude("c1", "plan")
+    r.olvidar_modo_claude("c1")
+    assert r.modo_de_claude("c1") is None
+    r2 = Registro(tmp_path / "r.json")
+    r2.cargar()
+    assert r2.modo_de_claude("c1") is None

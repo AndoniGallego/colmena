@@ -169,6 +169,18 @@ describe('catálogo', () => {
     expect(por('avi:3')).toBeDefined()
   })
 
+  it('el tono del espacio no hereda el de una hija que cuelga de otra madre', () => {
+    const agente = (pane: string, extra: object = {}) => ({ pane_id: pane, kind: 'claude', status: 'idle', session_id: null, ...extra })
+    const board = { workspaces: [
+      { id: 'm', number: 1, label: 'Madre', status: 'idle', tabs: [{ id: 'm:t', label: 'Madre', agents: [agente('m:p', { session_id: 's-m' })] }] },
+      { id: 'a', number: 2, label: 'Ando', status: 'working', tabs: [{ id: 'a:t', label: 'Ando', agents: [
+        agente('a:p1'), agente('a:p2', { status: 'working', origen: { session_id: 's-m', pane_id: 'm:p' } }),
+      ] }] },
+    ] } as unknown as Board
+    const c = construirCatalogo({ board, items: [], avisos: [], tema: 'dark' })
+    expect(c.find((e) => e.id === 'ws:a')?.tono).toBe('idle')
+  })
+
   it('omite avisos sin destino y una sesión sin id cae al pane', () => {
     expect(por('avi:2')).toBeUndefined()
     expect(por('ses:p2')?.destino).toEqual({ t: 'pane', id: 'p2' })

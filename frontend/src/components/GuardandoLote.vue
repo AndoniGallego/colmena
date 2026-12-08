@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Guardado, GuardadoAccion } from '../api/types'
+import { t } from '../i18n'
 import { leyenda, paneEstadoLabel, puedeEsperarMas, targetEstadoLabel } from '../lib/guardado'
 
 const props = defineProps<{ lote: Guardado; ocupado?: boolean }>()
@@ -11,7 +12,7 @@ const varios = computed(() => props.lote.targets.length > 1)
 
 <template>
   <section class="gl" role="status" aria-live="polite" :data-vencido="lote.vencido || undefined">
-    <p class="gl-k mono">Guardando antes de cerrar</p>
+    <p class="gl-k mono">{{ t('chat.guardando.titulo') }}</p>
     <p class="gl-t">{{ leyenda(lote) }}</p>
     <ul class="gl-targets">
       <li v-for="t in lote.targets" :key="t.key" class="gl-target" :data-estado="t.estado">
@@ -29,8 +30,8 @@ const varios = computed(() => props.lote.targets.length > 1)
       </li>
     </ul>
     <div v-if="lote.puede_cerrar_igual || puedeEsperarMas(lote)" class="gl-acts">
-      <button type="button" class="gl-btn danger" :disabled="ocupado || !lote.puede_cerrar_igual" @click="emit('accion', 'cerrar_igual')">Cerrar igual</button>
-      <button v-if="puedeEsperarMas(lote)" type="button" class="gl-btn" :disabled="ocupado" @click="emit('accion', 'esperar_mas')">Esperar más</button>
+      <button type="button" class="gl-btn danger" :disabled="ocupado || !lote.puede_cerrar_igual" @click="emit('accion', 'cerrar_igual')">{{ t('chat.guardando.cerrarIgual') }}</button>
+      <button v-if="puedeEsperarMas(lote)" type="button" class="gl-btn" :disabled="ocupado" @click="emit('accion', 'esperar_mas')">{{ t('chat.guardando.esperarMas') }}</button>
     </div>
   </section>
 </template>
@@ -58,7 +59,7 @@ const varios = computed(() => props.lote.targets.length > 1)
 .gl-name,
 .gl-err {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
 }
 .gl-err {
@@ -76,7 +77,7 @@ const varios = computed(() => props.lote.targets.length > 1)
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   min-width: 0;
 }
 .gl-dot {
@@ -103,7 +104,7 @@ li[data-estado='fallo'] .gl-dot {
 .gl-st {
   flex: none;
   color: var(--text-4);
-  font-size: 11px;
+  font-size: var(--t-xs);
 }
 .gl-acts {
   display: flex;
@@ -114,7 +115,7 @@ li[data-estado='fallo'] .gl-dot {
   height: 32px;
   padding: 0 12px;
   border-radius: var(--r-pill);
-  font-size: 13px;
+  font-size: var(--t-md);
   background: var(--bg-3, var(--bg-2));
   color: var(--text-2);
   border: 1px solid var(--line);

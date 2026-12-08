@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 from .avisos_origen import texto_mcp
+from .dominio import TraspasoError
 from .mcp_canal import MODOS_NO_PERMITIDOS, ErrorCanal
 from .redaccion import redactar
 from .transcript import parse_items
@@ -177,7 +178,9 @@ def buscador_memoria_trabajo(cfg) -> Optional[BuscarMemoria]:
 
 _ABRIR_CLAVES = ("carpeta", "mensaje", "nombre", "tarjeta", "pestanas")
 _CERRAR_CLAVES = ("sesion", "pestana", "tarjeta", "terminal")
-_CURSOR_CLAVES = ("carpeta", "nombre", "pedido", "modelo")
+_CURSOR_CLAVES = ("carpeta", "nombre", "pedido", "modelo", "ia")
+_MAX_REVISOR = {"carpeta": 4096, "pedido": 2000, "base": 200, "tests": 2000}
+_REVISOR_CLAVES = ("carpeta", "pedido", "base", "tests", "ia")
 _ARGUMENTOS = {"mensaje_invalido", "cuando_invalido", "ticket_invalido"}
 ESPERA_MAX = 25
 
@@ -214,8 +217,11 @@ def _solo(args: dict, claves: tuple) -> dict:
 class OpsAcciones:
     """Cada acción crea un pedido que aprueba Ando, por el mismo camino que la marca (`PedidosSesion`)."""
 
-    def __init__(self, pedidos_sesion, store, sesiones: ListarSesiones) -> None:
+    def __init__(self, pedidos_sesion, store, sesiones: ListarSesiones, runner: Callable = lambda: None,
+                 ias=None) -> None:
         self.ps = pedidos_sesion
+        self._runner = runner
+        self._ias = ias
         self.store = store
         self._sesiones = sesiones
         self._eventos: dict[str, list[asyncio.Event]] = {}
@@ -255,6 +261,36 @@ class OpsAcciones:
 
     async def cursor(self, ident: dict, args: dict) -> dict:
         return await self._desde_payload(ident, {"accion": "cursor", **_solo(args, _CURSOR_CLAVES)})
+
+    async def revisor(self, ident: dict, args: dict) -> dict:
+        _solo(args, _REVISOR_CLAVES)
+        if ident.get("modo") in MODOS_NO_PERMITIDOS:
+            raise ErrorCanal("sesion_no_permitida", "Esa sesión no puede lanzar un Revisor.")
+        for k, maximo in _MAX_REVISOR.items():
+            _texto(args, k, maximo)
+        ias = self._ias() if callable(self._ias) else self._ias
+        de_ajustes = ias.de("revisor") if ias is not None else ("claude", "")
+        ia = args.get("ia", de_ajustes[0])
+        if ia not in ("cursor", "codex", "gemini", "claude"):
+            raise ErrorCanal("argumentos_invalidos", "`ia` tiene que ser cursor, codex o gemini.")
+        if ia == "claude":
+            raise ErrorCanal("usar_subagente", "El Revisor de esta sesión no corre en Colmena con Claude: usá un subagente.")
+        runner = self._runner()
+        if runner is None:
+            raise ErrorCanal("no_disponible", "El Revisor de fondo no está disponible.")
+        modelo = de_ajustes[1] if ia == de_ajustes[0] else ""
+        _, sid, _ = self._quien(ident)
+        origen = {"tipo": "claude", "pane_id": ident["pane_id"], "session_id": sid}
+        try:
+            t = await runner.lanzar_revisor(carpeta=args["carpeta"].strip(), pedido=args["pedido"], base=args["base"],
+                                            tests=args["tests"], origen=origen, ia=ia, modelo=modelo)
+        except TraspasoError as exc:
+            if exc.status == 429:
+                raise ErrorCanal("tope_alcanzado", exc.detail, retry_after=int(exc.extra.get("retry_after", 60))) from exc
+            if exc.status == 503:
+                raise ErrorCanal("no_disponible", exc.detail) from exc
+            raise ErrorCanal("argumentos_invalidos", exc.detail) from exc
+        return {"revisor_id": t["id"], "ia": t["ia"], "estado": "corriendo"}
 
     async def _destino(self, ident: dict, sel) -> dict:
         if not isinstance(sel, str) or not sel.strip() or len(sel) > 64:
@@ -406,7 +442,7 @@ class OpsAcciones:
 
     def handlers(self) -> dict:
         return {"abrir": self.abrir, "cerrar": self.cerrar, "cursor": self.cursor, "mensaje": self.mensaje,
-                "programar": self.programar, "tarea_ticket": self.tarea_ticket, "tarea": self.tarea,
+                "programar": self.programar, "revisor": self.revisor, "tarea_ticket": self.tarea_ticket, "tarea": self.tarea,
                 "estado_pedido": self.estado_pedido,
                 "despertadores": self.despertadores, "cancelar_despertador": self.cancelar_despertador}
 

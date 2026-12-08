@@ -1,14 +1,17 @@
+import { t as tr } from '../i18n'
 import { computed, markRaw, onBeforeUnmount, ref } from 'vue'
 import { ApiError } from '../api/types'
 import { checkFile, kindOf, type AttachKind } from '../lib/attachments'
-import { uploadFile } from './app'
+import { getVideoEstado, uploadFile } from './app'
+import { esperarVideo } from './videoPrep'
 
 export interface Attachment {
   key: string
   name: string
   size: number
   kind: AttachKind
-  status: 'uploading' | 'ready' | 'error'
+  /** A video is 'preparing' while the server takes its frames and transcript: it can't be sent yet. */
+  status: 'uploading' | 'preparing' | 'ready' | 'error'
   progress: number
   id?: string
   preview?: string
@@ -38,12 +41,20 @@ export function useAttachments() {
     try {
       const up = await uploadFile(att.file, (f) => (att.progress = f), controller.signal)
       att.id = up.id
+      if (att.kind === 'video') {
+        att.status = 'preparing'
+        att.progress = 0
+        await esperarVideo(up.id, (p) => (att.progress = p), controller.signal, getVideoEstado)
+      }
       att.progress = 1
       att.status = 'ready'
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
+      const preparing = att.status === 'preparing'
       att.status = 'error'
-      att.error = e instanceof ApiError ? e.detail : 'No pude subir el archivo'
+      if (e instanceof ApiError) att.error = e.detail
+      else if (preparing) att.error = e instanceof Error && e.message !== 'error' ? e.message : tr('compartido.adjuntos.preparar')
+      else att.error = tr('compartido.adjuntos.subir')
     } finally {
       controllers.delete(key)
     }
@@ -99,7 +110,7 @@ export function useAttachments() {
     remove,
     clear,
     retry: (key: string) => start(key),
-    busy: computed(() => items.value.some((a) => a.status === 'uploading')),
+    busy: computed(() => items.value.some((a) => a.status === 'uploading' || a.status === 'preparing')),
     failed: computed(() => items.value.some((a) => a.status === 'error')),
     ids: computed(() => items.value.flatMap((a) => (a.status === 'ready' && a.id ? [a.id] : []))),
   }

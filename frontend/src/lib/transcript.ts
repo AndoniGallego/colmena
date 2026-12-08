@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Agent, Board, TranscriptItem, TranscriptPage, Tab, Workspace } from '../api/types'
 
 export interface IndexedItem extends TranscriptItem {
@@ -73,26 +74,26 @@ export function shortPath(path: string, keep = 3): string {
 export type ToolIcon = 'doc' | 'terminal' | 'search' | 'pen' | 'dots'
 
 const VERBS: Record<string, [string, ToolIcon, boolean]> = {
-  read: ['Leyó', 'doc', true],
-  bash: ['Corrió', 'terminal', false],
-  grep: ['Buscó', 'search', false],
-  glob: ['Listó', 'search', false],
-  edit: ['Editó', 'pen', true],
-  multiedit: ['Editó', 'pen', true],
-  notebookedit: ['Editó', 'pen', true],
-  write: ['Escribió', 'doc', true],
-  webfetch: ['Abrió', 'search', false],
-  websearch: ['Buscó en la web', 'search', false],
-  task: ['Delegó', 'dots', false],
-  agent: ['Delegó', 'dots', false],
-  todowrite: ['Actualizó tareas', 'dots', false],
+  read: ['leyo', 'doc', true],
+  bash: ['corrio', 'terminal', false],
+  grep: ['busco', 'search', false],
+  glob: ['listo', 'search', false],
+  edit: ['edito', 'pen', true],
+  multiedit: ['edito', 'pen', true],
+  notebookedit: ['edito', 'pen', true],
+  write: ['escribio', 'doc', true],
+  webfetch: ['abrio', 'search', false],
+  websearch: ['buscoWeb', 'search', false],
+  task: ['delego', 'dots', false],
+  agent: ['delego', 'dots', false],
+  todowrite: ['actualizoTareas', 'dots', false],
 }
 
 export function toolLine(name: string, summary: string): { verb: string; target: string; icon: ToolIcon } {
   const known = VERBS[name.toLowerCase()]
-  if (known) return { verb: known[0], icon: known[1], target: known[2] ? shortPath(summary) : summary }
+  if (known) return { verb: t(`chat.tools.${known[0]}`), icon: known[1], target: known[2] ? shortPath(summary) : summary }
   const mcp = /^mcp__[^_]+(?:_[^_]+)*__(.+)$/.exec(name)
-  return { verb: `Usó ${(mcp?.[1] ?? name).replace(/_/g, ' ')}`, icon: 'dots', target: summary }
+  return { verb: t('chat.tools.uso', { que: (mcp?.[1] ?? name).replace(/_/g, ' ') }), icon: 'dots', target: summary }
 }
 
 export function findSession(board: Board | null, sessionId: string): { agent: Agent; ws: Workspace; tab: Tab } | null {

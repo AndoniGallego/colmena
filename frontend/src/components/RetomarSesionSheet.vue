@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { useKeyboard } from '../lib/keyboard'
@@ -48,7 +49,7 @@ const errNombre = computed(() => validarNombreNueva(nombre.value))
 const listo = computed(() => !!sel.value && !errNombre.value && !enviando.value)
 
 const msg = (e: unknown, fallback: string) =>
-  e instanceof ApiError ? mensajeErrorRetomar(e.status, e.message) || e.message : fallback
+  e instanceof ApiError ? mensajeErrorRetomar(e.status, e.original) || e.message : fallback
 
 watch(
   () => props.open,
@@ -67,7 +68,7 @@ watch(
       sesiones.value = Array.isArray(lista) ? lista : []
       grupos.value = carpetas.grupos ?? []
     } catch (e) {
-      error.value = msg(e, 'No pude cargar las sesiones')
+      error.value = msg(e, t('hojas.retomar.noCargar'))
     } finally {
       cargando.value = false
     }
@@ -87,7 +88,7 @@ async function retomar() {
   haptic([8, 30, 8])
   const body = armarCuerpoRetomar(sel.value, nombre.value, grupoId.value, nombreTarjeta.value, opId.value)
   if (!body) {
-    error.value = 'Revisá el nombre'
+    error.value = t('hojas.retomar.revisaNombre')
     return
   }
   enviando.value = true
@@ -97,7 +98,7 @@ async function retomar() {
     paneNuevo.value = out.pane_id || out.sesion_id
     paso.value = 'ok'
   } catch (e) {
-    error.value = msg(e, 'No pude retomarla')
+    error.value = msg(e, t('hojas.retomar.noRetomar'))
   } finally {
     enviando.value = false
   }
@@ -140,14 +141,14 @@ function onLeave(el: Element, done: () => void) {
         <form v-if="paso !== 'ok'" ref="panel" class="sheet-panel rs-panel" role="dialog" aria-modal="true" aria-labelledby="rs-title" @submit.prevent="retomar">
           <i class="sheet-grip grip" aria-hidden="true" />
           <div class="sheet-stagger rs-stagger">
-            <h2 id="rs-title" class="sheet-title title"><Icon name="clock" :size="18" /> Retomar sesión</h2>
+            <h2 id="rs-title" class="sheet-title title"><Icon name="clock" :size="18" /> {{ t('hojas.retomar.titulo') }}</h2>
 
             <template v-if="paso === 'lista'">
               <label v-if="mostrarBuscador" class="field">
-                <span>Buscar</span>
-                <input v-model="busqueda" type="search" autocomplete="off" spellcheck="false" placeholder="Título, carpeta o frase" />
+                <span>{{ t('hojas.retomar.buscar') }}</span>
+                <input v-model="busqueda" type="search" autocomplete="off" spellcheck="false" :placeholder="t('hojas.retomar.phBuscar')" />
               </label>
-              <div v-if="cargando" class="st"><span class="spin" aria-hidden="true" /> Cargando…</div>
+              <div v-if="cargando" class="st"><span class="spin" aria-hidden="true" /> {{ t('hojas.retomar.cargando') }}</div>
               <ul v-else class="lista" role="list">
                 <li v-for="s in listado" :key="s.session_id">
                   <button type="button" class="fila" @click="elegir(s)">
@@ -160,28 +161,28 @@ function onLeave(el: Element, done: () => void) {
                   </button>
                 </li>
               </ul>
-              <p v-if="!cargando && !listado.length" class="vacío">No hay sesiones para retomar en los últimos 30 días.</p>
+              <p v-if="!cargando && !listado.length" class="vacío">{{ t('hojas.retomar.vacio') }}</p>
             </template>
 
             <template v-else>
-              <p class="sub">Sesión: <b>{{ sel?.titulo }}</b></p>
+              <p class="sub">{{ t('hojas.retomar.sesion') }} <b>{{ sel?.titulo }}</b></p>
               <p class="sub mono carp" :title="sel?.carpeta">{{ sel?.carpeta }}</p>
 
               <label v-if="mostrarGrupos" class="field">
-                <span>Destino</span>
+                <span>{{ t('hojas.retomar.destino') }}</span>
                 <select v-model="grupoId" class="sel">
-                  <option value="">Tarjeta nueva</option>
+                  <option value="">{{ t('hojas.retomar.tarjetaNueva') }}</option>
                   <option v-for="g in grupos" :key="g.id" :value="g.id">{{ g.nombre }}</option>
                 </select>
               </label>
 
               <label v-if="!grupoId" class="field">
-                <span>Nombre de la tarjeta</span>
+                <span>{{ t('hojas.retomar.nombreTarjeta') }}</span>
                 <input v-model="nombreTarjeta" maxlength="60" autocomplete="off" spellcheck="false" />
               </label>
 
               <label class="field">
-                <span>Nombre de la pestaña</span>
+                <span>{{ t('hojas.retomar.nombrePestana') }}</span>
                 <input v-model="nombre" maxlength="60" autocomplete="off" spellcheck="false" />
                 <span v-if="errNombre" class="warn">{{ errNombre }}</span>
               </label>
@@ -191,20 +192,20 @@ function onLeave(el: Element, done: () => void) {
 
             <div class="sheet-actions actions">
               <button v-if="paso === 'detalle'" type="submit" class="btn btn-primary" :class="{ spinning: enviando }" :disabled="!listo" :aria-busy="enviando">
-                <span v-if="enviando" class="spin" aria-hidden="true" />{{ enviando ? 'Retomando…' : 'Retomar' }}
+                <span v-if="enviando" class="spin" aria-hidden="true" />{{ enviando ? t('hojas.retomar.retomando') : t('hojas.retomar.retomar') }}
               </button>
-              <button v-if="paso === 'detalle'" type="button" class="btn btn-ghost" :disabled="enviando" @click="volver">Volver</button>
-              <button type="button" class="btn btn-ghost" :disabled="enviando" @click="emit('close')">Cerrar</button>
+              <button v-if="paso === 'detalle'" type="button" class="btn btn-ghost" :disabled="enviando" @click="volver">{{ t('hojas.retomar.volver') }}</button>
+              <button type="button" class="btn btn-ghost" :disabled="enviando" @click="emit('close')">{{ t('comun.cerrar') }}</button>
             </div>
           </div>
         </form>
 
         <div v-else ref="panel" class="sheet-panel rs-panel" role="dialog" aria-modal="true" aria-labelledby="rs-ok">
-          <h2 id="rs-ok" class="sheet-title title">Listo</h2>
-          <p class="sub">La sesión quedó abierta en el tablero.</p>
+          <h2 id="rs-ok" class="sheet-title title">{{ t('hojas.retomar.listo') }}</h2>
+          <p class="sub">{{ t('hojas.retomar.abierta') }}</p>
           <div class="sheet-actions actions">
-            <button type="button" class="btn btn-primary" @click="irAlTablero">Ver en el tablero</button>
-            <button type="button" class="btn btn-ghost" @click="emit('close')">Cerrar</button>
+            <button type="button" class="btn btn-primary" @click="irAlTablero">{{ t('hojas.retomar.verTablero') }}</button>
+            <button type="button" class="btn btn-ghost" @click="emit('close')">{{ t('comun.cerrar') }}</button>
           </div>
         </div>
       </div>
@@ -213,31 +214,31 @@ function onLeave(el: Element, done: () => void) {
 </template>
 
 <style scoped>
-.rs { z-index: 60; }
+.rs { z-index: var(--z-hoja-2); }
 .rs-panel { max-height: 94dvh; touch-action: pan-y; }
 .rs-stagger { gap: 14px; }
 .title { display: flex; align-items: center; gap: 8px; }
 .title :deep(svg) { color: var(--accent); }
 .field { display: grid; gap: 6px; min-width: 0; }
-.field > span { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.field > span { font-size: var(--t-sm); font-weight: 600; color: var(--text-3); }
 input,
-.sel { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--r-12); font: inherit; font-size: 14px; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; }
+.sel { width: 100%; min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--r-12); font: inherit; font-size: var(--t-lg); color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; }
 input:focus,
 .sel:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: min(50dvh, 360px); overflow-y: auto; }
 .fila { width: 100%; text-align: left; display: grid; gap: 4px; padding: 12px; border-radius: var(--r-12); border: 1px solid var(--line); background: var(--surface-2); font: inherit; color: var(--text-2); cursor: pointer; transition: background 0.2s, border-color 0.2s; }
 .fila:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
 .fila-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
-.fila-tit { font-size: 14px; color: var(--text); }
-.fila-ago { font-size: 12px; color: var(--text-4); flex-shrink: 0; }
-.fila-carp { font-size: 11px; color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fila-frase { font-size: 13px; color: var(--text-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.sub { margin: 0; font-size: 13px; color: var(--text-3); }
-.carp { font-size: 12px; }
-.st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-3); }
-.vacío { font-size: 13px; color: var(--text-3); margin: 0; }
-.warn { font-size: 12px; color: var(--st-blocked); }
-.problem { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px; border-radius: var(--r-md); font-size: 13px; color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
+.fila-tit { font-size: var(--t-lg); color: var(--text); }
+.fila-ago { font-size: var(--t-sm); color: var(--text-4); flex-shrink: 0; }
+.fila-carp { font-size: var(--t-xs); color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila-frase { font-size: var(--t-md); color: var(--text-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sub { margin: 0; font-size: var(--t-md); color: var(--text-3); }
+.carp { font-size: var(--t-sm); }
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-md); color: var(--text-3); }
+.vacío { font-size: var(--t-md); color: var(--text-3); margin: 0; }
+.warn { font-size: var(--t-sm); color: var(--st-blocked); }
+.problem { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px; border-radius: var(--r-md); font-size: var(--t-md); color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
 .actions { display: flex; flex-direction: column-reverse; gap: 8px; }
 @media (min-width: 640px) { .actions .btn { flex: 1; } }
 </style>

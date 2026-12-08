@@ -42,8 +42,8 @@ for ref in sorted(set(re.findall(r"fuentes/[\w./-]+\.md", skill))):
 
 origen = leer(os.path.join(base, "ORIGEN.md"))
 dirs = sorted(d for d in os.listdir(fuentes) if os.path.isdir(os.path.join(fuentes, d))) if os.path.isdir(fuentes) else []
-if len(dirs) != 6:
-    fallas.append(f"se esperaban 6 fuentes, hay {len(dirs)}")
+if len(dirs) != 8:
+    fallas.append(f"se esperaban 8 fuentes, hay {len(dirs)}")
 for d in dirs:
     lic = leer(os.path.join(fuentes, d, "LICENSE"))
     if d == "impeccable":

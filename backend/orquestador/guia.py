@@ -26,14 +26,14 @@ PASO_S = 90.0
 
 NO_ARRANCO = "El ayudante no arrancó, probá de nuevo"
 SIN_RESPUESTA = "No me respondió: tocá Hecho, siguiente de nuevo"
-TOPE = "Ya arrancaste muchas guías esta hora, probá en un rato"
-POR_REUNION = "Empezó una reunión: terminé la guía"
-INACTIVA = "La guía se cerró por inactividad: preguntá de nuevo"
+TOPE = "Ya llamaste muchas veces a la Exploradora esta hora, probá en un rato"
+POR_REUNION = "Empezó una reunión: la Exploradora terminó"
+INACTIVA = "La Exploradora se cerró por inactividad: preguntá de nuevo"
 
-REUNION = "Hay una reunión en curso: usá Mostrame del notch"
-OTRA_PC = "La guía está en otra PC"
+REUNION = "Hay una reunión en curso: usá Mostrame del Zumbido"
+OTRA_PC = "La Exploradora está en otra PC"
 MIRANDO = "Todavía estoy mirando"
-SIN_GUIA = "No hay una guía en curso"
+SIN_GUIA = "La Exploradora no está guiando nada"
 SIN_PREGUNTA = "Escribí qué querés hacer"
 
 _CONTROL_RE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f ​‎‏‪-‮⁦-⁩]")

@@ -35,6 +35,8 @@ function stubs(search: string) {
   })
   vi.stubGlobal('navigator', {
     userAgent: 'Mozilla/5.0 (X11; Linux x86_64)',
+    language: 'es-AR',
+    languages: ['es-AR'],
     platform: 'Linux',
     maxTouchPoints: 0,
   })

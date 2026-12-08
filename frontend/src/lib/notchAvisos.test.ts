@@ -14,6 +14,7 @@ import {
   nombreAviso,
   nuevosParaNotch,
   siguienteAviso,
+  toqueAviso,
   type AvisoNotch,
   type KindNotch,
 } from './notchAvisos'
@@ -50,12 +51,19 @@ describe('lib/notchAvisos', () => {
       asks: 'var(--st-working)',
       blocked: 'var(--st-blocked)',
       pestana: 'var(--accent)',
+      mr: 'var(--accent)',
     })
     const aviso = n(1, 'done', 's')
     expect(brilloPillDesdeAviso('ready', 'aviso', aviso)).toBe('var(--st-done)')
     expect(brilloPillDesdeAviso('ready', 'panel', aviso)).toBeNull()
     expect(brilloPillDesdeAviso('login', 'aviso', aviso)).toBeNull()
     expect(brilloPillDesdeAviso('ready', 'aviso', null)).toBeNull()
+  })
+
+  it('nombreAviso con el título que el servidor ya tradujo al inglés', () => {
+    expect(nombreAviso('Colmena finished', 'done')).toBe('Colmena')
+    expect(nombreAviso('API is asking you something', 'asks')).toBe('API')
+    expect(nombreAviso('Logs is waiting for approval', 'blocked')).toBe('Logs')
   })
 
   it('nombreAviso y ETIQUETA_AVISO', () => {
@@ -116,6 +124,24 @@ describe('lib/notchAvisos', () => {
     expect(msRestanteCierreDone(deadline, deadline + 500)).toBe(0)
   })
 
+  it('aviso de MR: título entero, etiqueta MR, no se descarta sin sesión y el toque abre Colmena', () => {
+    expect(nombreAviso('Falló el pipeline', 'mr')).toBe('Falló el pipeline')
+    expect(ETIQUETA_AVISO.mr).toBe('MR')
+    const mr: AvisoNotch = { id: 1, kind: 'mr', titulo: 'Falló el pipeline', cuerpo: 'ps9 !412: Arreglo carrito', session_id: '' }
+    expect(siguienteAviso([mr], new Set()).aviso).toEqual(mr)
+    expect(toqueAviso(mr)).toEqual({ abrir: 'colmena' })
+    expect(toqueAviso({ ...mr, kind: 'asks', session_id: 's1' })).toEqual({ abrir: 'sesion', sid: 's1' })
+    expect(toqueAviso({ ...mr, kind: 'asks' })).toBeNull()
+  })
+
+  it('un te toca de sesión pasa adelante de un MR y lo reemplaza si se está mostrando', () => {
+    const mr: AvisoNotch = { id: 1, kind: 'mr', titulo: 'Falló el pipeline', cuerpo: '', session_id: '' }
+    const asks: AvisoNotch = { id: 2, kind: 'asks', titulo: 't', cuerpo: '', session_id: 's1' }
+    expect(siguienteAviso([mr, asks], new Set(['s1'])).aviso).toEqual(asks)
+    expect(debeReemplazarAvisoActual(mr, [asks], new Set(['s1']))).toEqual(asks)
+    expect(debeReemplazarAvisoActual(mr, [{ ...mr, id: 3 }], new Set(['s1']))).toBeNull()
+  })
+
   it('asks, blocked, done y pestana, y solo lo nuevo', () => {
     const items = [
       aviso(6, 'mr'),
@@ -129,6 +155,7 @@ describe('lib/notchAvisos', () => {
       [3, 'asks'],
       [4, 'done'],
       [5, 'pestana'],
+      [6, 'mr'],
     ])
     expect(maxId(items)).toBe(6)
     expect(maxId([])).toBe(0)

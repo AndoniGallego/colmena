@@ -79,3 +79,11 @@ def _sin_espacios_vacios_de_ayudantes(snap: dict) -> dict:
     if not vacios:
         return snap
     return {**snap, "workspaces": [w for w in snap["workspaces"] if w.get("workspace_id") not in vacios]}
+
+
+def espacio_de_ayudante(nombre: Optional[str], cwds: Iterable, es_interna: Optional[EsInterna]) -> bool:
+    """Espacio que no es del usuario: un Guía/Copiloto vacío o con todos sus panes internos."""
+    cwds = list(cwds)
+    if not cwds:
+        return nombre in NOMBRES_AYUDANTES
+    return es_interna is not None and all(es_interna(c) for c in cwds)

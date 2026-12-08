@@ -135,7 +135,7 @@
   </head>
   <body>
     <form id="form">
-      <label for="host">Dirección de la notebook</label>
+      <label for="host" data-i18n="nb.host">Dirección de la notebook</label>
       <input
         id="host"
         name="host"
@@ -144,19 +144,21 @@
         autocomplete="off"
         required
       />
-      <label for="usuario">Usuario</label>
+      <label for="usuario" data-i18n="nb.usuario">Usuario</label>
       <input
         id="usuario"
         name="usuario"
         type="text"
         placeholder="usuario"
+        data-i18n-ph="nb.usuario_ph"
         autocomplete="username"
         required
       />
-      <p class="hint">En la red de casa. Ejemplo: 192.168.1.50 y usuario.</p>
-      <button type="submit">Guardar</button>
+      <p class="hint" data-i18n="nb.hint">En la red de casa. Ejemplo: 192.168.1.50 y usuario.</p>
+      <button type="submit" data-i18n="comun.guardar">Guardar</button>
     </form>
     <div id="error" role="alert"></div>
+    <script src="i18n.js"></script>
     <script>
       const form = document.getElementById('form');
       const error = document.getElementById('error');

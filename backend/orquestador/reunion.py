@@ -456,14 +456,14 @@ class ReunionStore:
         if lin.tipo == "mostrar":
             raise ReunionError(409, "Volvé a tocar Mostrame.")
         if lin.tipo == "clave":
-            raise ReunionError(409, "Un punto clave no se le pregunta al Copiloto.")
+            raise ReunionError(409, "Un punto clave no se le pregunta al Zumbido.")
         estado = (lin.respuesta or {}).get("estado")
         if estado in ("buscando", "en_cola", "lista"):
             return estado
         if r.estado in TERMINADAS - {"llena"}:
             raise ReunionError(409, "La reunión ya terminó.")
         if not r.copiloto_pane:
-            raise ReunionError(409, "El Copiloto no está listo.")
+            raise ReunionError(409, "El Zumbido no está listo.")
         if r.en_curso is None:
             return await self._enviar(r, lin)
         if len(r.cola) >= COLA_PREGUNTAS_MAX:
@@ -484,7 +484,7 @@ class ReunionStore:
         if lin.descartada:
             return "descartada"
         if r.en_curso == lin.id or (lin.respuesta or {}).get("estado") == "buscando":
-            raise ReunionError(409, "El Copiloto está buscando esa línea. Esperá que termine para descartarla.")
+            raise ReunionError(409, "El Zumbido está buscando esa línea. Esperá que termine para descartarla.")
         if lin.id in r.cola:
             r.cola.remove(lin.id)
         lin.descartada = True
@@ -533,7 +533,7 @@ class ReunionStore:
         contenido = f"Dicho en la reunión de las {hora} (sin verificar): {lin.texto}"
         respuesta = (lin.respuesta or {}).get("texto") if (lin.respuesta or {}).get("estado") == "lista" else ""
         if respuesta:
-            contenido += f"\nRespuesta del Copiloto (sin verificar): {respuesta}"
+            contenido += f"\nRespuesta del Zumbido (sin verificar): {respuesta}"
         titulo = f"Reunión {hora}: {lin.texto[:60]}"
         try:
             await asyncio.to_thread(self._guardar_memoria, titulo, contenido)
@@ -571,9 +571,9 @@ class ReunionStore:
         if r.estado in TERMINADAS - {"llena"}:
             raise ReunionError(409, "La reunión ya terminó.")
         if not r.copiloto_pane:
-            raise ReunionError(409, "El Copiloto no está listo.")
+            raise ReunionError(409, "El Zumbido no está listo.")
         if r.en_curso is not None or r.cola:
-            raise ReunionError(409, "El Copiloto está ocupado.")
+            raise ReunionError(409, "El Zumbido está ocupado.")
         texto = _limpio(pregunta if isinstance(pregunta, str) else "")[:PREGUNTA_MOSTRAR_MAX]
         charla = r.tandas[-1][1][:400] if r.tandas else ""
         if not texto and not charla.strip():
@@ -620,7 +620,7 @@ class ReunionStore:
         if not tramo.strip():
             raise ReunionError(422, "Todavía no hay charla.")
         if not r.copiloto_pane:
-            raise ReunionError(409, "El Copiloto no está listo.")
+            raise ReunionError(409, "El Zumbido no está listo.")
         if len(r.lineas) >= LINEAS_MAX:
             raise ReunionError(429, "Hay demasiadas líneas en la reunión.")
         if r.en_curso is not None and len(r.cola) >= COLA_PREGUNTAS_MAX:
@@ -716,15 +716,19 @@ class ReunionStore:
         return {"v": 1, "reunion": r.id, "inicio": r.inicio, "fin": fin, "duracion_s": max(0, int(fin - r.inicio)),
                 "repos": list(r.repos), "tema": r.tema, "motivo": motivo, "titulo": resumen["titulo"],
                 "resumen": resumen["resumen"], "pendientes": resumen["pendientes"], "tocadas": self._tocadas(r),
-                "lineas": len(r.lineas), "charla_chars": r.chars, "recortada": recortada}
+                "lineas": len(r.lineas), "charla_chars": r.chars, "recortada": recortada,
+                **({"nota": resumen["nota"]} if resumen.get("nota") else {})}
 
     @staticmethod
     def _resumen_valido(res: object) -> dict:
         if not isinstance(res, dict) or not isinstance(res.get("titulo"), str):
             return dict(SIN_RESUMEN)
         lista = lambda v: [x for x in (v if isinstance(v, list) else []) if isinstance(x, str)][:8]  # noqa: E731
-        return {"titulo": res["titulo"] or SIN_RESUMEN["titulo"], "resumen": lista(res.get("resumen")),
-                "pendientes": lista(res.get("pendientes"))}
+        out = {"titulo": res["titulo"] or SIN_RESUMEN["titulo"], "resumen": lista(res.get("resumen")),
+               "pendientes": lista(res.get("pendientes"))}
+        if isinstance(res.get("nota"), str) and res["nota"]:
+            out["nota"] = res["nota"]
+        return out
 
     async def terminar(self, rid: str, motivo: str = "terminada") -> Optional[str]:
         r = self._get(rid)

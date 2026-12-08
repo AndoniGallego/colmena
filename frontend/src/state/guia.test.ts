@@ -86,7 +86,7 @@ describe('textoCajita', () => {
     expect(g.textoCajita(con({ estado: 'no_encontrado', texto: 'No lo veo en pantalla' }))).toBe('No lo veo en pantalla')
     expect(g.textoCajita(con({ estado: 'error', texto: 'El ayudante no arrancó, probá de nuevo' }))).toBe('El ayudante no arrancó, probá de nuevo')
     expect(g.textoCajita(con({ estado: 'terminado' }))).toBe('Terminado')
-    expect(g.textoCajita(con({ estado: 'reunion' }))).toBe('Hay una reunión en curso: usá Mostrame del notch')
+    expect(g.textoCajita(con({ estado: 'reunion' }))).toBe('Hay una reunión en curso: usá Mostrame del Zumbido')
   })
 })
 

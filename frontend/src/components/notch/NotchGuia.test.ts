@@ -141,19 +141,19 @@ describe('NotchGuia', () => {
     expect(w.findAll('[role=status]')).toHaveLength(1)
   })
 
-  it('en reposo el punto no late y la barra dice Guía', () => {
+  it('en reposo el punto no late y la barra dice Exploradora', () => {
     poner({ estado: 'vacia' })
     const w = mount(NotchGuia)
     expect(w.get('.campo').classes()).not.toContain('mirando')
     expect(w.get('.punto').classes()).not.toContain('late')
-    expect(w.get('.cabeza .titulo').text()).toBe('Guía')
+    expect(w.get('.cabeza .titulo').text()).toBe('Exploradora')
     expect(w.get('input').attributes('placeholder')).toBe('¿Qué querés hacer?')
   })
 
-  it('con un paso la barra muestra Guía · Paso n/total', () => {
+  it('con un paso la barra muestra Exploradora · Paso n/total', () => {
     poner({ estado: 'paso', guia: 1, paso: 2, total: 5, texto: 'Tocá Configuración' })
     const w = mount(NotchGuia)
-    expect(w.get('.cabeza .titulo').text().replace(/\s+/g, ' ')).toBe('Guía · Paso 2/5')
+    expect(w.get('.cabeza .titulo').text().replace(/\s+/g, ' ')).toBe('Exploradora · Paso 2/5')
     expect(w.get('.cabeza .num').text()).toBe('2/5')
     expect(w.get('.estado .cuerpo').text()).toBe('Tocá Configuración')
     expect(w.get('.punto').classes()).not.toContain('late')
@@ -204,7 +204,7 @@ describe('NotchGuia', () => {
   it('con reunión muestra el aviso y deshabilita el campo', () => {
     poner({ estado: 'reunion' })
     const w = mount(NotchGuia)
-    expect(w.get('[role=status]').text()).toBe('Hay una reunión en curso: usá Mostrame del notch')
+    expect(w.get('[role=status]').text()).toBe('Hay una reunión en curso: usá Mostrame del Zumbido')
     expect(w.get('input').attributes('disabled')).toBeDefined()
     expect(botones(w)).toEqual([])
   })

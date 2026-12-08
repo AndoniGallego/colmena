@@ -30,7 +30,7 @@ import TareasView from './TareasView.vue'
 
 const ID = 'a'.repeat(32)
 const prog = (o: object = {}) => ({ id: ID, nombre: 'Revisar MRs', repo: '/r/a', pedido: 'p', agente: 'claude', modelo: '', cuando: { tipo: 'diaria', hora: '09:00' }, pausada: true, proxima: null, ...o })
-const datos = (o: object = {}) => ({ habilitado: false, programas: [prog()], cursor_disponible: true, ...o })
+const datos = (o: object = {}) => ({ habilitado: false, programas: [prog()], cursor_disponible: true, obreras_disponibles: { cursor: true }, ...o })
 
 beforeEach(() => {
   Object.values(m).forEach((f) => typeof f === 'function' && 'mockClear' in f && (f as ReturnType<typeof vi.fn>).mockClear())
@@ -180,22 +180,36 @@ describe('TareasView', () => {
   })
 
   it('avisa si hay tareas de Cursor y Cursor no está', () => {
-    m.tareas.data = datos({ cursor_disponible: false, programas: [prog({ agente: 'cursor' })] })
+    m.tareas.data = datos({ obreras_disponibles: { cursor: false }, programas: [prog({ agente: 'cursor' })] })
     const w = mount(TareasView)
     expect(w.find('[data-test="sin-cursor"]').exists()).toBe(true)
+  })
+
+  it('avisa con el nombre de la Obrera elegida si no está disponible', () => {
+    m.tareas.data = datos({ obreras_disponibles: { cursor: true, codex: false }, programas: [prog({ agente: 'codex' })] })
+    const w = mount(TareasView)
+    expect(w.find('[data-test="sin-cursor"]').text()).toContain('Obrera Codex')
+    expect(w.text()).toContain('Obrera Codex')
+  })
+
+  it('el aviso va en singular con una Obrera y en plural con varias', () => {
+    m.tareas.data = datos({ obreras_disponibles: { cursor: false, codex: false }, programas: [prog({ agente: 'codex' }), prog({ id: 'b'.repeat(32), agente: 'cursor' })] })
+    expect(mount(TareasView).find('[data-test="sin-cursor"]').text()).toMatch(/Obrera Codex, Obrera Cursor no están disponibles/)
+    m.tareas.data = datos({ obreras_disponibles: { cursor: true, codex: false }, programas: [prog({ agente: 'codex' })] })
+    expect(mount(TareasView).find('[data-test="sin-cursor"]').text()).toMatch(/Obrera Codex no está disponible/)
   })
 
   it('con Cursor disponible monta los trabajadores de Cursor', () => {
     m.tareas.data = datos()
     expect(mount(TareasView).find('.trab').exists()).toBe(true)
-    m.tareas.data = datos({ cursor_disponible: false })
+    m.tareas.data = datos({ obreras_disponibles: { cursor: false } })
     expect(mount(TareasView).find('.trab').exists()).toBe(false)
   })
 
   it('el título de los trabajadores de Cursor aparece una sola vez', () => {
     m.tareas.data = datos()
     const txt = mount(TareasView).text()
-    expect(txt.match(/Trabajadores (de )?Cursor/g)).toHaveLength(1)
+    expect(txt.match(/Obreras de fondo/g)).toHaveLength(1)
   })
 
   it('vacío: dice que no hay tareas', () => {

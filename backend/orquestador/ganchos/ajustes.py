@@ -20,6 +20,16 @@ def permisos_desde_app(cfg: Config) -> bool:
     return permisos.get("desde_app") is True
 
 
+def desde_app_efectivo(cfg: Config, valor_estado: bool | None) -> bool:
+    if valor_estado is not None:
+        return valor_estado
+    return permisos_desde_app(cfg)
+
+
+def origen_desde_app(valor_estado: bool | None) -> str:
+    return "config" if valor_estado is None else "app"
+
+
 def permisos_espera(cfg: Config) -> int:
     permisos = cfg.permisos if isinstance(cfg.permisos, dict) else {}
     valor = permisos.get("espera", 120)

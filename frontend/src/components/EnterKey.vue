@@ -58,9 +58,9 @@ function fire() {
     gsap
       .timeline()
       .to(b, { '--kick': '3px', duration: 0.07, ease: 'power2.out' })
-      .to(b, { '--kick': '0px', duration: 0.6, ease: 'elastic.out(1.2, 0.35)' })
+      .to(b, { '--kick': '0px', duration: 0.6, ease: 'orq.spring' })
       .to(g, { x: 12, opacity: 0, duration: 0.14, ease: 'power2.in' }, 0)
-      .fromTo(g, { x: -12, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: 'back.out(2)' }, 0.16),
+      .fromTo(g, { x: -12, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: 'orq.spring' }, 0.16),
   )
 }
 
@@ -77,11 +77,11 @@ watch(
       gsap
         .timeline()
         .to(b, { '--kick': '2px', duration: 0.09, ease: 'power2.out' })
-        .to(b, { '--kick': '0px', duration: 0.55, ease: 'elastic.out(1.1, 0.4)' })
+        .to(b, { '--kick': '0px', duration: 0.55, ease: 'orq.spring' })
         .fromTo(
           g,
           { scale: 0.3, rotation: toStop ? -90 : 90, opacity: 0, svgOrigin: '0 0' },
-          { scale: 1, rotation: 0, opacity: 1, duration: 0.42, ease: 'back.out(2.2)', svgOrigin: '0 0' },
+          { scale: 1, rotation: 0, opacity: 1, duration: 0.42, ease: 'orq.spring', svgOrigin: '0 0' },
           0.04,
         ),
     )
@@ -137,8 +137,8 @@ defineExpose({ fire })
   --r: 10px;
   --depth: 3px;
   --bevel: 3px;
-  --face: var(--accent);
-  --ink: var(--accent-ink);
+  --face: var(--accent-fill);
+  --ink: var(--accent-fill-ink);
   position: relative;
   flex: none;
   align-self: stretch;

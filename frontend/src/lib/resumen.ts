@@ -1,5 +1,5 @@
 import type { Propuesta, ResumenSemanal, Seguimiento } from '../api/types'
-import { plural } from './formato'
+import { t } from '../i18n'
 
 const obj = (v: unknown): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {})
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -84,14 +84,14 @@ export function seccionesDe(r: ResumenSemanal): SeccionResumen[] {
   const desconexiones = num(s.app?.desconexiones) ?? 0
   const seguidas = (r.propuestas?.seguimiento ?? []).length
   return [
-    { clave: 'errores', titulo: 'Errores', numero: errores, frase: errores ? `veces se repitieron los errores más comunes (${plural(top.length, 'distinto', 'distintos')})` : 'No hubo errores repetidos' },
-    { clave: 'pedidos', titulo: 'Pedidos', numero: pedidos, frase: pedidos ? 'pedidos de Claude que pasaron por la app' : 'No hubo pedidos' },
-    { clave: 'respuesta', titulo: 'Respuesta', numero: sinRespuesta, frase: sinRespuesta ? 'avisos que quedaron sin respuesta' : 'Todos los avisos tuvieron respuesta' },
-    { clave: 'trabas', titulo: 'Trabas', numero: trabas, frase: trabas ? 'veces que una sesión quedó trabada' : 'No hubo trabas' },
-    { clave: 'comandos', titulo: 'Comandos', numero: corridos, frase: `comandos corridos; ${plural(fallaron, 'falló', 'fallaron')} y ${plural(noCorridos, 'se rechazó', 'se rechazaron')}` },
-    { clave: 'cierres', titulo: 'Cierres', numero: frenados, frase: frenados ? `cierres frenados${pct === undefined ? '' : `; se resolvió el ${pct}%`}` : 'No se frenó ningún cierre' },
-    { clave: 'app', titulo: 'App', numero: appErrores, frase: `errores de la app; ${plural(tuneles, 'túnel fallido', 'túneles fallidos')} y ${plural(desconexiones, 'desconexión', 'desconexiones')}` },
-    { clave: 'seguimiento', titulo: 'Seguimiento', numero: seguidas, frase: seguidas ? 'propuestas que estás siguiendo' : 'Nada en seguimiento' },
+    { clave: 'errores', titulo: t('tarjetas.resumen.sec.errores.titulo'), numero: errores, frase: errores ? t('tarjetas.resumen.sec.errores.frase', { distintos: t('tarjetas.resumen.distintos', top.length) }) : t('tarjetas.resumen.sec.errores.vacia') },
+    { clave: 'pedidos', titulo: t('tarjetas.resumen.sec.pedidos.titulo'), numero: pedidos, frase: pedidos ? t('tarjetas.resumen.sec.pedidos.frase') : t('tarjetas.resumen.sec.pedidos.vacia') },
+    { clave: 'respuesta', titulo: t('tarjetas.resumen.sec.respuesta.titulo'), numero: sinRespuesta, frase: sinRespuesta ? t('tarjetas.resumen.sec.respuesta.frase') : t('tarjetas.resumen.sec.respuesta.vacia') },
+    { clave: 'trabas', titulo: t('tarjetas.resumen.sec.trabas.titulo'), numero: trabas, frase: trabas ? t('tarjetas.resumen.sec.trabas.frase') : t('tarjetas.resumen.sec.trabas.vacia') },
+    { clave: 'comandos', titulo: t('tarjetas.resumen.sec.comandos.titulo'), numero: corridos, frase: t('tarjetas.resumen.sec.comandos.frase', { fallaron: t('tarjetas.resumen.fallaron', fallaron), rechazados: t('tarjetas.resumen.rechazados', noCorridos) }) },
+    { clave: 'cierres', titulo: t('tarjetas.resumen.sec.cierres.titulo'), numero: frenados, frase: frenados ? (pct === undefined ? t('tarjetas.resumen.sec.cierres.frase') : t('tarjetas.resumen.sec.cierres.frasePct', { pct })) : t('tarjetas.resumen.sec.cierres.vacia') },
+    { clave: 'app', titulo: t('tarjetas.resumen.sec.app.titulo'), numero: appErrores, frase: t('tarjetas.resumen.sec.app.frase', { tuneles: t('tarjetas.resumen.tuneles', tuneles), desconexiones: t('tarjetas.resumen.desconexiones', desconexiones) }) },
+    { clave: 'seguimiento', titulo: t('tarjetas.resumen.sec.seguimiento.titulo'), numero: seguidas, frase: seguidas ? t('tarjetas.resumen.sec.seguimiento.frase') : t('tarjetas.resumen.sec.seguimiento.vacia') },
   ]
 }
 
@@ -106,9 +106,9 @@ const seg = (s: unknown): string => {
   return n < 60 ? `${Math.round(n)} s` : `${Math.round(n / 60)} min`
 }
 
-const ESTADOS: Record<string, string> = { rechazado: 'Rechazados', vencido: 'Vencidos', descartado: 'Descartados' }
-const CANALES: Record<string, string> = { en_app: 'en la app', celu: 'en el celu' }
-const AVISOS: Record<string, string> = { asks: 'Preguntas', blocked: 'Frenos' }
+const ESTADOS = ['rechazado', 'vencido', 'descartado']
+const CANALES = ['en_app', 'celu']
+const AVISOS = ['asks', 'blocked']
 
 const cuentas = (v: unknown, etiqueta: (k: string) => string): LineaDetalle[] =>
   Object.entries(obj(v)).map(([k, n]) => ({ etiqueta: etiqueta(k), valor: String(num(n) ?? 0) }))
@@ -119,56 +119,56 @@ export function detalleDe(clave: string, resumen: Record<string, any>): LineaDet
   switch (clave) {
     case 'pedidos': {
       const p = obj(s.pedidos)
-      const lineas = cuentas(p.por_tipo, (k) => `Pedidos de ${k}`)
+      const lineas = cuentas(p.por_tipo, (k) => t('tarjetas.resumen.det.pedidosDe', { k }))
       for (const [estado, motivos] of Object.entries(obj(p.por_motivo))) {
         for (const [motivo, n] of Object.entries(obj(motivos))) {
-          lineas.push({ etiqueta: `${ESTADOS[estado] ?? estado} (${motivo})`, valor: String(num(n) ?? 0) })
+          lineas.push({ etiqueta: `${ESTADOS.includes(estado) ? t(`tarjetas.resumen.det.estado.${estado}`) : estado} (${motivo})`, valor: String(num(n) ?? 0) })
         }
       }
-      if (num(p.mediana_s) !== undefined) lineas.push({ etiqueta: 'Tiempo típico', valor: seg(p.mediana_s) })
+      if (num(p.mediana_s) !== undefined) lineas.push({ etiqueta: t('tarjetas.resumen.det.tiempoTipico'), valor: seg(p.mediana_s) })
       return lineas
     }
     case 'respuesta': {
       const r = obj(s.respuesta)
       const lineas: LineaDetalle[] = []
-      for (const [aviso, nombre] of Object.entries(AVISOS)) {
-        for (const [canal, donde] of Object.entries(CANALES)) {
+      for (const aviso of AVISOS) {
+        for (const canal of CANALES) {
           const g = obj(obj(r[aviso])[canal])
           if (!num(g.n)) continue
-          lineas.push({ etiqueta: `${nombre} ${donde}`, valor: `mediana ${seg(g.mediana_s)}, 9 de cada 10 en ${seg(g.p90_s)} (${g.n})` })
+          lineas.push({ etiqueta: t('tarjetas.resumen.det.avisoCanal', { aviso: t(`tarjetas.resumen.det.aviso.${aviso}`), donde: t(`tarjetas.resumen.det.canal.${canal}`) }), valor: t('tarjetas.resumen.det.medianaP90', { mediana: seg(g.mediana_s), p90: seg(g.p90_s), n: g.n }) })
         }
       }
-      lineas.push({ etiqueta: 'Sin respuesta', valor: String(num(r.sin_respuesta) ?? 0) })
+      lineas.push({ etiqueta: t('tarjetas.resumen.det.sinRespuesta'), valor: String(num(r.sin_respuesta) ?? 0) })
       return lineas
     }
     case 'trabas': {
-      const t = obj(s.trabas)
-      const lineas = cuentas(t.por_tipo, (k) => `Trabas de ${k}`)
-      if (num(t.mediana_s) !== undefined) lineas.push({ etiqueta: 'Duración típica', valor: seg(t.mediana_s) })
-      return [...lineas, ...cuentas(t.por_fin, (k) => `Terminaron: ${k}`)]
+      const tr = obj(s.trabas)
+      const lineas = cuentas(tr.por_tipo, (k) => t('tarjetas.resumen.det.trabasDe', { k }))
+      if (num(tr.mediana_s) !== undefined) lineas.push({ etiqueta: t('tarjetas.resumen.det.duracionTipica'), valor: seg(tr.mediana_s) })
+      return [...lineas, ...cuentas(tr.por_fin, (k) => t('tarjetas.resumen.det.terminaron', { k }))]
     }
     case 'comandos': {
       const c = obj(s.comandos)
       return [
-        { etiqueta: 'Corridos', valor: String(num(c.corridos) ?? 0) },
-        ...cuentas(c.fallos, (k) => `Fallaron con código ${k}`),
-        { etiqueta: 'Rechazados', valor: String(num(c.no) ?? 0) },
+        { etiqueta: t('tarjetas.resumen.det.corridos'), valor: String(num(c.corridos) ?? 0) },
+        ...cuentas(c.fallos, (k) => t('tarjetas.resumen.det.fallaronCodigo', { k })),
+        { etiqueta: t('tarjetas.resumen.det.rechazados'), valor: String(num(c.no) ?? 0) },
       ]
     }
     case 'cierres': {
       const c = obj(s.cierres)
       const pct = num(c.resueltos_pct)
       return [
-        { etiqueta: 'Frenados', valor: String(num(c.frenados) ?? 0) },
-        ...(pct === undefined ? [] : [{ etiqueta: 'Resueltos', valor: `${pct}%` }]),
+        { etiqueta: t('tarjetas.resumen.det.frenados'), valor: String(num(c.frenados) ?? 0) },
+        ...(pct === undefined ? [] : [{ etiqueta: t('tarjetas.resumen.det.resueltos'), valor: `${pct}%` }]),
       ]
     }
     case 'app': {
       const a = obj(s.app)
       return [
-        ...cuentas(a.errores, (k) => `Errores ${k}`),
-        { etiqueta: 'Túneles fallidos', valor: String(num(a.tuneles_fallidos) ?? 0) },
-        { etiqueta: 'Desconexiones', valor: String(num(a.desconexiones) ?? 0) },
+        ...cuentas(a.errores, (k) => t('tarjetas.resumen.det.erroresK', { k })),
+        { etiqueta: t('tarjetas.resumen.det.tuneles'), valor: String(num(a.tuneles_fallidos) ?? 0) },
+        { etiqueta: t('tarjetas.resumen.det.desconexiones'), valor: String(num(a.desconexiones) ?? 0) },
       ]
     }
     default:

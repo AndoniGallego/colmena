@@ -1,4 +1,5 @@
-import type { CopiaCierre, Agent, AgentCtx, CtxCompact, CloseBlocker, ClosePane, ClosePreview, CloseResult, Guardado, GuardadoPane, GuardadoTarget, CloseSession, AgentStatus, CtxLevel, StatusLine, Board, ChatMessage, Digest, DigestTurn, Subagente, SubagenteEstado, TranscriptItem, TranscriptPage, Upload, VozEstado, VozResultado, LibItem, LibKind, LibListing, LibSession, Terminal, TerminalEstado, TerminalSalida, TerminalConfig, TerminalPreview, RepetirPrep, TerminalAuditoria, LimpiezaCandidatos, LimpiezaItem, LimpiezaPreviewItem, LimpiezaRazon, Aviso, AvisoKindBase, AvisosPage, Consumo, MemoriaCita, MemoriaEstado, PasoMemoria, ReporteFila, PedidoPestana, PedidoPestanaEstado, PedidoPestanaTab, PedidoPestanaCierre, ObjetivoCierre, VistaCierrePedido } from './types'
+import { IAS } from '../lib/ias'
+import type { PermisosAjustes, CopiaCierre, Agent, AgentCtx, CtxCompact, CloseBlocker, ClosePane, ClosePreview, CloseResult, Guardado, GuardadoPane, GuardadoTarget, CloseSession, AgentStatus, CtxLevel, StatusLine, Board, ChatMessage, Digest, DigestTurn, Subagente, SubagenteEstado, TranscriptItem, TranscriptPage, Upload, VideoEstado, VozEstado, VozResultado, LibItem, LibKind, LibListing, LibSession, Terminal, TerminalEstado, TerminalSalida, TerminalConfig, TerminalPreview, RepetirPrep, TerminalAuditoria, LimpiezaCandidatos, LimpiezaItem, LimpiezaPreviewItem, LimpiezaRazon, Aviso, AvisoKindBase, AvisosPage, Consumo, MemoriaCita, MemoriaEstado, PasoMemoria, ReporteFila, PedidoPestana, PedidoPestanaEstado, PedidoResuelto, PedidoPestanaTab, PedidoPestanaCierre, ObjetivoCierre, VistaCierrePedido } from './types'
 import { toEstado } from '../lib/estado'
 import { normalizeTraba } from '../lib/trabas'
 import { MAX_FILES, isUploadId } from '../lib/attachments'
@@ -133,6 +134,8 @@ function normalizeFondo(raw: unknown): Agent['fondo'] {
   return out
 }
 
+const subagentesN = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v) : 0)
+
 function normalizeAgent(a: any): Agent {
   return {
     pane_id: str(a?.pane_id),
@@ -140,6 +143,7 @@ function normalizeAgent(a: any): Agent {
     status: asStatus(a?.status),
     session_id: a?.session_id ? String(a.session_id) : null,
     ...(a?.cwd ? { cwd: str(a.cwd).slice(0, 1024) } : {}),
+    ...(typeof a?.modo === 'string' ? { modo: a.modo } : {}),
     title: str(a?.title),
     doing: str(a?.doing),
     pending: str(a?.pending),
@@ -151,9 +155,19 @@ function normalizeAgent(a: any): Agent {
     last_activity: a?.last_activity ? String(a.last_activity) : null,
     fondo: normalizeFondo(a?.fondo),
     traba: normalizeTraba(a?.traba),
+    ...(subagentesN(a?.subagentes_trabajando) > 0 ? { subagentes_trabajando: subagentesN(a?.subagentes_trabajando) } : {}),
+    ...(normalizeOrigen(a?.origen) ? { origen: normalizeOrigen(a?.origen) } : {}),
     ctx: normalizeCtx(a?.ctx),
     uso: normalizeUsoHoy(a?.uso),
   }
+}
+
+function normalizeOrigen(raw: any): Agent['origen'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const session_id = typeof raw.session_id === 'string' && raw.session_id ? raw.session_id : undefined
+  const pane_id = typeof raw.pane_id === 'string' && raw.pane_id ? raw.pane_id : undefined
+  if (!session_id && !pane_id) return undefined
+  return { ...(session_id ? { session_id } : {}), ...(pane_id ? { pane_id } : {}) }
 }
 
 function normalizeUsoHoy(raw: any): Agent['uso'] {
@@ -352,8 +366,14 @@ export function normalizeTranscript(raw: any): TranscriptPage {
 }
 
 export function normalizeUpload(raw: any): Upload {
-  const kind = raw?.kind === 'image' || raw?.kind === 'pdf' ? raw.kind : 'text'
+  const kind = raw?.kind === 'image' || raw?.kind === 'pdf' || raw?.kind === 'video' ? raw.kind : 'text'
   return { id: str(raw?.id), name: str(raw?.name), size: Number(raw?.size) || 0, kind }
+}
+
+export function normalizeVideoEstado(raw: any): VideoEstado {
+  const estado = raw?.estado === 'listo' || raw?.estado === 'error' ? raw.estado : 'preparando'
+  const progreso = Math.min(1, Math.max(0, Number(raw?.progreso) || 0))
+  return estado === 'error' ? { estado, progreso, error: str(raw?.error) } : { estado, progreso }
 }
 
 export function normalizeVozEstado(raw: any): VozEstado {
@@ -442,6 +462,7 @@ export function normalizeLimpiezaPreview(raw: any): LimpiezaPreviewItem[] {
       target_id: x.target_id,
       preview: x.preview ? normalizeClosePreview(x.preview) : null,
       error: str(x.error),
+      ...(typeof x.error_original === 'string' ? { errorOriginal: x.error_original } : {}),
       bloqueantes: normalizeBlockers(x.bloqueantes),
     }))
 }
@@ -597,7 +618,12 @@ const MODELO_CURSOR_RE = /^[A-Za-z0-9._\-[\]=,]{1,80}$/
 function pedidoCursor(out: PedidoPestana, p: any): PedidoPestana | null {
   if (!out.mensaje.trim() || !out.nombre?.trim() || !out.carpeta.trim()) return null
   const modelo = p.cursor?.modelo
-  const cursor: { modelo?: string } = {}
+  const cursor: NonNullable<PedidoPestana['cursor']> = {}
+  const ia = p.cursor?.ia
+  if (ia !== undefined && ia !== null && ia !== '') {
+    if (IAS.includes(ia)) cursor.ia = ia
+    else cursor.iaDesconocida = String(ia).slice(0, 40)
+  }
   if (modelo !== undefined && modelo !== null && modelo !== '') {
     if (typeof modelo !== 'string' || !MODELO_CURSOR_RE.test(modelo) || modelo.startsWith('-')) return null
     cursor.modelo = modelo
@@ -674,31 +700,15 @@ function pedidoMcp(out: PedidoPestana, p: any): PedidoPestana | null {
   }
 }
 
-function entero(v: unknown): number {
-  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0
-}
-
-/** Ficha del pipeline fallido: sin MR, job o sesión no hay qué mandar. */
-function pedidoMrError(out: PedidoPestana, raw: any): PedidoPestana | null {
-  const e = raw && typeof raw === 'object' ? raw : null
-  const job = e?.job && typeof e.job === 'object' ? e.job : null
-  const pid = entero(e?.project_id)
-  const iid = entero(e?.iid)
-  const jid = entero(job?.id)
-  const sid = str(e?.session_id)
-  if (!e || !pid || !iid || !jid || !sid) return null
-  const url = (u: unknown) => (/^https:\/\//.test(str(u)) ? str(u).slice(0, 500) : '')
-  const { pestanas: _p, tarjeta: _t, ...base } = out
+function pedidoMrSesion(out: PedidoPestana, raw: any): PedidoPestana | null {
+  const ref = str(raw?.ref)
+  const rama = str(raw?.rama)
+  if (!/^\d+:\d+$/.test(ref) || !rama) return null
   return {
-    ...base,
-    accion: 'mr_error',
-    mr_error: {
-      ref: `${pid}:${iid}`, project_id: pid, iid, titulo: str(e.titulo).slice(0, 300),
-      repo_corto: str(e.repo_corto).slice(0, 120), url: url(e.url), pipeline_id: entero(e.pipeline_id),
-      job: { id: jid, nombre: str(job.nombre).slice(0, 120), etapa: str(job.etapa).slice(0, 80), url: url(job.url) },
-      mas: entero(e.mas), log: str(e.log).slice(0, 2000), session_id: sid.slice(0, 64),
-      pane_id: str(e.pane_id).slice(0, 64), nombre_sesion: str(e.nombre_sesion).slice(0, 120) || 'la sesión',
-      auto: e.auto === true,
+    ...out,
+    accion: 'mr_sesion',
+    mr_sesion: {
+      ref, rama: rama.slice(0, 200), repo: str(raw.repo).slice(0, 1024), repo_corto: str(raw.repo_corto).slice(0, 120),
     },
   }
 }
@@ -713,8 +723,8 @@ export function normalizePedidosPestana(raw: unknown): PedidoPestana[] {
       const vence = Number(p.vence)
       const pane = str(p?.origen?.pane_id)
       const nombre = str(p?.origen?.nombre)
-      // El de pipeline fallido lo arma Colmena: no tiene pane de origen.
-      const sinPane = p.accion === 'mr_error'
+      // El de MR lo arma Colmena: no tiene pane de origen.
+      const sinPane = p.accion === 'mr_sesion'
       if (!id || !Number.isFinite(ts) || !Number.isFinite(vence) || (!pane && !sinPane) || !nombre) return null
       const out: PedidoPestana = {
         id,
@@ -755,7 +765,7 @@ export function normalizePedidosPestana(raw: unknown): PedidoPestana[] {
       }
       if (p.colmena === true) out.colmena = true
       if (p.accion === 'mensaje' || p.accion === 'programada' || p.accion === 'tarea') return pedidoMcp(out, p)
-      if (p.accion === 'mr_error') return pedidoMrError(out, p.mr_error)
+      if (p.accion === 'mr_sesion') return pedidoMrSesion(out, p.mr_sesion)
       if (p.accion === 'cursor') return pedidoCursor(out, p)
       if (p.accion === 'cerrar' && p.cierre !== undefined) {
         const cierre = pedidoCierre(p.cierre)
@@ -808,4 +818,35 @@ export function normalizeSubagentes(raw: any): Subagente[] {
       paso: str(r.paso),
       tokens: Number.isFinite(Number(r.tokens)) && r.tokens != null ? Number(r.tokens) : null,
     }))
+}
+
+export function normalizePermisosAjustes(raw: any): PermisosAjustes {
+  const espera = raw?.espera
+  return {
+    desde_app: raw?.desde_app === true,
+    origen: raw?.origen === 'app' ? 'app' : 'config',
+    espera: typeof espera === 'number' && Number.isFinite(espera) && espera >= 0 ? Math.floor(espera) : 0,
+  }
+}
+
+export function normalizePedidosResueltos(raw: unknown): PedidoResuelto[] {
+  if (!Array.isArray(raw)) return []
+  const out: PedidoResuelto[] = []
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue
+    const o = r as Record<string, unknown>
+    const origen = (o.origen && typeof o.origen === 'object' ? o.origen : {}) as Record<string, unknown>
+    if (!str(o.id) || (o.estado !== 'lanzada' && o.estado !== 'rechazada')) continue
+    out.push({
+      id: str(o.id),
+      accion: str(o.accion),
+      titulo: str(o.titulo),
+      estado: o.estado,
+      origen: { session_id: str(origen.session_id), pane_id: str(origen.pane_id) },
+      ...(str(o.pane_id) ? { pane_id: str(o.pane_id) } : {}),
+      ...(o.sin_pegar === true ? { sin_pegar: true } : {}),
+      ts: Number(o.ts) || 0,
+    })
+  }
+  return out
 }

@@ -80,10 +80,10 @@ describe('NotificationsSection', () => {
     pushState.busy = false
   })
 
-  it('en programa de Windows muestra Probar avisos y En el notch en asks/blocked/done', async () => {
+  it('en programa de Windows muestra Probar avisos y En la Piquera en asks/blocked/done', async () => {
     const out = await html()
     expect(out).toContain('Probar avisos')
-    expect(out).toContain('En el notch')
+    expect(out).toContain('En la Piquera')
     expect(out).toContain('Al celu')
     expect(out.match(/Al celu/g)).toHaveLength(1)
   })
@@ -95,10 +95,10 @@ describe('NotificationsSection', () => {
     expect(out).toContain('Si un contenedor se cae solo o queda con problemas')
   })
 
-  it('fuera del programa no hay botón En el notch', async () => {
+  it('fuera del programa no hay botón En la Piquera', async () => {
     pushState.status = 'on'
     const out = await html()
-    expect(out).not.toContain('En el notch')
+    expect(out).not.toContain('En la Piquera')
     expect(out).toContain('Al celu')
   })
 

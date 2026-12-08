@@ -28,7 +28,7 @@ describe('NotchReunionBarra', () => {
     expect(w.find('.punto').exists()).toBe(true)
     expect(w.find('h3').text()).toBe('Reunión')
     const botones = w.findAll('.botones button')
-    expect(botones.map((b) => b.attributes('aria-label'))).toEqual(['Pausar', 'Terminar', 'Achicar', 'Guardar en el notch'])
+    expect(botones.map((b) => b.attributes('aria-label'))).toEqual(['Pausar', 'Terminar', 'Achicar', 'Guardar en la Piquera'])
     for (const b of botones) {
       expect(b.attributes('title')).toBe(b.attributes('aria-label'))
       expect(b.find('svg').exists()).toBe(true)
@@ -98,7 +98,7 @@ describe('NotchReunionBarra', () => {
   it('achicar y guardar avisan; achicada el botón pasa a Agrandar', async () => {
     const w = montar()
     await btn(w, 'Achicar').trigger('click')
-    await btn(w, 'Guardar en el notch').trigger('click')
+    await btn(w, 'Guardar en la Piquera').trigger('click')
     expect(w.emitted('achicar')).toHaveLength(1)
     expect(w.emitted('al-notch')).toHaveLength(1)
     expect(btn(montar({ achicada: true }), 'Agrandar').exists()).toBe(true)
@@ -107,7 +107,7 @@ describe('NotchReunionBarra', () => {
   it('sin el comando (app vieja) no hay Achicar, y sin marco no hay Guardar', () => {
     const w = montar({ achicable: false, guardable: false })
     expect(btn(w, 'Achicar').exists()).toBe(false)
-    expect(btn(w, 'Guardar en el notch').exists()).toBe(false)
+    expect(btn(w, 'Guardar en la Piquera').exists()).toBe(false)
   })
 
   it('sin reunión en curso no hay controles', () => {

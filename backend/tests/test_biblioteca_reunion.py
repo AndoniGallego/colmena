@@ -145,3 +145,29 @@ def test_biblioteca_reunion_sin_tema(env):
     d.pop("tema", None)
     lib.agregar_reunion(d, "charla")
     assert json.loads(lib.listing(tipo="reunion")["items"][0]["reunion_raw"])["tema"] == ""
+
+
+@pytest.fixture
+def api(env, tmp_path, enchufe):
+    from fastapi.testclient import TestClient
+    from biblioteca_support import SECRET
+    from orquestador.app import create_app
+    from orquestador.state import StateStore
+    origen = "https://h.ts.net:8444"
+    env.cfg.claude_cwd = str(tmp_path)
+    app = create_app(env.cfg, SECRET, StateStore(env.data), dist=tmp_path / "nodist",
+                     uploads_dir=tmp_path / "uploads", library=env.lib, enchufe=enchufe)
+    with TestClient(app, headers={"Origin": origen}, client=("127.0.0.1", 1), base_url=origen) as c:
+        assert c.post("/api/login", json={"pin": PIN}).status_code == 200
+        yield c
+
+
+def test_la_nota_del_resumen_sale_en_ingles_en_el_detalle_y_el_listado(env, api):
+    ident = env.lib.agregar_reunion(datos(nota="Lo hizo Claude porque Codex falló"), "Ana: hola")
+    en = {"X-Colmena-Idioma": "en"}
+    assert json.loads(api.get(f"/api/biblioteca/{ident}", headers=en).json()["reunion_raw"])["nota"] == \
+        "Claude did it because Codex failed"
+    listado = api.get("/api/biblioteca?tipo=reunion", headers=en).json()["items"]
+    assert json.loads(listado[0]["reunion_raw"])["nota"] == "Claude did it because Codex failed"
+    assert json.loads(api.get(f"/api/biblioteca/{ident}").json()["reunion_raw"])["nota"] == \
+        "Lo hizo Claude porque Codex falló"

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import type { Direccion } from './diagrama'
 import { layoutGrafo, type GArista, type GNodo, type Grafo } from './diagramaLayout'
 import { anchoLineas, envolver, medirAprox, punta, r1, type EArista, type ENodo, type ELinea, type Escena, type Medir, type Trazo } from './escena'
@@ -14,7 +15,7 @@ export function grafoDeProceso(f: DiagramaPasos): { grafo: Grafo; nodosDePaso: n
   const nodos: GNodo[] = []
   const aristas: GArista[] = []
   const base = { icono: '', sub: '', num: '', detalle: '', datos: '', tipoTexto: '', grupo: -1 }
-  const inicio = nodos.push({ ...base, forma: 'terminal', tono: 'acento', nombre: 'Inicio' }) - 1
+  const inicio = nodos.push({ ...base, forma: 'terminal', tono: 'acento', nombre: tr('compartido.escena.inicio') }) - 1
   const caja: number[] = []
   const rombo: number[] = []
   f.pasos.forEach((p, i) => {
@@ -28,19 +29,19 @@ export function grafoDeProceso(f: DiagramaPasos): { grafo: Grafo; nodosDePaso: n
       num: String(numeroPaso(f, i)),
       detalle: p.detalle,
       datos: p.datos,
-      tipoTexto: 'Paso',
+      tipoTexto: tr('compartido.escena.paso'),
     }) - 1
-    rombo[i] = p.decision ? nodos.push({ ...base, forma: 'decision', tono: 'ambar', nombre: p.decision.pregunta, tipoTexto: 'Decisión', detalle: p.detalle }) - 1 : -1
+    rombo[i] = p.decision ? nodos.push({ ...base, forma: 'decision', tono: 'ambar', nombre: p.decision.pregunta, tipoTexto: tr('compartido.escena.decision'), detalle: p.detalle }) - 1 : -1
   })
   let fin = -1
-  const alFin = () => (fin >= 0 ? fin : (fin = nodos.push({ ...base, forma: 'terminal', tono: 'gris', nombre: 'Fin' }) - 1))
+  const alFin = () => (fin >= 0 ? fin : (fin = nodos.push({ ...base, forma: 'terminal', tono: 'gris', nombre: tr('compartido.escena.fin') }) - 1))
   aristas.push({ de: inicio, a: caja[0], texto: '', trazo: 'llamada' })
   f.pasos.forEach((p, i) => {
     if (p.decision) {
       aristas.push({ de: caja[i], a: rombo[i], texto: '', trazo: 'llamada' })
       const d = p.decision
-      aristas.push({ de: rombo[i], a: d.si >= 0 ? caja[d.si] : alFin(), texto: 'Sí', trazo: 'si' })
-      aristas.push({ de: rombo[i], a: d.no >= 0 ? caja[d.no] : alFin(), texto: 'No', trazo: 'no' })
+      aristas.push({ de: rombo[i], a: d.si >= 0 ? caja[d.si] : alFin(), texto: tr('compartido.escena.si'), trazo: 'si' })
+      aristas.push({ de: rombo[i], a: d.no >= 0 ? caja[d.no] : alFin(), texto: tr('compartido.escena.no'), trazo: 'no' })
     } else aristas.push({ de: caja[i], a: i + 1 < f.pasos.length ? caja[i + 1] : alFin(), texto: '', trazo: 'llamada' })
   })
   return {
@@ -111,7 +112,7 @@ export function escenaSecuencia(f: DiagramaPasos, medir: Medir = medirAprox, com
     nombre: a.nombre,
     detalle: '',
     datos: '',
-    tipoTexto: 'Participante',
+    tipoTexto: tr('compartido.escena.participante'),
     grupo: -1,
     rank: 0,
   }))

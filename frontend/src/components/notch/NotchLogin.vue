@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { ApiError } from '../../api/types'
 import { login } from '../../state/app'
@@ -42,11 +43,11 @@ async function submit() {
     if (e instanceof ApiError && e.status === 429) {
       const sec = e.retryAfter ?? 600
       startLock(sec)
-      error.value = `Demasiados intentos. Probá en ${Math.ceil(sec / 60)} min`
+      error.value = t('notch.login.demasiados', { min: Math.ceil(sec / 60) })
     } else if (e instanceof ApiError && e.status === 401) {
-      error.value = 'PIN incorrecto'
+      error.value = t('notch.login.incorrecto')
     } else {
-      error.value = 'No llego al servidor'
+      error.value = t('notch.login.noLlego')
     }
   } finally {
     busy.value = false
@@ -57,7 +58,7 @@ async function submit() {
 <template>
   <form class="login" @submit.prevent="submit">
     <label class="lbl">
-      <span>PIN</span>
+      <span>{{ t('notch.login.pin') }}</span>
       <input
         v-model="pin"
         type="password"
@@ -67,7 +68,7 @@ async function submit() {
       />
     </label>
     <p v-if="error" class="err">{{ error }}</p>
-    <button type="submit" :disabled="!pin || busy || locked">Entrar</button>
+    <button type="submit" :disabled="!pin || busy || locked">{{ t('notch.login.entrar') }}</button>
   </form>
 </template>
 
@@ -106,8 +107,8 @@ button {
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   border: 0;
   border-radius: var(--r-md);
   padding: 8px 12px;

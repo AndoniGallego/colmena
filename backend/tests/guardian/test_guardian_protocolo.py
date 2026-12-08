@@ -45,3 +45,9 @@ def test_respuestas():
 
 def test_leer_mensaje():
     assert p.leer_mensaje(b'{"ok":true}\n') == {"ok": True}
+
+
+def test_subir_a_auto_es_operacion_y_ocupada_tiene_codigo():
+    linea = b'{"id":1,"op":"subir_a_auto","args":{"sesion_id":"g1:p1"}}\n'
+    assert p.leer_pedido(linea) == (1, "subir_a_auto", {"sesion_id": "g1:p1"})
+    assert p.OCUPADA == "ocupada"

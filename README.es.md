@@ -2,49 +2,36 @@
 
 # Colmena
 
-Colmena es un ADE (Agentic Development Environment: un entorno de desarrollo donde el trabajo lo hacen agentes y vos los dirigís). Corre en tu propia máquina Linux. Desde un solo lugar, en la compu o en el celu, lanzás y manejás agentes (sesiones de Claude Code y trabajadores de Cursor), les das trabajo desde tickets, MRs, diffs y tareas programadas, revisás lo que hacen y aprobás lo que piden.
+**La estación de trabajo autoalojada para agentes de código.** Más que un control remoto: muchas sesiones a la vez, delegación, tareas programadas y una biblioteca compartida, en tu propia máquina Linux.
 
-Nada queda expuesto a internet: se entra por Tailscale y con PIN.
+Colmena corre en tu máquina y te da un solo lugar, en la compu o en el celu, para lanzar sesiones de Claude Code, darles trabajo, ver qué hacen y contestar lo que preguntan. Nada queda expuesto a internet: se entra por Tailscale y con PIN.
 
-## Qué trae
+**Demo en vivo (datos de ejemplo): https://andonigallego.github.io/colmena/**
 
-### Agentes
+![Tablero](docs/capturas/tablero.png)
 
-- **Sesiones de Claude Code:** las lanzás, las retomás y las seguís desde el tablero, cada una con su estado y el porcentaje de contexto usado.
-- **Trabajadores de Cursor:** una sesión puede delegar un cambio mecánico a `cursor-agent`, en una copia aparte del repo. Vos aprobás cada pedido y tienen topes (2 a la vez, 6 por hora, 45 minutos). Ver [Trabajador Cursor](#trabajador-cursor).
-- **Tareas programadas:** pedidos que corren solos a una hora, en un repo, con Claude o con Cursor. Todo viene apagado hasta que lo prendés. Ver [Tareas programadas](#tareas-programadas).
-- **Traspasos y pedidos entre sesiones:** pasás contexto de una sesión a otra, y una sesión puede pedir abrir otra pestaña o cerrar una terminal; vos aprobás con un toque.
+![Tablero en el celu](docs/capturas/celu.png)
 
-### Darles trabajo
+## De un vistazo
 
-- **Nueva tarea desde un ticket:** das la clave de Jira (por ejemplo `ABC-123`) y Colmena crea una copia del repo (worktree) en su propia rama y abre una sesión con el pedido de arrancar ese ticket. Ver [Nueva tarea y tickets](#nueva-tarea-y-tickets).
-- **Comentar el diff:** marcás líneas en los cambios de una sesión, escribís qué corregir y se los mandás a esa sesión en un solo mensaje. Ver [Comentarios del diff](#comentarios-del-diff).
-- **MRs a la sesión:** mandás un job fallido o un hilo de comentarios de un MR a una sesión abierta. Ver [MRs a la sesión](#mrs-a-la-sesión).
+- **Muchas sesiones a la vez:** todas las sesiones de Claude Code en un tablero, cada una con su estado (trabajando, esperándote, terminó) y cuánto contexto lleva usado.
+- **Permisos y preguntas desde el celu:** aprobás o rechazás un permiso, o contestás lo que pregunta una sesión, con un toque y sin abrir la terminal.
+- **Delegar a Cursor:** una sesión le pasa un cambio mecánico a un trabajador de Cursor, en una copia aparte del repo; vos aprobás cada pedido.
+- **Tareas programadas:** pedidos que corren solos a una hora, con Claude o con Cursor.
+- **Biblioteca:** lo que producen las sesiones (páginas HTML, archivos, diagramas, notas de reuniones) en un solo lugar.
+- **Copiloto de reuniones:** escucha una videollamada a través de los Subtítulos en vivo de Windows, detecta las preguntas y las responde desde tus repos, en modo solo lectura.
+- **Guía en pantalla:** preguntás cómo hacer algo y una abejita te señala cada botón, paso a paso.
+- **App de Windows:** un notch arriba de la pantalla con el estado de tus sesiones, donde caen los avisos y las preguntas.
 
-### Supervisar y aprobar
+## Por qué
 
-- **Tablero de sesiones:** todas las sesiones en vivo. Acomodás las tarjetas y las pestañas como quieras; el orden se guarda y se ve igual en la compu y en el celu.
-- **Preguntas y permisos:** contestás lo que te preguntan y aprobás o rechazás permisos sin abrir la terminal.
-- **Avisos y notch:** te avisa al celu, en la campana (que guarda el historial) y en el notch de la app de Windows cuando una sesión pregunta, espera una aprobación o termina.
-- **Uso del plan de Claude:** la barra muestra cuánto llevás gastado de los límites de 5 horas y de 7 días. Ver [Uso del plan de Claude](#uso-del-plan-de-claude).
-- **Terminales en vivo:** ves las terminales de cada pestaña, cerrás las que ya no usás y, si lo prendés, escribís en ellas con confirmación.
+Cuando corrés varias sesiones de Claude Code a la vez, cada una en algún momento se frena a preguntar algo o a pedir un permiso. Si no estás en la compu, todo queda parado hasta que volvés a una terminal.
 
-### Contexto y memoria
+Colmena junta todas las sesiones en un tablero que anda en la compu y en el celu. Ves en qué está cada una, contestás preguntas, aprobás o rechazás permisos y les das trabajo nuevo a los agentes sin abrir una terminal.
 
-- **Biblioteca:** lo que generan las sesiones (páginas HTML, archivos, diagramas) en un solo lugar.
-- **Memoria:** índice local de tus sesiones de los últimos 30 días, con búsqueda desde Ajustes > Memoria (y Engram, si lo tenés).
-- **Retomar sesiones viejas:** el botón del reloj busca una sesión de los últimos 30 días y la abre de nuevo en la tarjeta que elijas o en una nueva.
-- **Limpieza de sesiones viejas:** propone cerrar las que están quietas; nunca cierra nada sin que lo confirmes.
+## ¿Por qué no alcanza con el control remoto de Claude Code?
 
-### Herramientas
-
-- **Dictado por voz:** hablás y el texto queda en el chat, transcripto en tu propia máquina.
-- **MRs de GitLab (opcional):** los merge requests de GitLab, solo si lo configurás.
-- **Kit para Claude (opcional):** reglas, skills y hooks para las sesiones, con una vista Kit que muestra si está al día y lo arregla con un botón.
-- **App de Windows (opcional):** un notch arriba de la pantalla con el estado de las sesiones, donde contestás avisos y preguntas, y una ventana Entornos para abrir las tiendas Docker de la notebook por un túnel SSH.
-- **Copiloto de reuniones (app de Windows):** escucha una videollamada a través de los Subtítulos en vivo de Windows, detecta las preguntas y los pedidos y los responde desde tus repos, en modo solo lectura, en una ventana que se oculta cuando compartís pantalla. Cada línea se puede investigar, descartar o pasar a una nota, y una línea anotada se puede guardar a mano en tu memoria de trabajo (botón "Guardar en mi memoria", solo si configuraste `memoria_trabajo` en `[guardian]` junto a `memoria_contenedor`; queda marcada como dicha en la reunión y sin verificar); la reunión queda en la Biblioteca con un resumen.
-- **Guía paso a paso (app de Windows):** apretás Ctrl+Alt+V, preguntás cómo hacer algo en pantalla y una abejita te lleva paso a paso, señalando cada botón.
-- **Exportar para compartir:** arma una copia limpia del proyecto, sin tus datos. Ver [Compartir Colmena](#compartir-colmena).
+El control remoto de Claude Code te deja seguir una sesión desde el celu o la web, y si es todo lo que necesitás, es más simple: no hay nada que instalar ni alojar. Colmena arranca donde eso termina. Está pensada para correr muchas sesiones al mismo tiempo y que ninguna quede parada: un tablero con el estado de cada una, sus preguntas y permisos en un solo lugar, sesiones que se pasan trabajo entre ellas o a Cursor, tareas que arrancan solas a una hora, una Biblioteca compartida con lo que producen y sesiones nuevas que arrancan desde un ticket en su propia copia del repo. Corre en tu máquina, bajo tu control, y solo se llega por tu propia red privada.
 
 ## Requisitos
 
@@ -52,9 +39,15 @@ Nada queda expuesto a internet: se entra por Tailscale y con PIN.
 - **Python 3.10 o más** y **[uv](https://docs.astral.sh/uv/)** en el `PATH`.
 - **Node 20 o más** y **npm** (el frontend es Vue 3 con Vite).
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** (`claude` en el `PATH`), en la misma máquina.
-- Para entrar desde el celu u otra compu: [Tailscale](#entrar-desde-el-celu-u-otra-compu-tailscale).
+- Opcionales: [Tailscale](#entrar-desde-el-celu-u-otra-compu-tailscale) para entrar desde el celu u otra compu, **linger** (`loginctl enable-linger`) para que los servicios sigan al cerrar sesión, **[Herdr](https://herdr.dev)** para terminales con Herdr y **[glab](https://gitlab.com/gitlab-org/cli)** para ver tus MRs de GitLab.
 
-Si falta algo, `./instalar.sh` te dice qué instalar.
+Para ver qué tenés y qué falta antes de instalar nada:
+
+```bash
+./instalar.sh --chequear
+```
+
+Muestra una tabla con cada requisito: la versión que tenés, o si falta, si es obligatorio u opcional, para qué lo usa Colmena y cómo conseguirlo. Solo mira; no instala nada. Si no es Linux con systemd de usuario, lo dice y corta.
 
 ## Instalar en 3 pasos
 
@@ -64,7 +57,9 @@ Si falta algo, `./instalar.sh` te dice qué instalar.
    ./instalar.sh
    ```
 
-   Te pregunta tu nombre, un PIN (8 caracteres o más), en qué carpetas trabajás y si lo vas a usar desde el celu. Arma la app, guarda la configuración en `data/config.toml`, instala los avisos de Claude (si decís que sí) y deja corriendo los servicios `colmena-guardian` y `orquestador`.
+   Arranca con el mismo chequeo de requisitos. Si faltan uv o Herdr, te ofrece instalarlos con su instalador oficial: te muestra antes el comando exacto y lo corre solo si decís que sí. Lo que pide sudo o toca el sistema (Tailscale, paquetes del sistema, linger) solo te lo muestra, nunca lo corre. Si sigue faltando algo obligatorio, corta antes de tocar nada.
+
+   Después te pregunta tu nombre, un PIN (8 caracteres o más), en qué carpetas trabajás y si lo vas a usar desde el celu. Arma la app, guarda la configuración en `data/config.toml`, instala los avisos de Claude (si decís que sí) y deja corriendo los servicios `colmena-guardian` y `orquestador`.
 
 2. Para que los servicios sigan al cerrar sesión (una vez por usuario):
 
@@ -76,6 +71,7 @@ Si falta algo, `./instalar.sh` te dice qué instalar.
 
 Opciones:
 
+- `./instalar.sh --chequear` (o `uv run orquestador instalar --chequear`) solo muestra la tabla de requisitos.
 - `./instalar.sh --ensayo` muestra qué haría, sin tocar nada.
 - `./instalar.sh --sin-servicios` deja las units en `data/units/` y te explica cómo prenderlas a mano.
 - El instalador pregunta si instalar el andokit (las reglas, skills y hooks para Claude que usa el autor, en `kit/`); con Enter no lo instala. `--con-kit` o `--sin-kit` lo deciden sin preguntar.
@@ -114,6 +110,54 @@ Importante:
 - Entrá siempre por la dirección de `ORQ_APP_ORIGIN`: la cookie de sesión y el visor de la Biblioteca solo funcionan con ese origen.
 
 Desde Windows podés hacer lo mismo con Edge o Chrome (instalala como app), o usar la app de Windows de la sección siguiente.
+
+## Qué trae
+
+### Agentes
+
+- **Sesiones de Claude Code:** las lanzás, las retomás y las seguís desde el tablero, cada una con su estado y el porcentaje de contexto usado.
+- **Varias IAs:** Claude, Codex, Gemini y Cursor, cada una con su estado (lista, falta iniciar sesión, no instalada). En Ajustes > IAs ves tus IAs, elegís la principal y una ayudante, y qué IA hace cada trabajo: Obrera de fondo, revisor independiente, resumen de reuniones (Zumbido), texto de MRs y orden de memorias. También podés fijar un modelo por IA y cuándo avisa y compacta cada una su contexto.
+- **Obreras (Claude, Cursor y Codex):** una sesión puede delegar una tarea a una Obrera Claude (de fondo), a una Obrera Cursor (`cursor-agent`, para cambios mecánicos) o a una Obrera Codex, en una copia aparte del repo. Vos aprobás cada pedido y tienen topes (2 a la vez, 6 por hora, 45 minutos las de Cursor). Ver [Trabajador Cursor](#trabajador-cursor).
+- **Despertadores:** una sesión puede programarse un mensaje para más tarde, o despertarse cuando termina otra sesión o el pipeline de un MR. Los ves en la tarjeta, los cambiás y los cancelás con un toque.
+- **Tareas programadas:** pedidos que corren solos a una hora, en un repo, con Claude o con Cursor. Todo viene apagado hasta que lo prendés. Ver [Tareas programadas](#tareas-programadas).
+- **Traspasos y pedidos entre sesiones:** pasás contexto de una sesión a otra, y una sesión puede pedir abrir otra pestaña o cerrar una terminal; vos aprobás con un toque.
+
+### Darles trabajo
+
+- **Nueva tarea desde un ticket:** das la clave de Jira (por ejemplo `ABC-123`) y Colmena crea una copia del repo (worktree) en su propia rama y abre una sesión con el pedido de arrancar ese ticket. Ver [Nueva tarea y tickets](#nueva-tarea-y-tickets).
+- **Adjuntar videos y archivos:** además de imágenes, PDF y texto, el chat acepta videos (mp4, mov, webm; se preparan en el celu antes de mandarlos).
+- **`@archivo` y `!comando`:** escribí `@` en el chat para buscar archivos de la sesión; un mensaje que empieza con `!` corre como comando en la terminal de la sesión (pide el PIN de escritura).
+- **Comentar el diff:** marcás líneas en los cambios de una sesión, escribís qué corregir y se los mandás a esa sesión en un solo mensaje. Ver [Comentarios del diff](#comentarios-del-diff).
+- **Cambios, preparar y commitear:** la vista Cambios muestra el diff de la sesión. Preparás o sacás archivos enteros o por partes, descartás una parte (con confirmación), commiteás, deshacés el último commit y recuperás lo descartado desde la Papelera.
+- **MRs a la sesión:** mandás un job fallido o un hilo de comentarios de un MR a una sesión abierta. Ver [MRs a la sesión](#mrs-a-la-sesión).
+
+### Supervisar y aprobar
+
+- **Tablero de sesiones:** todas las sesiones en vivo. Acomodás las tarjetas y las pestañas como quieras; el orden se guarda y se ve igual en la compu y en el celu.
+- **Preguntas y permisos:** contestás lo que te preguntan y aprobás o rechazás permisos sin abrir la terminal. También podés pasar una sesión a modo automático (deja de pedir permiso para comandos y ediciones); siempre pide tu PIN y vale mientras dure esa sesión.
+- **Avisos y notch:** te avisa al celu, en la campana (que guarda el historial) y en el notch de la app de Windows cuando una sesión pregunta, espera una aprobación o termina.
+- **Uso del plan de Claude:** la barra muestra cuánto llevás gastado de los límites de 5 horas y de 7 días. Ver [Uso del plan de Claude](#uso-del-plan-de-claude).
+- **Terminales en vivo:** ves las terminales de cada pestaña, cerrás las que ya no usás y, si lo prendés, escribís en ellas con confirmación.
+
+### Contexto y memoria
+
+- **Biblioteca:** lo que generan las sesiones (páginas HTML, archivos, diagramas) en un solo lugar.
+- **Memoria:** índice local de tus sesiones de los últimos 30 días, con búsqueda desde Ajustes > Memoria (y Engram, si lo tenés).
+- **Ordenar memorias:** en Ajustes > Memoria revisás tus memorias de Engram: fijás las que conviene tener a mano, marcás cuáles siguen valiendo y juntás resúmenes viejos en uno (con respaldo).
+- **Retomar sesiones viejas:** el botón del reloj busca una sesión de los últimos 30 días y la abre de nuevo en la tarjeta que elijas o en una nueva.
+- **Limpieza de sesiones viejas:** propone cerrar las que están quietas; nunca cierra nada sin que lo confirmes.
+
+### Herramientas
+
+- **Tableros, líneas de tiempo y gráficos en el chat:** una sesión puede responder con un tablero kanban, una línea de tiempo o un gráfico (barras, líneas, torta), no solo con texto.
+- **Navegador compartido:** el Navegador de Colmena de la PC tiene su propia vista, y un servicio o página de una terminal se abre en él con un botón.
+- **Dictado por voz:** hablás y el texto queda en el chat, transcripto en tu propia máquina.
+- **MRs de GitLab (opcional):** los merge requests de GitLab, solo si lo configurás.
+- **Kit para Claude (opcional):** reglas, skills y hooks para las sesiones, con una vista Kit que muestra si está al día y lo arregla con un botón.
+- **App de Windows (opcional):** un notch arriba de la pantalla con el estado de las sesiones, donde contestás avisos y preguntas, y una ventana Entornos para abrir las tiendas Docker de la notebook por un túnel SSH.
+- **Copiloto de reuniones (app de Windows):** escucha una videollamada a través de los Subtítulos en vivo de Windows, detecta las preguntas y los pedidos y los responde desde tus repos, en modo solo lectura, en una ventana que se oculta cuando compartís pantalla. Cada línea se puede investigar, descartar o pasar a una nota, y una línea anotada se puede guardar a mano en tu memoria de trabajo (botón "Guardar en mi memoria", solo si configuraste `memoria_trabajo` en `[guardian]` junto a `memoria_contenedor`; queda marcada como dicha en la reunión y sin verificar); la reunión queda en la Biblioteca con un resumen.
+- **Guía paso a paso (app de Windows):** apretás Ctrl+Alt+V, preguntás cómo hacer algo en pantalla y una abejita te lleva paso a paso, señalando cada botón.
+- **Exportar para compartir:** arma una copia limpia del proyecto, sin tus datos. Ver [Compartir Colmena](#compartir-colmena).
 
 ## App de Windows (opcional)
 

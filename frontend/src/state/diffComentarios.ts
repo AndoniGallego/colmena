@@ -17,7 +17,7 @@ type Lapida = Extract<RegistroPendiente, { estado: 'borrado' | 'mandado' }>
 
 export const diffComentarios = reactive<{
   porSesion: Record<string, ComentarioDiff[]>
-  estado: Record<string, { fase: Fase; error: string }>
+  estado: Record<string, { fase: Fase; error: string; original?: string }>
 }>({ porSesion: {}, estado: {} })
 
 const ops: Record<string, string> = {}
@@ -251,9 +251,13 @@ export async function mandar(sid: string, ctx: ContextoEnvio = { head: '', base:
       ids: [...idsEnviados],
     })
   } catch (e) {
-    const repetido = e instanceof ApiError && e.status === 409 && e.detail.startsWith(YA_SE_MANDO)
+    const repetido = e instanceof ApiError && e.status === 409 && e.original.startsWith(YA_SE_MANDO)
     if (!repetido) {
-      diffComentarios.estado[sid] = { fase: 'error', error: e instanceof ApiError && e.detail ? e.detail : 'No pude mandar los comentarios' }
+      diffComentarios.estado[sid] = {
+        fase: 'error',
+        error: e instanceof ApiError && e.detail ? e.detail : 'No pude mandar los comentarios',
+        ...(e instanceof ApiError ? { original: e.original } : {}),
+      }
       return false
     }
   }

@@ -5,8 +5,10 @@ import { borrarMemoria, getMemoriaEstado, reindexarMemoria } from '../state/app'
 import { resumenIndice } from '../lib/fuentes'
 import { ago, useNow } from '../lib/time'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
+import OrdenarMemorias from './OrdenarMemorias.vue'
 
 const now = useNow()
 const estado = ref<MemoriaEstado | null>(null)
@@ -18,9 +20,9 @@ const preguntando = ref(false)
 const resumen = computed(() => (estado.value ? resumenIndice(estado.value, ago(estado.value.ultima_actualizacion, now.value)) : ''))
 const engram = computed(() => {
   const e = estado.value?.engram
-  if (e === 'ok') return { clase: 'ok', texto: 'Conectado', detalle: 'Las sesiones pueden buscar en tu memoria persistente, solo para leer.' }
-  if (e === 'deshabilitado') return { clase: 'off', texto: 'Desactivado', detalle: 'La memoria está apagada.' }
-  return { clase: 'off', texto: 'No disponible', detalle: 'El contenedor de Engram no responde; Se busca solo en las sesiones.' }
+  if (e === 'ok') return { clase: 'ok', texto: t('secciones.memoria.engramOk'), detalle: t('secciones.memoria.engramOkDetalle') }
+  if (e === 'deshabilitado') return { clase: 'off', texto: t('secciones.memoria.engramOff'), detalle: t('secciones.memoria.engramOffDetalle') }
+  return { clase: 'off', texto: t('secciones.memoria.engramNo'), detalle: t('secciones.memoria.engramNoDetalle') }
 })
 
 let refresco: ReturnType<typeof setTimeout> | undefined
@@ -43,10 +45,10 @@ async function reindexar() {
   haptic(10)
   try {
     await reindexarMemoria()
-    aviso.value = 'Rearmando el índice en segundo plano.'
+    aviso.value = t('secciones.memoria.rearmando')
     await cargar()
   } catch (e) {
-    aviso.value = e instanceof ApiError && e.status === 429 ? 'Ya se rearmó hace poco. Probá de nuevo en unos minutos.' : e instanceof ApiError && e.status === 409 ? 'La memoria está apagada.' : 'No pude rearmar el índice.'
+    aviso.value = e instanceof ApiError && e.status === 429 ? t('secciones.memoria.rearmoPoco') : e instanceof ApiError && e.status === 409 ? t('secciones.memoria.apagada') : t('secciones.memoria.noRearme')
   } finally {
     ocupado.value = null
   }
@@ -57,10 +59,10 @@ async function borrar() {
   try {
     await borrarMemoria()
     preguntando.value = false
-    aviso.value = 'Índice borrado. Se vuelve a armar solo con las sesiones que sigan estando.'
+    aviso.value = t('secciones.memoria.borrado')
     await cargar()
   } catch {
-    aviso.value = 'No pude borrar el índice.'
+    aviso.value = t('secciones.memoria.noBorre')
     preguntando.value = false
   } finally {
     ocupado.value = null
@@ -82,52 +84,54 @@ onBeforeUnmount(() => clearTimeout(refresco))
 <template>
   <div class="card rows mem">
     <div class="row inline">
-      <span class="r-txt">Memoria<small>Busca en tus sesiones de los últimos 30 días y en Engram. Se prende o apaga en la configuración del servidor.</small></span>
-      <span class="switch" role="switch" :aria-checked="!!estado?.habilitada" aria-readonly="true" aria-label="Memoria" :class="{ on: estado?.habilitada }"><i /></span>
+      <span class="r-txt">{{ t('secciones.memoria.titulo') }}<small>{{ t('secciones.memoria.desc') }}</small></span>
+      <span class="switch" role="switch" :aria-checked="!!estado?.habilitada" aria-readonly="true" :aria-label="t('secciones.memoria.titulo')" :class="{ on: estado?.habilitada }"><i /></span>
     </div>
 
     <div class="row">
       <span class="r-txt">
-        Índice de sesiones
+        {{ t('secciones.memoria.indice') }}
         <small ref="statusEl" class="estado" aria-live="polite">
           <span v-if="estado?.actualizando" class="spin" aria-hidden="true" />
-          <template v-if="error">No pude leer el estado del índice.</template>
-          <template v-else-if="!estado">Cargando…</template>
+          <template v-if="error">{{ t('secciones.memoria.errorEstado') }}</template>
+          <template v-else-if="!estado">{{ t('secciones.memoria.cargando') }}</template>
           <template v-else>{{ resumen }}</template>
         </small>
       </span>
       <div class="acciones">
         <button class="btn" :disabled="!!ocupado || !estado?.habilitada" @click="reindexar">
           <Icon name="refresh" :size="14" :class="{ girando: ocupado === 'reindexar' }" />
-          {{ ocupado === 'reindexar' ? 'Rearmando…' : 'Reindexar' }}
+          {{ ocupado === 'reindexar' ? t('secciones.memoria.rearmandoBtn') : t('secciones.memoria.reindexar') }}
         </button>
         <button class="btn danger" :disabled="!!ocupado || !estado?.indexados" @click="preguntando = true">
-          <Icon name="trash" :size="14" /> Borrar índice
+          <Icon name="trash" :size="14" /> {{ t('secciones.memoria.borrarIndice') }}
         </button>
       </div>
     </div>
 
     <div class="row inline">
-      <span class="r-txt">Engram<small>{{ estado ? engram.detalle : 'Cargando…' }}</small></span>
+      <span class="r-txt">{{ t('secciones.memoria.engram') }}<small>{{ estado ? engram.detalle : t('secciones.memoria.cargando') }}</small></span>
       <span v-if="estado" class="engram" :class="engram.clase"><i aria-hidden="true" />{{ engram.texto }}</span>
     </div>
 
     <Transition name="aviso">
       <p v-if="aviso" class="aviso" role="status">{{ aviso }}</p>
     </Transition>
-    <p class="nota"><Icon name="lock" :size="13" /> El índice vive solo en esta notebook. Se tapan secretos conocidos, pero no pegues secretos en las sesiones.</p>
+    <p class="nota"><Icon name="lock" :size="13" /> {{ t('secciones.memoria.nota') }}</p>
   </div>
+
+  <OrdenarMemorias v-if="estado?.engram === 'ok'" />
 
   <ConfirmSheet
     :open="preguntando"
     :busy="ocupado === 'borrar'"
-    title="Borrar el índice de memoria"
-    confirm-label="Borrar índice"
-    busy-label="Borrando…"
+    :title="t('secciones.memoria.borrarTitulo')"
+    :confirm-label="t('secciones.memoria.borrarIndice')"
+    :busy-label="t('secciones.memoria.borrando')"
     @confirm="borrar"
     @cancel="preguntando = false"
   >
-    Se dejan de encontrar sesiones viejas hasta que el índice se vuelva a armar. Las sesiones y Engram no se tocan.
+    {{ t('secciones.memoria.borrarCuerpo') }}
   </ConfirmSheet>
 </template>
 
@@ -137,8 +141,8 @@ onBeforeUnmount(() => clearTimeout(refresco))
 .row { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 100%; padding: 16px 0; }
 .row + .row { border-top: 1px solid var(--line); }
 .row.inline { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
-.r-txt { display: grid; gap: 3px; font-size: 14px; font-weight: 540; color: var(--text); min-width: 0; }
-.r-txt small { font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--text-4); }
+.r-txt { display: grid; gap: 3px; font-size: var(--t-lg); font-weight: 540; color: var(--text); min-width: 0; }
+.r-txt small { font-size: var(--t-sm); font-weight: 400; line-height: 1.4; color: var(--text-4); }
 .estado { display: flex; align-items: center; gap: 7px; color: var(--text-3) !important; }
 .spin {
   flex: none;
@@ -151,34 +155,11 @@ onBeforeUnmount(() => clearTimeout(refresco))
 }
 .girando { animation: giro 0.9s linear infinite; }
 @keyframes giro { to { transform: rotate(360deg); } }
-.switch {
-  position: relative;
-  flex: none;
-  width: 42px;
-  height: 24px;
-  border-radius: var(--r-pill);
-  background: var(--bg-2);
-  box-shadow: var(--sombra-aro-2);
-  opacity: 0.85;
-  transition: background 0.3s;
-}
-.switch i {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--r-circulo);
-  background: var(--text-4);
-  transition: transform 0.4s var(--spring), background 0.3s;
-}
-.switch.on { background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
-.switch.on i { transform: translateX(18px); background: var(--accent); }
 .acciones { display: flex; flex-wrap: wrap; gap: 8px; }
 .btn {
   height: 38px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 580;
   color: var(--text-2);
   background: var(--bg-2);
@@ -189,12 +170,12 @@ onBeforeUnmount(() => clearTimeout(refresco))
 .btn:active { scale: var(--press-scale); }
 .btn:disabled { opacity: 0.5; pointer-events: none; }
 .btn.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); box-shadow: none; }
-.engram { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 560; color: var(--text-3); }
+.engram { flex: none; display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-md); font-weight: 560; color: var(--text-3); }
 .engram i { width: 8px; height: 8px; border-radius: var(--r-circulo); background: var(--text-4); }
 .engram.ok { color: var(--text); }
 .engram.ok i { background: var(--st-done); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-done) 22%, transparent); }
 .aviso { margin: 2px 0 10px; padding: 9px 12px; border-radius: var(--r-md); font-size: var(--t-md); color: var(--text-2); background: var(--accent-soft); box-shadow: var(--sombra-aro-accent); }
-.nota { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.45; color: var(--text-4); }
+.nota { display: flex; align-items: flex-start; gap: 8px; margin: 2px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--t-sm); line-height: 1.45; color: var(--text-4); }
 .nota :deep(svg) { flex: none; margin-top: 1px; }
 .aviso-enter-active { transition: opacity 0.25s, transform 0.4s var(--spring); }
 .aviso-leave-active { transition: opacity 0.15s; }

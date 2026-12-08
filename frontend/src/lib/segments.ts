@@ -9,6 +9,9 @@ import { toPruebas, type Pruebas } from './pruebas'
 import { toComando, type Comando } from './comando'
 import { toFormulario, type Formulario } from './formulario'
 import { toPlan, type Plan } from './plan'
+import { toKanban, type Kanban } from './kanban'
+import { toTimeline, type Timeline } from './timeline'
+import { toGrafico, type Grafico } from './grafico'
 
 export type Segment =
   | { type: 'md'; text: string }
@@ -21,9 +24,12 @@ export type Segment =
   | { type: 'comando'; data: Comando }
   | { type: 'formulario'; data: Formulario }
   | { type: 'plan'; data: Plan }
+  | { type: 'kanban'; data: Kanban }
+  | { type: 'timeline'; data: Timeline }
+  | { type: 'grafico'; data: Grafico }
   | { type: 'pending'; kind: string }
 
-type Valor = Opciones | Diagrama | PreguntaRef | AvisoRef | Estado | Pruebas | Comando | Formulario | Plan
+type Valor = Opciones | Diagrama | PreguntaRef | AvisoRef | Estado | Pruebas | Comando | Formulario | Plan | Kanban | Timeline | Grafico
 const CONVERT: Record<string, (v: unknown) => Valor | null> = {
   opciones: toOpciones,
   diagrama: toDiagrama,
@@ -34,6 +40,9 @@ const CONVERT: Record<string, (v: unknown) => Valor | null> = {
   comando: toComando,
   formulario: toFormulario,
   plan: toPlan,
+  kanban: toKanban,
+  timeline: toTimeline,
+  grafico: toGrafico,
   [LEGACY_FENCE]: diagramaLegado,
 }
 

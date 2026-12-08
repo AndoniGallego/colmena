@@ -5,6 +5,7 @@ import type { EstadoLector, LectorConectado } from '../lib/reunionPuente'
 import { mostrar, MENSAJE_MOSTRAR } from '../lib/mostrarPuente'
 import { emitir } from '../lib/notchPuente'
 import { anotarInvokeFallido, anotarNotch, mensajeDeError } from '../lib/registroPuente'
+import { t } from '../i18n'
 
 /** El panel muestra y el estado guarda como mucho estas líneas, las más nuevas arriba. */
 export const LINEAS_VISIBLES = 30
@@ -247,9 +248,9 @@ function invocar(cmd: string): Promise<unknown> {
 
 function mensajeDe(e: unknown, porDefecto: string): string {
   if (e instanceof ApiError) {
-    if (e.status === 409) return 'Ya hay una reunión en curso.'
-    if (e.status === 422) return 'Esos repos ya no están disponibles. Elegí de nuevo.'
-    if (e.status === 401 || e.status === 403) return 'Se venció la sesión. Entrá de nuevo.'
+    if (e.status === 409) return t('notch.reunion.error.yaHay')
+    if (e.status === 422) return t('notch.reunion.error.repos')
+    if (e.status === 401 || e.status === 403) return t('notch.reunion.error.sesion')
   }
   return porDefecto
 }
@@ -303,14 +304,14 @@ export async function cargarNudo(): Promise<void> {
 }
 
 export function puedeMostrar(e: EstadoReunionFront, prendido: boolean | null, enEspera: string | null): { ok: boolean; motivo?: string } {
-  if (prendido === false) return { ok: false, motivo: 'Prendé el nudo en la bandeja' }
+  if (prendido === false) return { ok: false, motivo: t('notch.reunion.motivo.nudo') }
   if (e.ocupado || e.lineas.some((l) => l.respuesta?.estado === 'buscando' || l.respuesta?.estado === 'en_cola')) {
-    return { ok: false, motivo: 'El Copiloto está ocupado' }
+    return { ok: false, motivo: t('notch.reunion.motivo.ocupado') }
   }
-  if (e.copiloto !== 'listo') return { ok: false, motivo: 'El Copiloto todavía no está listo' }
-  if (e.estado === 'sin_pc') return { ok: false, motivo: 'Perdí la conexión con la PC' }
-  if (e.estado === 'llena') return { ok: false, motivo: 'La reunión está llena: tocá Terminar' }
-  if (e.estado !== 'escuchando' && e.estado !== 'pausada') return { ok: false, motivo: 'La reunión se está guardando' }
+  if (e.copiloto !== 'listo') return { ok: false, motivo: t('notch.reunion.motivo.noListo') }
+  if (e.estado === 'sin_pc') return { ok: false, motivo: t('notch.reunion.motivo.sinPc') }
+  if (e.estado === 'llena') return { ok: false, motivo: t('notch.reunion.motivo.llena') }
+  if (e.estado !== 'escuchando' && e.estado !== 'pausada') return { ok: false, motivo: t('notch.reunion.motivo.guardando') }
   if (enEspera !== null) return { ok: false }
   return { ok: true }
 }
@@ -421,7 +422,7 @@ export async function escuchar(reposElegidos: string[], todos: boolean, tema = '
     })
   } catch (e) {
     anotarNotch('error', `reunion: ${mensajeDeError(e)}`)
-    errorReunion.value = mensajeDe(e, 'No pude empezar la reunión. Probá de nuevo.')
+    errorReunion.value = mensajeDe(e, t('notch.reunion.error.empezar'))
     return
   }
   try {
@@ -430,7 +431,7 @@ export async function escuchar(reposElegidos: string[], todos: boolean, tema = '
       reunion.value = { ...reunion.value, lector: l }
     }
   } catch {
-    errorReunion.value = 'No pude abrir el lector de subtítulos. Cerré la reunión.'
+    errorReunion.value = t('notch.reunion.error.lector')
     await postear('/api/reunion/terminar', { reunion: id }).catch(() => undefined)
   }
 }
@@ -458,7 +459,7 @@ export async function tocar(linea: string): Promise<void> {
     if (d?.estado === 'en_cola') marcarRespuesta(id, linea, 'en_cola')
   } catch (e) {
     anotarNotch('error', `reunion: ${mensajeDeError(e)}`)
-    errorReunion.value = mensajeDe(e, 'No pude mandar la pregunta al Copiloto.')
+    errorReunion.value = mensajeDe(e, t('notch.reunion.error.pregunta'))
   }
 }
 
@@ -473,8 +474,8 @@ export async function descartar(linea: string): Promise<void> {
     anotarNotch('error', `reunion: ${mensajeDeError(e)}`)
     errorReunion.value =
       e instanceof ApiError && e.status === 409
-        ? 'El Copiloto está buscando esa línea. Esperá que termine para descartarla.'
-        : 'No pude descartar la línea.'
+        ? t('notch.reunion.error.buscando')
+        : t('notch.reunion.error.descartar')
   }
 }
 
@@ -486,7 +487,7 @@ export async function anotar(linea: string): Promise<void> {
     const d = obj(await pedir('POST', '/api/reunion/anotar', { reunion: id, linea }))
     reunion.value = aplicarEvento(reunion.value, 'reunion-anotada', { reunion: id, linea, nota: d?.nota })
   } catch {
-    errorReunion.value = 'No pude anotar la línea.'
+    errorReunion.value = t('notch.reunion.error.anotar')
   }
 }
 
@@ -502,7 +503,7 @@ export async function guardarEnMemoria(linea: string): Promise<void> {
     await pedir('POST', '/api/reunion/memoria', { reunion: id, linea })
     reunion.value = aplicarEvento(reunion.value, 'reunion-memoria', { reunion: id, linea })
   } catch {
-    errorReunion.value = 'No pude guardar en tu memoria de trabajo.'
+    errorReunion.value = t('notch.reunion.error.memoria')
   } finally {
     guardandoMemoria.value = guardandoMemoria.value.filter((x) => x !== linea)
   }
@@ -516,7 +517,7 @@ export async function preguntarUltimo(): Promise<void> {
     await postear('/api/reunion/preguntar-ultimo', { reunion: id })
   } catch (e) {
     anotarNotch('error', `reunion: ${mensajeDeError(e)}`)
-    errorReunion.value = mensajeDe(e, 'No pude preguntar por lo último.')
+    errorReunion.value = mensajeDe(e, t('notch.reunion.error.ultimo'))
   }
 }
 
@@ -528,7 +529,7 @@ async function cambiarPausa(ruta: 'pausar' | 'seguir', cmd: string): Promise<voi
     await postear(`/api/reunion/${ruta}`, { reunion: id })
   } catch (e) {
     anotarNotch('error', `reunion: ${mensajeDeError(e)}`)
-    errorReunion.value = mensajeDe(e, 'No pude cambiar la pausa.')
+    errorReunion.value = mensajeDe(e, t('notch.reunion.error.pausa'))
     return
   }
   try {
@@ -568,7 +569,7 @@ export async function terminar(sinInvoke = false): Promise<void> {
     await postear('/api/reunion/terminar', { reunion: id })
   } catch (e) {
     anotarNotch('error', `reunion: ${mensajeDeError(e)}`)
-    errorReunion.value = mensajeDe(e, 'No pude cerrar la reunión. Probá de nuevo.')
+    errorReunion.value = mensajeDe(e, t('notch.reunion.error.cerrar'))
   } finally {
     cerrando = false
   }

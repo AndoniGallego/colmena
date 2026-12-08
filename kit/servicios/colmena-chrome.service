@@ -1,0 +1,16 @@
+[Unit]
+Description=Colmena: navegador compartido (Chrome con perfil propio y CDP solo en 127.0.0.1)
+Documentation=file://%h/Proyectos/orquestador/docs/interno/navegador-colmena.md
+# Necesita la sesión gráfica abierta (GNOME exporta DISPLAY y WAYLAND_DISPLAY al manager de systemd --user).
+After=graphical-session.target
+PartOf=graphical-session.target
+
+# Sin sección de instalación a propósito: no arranca solo. Se prende a mano con
+#   systemctl --user start colmena-chrome
+[Service]
+Type=simple
+ExecStart=/usr/bin/google-chrome --user-data-dir=%h/.local/share/colmena/chrome --remote-debugging-address=127.0.0.1 --remote-debugging-port=9333 --no-first-run --no-default-browser-check --ozone-platform-hint=auto
+Restart=on-failure
+RestartSec=5
+UMask=0077
+TimeoutStopSec=20

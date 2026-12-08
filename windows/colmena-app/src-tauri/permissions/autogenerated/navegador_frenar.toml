@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-navegador-frenar"
+description = "Enables the navegador_frenar command without any pre-configured scope."
+commands.allow = ["navegador_frenar"]
+
+[[permission]]
+identifier = "deny-navegador-frenar"
+description = "Denies the navegador_frenar command without any pre-configured scope."
+commands.deny = ["navegador_frenar"]

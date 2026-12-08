@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId } from 'vue'
+import { t } from '../i18n'
 import type { EArista, ENodo, Escena, Etiqueta } from '../lib/escena'
 import { gsap, useGsap } from '../motion'
 import { pathsIcono } from '../lib/diagramaIconos'
@@ -157,7 +158,7 @@ function entrar(soft: boolean): gsap.core.Timeline | null {
       const r = Number(el.dataset.r ?? 0)
       const k = enRank.get(r) ?? 0
       enRank.set(r, k + 1)
-      tl.fromTo(el, { opacity: 0, y: 10, scale: 0.9, transformOrigin: '50% 50%' }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: 'orq.pop', clearProps: 'all' }, tNodo(r) + Math.min(k, 6) * 0.045)
+      tl.fromTo(el, { opacity: 0, y: 10, scale: 0.9, transformOrigin: '50% 50%' }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: 'orq.spring', clearProps: 'all' }, tNodo(r) + Math.min(k, 6) * 0.045)
     }
     if (seq.value) tl.fromTo(q('.ll'), { opacity: 0 }, { opacity: 1, duration: 0.6, stagger: 0.05, ease: 'power1.out', clearProps: 'opacity' }, 0.2)
     for (const g of q('.ar')) {
@@ -174,11 +175,11 @@ function entrar(soft: boolean): gsap.core.Timeline | null {
       }
       const fin = t0 + (ln?.getAttribute('d') ? 0.45 : 0)
       const pt = g.querySelector('.pt')
-      if (pt) tl.fromTo(pt, { opacity: 0, scale: 0.3, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(2)', clearProps: 'all' }, fin)
+      if (pt) tl.fromTo(pt, { opacity: 0, scale: 0.3, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.35, ease: 'orq.spring', clearProps: 'all' }, fin)
       const et = g.querySelector('.et')
       if (et) tl.fromTo(et, { opacity: 0, y: 4 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out', clearProps: 'all' }, fin - 0.1)
       const num = g.querySelector('.num')
-      if (num) tl.fromTo(num, { opacity: 0, scale: 0.4, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.45, ease: 'orq.pop', clearProps: 'all' }, t0 - 0.05)
+      if (num) tl.fromTo(num, { opacity: 0, scale: 0.4, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.45, ease: 'orq.spring', clearProps: 'all' }, t0 - 0.05)
     }
     return tl
   }))
@@ -232,7 +233,7 @@ defineExpose({ entrar, ocultar, mostrar, pulsar, svg })
     :width="ancho ?? escena.w"
     :height="alto ?? escena.h"
     role="img"
-    :aria-label="titulo || 'Diagrama'"
+    :aria-label="titulo || t('biblioteca.diagrama.tipo.estructura')"
     @click="tocar(null)"
   >
     <defs>
@@ -550,7 +551,7 @@ defineExpose({ entrar, ocultar, mostrar, pulsar, svg })
   fill: var(--text-2);
 }
 .nd-sub {
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 500;
   text-anchor: middle;
   fill: var(--text-3);

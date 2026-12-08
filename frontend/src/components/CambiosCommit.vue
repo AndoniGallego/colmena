@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ArchivoIndice, Lado, ResultadoCommit } from '../api/indiceApi'
 import type { ItemIndice } from '../api/indiceApi'
+import { t } from '../i18n'
 import { textoBarra } from '../lib/commitMensaje'
 import { cuandoFue, dosPasos, textoDescarte, tituloEntrada } from '../lib/papelera'
 import { avisarAccion } from '../state/avisoAccion'
@@ -14,11 +15,7 @@ import InlineAlert from './InlineAlert.vue'
 
 const props = defineProps<{ sid: string; desktop: boolean; status?: string }>()
 
-const GRUPOS: { lado: Lado; titulo: string }[] = [
-  { lado: 'staged', titulo: 'Preparados' },
-  { lado: 'unstaged', titulo: 'Sin preparar' },
-  { lado: 'nuevos', titulo: 'Nuevos' },
-]
+const GRUPOS: { lado: Lado }[] = [{ lado: 'staged' }, { lado: 'unstaged' }, { lado: 'nuevos' }]
 
 const data = computed(() => indice.data)
 const plegado = ref<Record<string, boolean>>({})
@@ -26,7 +23,7 @@ const abierto = ref<{ lado: Lado; path: string } | null>(null)
 const hoja = ref(false)
 const hecho = ref<ResultadoCommit | null>(null)
 
-const grupos = computed(() => GRUPOS.map((g) => ({ ...g, archivos: data.value ? data.value[g.lado] : [] })).filter((g) => g.archivos.length))
+const grupos = computed(() => GRUPOS.map((g) => ({ ...g, titulo: t(`cambios.commit.grupo.${g.lado}`), archivos: data.value ? data.value[g.lado] : [] })).filter((g) => g.archivos.length))
 const plano = computed(() => grupos.value.flatMap((g) => g.archivos.map((a) => ({ lado: g.lado, a }))))
 const sinPreparar = computed(() => (data.value ? data.value.unstaged.length + data.value.nuevos.length : 0))
 const preparados = computed(() => data.value?.staged.length ?? 0)
@@ -77,7 +74,7 @@ async function descartar(items: ItemIndice[]) {
   hecho.value = null
   const d = await descartarIndice(items)
   if (!d) return
-  avisarAccion({ texto: textoDescarte(items), ms: DESHACER_MS, accion: { label: 'Deshacer', hacer: () => void deshacerDescarte(d) } })
+  avisarAccion({ texto: textoDescarte(items), ms: DESHACER_MS, accion: { label: t('cambios.commit.deshacer'), hacer: () => void deshacerDescarte(d) } })
 }
 
 function tocarDescartarHunk(id: string) {
@@ -163,25 +160,25 @@ onBeforeUnmount(limpiarIndice)
 </script>
 
 <template>
-  <section class="commit" :class="{ ancho: desktop }" tabindex="-1" aria-label="Commitear" @keydown="onKey">
+  <section class="commit" :class="{ ancho: desktop }" tabindex="-1" :aria-label="t('cambios.commit.aria')" @keydown="onKey">
     <div v-if="data?.repo" class="cab">
       <span class="rama mono" :title="data.rama"><bdi>{{ data.rama }}</bdi></span>
-      <span v-if="data.protegida" class="prot">protegida</span>
+      <span v-if="data.protegida" class="prot">{{ t('cambios.commit.protegida') }}</span>
       <span class="grow" />
-      <button type="button" class="chip hit" data-test="actualizar-indice" :aria-busy="indice.loading" @click="recargar">Actualizar</button>
+      <button type="button" class="chip hit" data-test="actualizar-indice" :aria-busy="indice.loading" @click="recargar">{{ t('cambios.commit.actualizar') }}</button>
     </div>
 
     <div class="avisos">
-      <InlineAlert v-if="trabajando" tone="warn" data-test="aviso-trabajando">La sesión está trabajando: lo que prepares puede cambiar mientras tanto</InlineAlert>
+      <InlineAlert v-if="trabajando" tone="warn" data-test="aviso-trabajando">{{ t('cambios.commit.trabajando') }}</InlineAlert>
       <InlineAlert v-if="indice.error && !hoja">{{ indice.error }}</InlineAlert>
       <p v-if="hecho" class="ok" role="status" data-test="commit-ok">
-        Commit <span class="mono">{{ hecho.sha.slice(0, 7) }}</span> en <bdi class="mono">{{ hecho.rama }}</bdi>: {{ hecho.titulo }}
+        {{ t('cambios.commit.hecho.commit') }} <span class="mono">{{ hecho.sha.slice(0, 7) }}</span> {{ t('cambios.commit.hecho.en') }} <bdi class="mono">{{ hecho.rama }}</bdi>: {{ hecho.titulo }}
       </p>
     </div>
 
-    <p v-if="data && !data.repo" class="vacio">{{ data.aviso || 'No es un repo git' }}</p>
-    <p v-else-if="data && !grupos.length" class="vacio">No hay nada para commitear.</p>
-    <p v-else-if="!data && indice.loading" class="vacio" role="status">Leyendo lo preparado…</p>
+    <p v-if="data && !data.repo" class="vacio">{{ data.aviso || t('cambios.noGit') }}</p>
+    <p v-else-if="data && !grupos.length" class="vacio">{{ t('cambios.commit.nada') }}</p>
+    <p v-else-if="!data && indice.loading" class="vacio" role="status">{{ t('cambios.commit.leyendoPreparado') }}</p>
 
     <div v-if="data?.repo && grupos.length" class="cuerpo">
       <div class="lista">
@@ -202,7 +199,7 @@ onBeforeUnmount(limpiarIndice)
                   class="casilla"
                   data-test="casilla"
                   :aria-checked="g.lado === 'staged' ? 'true' : 'false'"
-                  :aria-label="`${g.lado === 'staged' ? 'Sacar' : 'Preparar'} ${a.path} entero`"
+                  :aria-label="t(g.lado === 'staged' ? 'cambios.commit.sacarEntero' : 'cambios.commit.prepararEntero', { path: a.path })"
                   :disabled="a.solo_lectura || indice.ocupado"
                   @click="alternar(g.lado, a)"
                 ><i class="caja" aria-hidden="true" /></button>
@@ -215,15 +212,15 @@ onBeforeUnmount(limpiarIndice)
                   @click="abrir(g.lado, a.path)"
                 >
                   <span class="ruta mono"><bdi>{{ a.path }}</bdi></span>
-                  <span v-if="a.solo_lectura" class="tag">solo lectura</span>
-                  <span v-else-if="a.binario" class="tag">binario</span>
+                  <span v-if="a.solo_lectura" class="tag">{{ t('cambios.commit.soloLectura') }}</span>
+                  <span v-else-if="a.binario" class="tag">{{ t('cambios.commit.binario') }}</span>
                   <span v-else-if="g.lado !== 'nuevos'" class="cuenta mono"><span class="mas">+{{ a.adds }}</span> <span class="menos">−{{ a.dels }}</span></span>
                 </button>
               </div>
               <div v-if="!desktop && esAbierto(g.lado, a.path)" class="det">
                 <template v-if="cargado">
                   <InlineAlert v-if="cargado.error">{{ cargado.error }}</InlineAlert>
-                  <p v-else-if="cargado.loading && !cargado.data" class="nota" role="status">Leyendo…</p>
+                  <p v-else-if="cargado.loading && !cargado.data" class="nota" role="status">{{ t('cambios.commit.leyendo') }}</p>
                   <template v-else-if="cargado.data">
                     <div v-if="puedeDescartarArchivo" class="desc-fila">
                       <button
@@ -231,14 +228,14 @@ onBeforeUnmount(limpiarIndice)
                         class="btn hit desc"
                         :class="archivoArmado ? 'btn-danger' : 'btn-danger-soft'"
                         data-test="descartar-archivo"
-                        :aria-label="archivoArmado ? `Confirmar: descartar ${a.path} entero` : `Descartar ${a.path} entero`"
+                        :aria-label="archivoArmado ? t('cambios.commit.confirmarDescartarEntero', { path: a.path }) : t('cambios.commit.descartarEntero', { path: a.path })"
                         :disabled="indice.ocupado"
                         @click="tocarDescartarArchivo"
-                      >{{ archivoArmado ? '¿Seguro? Tocá de nuevo' : 'Descartar archivo' }}</button>
+                      >{{ archivoArmado ? t('cambios.commit.seguroTocar') : t('cambios.commit.descartarArchivo') }}</button>
                     </div>
-                    <p v-if="cargado.data.nuevo" class="nota">Archivo nuevo: va entero, con la casilla.</p>
-                    <p v-else-if="!cargado.data.por_hunk" class="nota">Este archivo va entero: usá la casilla.</p>
-                    <p v-if="!cargado.data.hunks.length" class="nota">Sin diff para mostrar.</p>
+                    <p v-if="cargado.data.nuevo" class="nota">{{ t('cambios.commit.nuevo') }}</p>
+                    <p v-else-if="!cargado.data.por_hunk" class="nota">{{ t('cambios.commit.entero') }}</p>
+                    <p v-if="!cargado.data.hunks.length" class="nota">{{ t('cambios.sinDiff') }}</p>
                     <CambiosHunk
                       v-for="(h, i) in cargado.data.hunks"
                       :key="h.id || i"
@@ -251,7 +248,7 @@ onBeforeUnmount(limpiarIndice)
                       @hacer="hacerHunk(h.id)"
                       @descartar="tocarDescartarHunk(h.id)"
                     />
-                    <p v-if="cargado.data.truncado" class="nota">Recortado por tamaño.</p>
+                    <p v-if="cargado.data.truncado" class="nota">{{ t('cambios.commit.recortado') }}</p>
                   </template>
                 </template>
               </div>
@@ -261,7 +258,7 @@ onBeforeUnmount(limpiarIndice)
       </div>
 
       <div v-if="desktop" class="det ancho-det" data-test="detalle">
-        <p v-if="!abierto" class="nota">Elegí un archivo (j/k para moverte, s prepara, u saca, d descarta, Ctrl+Enter commitea).</p>
+        <p v-if="!abierto" class="nota">{{ t('cambios.commit.elegi') }}</p>
         <template v-else-if="cargado">
           <div class="desc-fila">
             <p class="ruta-det mono"><bdi>{{ abierto.path }}</bdi></p>
@@ -271,18 +268,18 @@ onBeforeUnmount(limpiarIndice)
               class="btn hit desc"
               :class="archivoArmado ? 'btn-danger' : 'btn-danger-soft'"
               data-test="descartar-archivo"
-              :aria-label="archivoArmado ? `Confirmar: descartar ${abierto.path} entero` : `Descartar ${abierto.path} entero`"
+              :aria-label="archivoArmado ? t('cambios.commit.confirmarDescartarEntero', { path: abierto.path }) : t('cambios.commit.descartarEntero', { path: abierto.path })"
               :aria-keyshortcuts="'d'"
               :disabled="indice.ocupado"
               @click="tocarDescartarArchivo"
-            >{{ archivoArmado ? '¿Seguro? d otra vez' : 'Descartar archivo' }}</button>
+            >{{ archivoArmado ? t('cambios.commit.seguroD') : t('cambios.commit.descartarArchivo') }}</button>
           </div>
           <InlineAlert v-if="cargado.error">{{ cargado.error }}</InlineAlert>
-          <p v-else-if="cargado.loading && !cargado.data" class="nota" role="status">Leyendo…</p>
+          <p v-else-if="cargado.loading && !cargado.data" class="nota" role="status">{{ t('cambios.commit.leyendo') }}</p>
           <template v-else-if="cargado.data">
-            <p v-if="cargado.data.nuevo" class="nota">Archivo nuevo: va entero, con la casilla.</p>
-            <p v-else-if="!cargado.data.por_hunk" class="nota">Este archivo va entero: usá la casilla.</p>
-            <p v-if="!cargado.data.hunks.length" class="nota">Sin diff para mostrar.</p>
+            <p v-if="cargado.data.nuevo" class="nota">{{ t('cambios.commit.nuevo') }}</p>
+            <p v-else-if="!cargado.data.por_hunk" class="nota">{{ t('cambios.commit.entero') }}</p>
+            <p v-if="!cargado.data.hunks.length" class="nota">{{ t('cambios.sinDiff') }}</p>
             <CambiosHunk
               v-for="(h, i) in cargado.data.hunks"
               :key="h.id || i"
@@ -295,7 +292,7 @@ onBeforeUnmount(limpiarIndice)
               @hacer="hacerHunk(h.id)"
               @descartar="tocarDescartarHunk(h.id)"
             />
-            <p v-if="cargado.data.truncado" class="nota">Recortado por tamaño.</p>
+            <p v-if="cargado.data.truncado" class="nota">{{ t('cambios.commit.recortado') }}</p>
           </template>
         </template>
       </div>
@@ -308,7 +305,7 @@ onBeforeUnmount(limpiarIndice)
         data-test="papelera-titulo"
         :aria-expanded="papeleraAbierta"
         @click="alternarPapelera"
-      ><span class="flecha" :class="{ cerrado: !papeleraAbierta }" aria-hidden="true" /><span>Papelera</span> <span class="n">{{ indice.papelera.length }}</span></button>
+      ><span class="flecha" :class="{ cerrado: !papeleraAbierta }" aria-hidden="true" /><span>{{ t('cambios.commit.papelera') }}</span> <span class="n">{{ indice.papelera.length }}</span></button>
       <ul v-show="papeleraAbierta" class="pap-lista">
         <li v-for="e in indice.papelera" :key="e.id" class="pap-fila" data-test="papelera-entrada">
           <span class="pap-txt">
@@ -319,17 +316,17 @@ onBeforeUnmount(limpiarIndice)
             type="button"
             class="chip hit"
             data-test="papelera-devolver"
-            :aria-label="`Devolver ${tituloEntrada(e)}`"
+            :aria-label="t('cambios.commit.devolverAria', { titulo: tituloEntrada(e) })"
             :disabled="indice.ocupado"
             @click="restaurarPapelera(e.id)"
-          >Devolver</button>
+          >{{ t('cambios.commit.devolver') }}</button>
         </li>
       </ul>
     </section>
 
     <div v-if="data?.repo" class="barra" data-test="barra-commit">
       <span class="res">{{ textoBarra(preparados, sinPreparar) }}</span>
-      <button type="button" class="btn btn-primary hit" data-test="abrir-commit" :disabled="!preparados || indice.ocupado" @click="abrirHoja">Commitear</button>
+      <button type="button" class="btn btn-primary hit" data-test="abrir-commit" :disabled="!preparados || indice.ocupado" @click="abrirHoja">{{ t('cambios.modos.commitear') }}</button>
     </div>
 
     <CommitSheet v-if="data" :open="hoja" :estado="data" @close="hoja = false" @hecho="onHecho" />
@@ -338,21 +335,21 @@ onBeforeUnmount(limpiarIndice)
 
 <style scoped>
 .commit { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
-.cab { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px var(--gutter) 0; font-size: 13px; color: var(--text-2); }
+.cab { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px var(--gutter) 0; font-size: var(--t-md); color: var(--text-2); }
 .rama { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prot { flex: none; padding: 1px 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 600; color: var(--text); background: var(--miel-soft); }
+.prot { flex: none; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: 600; color: var(--text); background: var(--miel-soft); }
 .grow { flex: 1; }
-.chip { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600; color: var(--text-2); box-shadow: var(--sombra-aro-2); touch-action: manipulation; }
+.chip { flex: none; display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--r-sm); font-size: var(--t-sm); font-weight: 600; color: var(--text-2); box-shadow: var(--sombra-aro-2); touch-action: manipulation; }
 .avisos { flex: none; display: grid; gap: 6px; padding: 8px var(--gutter) 0; }
 .avisos:empty { display: none; }
-.ok { margin: 0; font-size: 13px; color: var(--st-done); overflow-wrap: anywhere; }
-.vacio { margin: 0; padding: 36px var(--gutter); text-align: center; color: var(--text-3); font-size: 14px; }
+.ok { margin: 0; font-size: var(--t-md); color: var(--st-done); overflow-wrap: anywhere; }
+.vacio { margin: 0; padding: 36px var(--gutter); text-align: center; color: var(--text-3); font-size: var(--t-lg); }
 .cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 0 12px; }
 .commit.ancho .cuerpo { display: grid; grid-template-columns: minmax(240px, 360px) minmax(0, 1fr); }
 .ancho-det { min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--line); }
 .grupo + .grupo { margin-top: 4px; }
-.gt { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 0 var(--gutter); font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-3); text-align: left; touch-action: manipulation; }
+.gt { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 0 var(--gutter); font-size: var(--t-sm); font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-3); text-align: left; touch-action: manipulation; }
 .flecha::before { content: "▾"; }
 .flecha { display: inline-block; transition: transform 150ms var(--ease-out); }
 .flecha.cerrado { transform: rotate(-90deg); }
@@ -365,27 +362,27 @@ onBeforeUnmount(limpiarIndice)
 .caja { display: block; width: 18px; height: 18px; border-radius: var(--r-xs); box-shadow: var(--sombra-aro-2); background: var(--surface); transition: background-color 150ms var(--ease-out); }
 .casilla[aria-checked='true'] .caja { background: var(--miel); }
 .casilla[aria-checked='true'] .caja::after { content: ''; display: block; width: 5px; height: 9px; margin: 2px auto 0; border: solid var(--text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 var(--gutter) 0 4px; text-align: left; font-size: 13px; color: var(--text); touch-action: manipulation; }
+.abrir { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 var(--gutter) 0 4px; text-align: left; font-size: var(--t-md); color: var(--text); touch-action: manipulation; }
 .ruta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-.cuenta { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cuenta { flex: none; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 .mas { color: var(--st-done); }
 .menos { color: var(--danger); }
-.tag { flex: none; font-size: 11px; color: var(--text-4); }
+.tag { flex: none; font-size: var(--t-xs); color: var(--text-4); }
 .det { display: grid; gap: 8px; padding: 6px var(--gutter) 12px; }
-.ruta-det { margin: 0; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.ruta-det { margin: 0; font-size: var(--t-md); color: var(--text-2); overflow-wrap: anywhere; }
 .nota { margin: 0; font-size: var(--t-md); color: var(--text-4); }
 .desc-fila { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .desc-fila .ruta-det { flex: 1; min-width: 0; }
-.desc { flex: none; min-height: 32px; padding: 0 12px; font-size: 13px; touch-action: manipulation; transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.desc { flex: none; min-height: 32px; padding: 0 12px; font-size: var(--t-md); touch-action: manipulation; transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
 .papelera { flex: none; border-top: 1px solid var(--line); }
 .pap-lista { list-style: none; margin: 0; padding: 0 0 6px; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
 .pap-fila { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 var(--gutter); }
 .pap-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.ruta-pap { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pap-cuando { font-size: 12px; color: var(--text-4); }
+.ruta-pap { font-size: var(--t-md); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pap-cuando { font-size: var(--t-sm); color: var(--text-4); }
 .chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .barra { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
-.res { flex: 1; min-width: 0; font-size: 13px; color: var(--text-2); }
+.res { flex: 1; min-width: 0; font-size: var(--t-md); color: var(--text-2); }
 .barra .btn { flex: none; touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .flecha, .caja, .desc { transition: none; } }

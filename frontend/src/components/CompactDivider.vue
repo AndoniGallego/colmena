@@ -96,7 +96,7 @@ function toggle() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   letter-spacing: 0.06em;
   white-space: nowrap;
 }

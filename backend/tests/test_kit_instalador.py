@@ -39,14 +39,13 @@ def _kit(tmp_path: Path) -> Path:
     for rel in (
         "bin/kit-update-all",
         "statusline/andokit-statusline",
-        "reglas/colmena/estado-sesion.md",
+        "reglas/trabajo/estado-sesion.md",
         "ganchos/andokit-stop-bloques.sh",
         "skills/orquestador/SKILL.md",
     ):
         p = kit / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("x\n", encoding="utf-8")
-    (kit / "reglas" / "trabajo").mkdir(parents=True)
     return kit
 
 
@@ -104,7 +103,7 @@ def test_instala_links(entorno):
     rep = _instalar(kit, d)
     assert not rep.fallo
     assert os.readlink(d.rules / "estado-sesion.md") == str(
-        kit / "reglas/colmena/estado-sesion.md"
+        kit / "reglas/trabajo/estado-sesion.md"
     )
     assert os.readlink(d.hooks / "andokit-stop-bloques.sh") == str(
         kit / "ganchos/andokit-stop-bloques.sh"
@@ -124,7 +123,7 @@ def test_migra_links_viejos_sin_respaldo(entorno):
     os.symlink(viejo / "rules" / "estado-sesion.md", d.rules / "estado-sesion.md")
     _instalar(kit, d)
     assert os.readlink(d.rules / "estado-sesion.md") == str(
-        kit / "reglas/colmena/estado-sesion.md"
+        kit / "reglas/trabajo/estado-sesion.md"
     )
     assert not (d.state / "backup").exists()
 
@@ -138,7 +137,7 @@ def test_ajeno_se_respalda(entorno):
         encoding="utf-8"
     ) == "mío\n"
     assert os.readlink(d.rules / "estado-sesion.md") == str(
-        kit / "reglas/colmena/estado-sesion.md"
+        kit / "reglas/trabajo/estado-sesion.md"
     )
 
 
@@ -166,11 +165,9 @@ def test_saca_huerfanos_del_repo_viejo(entorno):
     assert os.readlink(d.skills / "acmekit-skill") == "/x/acmekit-skill"
 
 
-def test_regla_duplicada_aborta(entorno):
+def test_destino_duplicado_aborta(entorno):
     kit, _, _, d = entorno
-    (kit / "reglas" / "trabajo" / "estado-sesion.md").write_text(
-        "x\n", encoding="utf-8"
-    )
+    (kit / "statusline" / "kit-update-all").write_text("x\n", encoding="utf-8")
     with pytest.raises(KitInvalido):
         items_kit(kit, d)
     assert not d.rules.exists()
@@ -355,7 +352,7 @@ def test_settings_inexistente_se_crea(entorno, tmp_path):
     _, _, _, d = entorno
     rc, _ = _correr_kit(tmp_path, d)
     s = json.loads(d.settings.read_text(encoding="utf-8"))
-    assert rc == 0 and len(s["hooks"]) == 2
+    assert rc == 0 and len(s["hooks"]) == 3
 
 
 def test_settings_invalido_no_se_toca(entorno, tmp_path):
@@ -520,3 +517,193 @@ def test_sin_units_no_copia_ni_recarga(entorno, tmp_path):
         units=False,
     )
     assert rc == 0 and llamadas == [] and not d.systemd.exists()
+
+
+# ---------- navegador de Colmena: servicio y host nativo de Claude in Chrome ----------
+
+HOST_NATIVO = "com.anthropic.claude_code_browser_extension.json"
+
+
+def _entorno_navegador(tmp_path, con_host=True):
+    kit = _kit(tmp_path)
+    (kit / "servicios").mkdir()
+    (kit / "servicios" / "colmena-chrome.service").write_text("[Unit]\nDescription=chrome\n", encoding="utf-8")
+    home = tmp_path / "home"
+    host = home / ".config" / "google-chrome" / "NativeMessagingHosts" / HOST_NATIVO
+    if con_host:
+        host.parent.mkdir(parents=True)
+        host.write_text('{"name": "com.anthropic.claude_code_browser_extension"}\n', encoding="utf-8")
+    d = destinos({"ANDOKIT_NO_CONFIG_LOCAL": "1"}, home, kit)
+    return kit, home, d, host
+
+
+def test_destinos_del_navegador_por_defecto_y_por_env(tmp_path):
+    home = tmp_path / "home"
+    d = destinos({"ANDOKIT_NO_CONFIG_LOCAL": "1"}, home, tmp_path / "kit")
+    assert d.chrome_perfil == home / ".local" / "share" / "colmena" / "chrome"
+    assert d.chrome_host == home / ".config" / "google-chrome" / "NativeMessagingHosts" / HOST_NATIVO
+    d2 = destinos({"ANDOKIT_NO_CONFIG_LOCAL": "1", "ANDOKIT_CHROME_PERFIL": str(tmp_path / "p"),
+                   "ANDOKIT_CHROME_HOST": str(tmp_path / "h.json")}, home, tmp_path / "kit")
+    assert d2.chrome_perfil == tmp_path / "p" and d2.chrome_host == tmp_path / "h.json"
+
+
+def test_servicio_del_navegador_se_copia_sin_habilitar(tmp_path):
+    kit, _, d, host = _entorno_navegador(tmp_path)
+    llamadas: list = []
+    rc, out = _correr_kit(tmp_path, d, kit=kit, llamadas=llamadas)
+    assert rc == 0
+    unit = d.systemd / "colmena-chrome.service"
+    assert unit.read_bytes() == (kit / "servicios" / "colmena-chrome.service").read_bytes()
+    # Solo daemon-reload: nunca enable ni start.
+    assert llamadas == [["systemctl", "--user", "daemon-reload"]]
+    copiado = d.chrome_perfil / "NativeMessagingHosts" / HOST_NATIVO
+    assert copiado.read_bytes() == host.read_bytes()
+    rc, out = _correr_kit(tmp_path, d, "check", kit=kit)
+    assert rc == 0, out
+
+
+def test_servicio_del_navegador_drift_y_ensayo(tmp_path):
+    kit, _, d, _ = _entorno_navegador(tmp_path)
+    _correr_kit(tmp_path, d, "ensayo", kit=kit)
+    assert not (d.systemd / "colmena-chrome.service").exists()
+    assert not (d.chrome_perfil / "NativeMessagingHosts").exists()
+    rc, out = _correr_kit(tmp_path, d, "check", kit=kit)
+    assert rc == 1
+    assert any(ln.startswith("FALTA") and "colmena-chrome.service" in ln for ln in out)
+    assert any(ln.startswith("FALTA") and HOST_NATIVO in ln for ln in out)
+
+
+def test_host_nativo_ausente_es_info_no_falla(tmp_path):
+    kit, _, d, _ = _entorno_navegador(tmp_path, con_host=False)
+    rc, out = _correr_kit(tmp_path, d, kit=kit)
+    assert rc == 0
+    assert any(ln.startswith("INFO") and "Claude in Chrome" in ln for ln in out)
+    assert not (d.chrome_perfil / "NativeMessagingHosts" / HOST_NATIVO).exists()
+    rc, out = _correr_kit(tmp_path, d, "check", kit=kit)
+    assert rc == 0, out
+
+
+def test_host_nativo_distinto_se_actualiza(tmp_path):
+    kit, _, d, host = _entorno_navegador(tmp_path)
+    viejo = d.chrome_perfil / "NativeMessagingHosts" / HOST_NATIVO
+    viejo.parent.mkdir(parents=True)
+    viejo.write_text("viejo\n", encoding="utf-8")
+    rc, out = _correr_kit(tmp_path, d, "check", kit=kit)
+    assert rc == 1 and any(ln.startswith("DISTINTA") and HOST_NATIVO in ln for ln in out)
+    _correr_kit(tmp_path, d, kit=kit)
+    assert viejo.read_bytes() == host.read_bytes()
+
+
+def test_sin_units_no_toca_el_navegador(tmp_path):
+    kit, _, d, _ = _entorno_navegador(tmp_path)
+    rc = instalar_kit(kit, _deploy(tmp_path), d, "instalar", lambda s: None, lambda c: 0,
+                      lambda: datetime(2026, 11, 17, 12, 0, 0), units=False)
+    assert rc == 0 and not d.systemd.exists() and not d.chrome_perfil.exists()
+
+
+def test_servicio_real_del_kit_es_seguro():
+    texto = (KIT_DIR / "servicios" / "colmena-chrome.service").read_text(encoding="utf-8")
+    assert "--remote-debugging-address=127.0.0.1" in texto
+    assert "--remote-debugging-port=9333" in texto
+    assert "--user-data-dir=%h/.local/share/colmena/chrome" in texto
+    assert "0.0.0.0" not in texto and "--remote-allow-origins=*" not in texto
+    assert "[Install]" not in texto
+
+
+def test_perfil_de_chrome_queda_0700(tmp_path):
+    kit, _, d, _ = _entorno_navegador(tmp_path)
+    d.chrome_perfil.mkdir(parents=True)
+    d.chrome_perfil.chmod(0o755)
+    rc, out = _correr_kit(tmp_path, d, kit=kit)
+    assert rc == 0, out
+    assert (d.chrome_perfil.stat().st_mode & 0o777) == 0o700
+    assert ((d.chrome_perfil / "NativeMessagingHosts").stat().st_mode & 0o777) == 0o700
+
+
+def test_perfil_de_chrome_0700_aunque_falte_el_host_nativo(tmp_path):
+    kit, _, d, _ = _entorno_navegador(tmp_path, con_host=False)
+    d.chrome_perfil.mkdir(parents=True)
+    d.chrome_perfil.chmod(0o755)
+    rc, out = _correr_kit(tmp_path, d, kit=kit)
+    assert rc == 0, out
+    assert (d.chrome_perfil.stat().st_mode & 0o777) == 0o700
+
+
+def test_perfil_de_chrome_enlace_simbolico_avisa_y_no_toca_el_destino(tmp_path):
+    kit, _, d, _ = _entorno_navegador(tmp_path)
+    real = tmp_path / "otro"
+    real.mkdir()
+    real.chmod(0o755)
+    d.chrome_perfil.parent.mkdir(parents=True)
+    d.chrome_perfil.symlink_to(real)
+    rc, out = _correr_kit(tmp_path, d, kit=kit)
+    assert rc == 0, out
+    assert any(ln.startswith("AVISO") and "enlace simbólico" in ln for ln in out)
+    assert (real.stat().st_mode & 0o777) == 0o755
+
+
+def _kit_con_reglas(kit: Path) -> None:
+    for rel in ("reglas/colmena/x.md", "reglas/copiloto/c.md", "reglas/guia/g.md"):
+        p = kit / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x\n", encoding="utf-8")
+
+
+def test_reglas_colmena_no_van_a_rules(entorno):
+    kit, _, _, d = entorno
+    _kit_con_reglas(kit)
+    assert not [i for i in items_kit(kit, d) if i.origen.parent.name == "colmena"]
+    _instalar(kit, d)
+    assert not os.path.lexists(d.rules / "x.md")
+
+
+def test_copiloto_y_guia_no_van_a_rules(entorno):
+    kit, _, _, d = entorno
+    _kit_con_reglas(kit)
+    _instalar(kit, d)
+    assert not os.path.lexists(d.rules / "c.md")
+    assert not os.path.lexists(d.rules / "g.md")
+
+
+def test_reglas_trabajo_van_a_rules(entorno):
+    kit, _, _, d = entorno
+    _instalar(kit, d)
+    assert os.readlink(d.rules / "estado-sesion.md") == str(
+        kit / "reglas/trabajo/estado-sesion.md"
+    )
+
+
+def test_enlace_viejo_de_colmena_se_borra_al_instalar(entorno):
+    kit, _, _, d = entorno
+    _kit_con_reglas(kit)
+    d.rules.mkdir(parents=True)
+    os.symlink(kit / "reglas/colmena/x.md", d.rules / "x.md")
+    _instalar(kit, d)
+    assert not os.path.lexists(d.rules / "x.md")
+
+
+def test_hooks_deseados_incluye_session_start_del_kit(tmp_path):
+    grupos = hooks_deseados(tmp_path / "h")["SessionStart"]
+    assert grupos == [
+        {
+            "hooks": [
+                {
+                    "type": "command",
+                    "command": f"{tmp_path / 'h'}/andokit-reglas-colmena.sh",
+                    "timeout": 5,
+                }
+            ]
+        }
+    ]
+    assert "matcher" not in grupos[0]
+
+
+def test_fusionar_reemplaza_session_start_del_kit_sin_tocar_ajenos(tmp_path):
+    ajeno = {"hooks": [{"type": "command", "command": "/otro/mio.sh"}]}
+    viejo = {"hooks": [{"type": "command", "command": "/x/andokit-reglas-colmena.sh"}]}
+    base = {"hooks": {"SessionStart": [ajeno, viejo]}}
+    deseados = hooks_deseados(tmp_path / "h")
+    nuevo = fusionar_hooks(base, deseados)
+    assert nuevo["hooks"]["SessionStart"] == [ajeno, deseados["SessionStart"][0]]
+    otra = fusionar_hooks(nuevo, deseados)
+    assert otra == nuevo

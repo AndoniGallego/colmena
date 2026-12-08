@@ -4,11 +4,14 @@ import selectors
 import subprocess
 import time
 from typing import Optional
+from urllib.parse import quote
 
 # Las únicas cuatro de lectura. Doble llave: Engram las filtra con --tools y este cliente rechaza el resto.
 HERRAMIENTAS = ("mem_search", "mem_get_observation", "mem_context", "mem_timeline")
 # La única de escritura: solo la usa el servidor para la tarjeta ```engram; nunca va a las herramientas MCP.
 ESCRITURA = ("mem_save",)
+# Las de ordenar (Ajustes → Memoria): solo las usa el servidor, a pedido de Ando; nunca van a las herramientas MCP.
+ORDENAR = ("mem_pin", "mem_unpin", "mem_review", "mem_delete", "mem_consolidate")
 TIMEOUT = 8.0
 MAX_LINEA = 4 * 1024 * 1024
 
@@ -29,6 +32,20 @@ def argv_docker_guardar(docker_bin: str, contenedor: str, proyecto: str) -> list
     if not contenedor or not proyecto:
         raise ValueError("Engram requiere contenedor y proyecto")
     return [docker_bin, "exec", "-i", contenedor, "engram", "mcp", "--tools=" + ",".join(ESCRITURA), "--project", proyecto]
+
+
+def argv_docker_ordenar(docker_bin: str, contenedor: str, proyecto: str) -> list:
+    if not contenedor or not proyecto:
+        raise ValueError("Engram requiere contenedor y proyecto")
+    return [docker_bin, "exec", "-i", contenedor, "engram", "mcp", "--tools=" + ",".join(ORDENAR), "--project", proyecto]
+
+
+def argv_inventario(docker_bin: str, contenedor: str, proyecto: str) -> list:
+    """El listado completo del proyecto, por el HTTP interno del contenedor (desde 3.x no escucha afuera)."""
+    if not contenedor or not proyecto:
+        raise ValueError("Engram requiere contenedor y proyecto")
+    return [docker_bin, "exec", contenedor, "curl", "-fsS", "--max-time", "15",
+            "http://127.0.0.1:7437/export?project=" + quote(proyecto, safe="")]
 
 
 class EngramCliente:
@@ -123,6 +140,29 @@ class EngramCliente:
         except ValueError:
             return texto
         return obj["result"] if isinstance(obj, dict) and isinstance(obj.get("result"), str) else texto
+
+    def llamar_json(self, nombre: str, argumentos: dict) -> dict:
+        """Como `llamar`, pero devuelve el objeto entero (las de ordenar traen plan, ids y estado fuera de `result`)."""
+        texto = self.llamar_crudo(nombre, argumentos)
+        try:
+            obj = json.loads(texto)
+        except ValueError:
+            return {"result": texto}
+        return obj if isinstance(obj, dict) else {"result": texto}
+
+    def llamar_crudo(self, nombre: str, argumentos: dict) -> str:
+        if nombre not in self.permitidas:
+            raise EngramError("herramienta no permitida")
+        self._arrancar()
+        try:
+            result = self._pedir("tools/call", {"name": nombre, "arguments": argumentos})
+        except EngramError:
+            self.cerrar()
+            raise
+        partes = [c.get("text", "") for c in result.get("content") or [] if isinstance(c, dict) and c.get("type") == "text"]
+        if result.get("isError"):
+            raise EngramError("Engram no pudo hacerlo: " + " ".join(p for p in partes if isinstance(p, str))[:200])
+        return "\n".join(p for p in partes if isinstance(p, str))
 
     def cerrar(self) -> None:
         proc, self._proc = self._proc, None

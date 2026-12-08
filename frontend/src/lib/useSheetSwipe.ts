@@ -1,11 +1,13 @@
 import { onBeforeUnmount, nextTick, type Ref, watch } from 'vue'
 import { gsap, isSoft } from '../motion'
+import { proyectar, resorte, velocidad, type Muestra } from './fisicaGesto'
 
 const GRAB = '.sheet-grip, .sheet-title'
 const SKIP = 'button, a, input, select, textarea, label'
-const CLOSE_RATIO = 0.25
-const CLOSE_VELOCITY = 0.5
-const STALE_MS = 80
+const CLOSE_RATIO = 0.5
+const FLICK_VEL = 0.5
+const FLICK_MIN = 24
+const MUESTRAS = 6
 const LEAVING = '[class*="-leave-active"]'
 
 const rubber = (dy: number) => -Math.sqrt(-dy) * 2
@@ -21,9 +23,8 @@ export function useSheetSwipe(
   let id = -1
   let startY = 0
   let dy = 0
-  let lastY = 0
-  let lastT = 0
-  let v = 0
+  let base = 0
+  let muestras: Muestra[] = []
   let back: gsap.core.Tween | null = null
   let setY: ((y: number) => void) | null = null
 
@@ -36,12 +37,12 @@ export function useSheetSwipe(
     const t = e.target instanceof Element ? e.target : null
     if (!t?.closest(GRAB) || t.closest(SKIP)) return
     id = e.pointerId
-    startY = lastY = e.clientY
-    lastT = e.timeStamp
-    dy = 0
-    v = 0
+    startY = e.clientY
     back?.kill()
     back = null
+    base = (Number(gsap.getProperty(el, 'y')) || 0) * sign
+    muestras = [{ t: e.timeStamp, p: base }]
+    dy = base
     const q = gsap.quickSetter(el, 'y', 'px') as (y: number) => void
     setY = (y) => q(y * sign)
     try {
@@ -53,24 +54,25 @@ export function useSheetSwipe(
 
   function move(e: PointerEvent) {
     if (!el || e.pointerId !== id) return
-    dy = (e.clientY - startY) * sign
-    const dt = e.timeStamp - lastT
-    if (dt > 0) v = ((e.clientY - lastY) * sign) / dt
-    lastY = e.clientY
-    lastT = e.timeStamp
+    dy = (e.clientY - startY) * sign + base
+    muestras.push({ t: e.timeStamp, p: dy })
+    if (muestras.length > MUESTRAS) muestras.shift()
     setY?.(shown(dy))
   }
 
-  function settle(target: HTMLElement) {
+  function settle(target: HTMLElement, v: number) {
     if (isSoft()) {
       gsap.set(target, { y: 0 })
       return
     }
-    back = gsap.to(target, { y: 0, duration: 0.3, ease: 'orq.sheet', clearProps: 'y' })
+    const { duration, ease } = resorte(shown(dy), 0, v)
+    back = gsap.to(target, { y: 0, duration, ease, clearProps: 'y' })
   }
 
-  function keepLeaving(target: HTMLElement) {
-    if (!isSoft()) gsap.to(target, { y: target.offsetHeight * sign, duration: 0.2, ease: 'power2.in' })
+  function keepLeaving(target: HTMLElement, v: number) {
+    if (isSoft()) return
+    const { duration, ease } = resorte(shown(dy), target.offsetHeight, v)
+    back = gsap.to(target, { y: target.offsetHeight * sign, duration, ease })
   }
 
   function up(e: PointerEvent) {
@@ -78,16 +80,17 @@ export function useSheetSwipe(
     const target = el
     id = -1
     const cancelled = e.type === 'pointercancel'
-    if (e.timeStamp - lastT > STALE_MS) v = 0
+    const v = velocidad(muestras, e.timeStamp)
     const alto = target.offsetHeight || 1
-    const cierra = !cancelled && dy > 0 && (dy > alto * CLOSE_RATIO || v > CLOSE_VELOCITY)
+    const flick = v > FLICK_VEL && dy > FLICK_MIN
+    const cierra = !cancelled && dy > 0 && (flick || proyectar(dy, v) > alto * CLOSE_RATIO)
     gsap.set(target, { y: shown(dy) * sign })
-    if (!cierra) return settle(target)
+    if (!cierra) return settle(target, v)
     onClose()
     void nextTick(() => {
       if (!target.isConnected || gsap.isTweening?.(target)) return
-      if (target.closest(LEAVING)) keepLeaving(target)
-      else settle(target)
+      if (target.closest(LEAVING)) keepLeaving(target, v)
+      else settle(target, v)
     })
   }
 

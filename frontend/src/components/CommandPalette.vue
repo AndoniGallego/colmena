@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { saltoDeGrupo, tramos, type Resultado } from '../lib/buscador'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useKeyboard } from '../lib/keyboard'
@@ -164,7 +165,7 @@ function onLeave(el: Element, done: () => void) {
     <Transition :css="false" @enter="onEnter" @leave="onLeave">
       <div v-if="paleta" ref="panel" class="pal" :class="{ wide: desktop }" :style="estilo" @keydown="onKey">
         <div class="pal-back" @click="cerrarPaleta" />
-        <div class="pal-panel" role="dialog" aria-modal="true" aria-label="Buscador">
+        <div class="pal-panel" role="dialog" aria-modal="true" :aria-label="t('hojas.paleta.aria')">
           <div class="pal-in">
             <Icon name="search" :size="18" class="lupa" />
             <input
@@ -177,20 +178,20 @@ function onLeave(el: Element, done: () => void) {
               aria-controls="pal-list"
               aria-autocomplete="list"
               :aria-activedescendant="activa"
-              placeholder="Buscar sesiones, diagramas, avisos…"
-              aria-label="Buscar"
+              :placeholder="t('hojas.paleta.placeholder')"
+              :aria-label="t('hojas.paleta.buscar')"
               autocomplete="off"
               autocapitalize="off"
               autocorrect="off"
               spellcheck="false"
               enterkeyhint="go"
             />
-            <button v-if="q" class="clear" type="button" aria-label="Borrar búsqueda" @mousedown.prevent @click="q = ''; input?.focus()"><Icon name="close" :size="14" /></button>
-            <kbd v-if="desktop" class="esc">Esc</kbd>
-            <button v-else class="cancel" type="button" @click="cerrarPaleta">Cerrar</button>
+            <button v-if="q" class="clear" type="button" :aria-label="t('hojas.paleta.borrar')" @mousedown.prevent @click="q = ''; input?.focus()"><Icon name="close" :size="14" /></button>
+            <kbd v-if="desktop" class="esc" data-i18n-ignorar>Esc</kbd>
+            <button v-else class="cancel" type="button" @click="cerrarPaleta">{{ t('comun.cerrar') }}</button>
           </div>
 
-          <div id="pal-list" ref="list" class="pal-list" role="listbox" aria-label="Resultados">
+          <div id="pal-list" ref="list" class="pal-list" role="listbox" :aria-label="t('hojas.paleta.resultados')">
             <i ref="cursor" class="cursor" aria-hidden="true" />
             <section v-for="s in secciones" :key="s.grupo" class="grp" role="group" :aria-label="s.titulo">
               <h3>{{ s.titulo }}</h3>
@@ -210,7 +211,7 @@ function onLeave(el: Element, done: () => void) {
               >
                 <span class="ico" :data-tono="r.entrada.tono"><Icon :name="r.entrada.icono" :size="16" /></span>
                 <span class="txt">
-                  <b class="tit"><template v-for="(t, k) in tramos(r.entrada.titulo, r.marcas)" :key="k"><mark v-if="t.on">{{ t.t }}</mark><template v-else>{{ t.t }}</template></template></b>
+                  <b class="tit"><template v-for="(tr, k) in tramos(r.entrada.titulo, r.marcas)" :key="k"><mark v-if="tr.on">{{ tr.t }}</mark><template v-else>{{ tr.t }}</template></template></b>
                   <small v-if="r.entrada.sub">{{ r.entrada.sub }}</small>
                 </span>
                 <span class="go" aria-hidden="true"><Icon name="arrow-right" :size="14" /></span>
@@ -218,16 +219,16 @@ function onLeave(el: Element, done: () => void) {
             </section>
             <p v-if="!filas.length" class="vacio">
               <Icon name="search" :size="22" />
-              <span v-if="q.trim()">Nada coincide con «{{ q.trim() }}»</span>
-              <span v-else>Todavía no hay nada para buscar</span>
+              <span v-if="q.trim()">{{ t('hojas.paleta.nada', { q: q.trim() }) }}</span>
+              <span v-else>{{ t('hojas.paleta.vacio') }}</span>
             </p>
           </div>
 
           <footer v-if="desktop" class="pal-foot" aria-hidden="true">
-            <span><kbd>↑</kbd><kbd>↓</kbd> moverse</span>
-            <span><kbd>↵</kbd> abrir</span>
-            <span><kbd>Tab</kbd> cambiar de grupo</span>
-            <span class="push"><kbd>{{ etiquetaDe('buscador') }}</kbd> abrir o cerrar</span>
+            <span><kbd>↑</kbd><kbd>↓</kbd> {{ t('hojas.paleta.moverse') }}</span>
+            <span><kbd>↵</kbd> {{ t('hojas.paleta.abrir') }}</span>
+            <span><kbd data-i18n-ignorar>Tab</kbd> {{ t('hojas.paleta.cambiarGrupo') }}</span>
+            <span class="push"><kbd>{{ etiquetaDe('buscador') }}</kbd> {{ t('hojas.paleta.abrirCerrar') }}</span>
           </footer>
         </div>
       </div>
@@ -242,7 +243,7 @@ function onLeave(el: Element, done: () => void) {
   right: 0;
   top: 0;
   height: 100dvh;
-  z-index: 600;
+  z-index: var(--z-paleta);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -396,14 +397,14 @@ kbd {
 }
 .tit {
   font-weight: 540;
-  font-size: 14px;
+  font-size: var(--t-lg);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .txt small {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;

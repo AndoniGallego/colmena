@@ -17,3 +17,14 @@ export const partesDe = (id: string, mac?: boolean): string[] => partesCombo(com
 export function efectivos(): Record<string, Combo> {
   return Object.fromEntries(EDITABLES.map((a) => [a.id, comboDe(a.id)]))
 }
+
+let cancelarActual: (() => void) | null = null
+/** Una sola captura de teclas a la vez: al empezar una, se cancela la que estuviera en curso. */
+export function tomarCaptura(cancelar: () => void): void {
+  const previa = cancelarActual
+  cancelarActual = cancelar
+  if (previa && previa !== cancelar) previa()
+}
+export function soltarCaptura(cancelar: () => void): void {
+  if (cancelarActual === cancelar) cancelarActual = null
+}

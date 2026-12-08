@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::collections::VecDeque;
 
-pub const ORIGENES: [&str; 8] = ["app", "nudo", "atajos", "guia", "mostrar", "reunion", "tuneles", "notch"];
+pub const ORIGENES: [&str; 9] = ["app", "nudo", "atajos", "guia", "mostrar", "reunion", "tuneles", "notch", "navegador"];
 pub const COLA_EVENTOS_MAX: usize = 500;
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -179,6 +179,7 @@ mod tests {
     #[test] fn origen_desconocido_es_app() {
         assert_eq!(evento(ts(), "x", "arranque", true, None, None, None).origen, "app");
         assert_eq!(evento(ts(), "tuneles", "arranque", true, None, None, None).origen, "tuneles");
+        assert_eq!(evento(ts(), "navegador", "error", false, None, None, None).origen, "navegador");
     }
     #[test] fn version_solo_en_arranque() {
         assert_eq!(evento(ts(), "app", "conectado", true, None, None, Some("1.2.3")).version, None);

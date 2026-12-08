@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extFor, insertAtCursor, isIOS, isVozShortcut, kindFromMediaError, kindFromStatus, pickMimeType, vozError } from './voz'
+import { extFor, insertAtCursor, isIOS, isVozShortcut, kindFromMediaError, kindFromStatus, pickMimeType, recorderOptions, vozError } from './voz'
 
 describe('pickMimeType', () => {
   it('Chrome: webm con opus', () => {
@@ -70,8 +70,15 @@ describe('errores', () => {
     expect(kindFromStatus(413)).toBe('larga')
     expect(kindFromStatus(503)).toBe('modelo')
     expect(kindFromStatus(504)).toBe('tiempo')
+    expect(kindFromStatus(408)).toBe('subida')
     expect(kindFromStatus(0)).toBe('red')
     expect(kindFromStatus(500)).toBe('server')
+  })
+  it('una subida trabada no culpa al largo del audio', () => {
+    const e = vozError('subida')
+    expect(e.title).toContain('subida')
+    expect(e.hint).toContain('conexión')
+    expect(e.hint).not.toContain('más corto')
   })
   it('el permiso explica cómo habilitarlo según la plataforma', () => {
     expect(vozError('permiso', { ios: true }).hint).toContain('Ajustes')
@@ -103,5 +110,14 @@ describe('isVozShortcut con la combinación cambiada', () => {
     const k = { key: 'd', code: 'KeyD', ctrlKey: true, shiftKey: false, altKey: true, metaKey: false }
     expect(isVozShortcut(k, 'mod+alt+d')).toBe(true)
     expect(isVozShortcut({ ...k, code: 'Space', key: ' ', altKey: false, shiftKey: true }, 'mod+alt+d')).toBe(false)
+  })
+})
+
+describe('recorderOptions', () => {
+  it('graba liviano para que la subida desde el celu no se trabe', () => {
+    expect(recorderOptions('audio/mp4')).toEqual({ mimeType: 'audio/mp4', audioBitsPerSecond: 32000 })
+  })
+  it('sin tipo deja elegir al navegador pero igual pide pocos bits', () => {
+    expect(recorderOptions('')).toEqual({ audioBitsPerSecond: 32000 })
   })
 })

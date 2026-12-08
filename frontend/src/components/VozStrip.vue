@@ -5,6 +5,7 @@ import type { VozSnapshot } from '../lib/vozRecorder'
 import { formatClock } from '../lib/formato'
 import { MAX_SECONDS } from '../lib/voz'
 import Icon from './Icon.vue'
+import { t } from '../i18n'
 
 const props = defineProps<{ voz: Voz }>()
 
@@ -22,9 +23,9 @@ watch(snap, (s) => {
 const secondsLeft = computed(() => Math.max(0, Math.ceil(MAX_SECONDS - shown.value.elapsed)))
 const live = computed(() => {
   const s = snap.value
-  if (s.phase === 'recording') return s.warn ? `Quedan ${secondsLeft.value} segundos` : 'Grabando'
-  if (s.phase === 'requesting') return 'Esperando el permiso del micrófono'
-  if (s.phase === 'transcribing') return s.preparing ? 'Preparando el modelo y transcribiendo' : 'Transcribiendo'
+  if (s.phase === 'recording') return s.warn ? t('chat.voz.quedan', { n: secondsLeft.value }) : t('chat.voz.grabando')
+  if (s.phase === 'requesting') return t('chat.voz.esperandoPermiso')
+  if (s.phase === 'transcribing') return s.preparing ? t('chat.voz.preparandoYTranscribiendo') : t('chat.voz.transcribiendo')
   if (s.phase === 'error' && s.error) return `${s.error.title} ${s.error.hint}`
   return ''
 })
@@ -100,28 +101,28 @@ onBeforeUnmount(stopLoop)
 <template>
   <div class="vwrap" :class="{ open }">
     <div class="vclip">
-      <div class="vstrip" :class="[shown.phase, { warn: shown.warn }]" role="group" aria-label="Dictado por voz">
+      <div class="vstrip" :class="[shown.phase, { warn: shown.warn }]" role="group" :aria-label="t('chat.voz.aria')">
         <template v-if="shown.phase === 'recording'">
           <span class="dot" aria-hidden="true" />
           <canvas ref="canvas" class="wave" aria-hidden="true" />
           <span class="clock mono" aria-hidden="true">{{ formatClock(shown.elapsed) }}<i> / {{ formatClock(MAX_SECONDS) }}</i></span>
-          <span v-if="shown.warn" class="left mono" aria-hidden="true">{{ secondsLeft }} s</span>
-          <button type="button" class="x" aria-label="Cancelar la grabación" title="Cancelar (Esc)" @click.stop="voz.cancel()">
+          <span v-if="shown.warn" class="left mono" aria-hidden="true">{{ t('chat.voz.segundos', { n: secondsLeft }) }}</span>
+          <button type="button" class="x" :aria-label="t('chat.voz.cancelarGrabacion')" :title="t('chat.voz.cancelarEsc')" @click.stop="voz.cancel()">
             <Icon name="close" :size="14" />
           </button>
         </template>
         <template v-else-if="shown.phase === 'requesting'">
           <span class="spin" aria-hidden="true" />
-          <span class="msg">Esperando el permiso del micrófono…</span>
-          <button type="button" class="x" aria-label="Cancelar" @click.stop="voz.cancel()"><Icon name="close" :size="14" /></button>
+          <span class="msg">{{ t('chat.voz.esperandoPermisoPuntos') }}</span>
+          <button type="button" class="x" :aria-label="t('chat.voz.cancelar')" @click.stop="voz.cancel()"><Icon name="close" :size="14" /></button>
         </template>
         <template v-else-if="shown.phase === 'transcribing'">
           <span class="dots" aria-hidden="true"><i /><i /><i /></span>
           <span class="msg">
-            {{ shown.preparing ? 'Preparando el modelo…' : 'Transcribiendo…' }}
-            <small v-if="shown.preparing">La primera vez tarda unos segundos más.</small>
+            {{ shown.preparing ? t('chat.voz.preparando') : t('chat.voz.transcribiendoPuntos') }}
+            <small v-if="shown.preparing">{{ t('chat.voz.primeraVez') }}</small>
           </span>
-          <button type="button" class="x" aria-label="Cancelar la transcripción" title="Cancelar" @click.stop="voz.cancel()">
+          <button type="button" class="x" :aria-label="t('chat.voz.cancelarTranscripcion')" :title="t('chat.voz.cancelar')" @click.stop="voz.cancel()">
             <Icon name="close" :size="14" />
           </button>
         </template>
@@ -131,8 +132,8 @@ onBeforeUnmount(stopLoop)
             {{ shown.error.title }}
             <small>{{ shown.error.hint }}</small>
           </span>
-          <button type="button" class="retry" @click.stop="voz.start()">Reintentar</button>
-          <button type="button" class="x" aria-label="Cerrar el aviso" @click.stop="voz.dismiss()"><Icon name="close" :size="14" /></button>
+          <button type="button" class="retry" @click.stop="voz.start()">{{ t('chat.voz.reintentar') }}</button>
+          <button type="button" class="x" :aria-label="t('chat.voz.cerrarAviso')" @click.stop="voz.dismiss()"><Icon name="close" :size="14" /></button>
         </template>
       </div>
     </div>
@@ -163,7 +164,7 @@ onBeforeUnmount(stopLoop)
   border-radius: var(--r-lg);
   background: var(--surface);
   border: 1px solid var(--line-2);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   transition: border-color 0.3s, background 0.3s;
 }
@@ -193,7 +194,7 @@ onBeforeUnmount(stopLoop)
 }
 .clock {
   flex: none;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -205,7 +206,7 @@ onBeforeUnmount(stopLoop)
   flex: none;
   padding: 2px 7px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   background: var(--st-blocked-soft);
   color: var(--st-blocked);
   animation: pop 0.4s var(--spring);
@@ -219,7 +220,7 @@ onBeforeUnmount(stopLoop)
   color: var(--text);
 }
 .msg small {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .warn-ic {
@@ -272,8 +273,8 @@ onBeforeUnmount(stopLoop)
   width: 6px;
   height: 6px;
   border-radius: var(--r-circulo);
-  background: var(--accent);
-  animation: bounce 1.1s ease-in-out infinite;
+  background: var(--accent-marca);
+  animation: salta 1.1s ease-in-out infinite;
 }
 .dots i:nth-child(2) { animation-delay: 0.15s; }
 .dots i:nth-child(3) { animation-delay: 0.3s; }
@@ -283,7 +284,7 @@ onBeforeUnmount(stopLoop)
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
-@keyframes bounce {
+@keyframes salta {
   0%, 70%, 100% { transform: translateY(0); opacity: 0.5; }
   35% { transform: translateY(-4px); opacity: 1; }
 }

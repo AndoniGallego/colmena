@@ -22,7 +22,7 @@ def test_state_orden_pestanas(tmp_path):
 
 
 def test_get_incluye_pestanas(authed):
-    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "silenciadas": []}
+    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "desplegadas": [], "silenciadas": []}
 
 
 def test_put_y_get_pestanas(authed):
@@ -77,7 +77,7 @@ def test_reset_orden_limpia_pestanas(authed, app):
     q = FakeQueue()
     app.state.hub.subscribers.add(q)
     authed.put("/api/tablero/orden", json={"orden": []})
-    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "silenciadas": []}
+    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "desplegadas": [], "silenciadas": []}
     assert any(ev[0] == "orden_pestanas" and ev[1].get("grupo") == "" for ev in q.items)
 
 

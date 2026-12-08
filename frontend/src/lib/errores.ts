@@ -1,4 +1,5 @@
 import { ApiError } from '../api/types'
+import { t } from '../i18n'
 
 export class ErrorUsuario extends Error {
   constructor(message: string) {
@@ -8,15 +9,15 @@ export class ErrorUsuario extends Error {
 }
 
 /** Texto de la conexión cortada: lo usan los clientes HTTP al fallar y las pantallas como respaldo. */
-export const SE_CORTO = 'Se cortó la conexión con el servidor'
+export const seCorto = (): string => t('compartido.errores.seCorto')
 
-const SESION = 'Tu sesión venció. Volvé a entrar.'
-const SIN_RED = 'No llego a Colmena. Revisá la conexión y probá de nuevo.'
-const SERVIDOR = 'Colmena tuvo un problema. Probá de nuevo.'
-const NO_ENCONTRE = 'No encontré eso. Puede que ya no exista.'
-const TARDE = 'Tardó demasiado en responder. Probá de nuevo.'
-const MUCHOS = 'Demasiados pedidos seguidos. Esperá un momento y probá de nuevo.'
-const GENERICO = 'Algo salió mal. Probá de nuevo.'
+const SESION = () => t('compartido.errores.sesion')
+const SIN_RED = () => t('compartido.errores.sinRed')
+const SERVIDOR = () => t('compartido.errores.servidor')
+const NO_ENCONTRE = () => t('compartido.errores.noEncontre')
+const TARDE = () => t('compartido.errores.tarde')
+const MUCHOS = () => t('compartido.errores.muchos')
+const GENERICO = () => t('compartido.errores.generico')
 
 function msgDe(e: unknown): string {
   if (typeof e === 'string') return e
@@ -38,32 +39,32 @@ function esFalloRed(e: unknown, msg: string): boolean {
 }
 
 export function mensajeError(e: unknown, fallback?: string): string {
-  const fin = () => fallback ?? GENERICO
+  const fin = () => fallback ?? GENERICO()
 
   if (e instanceof ErrorUsuario) return e.message
 
   if (e instanceof ApiError) {
-    if (e.status === 401 || e.status === 403) return SESION
-    if (e.status === 404 && e.sinCuerpo) return NO_ENCONTRE
-    if (esTimeout(e, e.detail)) return TARDE
-    if (e.status === 429) return MUCHOS
-    if (e.status >= 500) return SERVIDOR
+    if (e.status === 401 || e.status === 403) return SESION()
+    if (e.status === 404 && e.sinCuerpo) return NO_ENCONTRE()
+    if (esTimeout(e, e.detail)) return TARDE()
+    if (e.status === 429) return MUCHOS()
+    if (e.status >= 500) return SERVIDOR()
     if (e.sinCuerpo) return fin()
     return e.detail
   }
 
   const msg = msgDe(e)
-  if (esTimeout(e, msg)) return TARDE
-  if (esFalloRed(e, msg)) return SIN_RED
+  if (esTimeout(e, msg)) return TARDE()
+  if (esFalloRed(e, msg)) return SIN_RED()
 
   return fin()
 }
 
 /**
  * Lo que dijo el servidor, tal cual (a diferencia de mensajeError, que reemplaza 401/403/5xx por un texto
- * general): para las pantallas donde el detalle del servidor explica qué pasó. Sin respuesta, SE_CORTO.
+ * general): para las pantallas donde el detalle del servidor explica qué pasó. Sin respuesta, seCorto().
  */
-export const detalleApi = (e: unknown, respaldo: string = SE_CORTO): string => (e instanceof ApiError ? e.detail : respaldo)
+export const detalleApi = (e: unknown, respaldo: string = seCorto()): string => (e instanceof ApiError ? e.detail : respaldo)
 
 export function detalleTecnico(e: unknown): string | null {
   const mostrado = mensajeError(e)

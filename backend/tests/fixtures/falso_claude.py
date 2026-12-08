@@ -15,6 +15,7 @@ def _escribir_args(cwd: str) -> None:
         "herdr": any(k.startswith("HERDR_") for k in os.environ),
         "claudecode": "CLAUDECODE" in os.environ,
         "term": os.environ.get("TERM"),
+        "ctx_env": {k: v for k, v in os.environ.items() if k.startswith("COLMENA_CTX_")},
     }
     with open(os.path.join(cwd, ".falso_args.json"), "w", encoding="utf-8") as f:
         json.dump(datos, f)
@@ -35,8 +36,10 @@ def _dialogo_confianza(ventana: float) -> bool:
 
     msg = (
         "Do you trust the files in this folder?\r\n"
-        " ❯ 1. Yes, I trust this folder\r\n"
-        "   2. No, exit\r\n"
+        " ❯ 1. No, exit\r\n"
+        "   2. Yes, I trust this folder\r\n"
+        "\r\n"
+        " Enter to confirm · Esc to cancel\r\n"
     )
     out = sys.stdout.buffer
     out.write(msg.encode())

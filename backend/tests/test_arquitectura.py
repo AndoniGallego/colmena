@@ -20,12 +20,12 @@ IMPORTAN_APP_PERMITIDOS = {"cli", "entrada"}
 # Modulos que hoy usan os.environ / os.getenv / os.putenv (cuenta de referencias), con el maximo de lecturas permitido en cada uno.
 # Los sockets unix se resuelven en rutas.py; el resto del entorno sigue repartido.
 ENTORNO_PERMITIDO = {
-    "app": 10,
+    "ciclo_vida": 1,
     "claude_cli": 1,
     "cli": 1,
+    "composicion": 3,
     "config": 3,
     "copiloto": 1,
-    "cursor_runner": 1,
     "enchufe.herdr": 2,
     "entornos": 1,
     "entornos_vigia": 1,
@@ -39,8 +39,11 @@ ENTORNO_PERMITIDO = {
     "kit_trabajo": 2,
     "kit_vista": 1,
     "limpieza": 1,
+    "montaje": 1,
+    "motores": 1,
     "mrs": 2,
     "nudo_cli": 1,
+    "navegador_pc_cli": 1,
     "nueva_tarea": 1,
     "piezas.horas": 1,
     "preparar_copia": 1,

@@ -16,6 +16,7 @@ from typing import Any
 from orquestador.enchufe.base import TECLAS
 from orquestador.enchufe.ids import es_guardian, tipo_de_id
 from orquestador.guardian.lanzador import (
+    MODO_ELEVADO,
     MODOS_INTERNOS,
     MODOS_POR_LANZAMIENTO,
     es_carpeta_interna,
@@ -27,7 +28,15 @@ from orquestador.guardian.lanzador import (
 )
 from orquestador.guardian.pantalla import Pantalla
 from orquestador.guardian.proceso import ProcesoPty
-from orquestador.guardian.protocolo import INVALIDO, NO_DISPONIBLE, NO_EXISTE, ErrorProtocolo
+from orquestador.guardian.protocolo import (
+    INVALIDO,
+    MSG_CLAUDE_CERRADO,
+    MSG_VOLVIO_MODO_ANTERIOR,
+    NO_DISPONIBLE,
+    NO_EXISTE,
+    OCUPADA,
+    ErrorProtocolo,
+)
 from orquestador.guardian.registro import Registro, SesionRegistrada
 
 log = logging.getLogger(__name__)
@@ -35,6 +44,8 @@ log = logging.getLogger(__name__)
 _TOPE_TEXTO = 256 * 1024
 _NOMBRE_MAX = 80
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
+# Claude pone un spinner (braille o medio círculo) al principio del título mientras trabaja.
+_TITULO_TRABAJANDO = re.compile(r"^[\u2800-\u28ff\u25d0-\u25d3]")
 
 _TECLA_BYTES: dict[str, bytes] = {
     "esc": b"\x1b",
@@ -46,6 +57,7 @@ _TECLA_BYTES: dict[str, bytes] = {
     "ctrl-u": b"\x15",
     **{str(d): str(d).encode() for d in range(1, 10)},
 }
+
 
 
 @dataclass
@@ -76,6 +88,12 @@ class _RuntimeSesion:
     pgid_anterior: int | None = None
     con_resume: bool = False
     titulo_anterior: str = ""
+    elevando: bool = False
+    cerrando: bool = False
+
+
+class _SesionCerrada(Exception):
+    pass
 
 
 def _como_pegado(texto: str) -> str:
@@ -102,7 +120,9 @@ class Guardian:
         reloj: Callable[[], float] | None = None,
         mcp_config: Path | None = None,
         claude_version: tuple | None = None,
+        contexto: Callable[[], Mapping] | None = None,
     ) -> None:
+        self._contexto = contexto
         self._registro = registro
         self._mcp_config = mcp_config
         self._claude_version = claude_version
@@ -337,6 +357,9 @@ class Guardian:
         modo = rt.registro.modo_permisos
         if modo is None and resume:
             modo = self._registro.modo_de_claude(resume)
+            if modo == MODO_ELEVADO:
+                # Auto pertenece a la terminal donde se puso el PIN: no viaja a otra sesión.
+                modo = "default"
         if modo in MODOS_INTERNOS and not es_carpeta_interna(modo, rt.registro.cwd):
             modo = "default"
         self._registro.actualizar_sesion(
@@ -344,6 +367,7 @@ class Guardian:
         )
         self._registro.recordar_modo_claude(csid, modo)
         rt.registro = self._registro.sesiones[rt.registro.id]
+        contexto = self._contexto_de(rt.registro.modo_permisos)
         argv = argv_claude(
             self._ajustes,
             self._settings,
@@ -354,12 +378,27 @@ class Guardian:
             entorno=self._entorno,
             mcp_config=self._mcp_config,
             claude_version=self._claude_version,
+            elevado=rt.registro.modo_permisos == MODO_ELEVADO,
+            contexto=contexto,
         )
         rt.pantalla = Pantalla(self._ajustes.columnas, self._ajustes.filas, self._historial)
+        modo = rt.registro.modo_permisos
         await self._lanzar(rt, argv, con_resume=resume is not None,
-                           copiloto=rt.registro.modo_permisos in MODOS_INTERNOS)
+                           copiloto=modo in MODOS_INTERNOS, ayudante=modo if modo in MODOS_INTERNOS else "",
+                           contexto=contexto)
 
-    async def _lanzar(self, rt: _RuntimeSesion, argv: list[str], *, con_resume: bool, copiloto: bool = False) -> None:
+    def _contexto_de(self, modo: str | None) -> Mapping | None:
+        """Los umbrales de contexto de `ias.json`, al abrir cada pestaña de Claude. El Copiloto y la guía no."""
+        if self._contexto is None or modo in MODOS_INTERNOS:
+            return None
+        try:
+            return self._contexto() or None
+        except Exception as exc:  # noqa: BLE001  (un ias.json roto no puede impedir abrir la pestaña)
+            log.warning("no pude leer el contexto de ias.json: %s", type(exc).__name__)
+            return None
+
+    async def _lanzar(self, rt: _RuntimeSesion, argv: list[str], *, con_resume: bool, copiloto: bool = False,
+                      ayudante: str = "", contexto: Mapping | None = None) -> None:
         ses = rt.registro
         self._cancelar_tareas(rt)
         rt.estado = "idle"
@@ -376,7 +415,8 @@ class Guardian:
             rt.proceso = await ProcesoPty.lanzar(
                 argv,
                 ses.cwd,
-                entorno_hijo(self._entorno, ses.id, self._ajustes, copiloto=copiloto),
+                entorno_hijo(self._entorno, ses.id, self._ajustes, copiloto=copiloto, ayudante=ayudante,
+                             contexto=contexto),
                 self._ajustes.columnas,
                 self._ajustes.filas,
                 lambda d, r=rt: self._al_leer(r, d),
@@ -401,6 +441,8 @@ class Guardian:
         if dirs_extra and modo != "copiloto":
             raise ErrorProtocolo(INVALIDO, "dirs_extra solo vale en modo copiloto")
         rt = self._runtime(sesion_id)
+        if rt.elevando or rt.cerrando:
+            raise ErrorProtocolo(OCUPADA, "sesión ocupada")
         ses = rt.registro
         if modo in MODOS_INTERNOS and not es_carpeta_interna(modo, ses.cwd):
             raise ErrorProtocolo(INVALIDO, "modo inválido")
@@ -418,6 +460,11 @@ class Guardian:
             await rt.proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
         # Un modo endurecido no se pierde: arrancar sin modo conserva el que la sesión ya tenía.
         modo_efectivo = modo if modo is not None else ses.modo_permisos
+        if modo is None and modo_efectivo == MODO_ELEVADO and resume != ses.claude_session_id:
+            # Auto no se hereda a otra conversación: sin PIN solo la misma conversación lo conserva.
+            modo_efectivo = self._registro.modo_de_claude(resume) if resume else None
+            if modo_efectivo == MODO_ELEVADO:
+                modo_efectivo = "default" if resume else None
         self._registro.actualizar_sesion(
             ses.id,
             nombre=nombre,
@@ -436,6 +483,84 @@ class Guardian:
         except asyncio.TimeoutError:
             pass
         return {"estado": rt.estado, "listo": rt.listo.is_set(), "modo": rt.registro.modo_permisos}
+
+    async def subir_a_auto(self, sesion_id: str, modo: str = MODO_ELEVADO) -> dict:
+        """Vía de elevación: relanza Claude con --resume en modo auto. La usa solo el endpoint con PIN."""
+        if modo != MODO_ELEVADO:
+            raise ErrorProtocolo(INVALIDO, "modo inválido")
+        rt = self._runtime(sesion_id)
+        ses = rt.registro
+        if ses.programa != "claude" or not ses.claude_session_id or ses.modo_permisos in MODOS_INTERNOS:
+            raise ErrorProtocolo(INVALIDO, "solo una sesión de Claude común puede pasar a automático")
+        if ses.modo_permisos == MODO_ELEVADO:
+            return {"modo": MODO_ELEVADO, "relanzado": False}
+        # Se revalida acá: entre el chequeo del endpoint y este punto la sesión pudo empezar a trabajar.
+        if (
+            rt.elevando
+            or rt.cerrando
+            or not rt.proceso
+            or not rt.proceso.vivo
+            or rt.estado != "idle"
+            or not rt.listo.is_set()
+            or rt.pantalla.dialogo_confianza()
+            or _TITULO_TRABAJANDO.match(rt.pantalla.titulo)
+        ):
+            raise ErrorProtocolo(OCUPADA, "sesión ocupada")
+        rt.elevando = True
+        try:
+            return await self._elevar(rt)
+        finally:
+            rt.elevando = False
+
+    async def _elevar(self, rt: _RuntimeSesion) -> dict:
+        ses = rt.registro
+        csid = ses.claude_session_id
+        modo_previo = ses.modo_permisos
+        modo_conversacion_previo = self._registro.modo_de_claude(csid)
+        try:
+            await rt.proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
+            self._exigir_vigente(rt)
+            self._registro.actualizar_sesion(ses.id, modo_permisos=MODO_ELEVADO)
+            rt.registro = self._registro.sesiones[ses.id]
+            await self._lanzar_claude(rt, resume=csid)
+            try:
+                await asyncio.wait_for(rt.listo.wait(), self._espera_listo)
+            except asyncio.TimeoutError:
+                pass
+            self._exigir_vigente(rt)
+            if rt.estado in ("perdida", "terminada") or not rt.proceso or not rt.proceso.vivo:
+                raise RuntimeError("Claude murió al relanzarlo en automático")
+        except _SesionCerrada:
+            raise ErrorProtocolo(OCUPADA, "sesión ocupada") from None
+        except BaseException as exc:
+            self._registro.actualizar_sesion(ses.id, modo_permisos=modo_previo, claude_session_id=csid)
+            rt.registro = self._registro.sesiones[ses.id]
+            if modo_conversacion_previo is None:
+                self._registro.olvidar_modo_claude(csid)
+            else:
+                self._registro.recordar_modo_claude(csid, modo_conversacion_previo)
+            cancelacion = exc if isinstance(exc, asyncio.CancelledError) else None
+            try:
+                if rt.proceso and rt.proceso.vivo:
+                    await rt.proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
+                await self._lanzar_claude(rt, resume=csid)
+                relanzada = bool(rt.proceso and rt.proceso.vivo)
+            except asyncio.CancelledError as c:
+                cancelacion = cancelacion or c
+                relanzada = False
+            except Exception:
+                relanzada = False
+            self._emitir_tablero()
+            if cancelacion is not None:
+                raise cancelacion
+            mensaje = MSG_VOLVIO_MODO_ANTERIOR if relanzada else MSG_CLAUDE_CERRADO
+            raise ErrorProtocolo(NO_DISPONIBLE, mensaje) from exc
+        self._emitir_tablero()
+        return {"modo": MODO_ELEVADO, "relanzado": True, "estado": rt.estado, "listo": rt.listo.is_set()}
+
+    def _exigir_vigente(self, rt: _RuntimeSesion) -> None:
+        if self._sesiones.get(rt.registro.id) is not rt or rt.cerrando:
+            raise _SesionCerrada
 
     def renombrar(self, objetivo_id: str, nombre: str) -> None:
         if not es_guardian(objetivo_id):
@@ -465,24 +590,47 @@ class Guardian:
         if tipo == "espacio":
             if objetivo_id not in self._registro.espacios:
                 raise ErrorProtocolo(NO_EXISTE, objetivo_id)
-            for lid in [
-                l.id for l in self._registro.lineas.values() if l.espacio_id == objetivo_id
-            ]:
-                await self._cerrar_linea(lid)
+            lineas = [l.id for l in self._registro.lineas.values() if l.espacio_id == objetivo_id]
+            self._verificar_sin_elevacion(lineas)
+            self._marcar_cerrando(lineas)
+            try:
+                for lid in lineas:
+                    await self._cerrar_linea(lid)
+            except BaseException:
+                self._marcar_cerrando(lineas, valor=False)
+                raise
             self._registro.quitar_espacio(objetivo_id)
             self._emitir_tablero()
             return
         raise ErrorProtocolo(NO_EXISTE, objetivo_id)
 
+    def _verificar_sin_elevacion(self, lineas: list[str]) -> None:
+        for s in self._registro.sesiones.values():
+            rt = self._sesiones.get(s.id)
+            if s.linea_id in lineas and rt and rt.elevando:
+                raise ErrorProtocolo(OCUPADA, "sesión ocupada")
+
+    def _marcar_cerrando(self, lineas: list[str], valor: bool = True) -> None:
+        for s in self._registro.sesiones.values():
+            rt = self._sesiones.get(s.id)
+            if s.linea_id in lineas and rt:
+                rt.cerrando = valor
+
     async def _cerrar_linea(self, linea_id: str) -> None:
+        self._verificar_sin_elevacion([linea_id])
+        self._marcar_cerrando([linea_id])
         sids = [s.id for s in self._registro.sesiones.values() if s.linea_id == linea_id]
-        for sid in sids:
-            rt = self._sesiones.get(sid)
-            if rt:
-                self._cancelar_tareas(rt)
-                if rt.proceso and rt.proceso.vivo:
-                    await rt.proceso.terminar()
-                del self._sesiones[sid]
+        try:
+            for sid in sids:
+                rt = self._sesiones.get(sid)
+                if rt:
+                    self._cancelar_tareas(rt)
+                    if rt.proceso and rt.proceso.vivo:
+                        await rt.proceso.terminar()
+                    del self._sesiones[sid]
+        except BaseException:
+            self._marcar_cerrando([linea_id], valor=False)
+            raise
         self._registro.quitar_linea(linea_id)
         self._emitir_tablero()
 

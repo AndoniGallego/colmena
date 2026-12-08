@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
-import { avance, claveDePlan, ETIQUETA_ESTADO, etiquetaAvance, PLAN_ULTIMOS, type EstadoPaso, type Plan } from '../lib/plan'
+import { t } from '../i18n'
+import { avance, claveDePlan, etiquetaAvance, PLAN_ULTIMOS, type EstadoPaso, type Plan } from '../lib/plan'
 
 const props = defineProps<{ data: Plan }>()
 
@@ -15,17 +16,17 @@ const MARCA: Record<EstadoPaso, string> = { pendiente: '', en_curso: '', hecho: 
 </script>
 
 <template>
-  <p v-if="vieja" class="plan-viejo mono">Plan actualizado · {{ data.titulo || 'plan' }}</p>
-  <aside v-else class="plan ui-card" :aria-label="`Plan: ${data.titulo || 'sin título'}, ${etiquetaAvance(av)}`">
+  <p v-if="vieja" class="plan-viejo mono">{{ t('tarjetas.plan.viejo', { titulo: data.titulo || t('tarjetas.plan.planMin') }) }}</p>
+  <aside v-else class="plan ui-card" :aria-label="t('tarjetas.plan.aria', { titulo: data.titulo || t('tarjetas.plan.sinTitulo'), avance: etiquetaAvance(av) })">
     <header class="top">
-      <p class="titulo">{{ data.titulo || 'Plan' }}</p>
+      <p class="titulo">{{ data.titulo || t('tarjetas.plan.plan') }}</p>
       <span class="cuenta" :class="{ falla: av.falla, listo: av.completo }">{{ etiquetaAvance(av) }}</span>
     </header>
     <ol class="pasos">
       <li v-for="(p, i) in data.pasos" :key="i" class="paso" :data-estado="p.estado">
         <span class="marca" aria-hidden="true">{{ MARCA[p.estado] }}</span>
         <span class="texto">{{ p.texto }}</span>
-        <span class="sr">{{ ETIQUETA_ESTADO[p.estado] }}</span>
+        <span class="sr">{{ t(`tarjetas.plan.estado.${p.estado}`) }}</span>
       </li>
     </ol>
   </aside>
@@ -84,7 +85,7 @@ const MARCA: Record<EstadoPaso, string> = { pendiente: '', en_curso: '', hecho: 
   height: 18px;
   margin-top: 1px;
   border-radius: var(--r-circulo);
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-4);
   box-shadow: var(--sombra-aro-2);
 }
@@ -96,7 +97,7 @@ const MARCA: Record<EstadoPaso, string> = { pendiente: '', en_curso: '', hecho: 
 .paso[data-estado='hecho'] .texto,
 .paso[data-estado='omitido'] .texto { color: var(--text-3); }
 .paso[data-estado='falla'] .marca { color: var(--st-blocked); background: var(--st-blocked-soft); box-shadow: none; }
-.paso[data-estado='en_curso'] .marca { position: relative; background: var(--accent); box-shadow: none; }
+.paso[data-estado='en_curso'] .marca { position: relative; background: var(--accent-fill); box-shadow: none; }
 .paso[data-estado='en_curso'] .marca::after {
   content: '';
   position: absolute;

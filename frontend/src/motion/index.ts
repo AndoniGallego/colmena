@@ -10,7 +10,7 @@ import { loadMotion, saveMotion, type MotionPref } from '../lib/storage'
 
 gsap.registerPlugin(Flip, CustomEase, Physics2DPlugin, SplitText, DrawSVGPlugin, MotionPathPlugin)
 
-CustomEase.create('orq.spring', 'M0,0 C0.12,0.62 0.2,1.1 0.38,1.08 0.52,1.06 0.62,0.99 0.74,0.995 0.84,1 0.92,1 1,1')
+CustomEase.create('orq.spring', 'M0,0 C0.12,0.62 0.22,1.03 0.4,1.02 0.54,1.01 0.64,0.998 0.76,1 0.86,1 0.93,1 1,1')
 CustomEase.create('orq.sheet', '0.32,0.72,0,1')
 CustomEase.create('orq.snap', 'M0,0 C0.2,0 0.08,1 1,1')
 CustomEase.create('orq.pop', 'M0,0 C0.1,0.9 0.2,1.25 0.42,1.12 0.6,1.02 0.76,0.985 1,1')

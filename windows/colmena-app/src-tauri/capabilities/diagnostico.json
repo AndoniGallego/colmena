@@ -1,8 +1,11 @@
 {
   "identifier": "diagnostico",
-  "windows": ["diagnostico"],
+  "windows": [
+    "diagnostico"
+  ],
   "permissions": [
     "allow-diagnostico-correr",
-    "allow-diagnostico-registrar"
+    "allow-diagnostico-registrar",
+    "allow-idioma-leer"
   ]
 }

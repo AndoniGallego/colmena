@@ -1,6 +1,8 @@
 import { normalizarCaptura } from './mostrarPuente'
 import type { Invoke } from './nudoPuente'
 import { pedirCrudo } from '../api/cliente'
+import { t } from '../i18n'
+import { textosVivos } from './textosVivos'
 
 export type ErrorGuia =
   | 'apagado'
@@ -15,19 +17,10 @@ export type ErrorGuia =
   | 'sin_conexion'
   | 'fallo'
 
-export const MENSAJE_GUIA: Record<ErrorGuia, string> = {
-  apagado: 'Prendé el nudo en la bandeja',
-  sin_ventana: 'No hay una ventana para mirar',
-  reunion: 'Hay una reunión en curso: usá Mostrame del notch',
-  otra_pc: 'La guía está en otra PC',
-  mirando: 'Todavía estoy mirando',
-  sin_guia: 'No hay una guía en curso',
-  sin_pregunta: 'Escribí qué querés hacer',
-  grande: 'La captura es muy grande',
-  invalida: 'No pude mirar la ventana',
-  sin_conexion: 'Sin conexión con la notebook',
-  fallo: 'No pude mirar la ventana',
-}
+export const MENSAJE_GUIA: Record<ErrorGuia, string> = textosVivos(
+  ['apagado', 'sin_ventana', 'reunion', 'otra_pc', 'mirando', 'sin_guia', 'sin_pregunta', 'grande', 'invalida', 'sin_conexion', 'fallo'],
+  (k) => t(`notch.guia.mensaje.${k}`),
+)
 
 type Post = (url: string, body: unknown) => Promise<unknown>
 

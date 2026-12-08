@@ -28,6 +28,19 @@ class InstaladorCtx(ABC):
     config_home: Path
     repo_root: Path
     data_dir: Path
+    plataforma: str = sys.platform
+    version_python: tuple[int, ...] = tuple(sys.version_info[:3])
+    dir_linger: Path = Path("/var/lib/systemd/linger")
+
+    def usuario(self) -> str:
+        import getpass
+
+        return getpass.getuser()
+
+    def consultar(self, cmd: list[str], timeout: float = 5) -> tuple[int, str]:
+        """Comando de solo lectura (versiones, estado): corre también en ensayo."""
+        rc = self.correr(cmd, timeout=timeout)
+        return rc, self.salida_correr()
 
     @abstractmethod
     def preguntar(self, texto: str, default: str = "") -> str: ...
@@ -105,6 +118,13 @@ class RealInstaladorCtx(InstaladorCtx):
 
     def salida_correr(self) -> str:
         return self._ultima_salida
+
+    def consultar(self, cmd: list[str], timeout: float = 5) -> tuple[int, str]:
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except (subprocess.TimeoutExpired, OSError):
+            return 1, ""
+        return proc.returncode, proc.stdout or proc.stderr or ""
 
     def which(self, nombre: str) -> str | None:
         return shutil.which(nombre)
@@ -444,9 +464,15 @@ def ejecutar_instalador(
     ensayo: bool = False,
     sin_servicios: bool = False,
     kit: bool | None = None,
+    chequeo: bool = False,
 ) -> int:
     if ctx is None:
         ctx = EnsayoRealCtx() if ensayo else RealInstaladorCtx()
+    if chequeo:
+        from .requisitos import chequeo_inicial
+
+        if not chequeo_inicial(ctx, ofrecer=True):
+            return 1
     os.umask(0o077)
     try:
         _frontend(ctx, ensayo)
@@ -602,7 +628,13 @@ def ejecutar_instalador(
 
 
 def instalar(*, ensayo: bool = False, sin_servicios: bool = False, kit: bool | None = None) -> int:
-    return ejecutar_instalador(None, ensayo=ensayo, sin_servicios=sin_servicios, kit=kit)
+    return ejecutar_instalador(None, ensayo=ensayo, sin_servicios=sin_servicios, kit=kit, chequeo=True)
+
+
+def chequear_requisitos() -> int:
+    from .requisitos import chequeo_inicial
+
+    return 0 if chequeo_inicial(RealInstaladorCtx(), ofrecer=False) else 1
 
 
 def descargar_modelo() -> int:

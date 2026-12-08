@@ -52,5 +52,9 @@ def valor(clave: str):
     return dado if isinstance(dado, str) and dado.strip() else base
 
 
+def nombre_variable(nombre: str) -> str:
+    return f"{valor('prefijo_vars')}_{nombre}"
+
+
 def variable(nombre: str, default=None):
-    return os.environ.get(f"{valor('prefijo_vars')}_{nombre}", default)
+    return os.environ.get(nombre_variable(nombre), default)

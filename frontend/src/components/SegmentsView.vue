@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { renderMarkdown } from '../lib/markdown'
 import { createStreamingMarkdownThrottle } from '../lib/streamingMarkdown'
 import type { Diagrama } from '../lib/diagrama'
@@ -10,6 +11,9 @@ import PruebasCard from './PruebasCard.vue'
 import ComandoCard from './ComandoCard.vue'
 import FormularioCard from './FormularioCard.vue'
 import PlanCard from './PlanCard.vue'
+import KanbanCard from './KanbanCard.vue'
+import TimelineCard from './TimelineCard.vue'
+import GraficoCard from './GraficoCard.vue'
 import { cerradoPorRespuesta, signatureFormulario } from '../lib/formulario'
 
 const props = defineProps<{
@@ -37,6 +41,9 @@ function withCaret(html: string) {
   const m = /(<\/(?:p|li|td|th|h[1-6]|code|blockquote)>)(\s*(?:<\/[a-z0-9]+>\s*)*)$/i.exec(html)
   return m ? html.slice(0, m.index) + CARET + html.slice(m.index) : html + CARET
 }
+
+const KINDS_ARMANDO = ['diagrama', 'pregunta', 'aviso', 'estado', 'pruebas', 'comando', 'formulario', 'plan', 'kanban', 'timeline', 'grafico']
+const armando = (kind: string) => t(`tarjetas.armando.${KINDS_ARMANDO.includes(kind) ? kind : 'preguntas'}`)
 
 const lastIdx = computed(() => props.segments.length - 1)
 const streamMdHtml = ref('')
@@ -99,9 +106,12 @@ const items = computed(() => {
       <EstadoCard v-else-if="x.s.type === 'estado'" class="seg" :data="x.s.data" />
       <PruebasCard v-else-if="x.s.type === 'pruebas'" class="seg" :data="x.s.data" :evidencias="evidencias" />
       <ComandoCard v-else-if="x.s.type === 'comando'" class="seg" :data="x.s.data" :session-id="sessionId" :mid="cmid" :indice="x.cIdx" :cwd="ccwd" />
-      <FormularioCard v-else-if="x.s.type === 'formulario'" class="seg" :data="x.s.data" :sig="x.sig" :cerrado="cerradoPorRespuesta(x.s.data, answer) || !!disabled" @enviar="emit('pick', $event)" />
+      <FormularioCard v-else-if="x.s.type === 'formulario'" class="seg" :data="x.s.data" :sig="x.sig" :cerrado="cerradoPorRespuesta(x.s.data, answer) || !!disabled" :respuesta="answer" @enviar="emit('pick', $event)" />
       <PlanCard v-else-if="x.s.type === 'plan'" class="seg" :data="x.s.data" />
-      <div v-else-if="x.s.type === 'pending'" class="seg tr-pending mono"><span class="spin" /> Armando {{ x.s.kind === 'diagrama' ? 'el diagrama' : x.s.kind === 'pregunta' ? 'la pregunta' : x.s.kind === 'aviso' ? 'el aviso' : x.s.kind === 'estado' ? 'el estado' : x.s.kind === 'pruebas' ? 'el informe de pruebas' : x.s.kind === 'comando' ? 'el comando' : x.s.kind === 'formulario' ? 'el formulario' : x.s.kind === 'plan' ? 'el plan' : 'las preguntas' }}…</div>
+      <KanbanCard v-else-if="x.s.type === 'kanban'" class="seg" :data="x.s.data" />
+      <TimelineCard v-else-if="x.s.type === 'timeline'" class="seg" :data="x.s.data" />
+      <GraficoCard v-else-if="x.s.type === 'grafico'" class="seg" :data="x.s.data" />
+      <div v-else-if="x.s.type === 'pending'" class="seg tr-pending mono"><span class="spin" /> {{ armando(x.s.kind) }}</div>
     </template>
   </div>
 </template>
@@ -122,7 +132,7 @@ const items = computed(() => {
   margin-left: 2px;
   vertical-align: -0.17em;
   border-radius: var(--r-2);
-  background: var(--accent);
+  background: var(--accent-marca);
   position: relative;
   box-shadow: 0 0 2px var(--accent);
   animation: caret 0.9s var(--ease-in-out) infinite;
@@ -152,7 +162,7 @@ const items = computed(() => {
   border-radius: var(--r-md);
   border: 1px dashed var(--accent-line);
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--t-sm);
   letter-spacing: 0.04em;
 }
 .spin {

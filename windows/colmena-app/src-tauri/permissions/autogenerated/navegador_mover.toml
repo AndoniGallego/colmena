@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-navegador-mover"
+description = "Enables the navegador_mover command without any pre-configured scope."
+commands.allow = ["navegador_mover"]
+
+[[permission]]
+identifier = "deny-navegador-mover"
+description = "Denies the navegador_mover command without any pre-configured scope."
+commands.deny = ["navegador_mover"]

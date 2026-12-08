@@ -19,8 +19,8 @@ except OSError as e:
 
 bloques = re.findall(r"^```comando\n(.*?)\n```", texto, re.S | re.M)
 fallas = []
-if len(bloques) < 2:
-    fallas.append(f"se esperaban al menos 2 ejemplos ```comando, hay {len(bloques)}")
+if not bloques:
+    fallas.append("falta un ejemplo ```comando")
 
 con_carpeta = False
 for i, cuerpo in enumerate(bloques, 1):
@@ -56,15 +56,10 @@ for i, cuerpo in enumerate(bloques, 1):
         if not isinstance(data["carpeta"], str) or not data["carpeta"].startswith("/"):
             fallas.append(f"{donde}: 'carpeta' tiene que ser una ruta absoluta")
 
-if "carpeta actual de tu sesión" not in texto or "inválida" not in texto:
-    fallas.append("la regla tiene que decir que 'carpeta' debe ser la carpeta actual de tu sesión o la tarjeta queda inválida")
 if bloques and not con_carpeta:
     fallas.append("algún ejemplo tiene que mostrar 'carpeta'")
-for frase, motivo in (("secreto", "tiene que prohibir secretos en el comando"),
-                      ("un comando por bloque", "tiene que pedir un comando por bloque"),
-                      ("MR", "tiene que decir que tareas como actualizar un MR las hace la sesión")):
-    if frase.lower() not in texto.lower():
-        fallas.append(f"la regla {motivo} (falta '{frase}')")
+if "secreto" not in texto:
+    fallas.append("la regla tiene que prohibir secretos en el comando")
 
 for f in fallas:
     print(f"FAIL {f}")

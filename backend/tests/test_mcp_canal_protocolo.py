@@ -97,7 +97,7 @@ async def _pedir(r, w, obj) -> dict:
 def test_lista_de_ops_cerrada_y_sin_aprobar():
     assert mcp_canal.OPS == frozenset({"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "abrir", "mensaje",
                                        "cerrar", "cursor", "programar", "tarea_ticket", "tarea", "estado_pedido",
-                                       "despertadores", "cancelar_despertador", "proponer_commit"})
+                                       "despertadores", "cancelar_despertador", "proponer_commit", "revisor"})
     assert isinstance(mcp_canal.OPS, frozenset)
     for op in mcp_canal.OPS:
         assert "aprob" not in op and "rechaz" not in op
@@ -305,3 +305,105 @@ def test_descripciones_de_herramientas_dicen_cuando_usar():
     abrir, cerrar = _POR_NOMBRE["colmena_abrir"][3], _POR_NOMBRE["colmena_cerrar"][3]
     assert "ruta absoluta" in abrir and "repo de Colmena" in abrir and "Devuelve" in abrir
     assert "pida explícitamente" in cerrar and "Devuelve" in cerrar
+
+
+# --- Qué hacer ante cada error: la respuesta real de la herramienta trae texto_mcp(codigo) ---
+
+from orquestador.avisos_origen import TEXTOS_MCP  # noqa: E402
+
+_PROPIOS = {
+    "colmena_no_disponible": "Esa herramienta no está disponible",
+    "memoria_no_disponible": "La memoria de trabajo no está configurada.",
+    "tope_alcanzado": "Demasiados pedidos seguidos: probá más tarde.",
+    "argumentos_invalidos": "`sesion` tiene que ser el id de una sesión.",
+    "no_encontrada": "No hay una sesión con ese id.",
+    "sesion_no_permitida": "Esa sesión no se puede leer.",
+}
+
+
+@pytest.mark.parametrize("codigo", sorted(_PROPIOS))
+def test_error_del_canal_suma_que_hacer_sin_cambiar_codigo_ni_mensaje_propio(corto, codigo):
+    from orquestador.avisos_origen import texto_mcp
+
+    async def caso(ruta, llamadas, srv):
+        async def falla(_ident, _args):
+            raise mcp_canal.ErrorCanal(codigo, _PROPIOS[codigo], retry_after=7)
+
+        srv._ops["sesiones"] = falla
+        r, w = await _conectar(ruta)
+        res = await _pedir(r, w, {"id": "1", "op": "sesiones", "args": {}})
+        w.close()
+        err = res["error"]
+        assert res["ok"] is False and err["codigo"] == codigo and err["retry_after"] == 7
+        assert err["mensaje"].startswith(_PROPIOS[codigo])
+        assert texto_mcp(codigo) in err["mensaje"]
+
+    asyncio.run(_con_servidor(corto, caso))
+
+
+def test_error_con_texto_mcp_ya_dentro_no_se_duplica():
+    from orquestador.avisos_origen import texto_mcp
+
+    d = mcp_canal.ErrorCanal("no_encontrada", texto_mcp("no_encontrada")).como_dict()
+    assert d["mensaje"] == texto_mcp("no_encontrada")
+    assert mcp_canal.ErrorCanal("tope_alcanzado").como_dict()["mensaje"] == TEXTOS_MCP["tope_alcanzado"]
+    assert mcp_canal.ErrorCanal("otro_codigo", "algo").como_dict() == {"codigo": "otro_codigo", "mensaje": "algo"}
+
+
+def test_tope_de_conexiones_y_tope_de_pedidos_reales_traen_que_hacer(corto):
+    async def caso(ruta, llamadas, srv):
+        r, w = await _conectar(ruta)
+        vistos = [await _pedir(r, w, {"id": str(i), "op": "leer_sesion", "args": {}}) for i in range(8)]
+        w.close()
+        topes = [v for v in vistos if not v["ok"] and v["error"]["codigo"] == "tope_alcanzado"]
+        assert topes and TEXTOS_MCP["tope_alcanzado"] in topes[0]["error"]["mensaje"]
+        assert topes[0]["error"]["retry_after"] > 0
+
+    asyncio.run(_con_servidor(corto, caso))
+
+
+def test_cliente_sin_colmena_dice_que_use_la_marca_de_respaldo(corto):
+    srv = mcp_colmena.ServidorStdio(corto / "no-existe.sock")
+    res = srv.manejar({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                       "params": {"name": "colmena_sesiones", "arguments": {}}})["result"]
+    sc = res["structuredContent"]
+    assert sc["codigo"] == "colmena_no_disponible"
+    assert "[colmena-pestana]" in sc["mensaje"]
+    assert sc["mensaje"] == TEXTOS_MCP["colmena_no_disponible"]
+
+
+def test_memoria_no_disponible_de_mcp_ops_real_trae_que_hacer(corto, tmp_path):
+    from orquestador import mcp_ops
+    from orquestador.avisos_origen import texto_mcp
+    from orquestador.pedidos_pestana import PedidosPestanaStore  # noqa: F401
+    import test_mcp_leer_sesion as t
+
+    async def caso(ruta, llamadas, srv):
+        srv._ops["buscar_memoria"] = t._ops(tmp_path).buscar_memoria
+        r, w = await _conectar(ruta)
+        res = await _pedir(r, w, {"id": "1", "op": "buscar_memoria", "args": {"consulta": "deploy"}})
+        w.close()
+        assert res["error"]["codigo"] == "memoria_no_disponible"
+        assert texto_mcp("memoria_no_disponible") in res["error"]["mensaje"]
+
+    asyncio.run(_con_servidor(corto, caso))
+
+
+def test_colmena_revisor_no_es_accion_ni_solo_lectura():
+    from orquestador.mcp_canal import OPS, OPS_ACCION
+    from orquestador.mcp_colmena import _POR_NOMBRE, ServidorStdio
+
+    h = _POR_NOMBRE["colmena_revisor"]
+    d = ServidorStdio._definicion(h)
+    assert d["annotations"]["readOnlyHint"] is False and "execution" not in d
+    assert "revisor" in OPS and "revisor" not in OPS_ACCION
+    esquema = d["inputSchema"]
+    assert esquema["required"] == ["carpeta", "pedido", "base", "tests"]
+    assert esquema["properties"]["ia"]["enum"] == ["cursor", "codex", "gemini"]
+    assert _POR_NOMBRE["colmena_cursor"][4]["properties"]["ia"]["enum"] == ["cursor", "codex", "gemini", "claude"]
+
+
+def test_carpeta_de_colmena_cursor_no_nombra_solo_a_cursor():
+    from orquestador.mcp_colmena import _POR_NOMBRE
+
+    assert "Cursor parte" not in _POR_NOMBRE["colmena_cursor"][4]["properties"]["carpeta"]["description"]

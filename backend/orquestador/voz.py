@@ -19,7 +19,8 @@ MAX_AUDIO = 10 * 1024 * 1024
 MAX_BODY_OVERHEAD = 64 * 1024
 MAX_SECONDS = 120.0
 TIMEOUT = 90.0
-UPLOAD_TIMEOUT = 30.0
+UPLOAD_TIMEOUT = 180.0
+UPLOAD_STALL = 20.0
 IDLE_SECONDS = 600.0
 SAMPLE_RATE = 16000
 BEAM_SIZE = 2
@@ -125,6 +126,18 @@ def download_model(name: str, models_dir: Path) -> Path:
     return Path(fetch(name, cache_dir=str(models_dir)))
 
 
+async def _watched(stream, stats: dict):
+    """Corta solo si la subida deja de avanzar: un celu en datos móviles sube lento pero sin trabarse."""
+    it = stream.__aiter__()
+    while True:
+        try:
+            chunk = await asyncio.wait_for(it.__anext__(), UPLOAD_STALL)
+        except StopAsyncIteration:
+            return
+        stats["bytes"] += len(chunk)
+        yield chunk
+
+
 class VozService:
     """Una transcripción a la vez: si hay otra en curso responde 409 (sin cola, el front lo muestra y reintenta)."""
 
@@ -142,6 +155,8 @@ class VozService:
         self.clock = clock
         self.model = None
         self.busy = False
+        # Videos que están usando el modelo desde el hilo de fondo: mientras haya alguno no se descarga.
+        self.prestado = 0
         self._timer = None
         self._model_lock = threading.Lock()
         self.sweep()
@@ -169,7 +184,7 @@ class VozService:
 
     def _unload(self) -> None:
         self._timer = None
-        if self.busy:
+        if self.busy or self.prestado:
             self._schedule_unload()
             return
         with self._model_lock:
@@ -201,6 +216,29 @@ class VozService:
         text = " ".join(p for p in parts if p).strip()
         return {"texto": text, "duracion": round(duration, 2), "proceso": round(self.clock() - started, 2)}
 
+    def transcribir_segmentos(self, audio, cancel: Optional[threading.Event] = None):
+        """Para los videos: (inicio, fin, texto) de cada tramo, en el idioma que detecte. Corre en el hilo del video."""
+        if not self.enabled:
+            raise TraspasoError(404, "la voz está deshabilitada")
+        with self._model_lock:
+            self.prestado += 1
+        try:
+            model = self._get_model()
+            segments, _ = model.transcribe(audio, language=None, beam_size=BEAM_SIZE, vad_filter=True,
+                                           condition_on_previous_text=False, temperature=0.0)
+            for segment in segments:
+                if cancel is not None and cancel.is_set():
+                    return
+                yield float(segment.start), float(segment.end), segment.text.strip()
+        finally:
+            with self._model_lock:
+                self.prestado -= 1
+
+    def liberar_luego(self) -> None:
+        """Desde el loop, al terminar un video: el modelo se descarga solo tras el rato de inactividad."""
+        if self.model is not None:
+            self._schedule_unload()
+
     def _release(self) -> None:
         self.busy = False
 
@@ -223,10 +261,14 @@ class VozService:
         try:
             self.tmp_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             os.chmod(self.tmp_dir, 0o700)
+            stats = {"bytes": 0}
+            started = self.clock()
             try:
-                await asyncio.wait_for(read_multipart(stream, content_type, part, MAX_AUDIO + MAX_BODY_OVERHEAD),
-                                       UPLOAD_TIMEOUT)
+                await asyncio.wait_for(read_multipart(_watched(stream, stats), content_type, part,
+                                                      MAX_AUDIO + MAX_BODY_OVERHEAD), UPLOAD_TIMEOUT)
             except asyncio.TimeoutError:
+                log.warning("voz: la subida se cortó tras %.1f s con %d bytes recibidos",
+                            self.clock() - started, stats["bytes"])
                 raise TraspasoError(408, "la subida del audio tardó demasiado")
             except TraspasoError:
                 raise
@@ -250,6 +292,7 @@ class VozService:
                 result = await asyncio.wait_for(asyncio.shield(task), self.timeout)
             except asyncio.TimeoutError:
                 cancel.set()
+                log.warning("voz: la transcripción superó %.0f s (%d bytes de audio)", self.timeout, part.size)
                 raise TraspasoError(504, "la transcripción tardó demasiado")
             except TraspasoError:
                 raise

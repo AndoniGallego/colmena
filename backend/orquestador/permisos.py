@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .ganchos.mensaje import MensajeGancho, redactar_entrada
+from .ganchos.mensaje import MensajeGancho, modo_permiso, redactar_entrada
 from .ganchos.motivo_rechazo import sanitizar_motivo_rechazo
 
 if TYPE_CHECKING:
@@ -615,8 +615,7 @@ class PermisosService:
                 if estado_inicial == "blocked":
                     visto_bloqueado = True
 
-            pm = msg.datos.get("permission_mode")
-            permission_mode = pm if isinstance(pm, str) else None
+            permission_mode = modo_permiso(msg.datos.get("permission_mode"))
 
             p = Pedido(
                 id=secrets.token_urlsafe(12),

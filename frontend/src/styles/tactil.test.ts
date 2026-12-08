@@ -153,8 +153,10 @@ describe('S4: controles >= 44px en pointer: coarse', () => {
     expect(coarseRule(readVue('PreguntasDock.vue'), '.pchip', /min-height:\s*44px/)).toBe(true)
   })
 
-  it('MrCard: .sacar lleva hit', () => {
-    expect(classHasHit(templateOf(readVue('MrCard.vue')), 'sacar')).toBe(true)
+  it('MrAcciones: los botones de texto y de ícono llevan hit', () => {
+    const t = templateOf(readVue('MrAcciones.vue'))
+    expect(classHasHit(t, 'ac')).toBe(true)
+    expect(classHasHit(t, 'ic')).toBe(true)
   })
 
   it('AgentRow: el relojito lleva hit y no recorta su zona táctil (sin overflow: hidden)', () => {
@@ -163,17 +165,6 @@ describe('S4: controles >= 44px en pointer: coarse', () => {
     const regla = styleOf(vue).match(/\.despertar-ind\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(regla).not.toBe('')
     expect(regla).not.toMatch(/overflow:\s*hidden/)
-  })
-
-  it('PedidoPestanaCard: «Elegir otra sesión» y «Abrir el MR» miden 44px en coarse sin mover el diseño', () => {
-    const vue = readVue('PedidoPestanaCard.vue')
-    const tpl = templateOf(vue)
-    expect(hasClassHit(tpl, 'otra')).toBe(true)
-    expect(classHasHit(tpl, 'mr-link')).toBe(true)
-    for (const s of ['.otra', '.mr-link']) {
-      expect(coarseRule(vue, s, /min-height:\s*44px/)).toBe(true)
-      expect(coarseRule(vue, s, /margin:\s*-6px\s+0/)).toBe(true)
-    }
   })
 
   it('App: .fallback-btn con min-height 44px en coarse', () => {
@@ -187,10 +178,10 @@ describe('cerrar una terminal', () => {
     expect(hasClassHit(tpl, 'cerrar')).toBe(true)
     const fila = tpl.indexOf('class="trow"')
     const finFila = tpl.indexOf('</button>', fila)
-    const x = tpl.search(/<button[^>]*aria-label="Cerrar terminal"/)
+    const x = tpl.search(/<button[^>]*aria-label="t\('tablero\.terminal\.cerrar'\)"/)
     expect(fila).toBeGreaterThan(-1)
     expect(x).toBeGreaterThan(finFila)
-    const btnX = tpl.match(/<button[^>]*aria-label="Cerrar terminal"[^>]*>/s)?.[0] ?? ''
+    const btnX = tpl.match(/<button[^>]*aria-label="t\('tablero\.terminal\.cerrar'\)"[^>]*>/s)?.[0] ?? ''
     expect(btnX).toContain('v-if="!terminal.protegida"')
     expect(tpl).toContain("openAccion('cerrar', terminal.pane_id)")
   })
@@ -198,7 +189,7 @@ describe('cerrar una terminal', () => {
   it('TerminalViewer: botón Cerrar terminal aunque la escritura esté apagada', () => {
     const tpl = templateOf(readVue('TerminalViewer.vue'))
     expect(tpl).toContain("openAccion('cerrar', openTerminalId!)")
-    expect(tpl).toMatch(/Cerrar terminal/)
+    expect(tpl).toMatch(/t\('terminales\.visor\.cerrarTerminal'\)/)
     expect(tpl).not.toContain('<TerminalConfirmSheet')
   })
 

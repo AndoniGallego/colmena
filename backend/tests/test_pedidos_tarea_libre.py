@@ -73,7 +73,7 @@ def test_tarea_libre_defecto_crea_pedido_con_rama_y_sin_ticket(tmp_path):
     assert motivo is None and item["accion"] == "tarea" and item["mensaje"] == "ordená el módulo"
     assert item["tarea"]["base"] == "defecto" and item["tarea"]["rama"].startswith("feature/ordena-el-modulo")
     assert "ticket" not in item["tarea"] or item["tarea"]["ticket"] is None
-    assert item["estado"] == "pendiente" and push.enviados[0][0] == "Pedido de tarea"
+    assert item["estado"] == "pendiente" and push.enviados[0][0] == "Pedido de Obrera Claude"
 
 
 def test_tarea_libre_mi_rama_muestra_rama_nueva_y_origen(tmp_path):

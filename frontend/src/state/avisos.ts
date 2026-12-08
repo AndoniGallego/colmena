@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive, watch } from 'vue'
 import { ApiError, type Aviso, type FiltroAvisos } from '../api/types'
 import { coincideAviso, destinoDeAviso, mezclarAvisos, tagsCerrables } from '../lib/avisos'
@@ -48,7 +49,7 @@ export async function refrescarAvisos(): Promise<void> {
     if (tags.length) void cerrarNotificaciones({ tags })
   } catch (e) {
     if (mine !== seq) return
-    if (!av.loaded) av.error = e instanceof ApiError ? e.message : 'No pude leer los avisos'
+    if (!av.loaded) av.error = e instanceof ApiError ? e.message : tr('compartido.avisos.leer')
   } finally {
     if (mine === seq) av.loading = false
   }
@@ -122,7 +123,7 @@ function destinosAbiertos(): FiltroAvisos[] {
   const out: FiltroAvisos[] = []
   if (openTerminalId.value) out.push({ pane_id: openTerminalId.value })
   for (const p of avisosDePiezas()) if (p.abierto()) out.push({ kind: p.kind })
-  if (mrsVisible.value && mrs.sel) out.push({ mr: mrs.sel })
+  if (mrsVisible.value && mrs.resaltado) out.push({ mr: mrs.resaltado })
   return out
 }
 
@@ -152,7 +153,7 @@ async function refrescarAlEntrar(): Promise<void> {
     if (mine === seq && page.noLeidos) await marcarLeidoHasta(top)
   } catch (e) {
     if (mine !== seq) return
-    if (!av.loaded) av.error = e instanceof ApiError ? e.message : 'No pude leer los avisos'
+    if (!av.loaded) av.error = e instanceof ApiError ? e.message : tr('compartido.avisos.leer')
   } finally {
     if (mine === seq) av.loading = false
   }
@@ -194,7 +195,7 @@ export function initAvisos(): void {
     if (e.tags.length) void cerrarNotificaciones({ tags: e.tags })
     void refrescarAvisos()
   })
-  watch([() => auth.value, openTerminalId, () => avisosDePiezas().map((p) => p.abierto()), () => mrs.sel], () => void marcarAbiertos(), { immediate: true })
+  watch([() => auth.value, openTerminalId, () => avisosDePiezas().map((p) => p.abierto()), () => mrs.resaltado], () => void marcarAbiertos(), { immediate: true })
   watch(sesionAtendida, (v) => v?.id && void marcarDestino({ session_id: v.id }))
   watch(() => av.noLeidos, (n) => void actualizarBadge(n), { immediate: true })
   const alVolverVisible = () => {

@@ -28,7 +28,7 @@ class StateStore:
         self._timer: Optional[threading.Timer] = None
         self.data = {"messages": [], "traspasos": [],
                      "mensajes": [], "cierres": [], "respuestas": [], "teclas": [], "replies": {},
-                     "orden_tablero": [], "orden_pestanas": {}, "plegadas": [], "silenciadas": []}
+                     "orden_tablero": [], "orden_pestanas": {}, "plegadas": [], "desplegadas": [], "silenciadas": []}
         loaded = leer_json(self.path, dict)
         if loaded is not None:
             self.data.update(loaded)
@@ -119,7 +119,9 @@ class StateStore:
         if [pane, tool_use_id] not in items:
             items.append([pane, tool_use_id])
             del items[:-MAX_TECLAS]
-            self.save()
+            # Al instante: si la app se cae, no se puede volver a mandar la tecla.
+            self._dirty = True
+            self.flush()
 
     def orden_tablero(self) -> list:
         raw = self.data.get("orden_tablero")
@@ -137,6 +139,14 @@ class StateStore:
 
     def set_atajos(self, atajos: dict) -> None:
         self.data["atajos"] = dict(atajos)
+        self.save()
+
+    def permisos_desde_app(self) -> bool | None:
+        raw = self.data.get("permisos_desde_app")
+        return raw if isinstance(raw, bool) else None
+
+    def set_permisos_desde_app(self, valor: bool) -> None:
+        self.data["permisos_desde_app"] = bool(valor)
         self.save()
 
     def orden_pestanas(self) -> dict:
@@ -173,6 +183,14 @@ class StateStore:
 
     def set_plegadas(self, ids: list) -> None:
         self.data["plegadas"] = list(ids)
+        self.save()
+
+    def desplegadas(self) -> list:
+        raw = self.data.get("desplegadas")
+        return list(raw) if isinstance(raw, list) else []
+
+    def set_desplegadas(self, ids: list) -> None:
+        self.data["desplegadas"] = list(ids)
         self.save()
 
     def silenciadas(self) -> list:

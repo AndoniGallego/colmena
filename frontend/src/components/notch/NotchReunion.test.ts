@@ -339,13 +339,13 @@ describe('NotchReunion', () => {
       nudoPrendido.value = false
       const w = mount(NotchReunion)
       expect(boton(w, 'Mostrame')!.attributes('disabled')).toBeDefined()
-      expect(w.text()).toContain('Prendé el nudo en la bandeja')
+      expect(w.text()).toContain('Prendé la Danza en la bandeja')
     })
     it('con el Copiloto ocupado, deshabilitado', () => {
       poner({ ocupado: true })
       const w = mount(NotchReunion)
       expect(boton(w, 'Mostrame')!.attributes('disabled')).toBeDefined()
-      expect(w.text()).toContain('El Copiloto está ocupado')
+      expect(w.text()).toContain('El Zumbido está ocupado')
     })
     it('el click refresca el nudo y llama a mostrarAhora con el texto del campo', async () => {
       poner({})
@@ -490,7 +490,7 @@ describe('NotchReunion', () => {
     it('en la ventana con reunión en curso hay un botón que pide guardarla', async () => {
       poner({})
       const w = mount(NotchReunion, { props: { ventana: true, sinMarco: true } })
-      const b = w.find('button[aria-label="Guardar en el notch"]')
+      const b = w.find('button[aria-label="Guardar en la Piquera"]')
       expect(b.exists()).toBe(true)
       await b.trigger('click')
       expect(w.emitted('al-notch')).toHaveLength(1)
@@ -498,16 +498,16 @@ describe('NotchReunion', () => {
 
     it('no aparece en el notch ni con la reunión guardada', () => {
       poner({})
-      expect(mount(NotchReunion).find('button[aria-label="Guardar en el notch"]').exists()).toBe(false)
+      expect(mount(NotchReunion).find('button[aria-label="Guardar en la Piquera"]').exists()).toBe(false)
       poner({ estado: 'guardada' })
-      expect(mount(NotchReunion, { props: { ventana: true, sinMarco: true } }).find('button[aria-label="Guardar en el notch"]').exists()).toBe(false)
+      expect(mount(NotchReunion, { props: { ventana: true, sinMarco: true } }).find('button[aria-label="Guardar en la Piquera"]').exists()).toBe(false)
     })
 
     it('en la ventana vieja (con marco de Windows) no hay botón ni arrastre', async () => {
       const invoke = conTauri()
       poner({})
       const w = mount(NotchReunion, { props: { ventana: true } })
-      expect(w.find('button[aria-label="Guardar en el notch"]').exists()).toBe(false)
+      expect(w.find('button[aria-label="Guardar en la Piquera"]').exists()).toBe(false)
       await w.find('header.barra').trigger('pointerdown')
       expect(invoke).not.toHaveBeenCalled()
       sinTauri()

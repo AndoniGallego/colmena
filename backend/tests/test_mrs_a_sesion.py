@@ -242,52 +242,6 @@ def test_mr_fuera_de_la_lista_da_404(listo):
     assert exc.value.status == 404
 
 
-# ---------- rutas ----------
-
-@pytest.fixture
-def api(mclient, svc, g):
-    svc.gitlab = Gitlab(runner=g)
-    run(svc.refresh())
-    svc.estado["creados"]["7:1"] = SID_A
-    svc.board = lambda: _board(_agente(SID_A, "w1:p1", "idle"))
-    return mclient
-
-
-def test_api_manda_el_job_a_la_terminal(api, enchufe):
-    res = api.post("/api/mrs/7/1/jobs/900/a-sesion", json={"session_id": SID_A})
-    assert res.status_code == 200 and res.json() == {"ok": True}
-    [(_, pane, texto)] = [c for c in enchufe.calls if c[0] == "mandar_prompt"]
-    assert pane == "w1:p1" and "falló un job" in texto
-
-
-def test_api_manda_el_hilo_y_los_destinos(api, g, enchufe):
-    g.hilo = {"id": HILO, "notes": [_nota(11, "lucia.perez", "Revisá esto")]}
-    res = api.post(f"/api/mrs/7/1/hilos/{HILO}/a-sesion", json={"session_id": SID_A})
-    assert res.status_code == 200
-    assert api.get("/api/mrs/7/1/destinos").json()["sugerida"] == SID_A
-
-
-def test_api_valida_cuerpo_y_ids(api, enchufe):
-    assert api.post("/api/mrs/7/1/jobs/900/a-sesion", json={"session_id": "mal id!"}).status_code == 422
-    assert api.post("/api/mrs/7/1/jobs/900/a-sesion", json={"session_id": SID_A, "texto": "x"}).status_code == 422
-    assert api.post("/api/mrs/7/1/jobs/0/a-sesion", json={"session_id": SID_A}).status_code == 422
-    assert [c for c in enchufe.calls if c[0] == "mandar_prompt"] == []
-
-
-def test_api_409_si_el_job_no_fallo(api, enchufe):
-    res = api.post("/api/mrs/7/1/jobs/901/a-sesion", json={"session_id": SID_A})
-    assert res.status_code == 409
-    assert [c for c in enchufe.calls if c[0] == "mandar_prompt"] == []
-
-
-def test_api_sin_cookie_401_y_deshabilitado_503(client, api, svc):
-    assert client.post("/api/mrs/7/1/jobs/900/a-sesion", json={"session_id": SID_A}).status_code in (401, 403)
-    assert client.get("/api/mrs/7/1/destinos").status_code in (401, 403)
-    svc.ajustes = None
-    assert api.get("/api/mrs/7/1/destinos").status_code == 503
-    assert api.post("/api/mrs/7/1/jobs/900/a-sesion", json={"session_id": SID_A}).status_code == 503
-
-
 def test_hilo_redacta_tokens(listo, g):
     g.hilo = {"id": HILO, "notes": [_nota(11, "lucia.perez", "mi token glpat-abcdefghij1234567890 sirve")]}
     run(listo.mandar_hilo(7, 1, HILO, SID_A))
@@ -302,6 +256,15 @@ def test_409_de_sesion_ocupada_dice_que_se_reintenta(listo):
     assert "Reintentá" in exc.value.detail
 
 
+@pytest.fixture
+def api(mclient, svc, g):
+    svc.gitlab = Gitlab(runner=g)
+    run(svc.refresh())
+    svc.estado["creados"]["7:1"] = SID_A
+    svc.board = lambda: _board(_agente(SID_A, "w1:p1", "idle"))
+    return svc
+
+
 def test_destino_distingue_job_e_hilo(api, g, monkeypatch):
     from orquestador import envio_sesion
     vistos = []
@@ -311,6 +274,45 @@ def test_destino_distingue_job_e_hilo(api, g, monkeypatch):
         return {}
     monkeypatch.setattr(envio_sesion, "mandar", falso)
     g.hilo = {"id": HILO, "notes": [_nota(11, "u", "hola")]}
-    api.post("/api/mrs/7/1/jobs/900/a-sesion", json={"session_id": SID_A})
-    api.post(f"/api/mrs/7/1/hilos/{HILO}/a-sesion", json={"session_id": SID_A})
+    run(api.mandar_job(7, 1, 900, SID_A))
+    run(api.mandar_hilo(7, 1, HILO, SID_A))
     assert vistos == ["MR job", "MR hilo"]
+
+
+# ---------- Entrega 2 ----------
+def test_mandar_hilo_desde_nota_solo_lo_nuevo(listo, g):
+    g.hilo = {"id": HILO, "notes": [_nota(11, "lucia.perez", "viejo"), _nota(12, "lucia.perez", "nuevo")]}
+    run(listo.mandar_hilo(7, 1, HILO, SID_A, desde_nota=11))
+    texto = listo.enviar_origen.items[0][1]
+    assert "comentario de lucia.perez sobre src/a.py:12" in texto
+    assert "nuevo" in texto and "viejo" not in texto
+    assert "#note_12" in texto
+
+
+def test_mandar_conflicto_mensaje_exacto(listo, g):
+    from orquestador.mrs import MENSAJE_CONFLICTO
+    run(listo.mandar_conflicto(7, 1, SID_A))
+    [(_pane, texto, ident, origen)] = listo.enviar_origen.items
+    assert texto == MENSAJE_CONFLICTO.format(iid=1, target="main")
+    assert texto == ("Colmena: el MR !1 tiene conflictos con main. Traé main a esta rama y resolvelos; "
+                     "avisame antes del push.")
+    assert origen == "mr-conflicto" and ident.startswith("mrc-7-1-")
+
+
+def test_primer_job_fallido(listo, g):
+    g.jobs = [{"id": 905, "status": "failed", "allow_failure": True}, {"id": 903, "status": "failed"},
+              {"id": 901, "status": "success"}, {"id": 904, "status": "failed"}]
+    assert run(listo.primer_job_fallido(7, 500))["id"] == 903
+    g.jobs = [{"id": 901, "status": "success"}]
+    assert run(listo.primer_job_fallido(7, 500)) is None
+
+
+def test_mandar_hilo_adelanta_visto_al_mayor_mandado_sin_bajarlo(listo, g):
+    g.hilo = {"id": HILO, "notes": [_nota(11, "lucia.perez", "a"), _nota(12, "lucia.perez", "b")]}
+    listo.estado["visto"]["7:1"] = 5
+    run(listo.mandar_hilo(7, 1, HILO, SID_A))
+    assert listo.estado["visto"]["7:1"] == 12
+    listo.estado["visto"]["7:1"] = 50
+    listo._pedidos.clear()
+    run(listo.mandar_hilo(7, 1, HILO, SID_A))
+    assert listo.estado["visto"]["7:1"] == 50

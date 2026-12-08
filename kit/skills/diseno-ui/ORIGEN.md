@@ -36,6 +36,22 @@ Las carpetas de `fuentes/` son copias fijas, sin editar, de repos con licencia p
 - Licencia: MIT, Copyright (c) 2026 Emil Kowalski
 - Se renombró `SKILL.md` a `animation-performance.md`.
 
+## fuentes/emilkowalski-mobile-native
+
+- Repo: https://github.com/emilkowalski/skills
+- Ruta en el repo: `skills/mobile-native/SKILL.md`
+- Commit: f2a50de0df80919bea4a498af1c7d2b38bce5ebf (2026-12-02)
+- Licencia: MIT, Copyright (c) 2026 Emil Kowalski
+- Se renombró `SKILL.md` a `mobile-native.md`.
+
+## fuentes/emilkowalski-apple-design
+
+- Repo: https://github.com/emilkowalski/skills
+- Ruta en el repo: `skills/apple-design/SKILL.md`
+- Commit: f2a50de0df80919bea4a498af1c7d2b38bce5ebf (2026-12-02)
+- Licencia: MIT, Copyright (c) 2026 Emil Kowalski
+- Se renombró `SKILL.md` a `apple-design.md`.
+
 ## fuentes/impeccable
 
 - Repo: https://github.com/pbakaus/impeccable

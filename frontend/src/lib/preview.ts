@@ -1,4 +1,6 @@
+import { t as tr } from '../i18n'
 import { bloquesDeTarjeta } from './bloques'
+import { esAvisoColmena, resumenAviso } from './avisoColmena'
 import { LEGACY_FENCE } from './legado'
 
 const END_PUNCT = /[.:!?…]$/
@@ -23,7 +25,7 @@ function inline(s: string): string {
 }
 
 const CAMPO = /"(titulo|pregunta)"\s*:\s*"((?:[^"\\]|\\.)*)"/
-const EN_PREVIEW = ['estado', 'pruebas', 'opciones', 'diagrama', 'formulario', 'plan', LEGACY_FENCE]
+const EN_PREVIEW = ['estado', 'pruebas', 'opciones', 'diagrama', 'formulario', 'plan', 'kanban', 'timeline', 'grafico', LEGACY_FENCE]
 
 /** Diagram and options blocks become a short phrase: their JSON never reaches a preview. */
 export function sinBloques(src: string): string {
@@ -42,10 +44,11 @@ export function sinBloques(src: string): string {
         t = m[2].trim()
       }
     }
-    if (b.fuente === 'opciones') out += `${t || 'Opciones para elegir.'}\n`
-    else if (b.fuente === 'formulario') out += `${t ? `Formulario: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Formulario para completar.'}\n`
-    else if (b.fuente === 'plan') out += `${t ? `Plan: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Plan.'}\n`
-    else out += `${t ? `Diagrama: ${t}${/[.!?…]$/.test(t) ? '' : '.'}` : 'Diagrama.'}\n`
+    if (b.fuente === 'opciones') out += `${t || tr('compartido.preview.opciones')}\n`
+    else if (b.fuente === 'formulario') out += `${t ? tr('compartido.preview.formulario', { t: t + (/[.!?…]$/.test(t) ? '' : '.') }) : tr('compartido.preview.formularioVacio')}\n`
+    else if (b.fuente === 'plan') out += `${t ? tr('compartido.preview.plan', { t: t + (/[.!?…]$/.test(t) ? '' : '.') }) : tr('compartido.preview.planVacio')}\n`
+    else if (b.fuente === 'kanban' || b.fuente === 'timeline' || b.fuente === 'grafico') out += `${t ? tr(`compartido.preview.${b.fuente}`, { t: t + (/[.!?…]$/.test(t) ? '' : '.') }) : tr(`compartido.preview.${b.fuente}Vacio`)}\n`
+    else out += `${t ? tr('compartido.preview.diagrama', { t: t + (/[.!?…]$/.test(t) ? '' : '.') }) : tr('compartido.preview.diagramaVacio')}\n`
   }
   return out + src.slice(desde)
 }
@@ -53,6 +56,7 @@ export function sinBloques(src: string): string {
 /** Markdown → una línea de texto plano para previews; el recorte lo hace el CSS (line-clamp). */
 export function plainPreview(src: string | null | undefined): string {
   if (!src) return ''
+  if (esAvisoColmena(src)) return resumenAviso(src)
   const segs: Seg[] = []
   let fence = false
   for (const raw of sinBloques(src.replace(/\r/g, '')).split('\n')) {

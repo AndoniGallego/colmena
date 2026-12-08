@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import type { ColorGrupo, DiagramaEstructura, Direccion, NodoTipo } from './diagrama'
 import { iconoDeTipo } from './diagramaIconos'
 import {
@@ -69,9 +70,7 @@ const PASADAS = 8
 export const TONO: Record<NodoTipo, Tono> = {
   caja: 'neutro', persona: 'verde', app: 'acento', servicio: 'cian', datos: 'violeta', externo: 'gris', nota: 'amarillo', decision: 'ambar',
 }
-export const TIPO_TEXTO: Record<NodoTipo, string> = {
-  caja: '', persona: 'Persona', app: 'App', servicio: 'Servicio', datos: 'Datos', externo: 'Externo', nota: 'Nota', decision: 'Decisión',
-}
+export const tipoTexto = (tipo: NodoTipo): string => (tipo === 'caja' ? '' : tr(`compartido.diagramaTipo.${tipo}`))
 
 export function grafoDeDiagrama(d: DiagramaEstructura): Grafo {
   return {
@@ -85,7 +84,7 @@ export function grafoDeDiagrama(d: DiagramaEstructura): Grafo {
       num: '',
       detalle: n.detalle,
       datos: '',
-      tipoTexto: TIPO_TEXTO[n.tipo],
+      tipoTexto: tipoTexto(n.tipo),
       grupo: n.grupo,
     })),
     aristas: d.conexiones.map((c) => ({ de: c.de, a: c.a, texto: c.texto, trazo: c.tipo })),

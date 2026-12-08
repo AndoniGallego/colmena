@@ -5,8 +5,6 @@ import type { PedidoPestana } from '../api/types'
 
 vi.mock('../motion', () => ({ gsap: {}, isSoft: () => true, useGsap: () => ({ run: (fn: () => void) => fn() }) }))
 vi.mock('./Icon.vue', () => ({ default: { name: 'Icon', render: () => null } }))
-const destinosMock = vi.hoisted(() => vi.fn())
-vi.mock('../api/mrsApi', () => ({ httpMrsApi: { destinos: destinosMock } }))
 
 const { default: PedidoPestanaCard } = await import('./PedidoPestanaCard.vue')
 
@@ -150,19 +148,9 @@ describe('PedidoPestanaCard: mensajes de cada pestaña (A1)', () => {
     expect(abierto).not.toContain('recortado tab-msg')
   })
 
-  it('suma la línea de modo seguro si alguna pestaña lleva mensaje', async () => {
-    const html = await renderCard(multi)
-    expect(html).toContain('Las sesiones nuevas van a arrancar preguntando antes de cada herramienta.')
-    const sin = await renderCard({
-      ...multi,
-      pestanas: [{ nombre: 'Logs', tipo: 'terminal', carpeta: '/var/log', comando: 'tail -f x' }],
-    })
-    expect(sin).not.toContain('preguntando antes de cada herramienta')
-  })
-
-  it('el pedido de una pestaña con mensaje también avisa el modo seguro', async () => {
-    const html = await renderCard(base)
-    expect(html).toContain('Las sesiones nuevas van a arrancar preguntando antes de cada herramienta.')
+  it('no promete el modo manual: las sesiones pedidas arrancan en el modo global', async () => {
+    expect(await renderCard(multi)).not.toContain('preguntando antes de cada herramienta')
+    expect(await renderCard(base)).not.toContain('preguntando antes de cada herramienta')
   })
 })
 
@@ -199,20 +187,41 @@ describe('PedidoPestanaCard: pedido de trabajador Cursor', () => {
     cursor: { modelo: 'composer-2.5-fast' },
   }
 
-  it('dice que pide un trabajador Cursor, con carpeta, pedido, aviso y botones Lanzar y No', async () => {
+  it('dice que pide una Obrera Cursor, con carpeta, pedido, aviso y botones Lanzar y No', async () => {
     const html = await renderCard(cursor)
-    expect(html).toContain('Trabajador Cursor')
-    expect(html).toContain('pide un trabajador Cursor')
+    expect(html).toContain('Obrera Cursor')
+    expect(html).toContain('pide una Obrera Cursor')
     expect(html).toContain('/home/usuario/repo')
     expect(html).toContain('Renombrá foo a bar en a.py y b.py; no toques tests')
     expect(html).toContain('composer-2.5-fast')
-    expect(html).toContain('Cursor va a editar archivos en una copia aparte; solo corre los comandos que tu configuración de Cursor permite.')
+    expect(html).toContain('Cursor trabaja en una copia aparte y solo dentro del aislamiento de Cursor.')
     expect(html).not.toContain('sin poder correr comandos')
-    expect(html).toContain('aria-label="Lanzar el trabajador Cursor"')
+    expect(html).toContain('aria-label="Lanzar la Obrera Cursor"')
     expect(html).toContain('aria-label="No lanzar"')
     expect(html).toContain('>Lanzar<')
     expect(html).not.toContain('Pedido de pestaña')
     expect(html).not.toContain('preguntando antes de cada herramienta')
+  })
+
+  it('con ia codex dice Obrera Codex en título, frase, aviso y botón; sin ia sigue siendo Cursor', async () => {
+    const html = await renderCard({ ...cursor, cursor: { ia: 'codex' } })
+    expect(html).toContain('pide una Obrera Codex')
+    expect(html).toContain('Codex trabaja en una copia aparte')
+    expect(html).toContain('aria-label="Lanzar la Obrera Codex"')
+    expect(html).not.toContain('Obrera Cursor')
+    expect(await renderCard({ ...cursor, cursor: {} })).toContain('pide una Obrera Cursor')
+  })
+
+  it('una IA desconocida se muestra como tal y no ofrece Lanzar', async () => {
+    const html = await renderCard({ ...cursor, cursor: { iaDesconocida: 'zzz' } })
+    expect(html).toContain('Obrera zzz (desconocida)')
+    expect(html).not.toContain('>Lanzar<')
+    expect(html).toContain('>No<')
+    expect(html).not.toContain('Obrera Cursor')
+  })
+
+  it('el aviso de aislamiento vale para cualquier IA', async () => {
+    expect(await renderCard(cursor)).toContain('Cursor trabaja en una copia aparte y solo dentro del aislamiento de Cursor.')
   })
 
   it('el pedido largo se recorta a 6 líneas con Ver todo', async () => {
@@ -379,87 +388,36 @@ describe('PedidoPestanaCard: acciones nuevas del MCP', () => {
     expect(html).toContain('pide programar un mensaje en 30 min a «Tienda plugins»')
   })
 
-  it('mr_error: job, cola del log y Mandar / No', async () => {
-    const html = await renderCard({
-      ...base, carpeta: '', mensaje: 'Falló unit en Arreglar login', accion: 'mr_error',
-      origen: { pane_id: '', nombre: 'Colmena', session_id: '' },
-      mr_error: { ref: '7:1', project_id: 7, iid: 1, titulo: 'Arreglar login', repo_corto: 'repo7', url: 'https://gitlab.com/x',
-        pipeline_id: 501, job: { id: 901, nombre: 'unit', etapa: 'test', url: '' }, mas: 2, log: 'AssertionError: 1 != 2',
-        session_id: 's', pane_id: 'w1:p4', nombre_sesion: 'Backend', auto: false },
-    })
-    expect(html).toContain('Falló el pipeline')
-    expect(html).toContain('repo7 !1')
-    expect(html).toContain('unit')
-    expect(html).toContain('y 2 más')
-    expect(html).toContain('AssertionError: 1 != 2')
-    expect(html).toContain('¿Mandarle el error a «Backend»?')
-    expect(html).toContain('>Mandar<')
-    expect(html).not.toContain('lo escribió otra sesión')
-  })
-
-  const mrErr = (p: Partial<NonNullable<PedidoPestana['mr_error']>> = {}): PedidoPestana => ({
-    ...base, carpeta: '', mensaje: 'Falló unit', accion: 'mr_error', origen: { pane_id: '', nombre: 'Colmena', session_id: '' },
-    mr_error: { ref: '7:1', project_id: 7, iid: 1, titulo: 'Arreglar login', repo_corto: 'repo7', url: 'https://gitlab.com/g/r/-/merge_requests/1',
-      pipeline_id: 501, job: { id: 901, nombre: 'unit', etapa: 'test', url: '' }, mas: 0, log: '',
-      session_id: 's1', pane_id: 'w1:p4', nombre_sesion: 'Backend', auto: false, ...p },
-  })
-
-  it('mr_error: ofrece Abrir el MR y Elegir otra sesión', async () => {
-    const html = await renderCard(mrErr())
-    expect(html).toContain('href="https://gitlab.com/g/r/-/merge_requests/1"')
-    expect(html).toContain('Abrir el MR')
-    expect(html).toContain('Elegir otra sesión')
-  })
-
-  it('mr_error: sin sesión dueña, lo dice y destaca Elegir otra sesión', async () => {
-    const html = await renderCard(mrErr({ pane_id: '', nombre_sesion: '' }))
-    expect(html).toContain('La sesión que hizo el push ya no está abierta')
-    expect(html).toMatch(/class="(?=[^"]*\botra\b)(?=[^"]*\bdestacada\b)[^"]*"/)
-  })
-
-  it('mr_error: elegir otra sesión pide los destinos del MR, los lista y emite abrir con session_id', async () => {
-    const sesiones = [
-      { session_id: 's1', pane_id: 'w1:p4', nombre: 'Backend', status: 'idle', carpeta_corta: 'repo', asociada: true },
-      { session_id: 's2', pane_id: 'w1:p5', nombre: 'Front', status: 'working', carpeta_corta: 'web', asociada: false },
-    ]
-    destinosMock.mockResolvedValueOnce({ sugerida: 's1', sesiones })
-    const emit = vi.fn()
-    const pedido = mrErr()
-    let b: Record<string, unknown> = {}
-    await renderToString(createSSRApp({ render: () => h(host(pedido, emit as unknown as SetupContext['emit'], (x) => (b = x)), { pedido }) }))
-    await (b.verOtras as () => Promise<void>)()
-    expect(destinosMock).toHaveBeenCalledWith('7:1')
-    expect((b.otras as { value: { nombre: string }[] }).value.map((s) => s.nombre)).toEqual(['Backend', 'Front'])
-    ;(b.elegirOtra as (sid: string) => void)('s2')
-    expect(emit).toHaveBeenCalledWith('abrir', pedido.id, { session_id: 's2' })
-
-    const html = await renderToString(createSSRApp({ render: () => h(host(pedido, () => {}, (x) => {
-      ;(x.otras as { value: unknown[] }).value = sesiones
-      ;(x.otrasAbierto as { value: boolean }).value = true
-    }), { pedido }) }))
-    expect(html).toContain('¿A qué sesión se lo mando?')
-    expect(html).toContain('Front')
-    expect(html).toContain('web')
-  })
-
-  it('mr_error: si no hay otras sesiones lo dice', async () => {
-    destinosMock.mockResolvedValueOnce({ sugerida: null, sesiones: [] })
-    let b: Record<string, unknown> = {}
-    const pedido = mrErr()
-    await renderToString(createSSRApp({ render: () => h(host(pedido, () => {}, (x) => (b = x)), { pedido }) }))
-    await (b.verOtras as () => Promise<void>)()
-    expect((b.otrasError as { value: string }).value).toBe('No hay una sesión de Claude abierta para mandárselo.')
-  })
-
   it('tarea: ticket y carpeta, con Crear', async () => {
     const html = await renderCard({
       ...base, carpeta: '/home/usuario/repo', mensaje: 'mirá el CA2', nombre: 'SITE-12', accion: 'tarea',
       tarea: { ticket: 'SITE-12' },
     })
-    expect(html).toContain('pide una tarea para SITE-12')
+    expect(html).toContain('pide una Obrera Claude para SITE-12')
     expect(html).toContain('/home/usuario/repo')
     expect(html).toContain('mirá el CA2')
     expect(html).toContain('>Crear<')
+  })
+
+  it('mr_sesion: muestra rama y repo y emite abrir', async () => {
+    const pedido: PedidoPestana = {
+      ...base, carpeta: '/home/usuario/clon', mensaje: 'Colmena: el MR !12 tiene conflictos', accion: 'mr_sesion',
+      origen: { pane_id: '', nombre: 'Colmena', session_id: '' },
+      mr_sesion: { ref: '7:12', repo: '/home/usuario/clon', rama: 'feature/x', repo_corto: 'repo7' },
+    }
+    const emit = vi.fn()
+    const html = await renderCard(pedido, emit as unknown as SetupContext['emit'])
+    expect(html).toContain('Abrir sesión en')
+    expect(html).toContain('feature/x')
+    expect(html).toContain('repo7')
+    expect(html).toContain('/home/usuario/clon')
+    expect(html).toContain('el MR !12 tiene conflictos')
+    expect(html).toContain('lo escribió Colmena')
+    expect(html).toMatch(/>\s*Abrir sesión\s*</)
+    expect(html).toMatch(/>\s*No\s*</)
+    const Host = host(pedido, emit as unknown as SetupContext['emit'], (b) => (b.onAbrir as () => void)())
+    await renderToString(createSSRApp({ render: () => h(Host, { pedido }) }))
+    expect(emit).toHaveBeenCalledWith('abrir', pedido.id)
   })
 })
 

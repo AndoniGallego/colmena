@@ -164,7 +164,7 @@ self.addEventListener('push', (e) => {
       // Safari revoca la suscripción si un push no muestra nada.
       const tag = tags[0] || 'cerrar'
       await self.registration.showNotification('Colmena', {
-        body: 'Ya lo viste en otro dispositivo.',
+        body: d.idioma === 'en' ? 'You already saw it on another device.' : 'Ya lo viste en otro dispositivo.',
         tag,
         silent: true,
         icon: '/icons/icon-192.png',

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-idioma-leer"
+description = "Enables the idioma_leer command without any pre-configured scope."
+commands.allow = ["idioma_leer"]
+
+[[permission]]
+identifier = "deny-idioma-leer"
+description = "Denies the idioma_leer command without any pre-configured scope."
+commands.deny = ["idioma_leer"]

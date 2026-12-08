@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { t } from '../i18n'
 import { useFocusTrap } from '../lib/focusTrap'
 import { gsap, isSoft, useGsap } from '../motion'
 import { cerrarMudanza, confirmarMudanza, mz, quietas } from '../state/mudanza'
@@ -17,8 +18,8 @@ const { onKeydown } = useFocusTrap(panel, () => mz.open, {
 })
 
 const titulo = computed(() => {
-  if (mz.resultado) return 'Resumen'
-  return mz.modo === 'una' ? 'Pasar a tu terminal propia' : 'Mudar todas las quietas'
+  if (mz.resultado) return t('hojas.mudanza.resumen')
+  return mz.modo === 'una' ? t('hojas.mudanza.pasarPropia') : t('hojas.mudanza.mudarTodas')
 })
 
 const nQuietas = computed(() => quietas.value.length)
@@ -26,11 +27,11 @@ const nQuietas = computed(() => quietas.value.length)
 const nombresLista = computed(() => {
   const n = quietas.value.map((s) => s.nombre)
   if (n.length <= 6) return n
-  return [...n.slice(0, 6), `y ${n.length - 6} más`]
+  return [...n.slice(0, 6), t('hojas.mudanza.yMas', { n: n.length - 6 })]
 })
 
-const confirmLabel = computed(() => (mz.modo === 'una' ? 'Pasar' : `Mudar ${nQuietas.value}`))
-const busyLabel = computed(() => (mz.modo === 'una' ? 'Pasando…' : 'Mudando…'))
+const confirmLabel = computed(() => (mz.modo === 'una' ? t('hojas.mudanza.pasar') : t('hojas.mudanza.mudar', { n: nQuietas.value })))
+const busyLabel = computed(() => (mz.modo === 'una' ? t('hojas.mudanza.pasando') : t('hojas.mudanza.mudando')))
 
 function enter(node: Element, done: () => void) {
   if (isSoft()) return done()
@@ -62,8 +63,8 @@ function listo() {
 
           <template v-if="mz.resultado">
             <div id="mz-d" class="resumen">
-              <p v-if="mz.resultado.mudadas.length">Pasaron {{ mz.resultado.mudadas.length }}.</p>
-              <p v-else>Ninguna pasó en esta tanda.</p>
+              <p v-if="mz.resultado.mudadas.length">{{ t('hojas.mudanza.pasaron', { n: mz.resultado.mudadas.length }) }}</p>
+              <p v-else>{{ t('hojas.mudanza.ninguna') }}</p>
               <ul v-if="mz.resultado.saltadas.length" class="det">
                 <li v-for="s in mz.resultado.saltadas" :key="s.pane_id"><b>{{ nombreDe(s.pane_id) }}</b>: {{ s.motivo }}</li>
               </ul>
@@ -72,18 +73,18 @@ function listo() {
               </ul>
             </div>
             <div class="sheet-actions qs-actions">
-              <button type="button" class="btn btn-primary btn-block" @click="listo">Listo</button>
+              <button type="button" class="btn btn-primary btn-block" @click="listo">{{ t('hojas.mudanza.listo') }}</button>
             </div>
           </template>
 
           <template v-else>
             <p v-if="mz.modo === 'una'" id="mz-d">
-              Se cierra en Herdr y sigue en tu terminal propia, con todo el historial.
+              {{ t('hojas.mudanza.notaUna') }}
               <span v-if="mz.objetivo" class="sub">«{{ mz.objetivo.nombre }}» · {{ mz.objetivo.workspace }}</span>
             </p>
             <div v-else id="mz-d">
               <p>
-                Se cierran en Herdr y siguen en tu terminal propia, con todo el historial. Las que estén trabajando no se tocan.
+                {{ t('hojas.mudanza.notaTodas') }}
               </p>
               <ul v-if="nombresLista.length" class="nombres">
                 <li v-for="(n, i) in nombresLista" :key="i">{{ n }}</li>
@@ -91,7 +92,7 @@ function listo() {
             </div>
             <p v-if="mz.error" class="warn">{{ mz.error }}</p>
             <div class="sheet-actions qs-actions">
-              <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="mz.ocupado" @click="cerrarMudanza()">Cancelar</button>
+              <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="mz.ocupado" @click="cerrarMudanza()">{{ t('comun.cancelar') }}</button>
               <button type="button" class="btn btn-primary" :disabled="mz.ocupado" @click="confirmarMudanza()">
                 <Icon name="terminal" :size="14" /> {{ mz.ocupado ? busyLabel : confirmLabel }}
               </button>
@@ -107,7 +108,7 @@ function listo() {
 
 <style scoped>
 .qs-bg {
-  z-index: 90;
+  z-index: var(--z-modal);
 }
 .mz-wrap {
   position: relative;
@@ -128,7 +129,7 @@ function listo() {
   max-width: calc(100vw - 32px);
   padding: 8px 14px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--danger);
   background: var(--danger-soft);
   border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
@@ -144,7 +145,7 @@ function listo() {
 }
 p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.5;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -158,7 +159,7 @@ p {
 .nombres {
   margin: 8px 0 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--t-md);
   line-height: 1.45;
   color: var(--text-2);
 }
@@ -168,7 +169,7 @@ p {
 .det {
   margin: 6px 0 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
 }
 .det.fail {
@@ -176,7 +177,7 @@ p {
 }
 .warn {
   color: var(--st-blocked);
-  font-size: 13px;
+  font-size: var(--t-md);
 }
 .qs-actions {
   justify-self: stretch;

@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { loadTheme, saveTheme, type Theme } from './storage'
 import { isSoft } from '../motion'
+import { sincronizarThemeColor } from './themeColor'
 
 export const theme = ref<Theme>(loadTheme())
 
@@ -17,7 +18,7 @@ export function setTheme(next: Theme, from?: HTMLElement | null) {
   theme.value = next
   const apply = () => {
     document.documentElement.dataset.theme = next
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'dark' ? '#0c0e0d' : '#f3f5f1')
+    sincronizarThemeColor(next)
   }
   const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
   if (doc.startViewTransition && !isSoft()) doc.startViewTransition(apply)

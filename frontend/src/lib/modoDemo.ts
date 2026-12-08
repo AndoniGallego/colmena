@@ -36,5 +36,21 @@ export function rebasarManifest<T>(manifest: T, base: string): T {
 }
 
 /** Respuesta de lo que escape al mock en demo: nunca sale a la red. */
-export const redBloqueadaEnDemo = (): Response =>
-  new Response(JSON.stringify({ error: 'No disponible en la demo' }), { status: 404, headers: { 'content-type': 'application/json' } })
+export const redBloqueadaEnDemo = (texto = 'No disponible en la demo'): Response =>
+  new Response(JSON.stringify({ error: texto }), { status: 404, headers: { 'content-type': 'application/json' } })
+
+export const FRASE_DEMO =
+  'The self-hosted workstation for coding agents. More than remote control: many sessions, delegation, schedules and a shared library, on your own Linux box.'
+
+/** Título y descripción de la demo: lo que se ve en la pestaña y en la vista previa del link. */
+export function portadaDemo(html: string): string {
+  return html.replace(
+    '<title>Colmena</title>',
+    [
+      `<title>Colmena — ${FRASE_DEMO.split('.')[0]}</title>`,
+      `<meta name="description" content="${FRASE_DEMO}" />`,
+      '<meta property="og:title" content="Colmena" />',
+      `<meta property="og:description" content="${FRASE_DEMO}" />`,
+    ].join('\n    '),
+  )
+}

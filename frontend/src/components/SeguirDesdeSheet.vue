@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { t } from '../i18n'
 import { useFocusTrap } from '../lib/focusTrap'
 import Icon from './Icon.vue'
 
@@ -23,12 +24,12 @@ const { onKeydown } = useFocusTrap(panel, () => props.open, {
         <div class="sheet-scrim" @click="!busy && emit('cancel')" />
         <div ref="panel" class="sheet-panel sd" role="dialog" aria-modal="true" aria-labelledby="sd-t" aria-describedby="sd-d">
           <span class="sd-ic"><Icon name="branch" :size="20" /></span>
-          <h3 id="sd-t" class="sheet-title">Seguir desde acá</h3>
-          <p id="sd-d">Abro una pestaña nueva que sigue la conversación desde este mensaje. Esta sesión no cambia.</p>
+          <h3 id="sd-t" class="sheet-title">{{ t('hojas.seguir.titulo') }}</h3>
+          <p id="sd-d">{{ t('hojas.seguir.nota') }}</p>
           <div class="sheet-actions sd-actions">
-            <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="busy" @click="emit('cancel')">No</button>
+            <button ref="cancelBtn" type="button" class="btn btn-ghost" :disabled="busy" @click="emit('cancel')">{{ t('hojas.seguir.no') }}</button>
             <button type="button" class="btn btn-primary" data-seguir-abrir :disabled="busy" @click="emit('confirm')">
-              <Icon name="branch" :size="14" /> {{ busy ? 'Abriendo…' : 'Abrir' }}
+              <Icon name="branch" :size="14" /> {{ busy ? t('hojas.seguir.abriendo') : t('hojas.seguir.abrir') }}
             </button>
           </div>
         </div>
@@ -39,7 +40,7 @@ const { onKeydown } = useFocusTrap(panel, () => props.open, {
 
 <style scoped>
 .sd-bg {
-  z-index: 90;
+  z-index: var(--z-modal);
 }
 .sd {
   width: 100%;
@@ -59,7 +60,7 @@ const { onKeydown } = useFocusTrap(panel, () => props.open, {
 }
 p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1.5;
   color: var(--text-2);
   text-wrap: pretty;

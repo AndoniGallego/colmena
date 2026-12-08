@@ -1,12 +1,9 @@
+import { t } from '../i18n'
 import type { DiosDia, DiosTokens } from './usoClaude'
 
 export type DesgloseKey = 'input' | 'cache_write' | 'cache_read' | 'output'
-export const DESGLOSE: { key: DesgloseKey; label: string }[] = [
-  { key: 'input', label: 'Entrada' },
-  { key: 'cache_write', label: 'Escrito en caché' },
-  { key: 'cache_read', label: 'Leído de caché' },
-  { key: 'output', label: 'Salida' },
-]
+export const DESGLOSE_KEYS: DesgloseKey[] = ['input', 'cache_write', 'cache_read', 'output']
+export const desgloseLabel = (key: DesgloseKey): string => t(`secciones.tokens.${key}`)
 
 export interface Tramo {
   key: DesgloseKey
@@ -15,9 +12,9 @@ export interface Tramo {
   pct: number
 }
 
-export function desglose(t: Pick<DiosTokens, DesgloseKey>): Tramo[] {
-  const total = t.input + t.cache_write + t.cache_read + t.output
-  return DESGLOSE.map(({ key, label }) => ({ key, label, n: t[key], pct: total ? (t[key] * 100) / total : 0 }))
+export function desglose(tk: Pick<DiosTokens, DesgloseKey>): Tramo[] {
+  const total = tk.input + tk.cache_write + tk.cache_read + tk.output
+  return DESGLOSE_KEYS.map((key) => ({ key, label: desgloseLabel(key), n: tk[key], pct: total ? (tk[key] * 100) / total : 0 }))
 }
 
 export interface Barra {
@@ -29,11 +26,11 @@ export interface Barra {
   label: string
 }
 
-const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+const DIAS = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab']
 export function diaLabel(fecha: string): string {
   const [y, m, d] = fecha.split('-').map(Number)
   if (!y || !m || !d) return fecha
-  return `${DIAS[new Date(y, m - 1, d).getDay()]} ${d}`
+  return `${t(`secciones.dia.${DIAS[new Date(y, m - 1, d).getDay()]}`)} ${d}`
 }
 
 export function barras(dias: DiosDia[], n: number, tope: number): { barras: Barra[]; topeH: number | null } {

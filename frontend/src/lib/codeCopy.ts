@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { copyText as copyTextDefault } from './clipboard'
 
 export function textoACopiar(pre: HTMLElement): string {
@@ -25,18 +26,18 @@ export function instalarCopiaCodigo(doc: Document = document, opts: CopiaOpts = 
       const ok = await copyText(text)
       if (!ok) {
         btn.classList.add('copia-fallo')
-        btn.setAttribute('aria-label', 'No pude copiar')
+        btn.setAttribute('aria-label', tr('compartido.codigo.fallo'))
         setTimeout(() => {
           btn.classList.remove('copia-fallo')
-          btn.setAttribute('aria-label', 'Copiar código')
+          btn.setAttribute('aria-label', tr('compartido.codigo.copiar'))
         }, 2200)
         return
       }
       btn.classList.add('copiado')
-      btn.setAttribute('aria-label', 'Copiado')
+      btn.setAttribute('aria-label', tr('compartido.codigo.copiado'))
       setTimeout(() => {
         btn.classList.remove('copiado')
-        btn.setAttribute('aria-label', 'Copiar código')
+        btn.setAttribute('aria-label', tr('compartido.codigo.copiar'))
       }, 1800)
     })()
   }

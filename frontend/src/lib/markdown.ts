@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import MarkdownIt, { type MarkdownIt as MD, type RendererRule } from 'markdown-it'
 import DOMPurify from 'dompurify'
 
@@ -21,7 +22,7 @@ export function applyBaseRules(md: MD) {
     const t = tokens[idx]
     const lang = md.utils.escapeHtml(t.info.trim().split(/\s+/)[0] ?? '')
     const label = lang ? `<span class="md-code-lang">${lang}</span>` : ''
-    const copyBtn = '<button type="button" class="md-copy" aria-label="Copiar código"></button>'
+    const copyBtn = `<button type="button" class="md-copy" aria-label="${tr('compartido.codigo.copiar')}"></button>`
     return `<pre class="md-code">${label}${copyBtn}<code>${md.utils.escapeHtml(t.content)}</code></pre>`
   }
 }

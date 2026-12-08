@@ -1,3 +1,4 @@
+import { tx } from './tx'
 import type { DiosDia, DiosTokens } from '../lib/usoClaude'
 import type { ClaudeUso, UsoAgrupar, UsoFila, UsoRango } from '../lib/usoClaude'
 
@@ -6,14 +7,15 @@ const tk = (n: number): DiosTokens => ({ input: Math.round(n * 0.01), cache_writ
 /** Costo de mentira: unos 4 USD por millón de tokens usados, con un modelo sin precio para mostrar el guion. */
 const cu = (total: number, sinPrecio = false) => ({ usd: sinPrecio ? null : Math.round(total * 0.0000045 * 100) / 100, usdParcial: false })
 
-const SESIONES = [
-  ['Arreglar el login de la tienda', 'tienda-web', 0.31],
-  ['diseño · Colmena', 'orquestador', 0.22],
-  ['Revisar MR del carrito', 'tienda-web', 0.14],
-  ['Migrar la base de datos', 'api-pagos', 0.1],
-  ['Planificar la semana', 'notas', 0.07],
-  ['Probar el instalador', 'kit', 0.05],
-] as const
+const sesiones = () =>
+  [
+    [tx('Arreglar el checkout de la tienda', 'Fix the store checkout'), 'tienda-demo', 0.31],
+    [tx('Panel de recetas con filtro por ingrediente', 'Recipes panel with ingredient filter'), 'app-recetas', 0.22],
+    [tx('Revisar el MR del carrito', 'Review the cart MR'), 'tienda-demo', 0.14],
+    [tx('Reintentos del cliente de pasarela', 'Payment gateway client retries'), 'api-pagos-demo', 0.1],
+    [tx('Páginas del blog y feed RSS', 'Blog pages and RSS feed'), 'blog-estatico', 0.07],
+    [tx('Probar el instalador', 'Try the installer'), 'app-recetas', 0.05],
+  ] as const
 
 function filas(total: number, agrupar: UsoAgrupar): UsoFila[] {
   const rest = total
@@ -27,13 +29,13 @@ function filas(total: number, agrupar: UsoAgrupar): UsoFila[] {
   }
   if (agrupar === 'proyectos') {
     const by = new Map<string, number>()
-    for (const [, p, f] of SESIONES) by.set(p, (by.get(p) ?? 0) + f)
+    for (const [, p, f] of sesiones()) by.set(p, (by.get(p) ?? 0) + f)
     const out: UsoFila[] = [...by].map(([p, f]) => ({ id: p, nombre: p, detalle: '', tipo: '', ...cu(Math.round(rest * f)), ...tk(Math.round(rest * f)) }))
-    out.push({ id: '_otras', nombre: 'Otras 3', detalle: '', tipo: 'otras', ...cu(Math.round(rest * 0.11)), ...tk(Math.round(rest * 0.11)) })
+    out.push({ id: '_otras', nombre: tx('Otras 3', 'Other 3'), detalle: '', tipo: 'otras', ...cu(Math.round(rest * 0.11)), ...tk(Math.round(rest * 0.11)) })
     return out.sort((a, b) => b.total - a.total)
   }
-  const out: UsoFila[] = SESIONES.map(([nombre, p, f], i) => ({ id: `s${i}`, nombre, detalle: p, tipo: '', ...cu(Math.round(rest * f)), ...tk(Math.round(rest * f)) }))
-  out.push({ id: '_otras', nombre: 'Otras 9', detalle: '', tipo: 'otras', ...cu(Math.round(rest * 0.11)), ...tk(Math.round(rest * 0.11)) })
+  const out: UsoFila[] = sesiones().map(([nombre, p, f], i) => ({ id: `s${i}`, nombre, detalle: p, tipo: '', ...cu(Math.round(rest * f)), ...tk(Math.round(rest * f)) }))
+  out.push({ id: '_otras', nombre: tx('Otras 9', 'Other 9'), detalle: '', tipo: 'otras', ...cu(Math.round(rest * 0.11)), ...tk(Math.round(rest * 0.11)) })
   return out.sort((a, b) => b.total - a.total)
 }
 

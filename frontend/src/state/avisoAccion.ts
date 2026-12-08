@@ -1,8 +1,9 @@
+import { t as tr } from '../i18n'
 import { reactive, ref } from 'vue'
 import { ApiError } from '../api/types'
 
 export const AVISO_MS = 5000
-export const ERR_BORRAR = 'No pude borrarlo'
+export const errBorrar = () => tr('compartido.avisoAccion.borrar')
 
 export interface AvisoAccion {
   id: string
@@ -137,7 +138,7 @@ export function borrarConDeshacer(o: {
   o.ocultar()
   avisarAccion({
     texto: o.texto,
-    accion: { label: 'Deshacer', hacer: o.mostrar },
+    accion: { label: tr('compartido.avisoAccion.deshacer'), hacer: o.mostrar },
     alCancelar: o.mostrar,
     enfocar: o.enfocar,
     devolverFoco: o.devolverFoco,
@@ -148,7 +149,7 @@ export function borrarConDeshacer(o: {
         // Sin sesión no hay nada que mostrar ni que avisar: la pantalla de login ya lo dice.
         if (e instanceof ApiError && e.status === 401) return
         ;(o.alFallar ?? o.mostrar)()
-        avisarAccion({ texto: ERR_BORRAR })
+        avisarAccion({ texto: errBorrar() })
       }
     },
   })

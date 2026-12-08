@@ -81,7 +81,7 @@ ESQUEMA: dict[str, dict[str, tuple]] = {
         "ultima": _c(_S, _FECHA),
     },
     "app": {
-        "origen": _c(_S, ("app", "nudo", "atajos", "guia", "mostrar", "reunion", "tuneles", "notch")),
+        "origen": _c(_S, ("app", "nudo", "atajos", "guia", "mostrar", "reunion", "tuneles", "notch", "navegador")),
         "evento": _c(_S, _TOKEN),
         "ok": _c(_B),
         "codigo": _c((str, _NULL), _TOKEN),

@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /**
  * Atajos que se pueden cambiar. Combinación: `[mod+][alt+][shift+]tecla`, en minúsculas.
  * `mod` es Ctrl en Windows y Linux, ⌘ en Mac. Debe coincidir con backend/orquestador/atajos.py.
@@ -14,13 +16,23 @@ export interface AtajoEditable {
   sinModificador?: boolean
 }
 
+const editable = (id: string, original: Combo, ambito: string, sinModificador?: boolean): AtajoEditable => ({
+  id,
+  get que() {
+    return t(`compartido.teclas.que.${id}`)
+  },
+  original,
+  ambito,
+  ...(sinModificador ? { sinModificador } : {}),
+})
+
 export const EDITABLES: AtajoEditable[] = [
-  { id: 'buscador', que: 'Abrir el buscador', original: 'mod+k', ambito: 'global' },
-  { id: 'dictar', que: 'Dictar por voz', original: 'mod+shift+space', ambito: 'global' },
-  { id: 'minimizar-preguntas', que: 'Minimizar las preguntas', original: 'm', ambito: 'preguntas', sinModificador: true },
-  { id: 'crear-terminal', que: 'Crear la terminal', original: 'mod+enter', ambito: 'terminal' },
-  { id: 'comentar', que: 'Agregar el comentario', original: 'mod+enter', ambito: 'cambios' },
-  { id: 'proxima-espera', que: 'Abrir la próxima sesión que espera', original: 'alt+0', ambito: 'global' },
+  editable('buscador', 'mod+k', 'global'),
+  editable('dictar', 'mod+shift+space', 'global'),
+  editable('minimizar-preguntas', 'm', 'preguntas', true),
+  editable('crear-terminal', 'mod+enter', 'terminal'),
+  editable('comentar', 'mod+enter', 'cambios'),
+  editable('proxima-espera', 'alt+0', 'global'),
 ]
 
 export interface TeclaLike {
@@ -72,14 +84,13 @@ export function coincideCtrlOCmd(e: TeclaLike, combo: Combo): boolean {
   return coincide(e, combo, false) || coincide(e, combo, true)
 }
 
-const NOMBRES: Record<string, string> = { space: 'Espacio', enter: 'Enter', tab: 'Tab' }
 
 export function partesCombo(combo: Combo, mac: boolean = esMac()): string[] {
   return combo.split('+').map((p) => {
     if (p === 'mod') return mac ? '⌘' : 'Ctrl'
     if (p === 'alt') return mac ? '⌥' : 'Alt'
     if (p === 'shift') return 'Shift'
-    return NOMBRES[p] ?? p.toUpperCase()
+    return p === 'space' ? t('compartido.teclas.espacio') : p === 'enter' ? 'Enter' : p === 'tab' ? 'Tab' : p.toUpperCase()
   })
 }
 
@@ -88,45 +99,45 @@ export function etiquetaCombo(combo: Combo, mac: boolean = esMac()): string {
 }
 
 const RESERVADAS: Record<string, string> = {
-  'mod+t': 'abrir una pestaña',
-  'mod+shift+t': 'reabrir la última pestaña cerrada',
-  'mod+w': 'cerrar la pestaña',
-  'mod+shift+w': 'cerrar la ventana',
-  'mod+n': 'abrir una ventana',
-  'mod+shift+n': 'abrir una ventana privada',
-  'mod+l': 'ir a la barra de direcciones',
-  'mod+r': 'recargar la página',
-  'mod+shift+r': 'recargar la página',
-  f5: 'recargar la página',
-  'mod+tab': 'cambiar de pestaña',
-  'mod+shift+tab': 'cambiar de pestaña',
-  'alt+f4': 'cerrar la ventana',
+  'mod+t': 'nuevaPestana',
+  'mod+shift+t': 'reabrir',
+  'mod+w': 'cerrarPestana',
+  'mod+shift+w': 'cerrarVentana',
+  'mod+n': 'nuevaVentana',
+  'mod+shift+n': 'ventanaPrivada',
+  'mod+l': 'barra',
+  'mod+r': 'recargar',
+  'mod+shift+r': 'recargar',
+  f5: 'recargar',
+  'mod+tab': 'cambiar',
+  'mod+shift+tab': 'cambiar',
+  'alt+f4': 'cerrarVentana',
   'mod+p': 'imprimir',
-  'mod+s': 'guardar la página',
-  'mod+q': 'cerrar el navegador',
-  'mod+f': 'buscar en la página',
-  'mod+d': 'guardar en marcadores',
-  'mod+h': 'abrir el historial',
+  'mod+s': 'guardar',
+  'mod+q': 'salir',
+  'mod+f': 'buscar',
+  'mod+d': 'marcador',
+  'mod+h': 'historial',
 }
 
 /** Texto de error en lenguaje simple, o null si la combinación sirve para ese atajo. */
 export function validarCombo(id: string, combo: Combo, efectivos: Record<string, Combo>, mac: boolean = esMac()): string | null {
   const propio = EDITABLES.find((a) => a.id === id)
-  if (!propio) return 'Ese atajo no se puede cambiar'
+  if (!propio) return t('compartido.teclas.error.noCambia')
   const reservada = RESERVADAS[combo]
-  if (reservada) return `El navegador usa ${partesCombo(combo, mac).join('+')} para ${reservada}`
+  if (reservada) return t('compartido.teclas.error.reservada', { combo: partesCombo(combo, mac).join('+'), accion: t(`compartido.teclas.reservada.${reservada}`) })
   const partes = combo.split('+')
   const tecla = partes[partes.length - 1]
   const mods = partes.slice(0, -1)
   if (!mods.length && propio.sinModificador && (/^[1-6]$/.test(tecla) || ['enter', 'tab', 'space'].includes(tecla)))
-    return 'Esa tecla ya tiene otro uso en Te pregunta'
-  if (!mods.length && !propio.sinModificador) return `Necesita ${mac ? '⌘' : 'Ctrl'}, Alt o Shift`
+    return t('compartido.teclas.error.preguntas')
+  if (!mods.length && !propio.sinModificador) return t('compartido.teclas.error.necesita', { mod: mac ? '⌘' : 'Ctrl' })
   if (mods.length === 1 && mods[0] === 'shift' && tecla.length === 1 && !propio.sinModificador)
-    return 'Con Shift solo no alcanza: sumale Ctrl o Alt'
+    return t('compartido.teclas.error.shiftSolo')
   for (const otro of EDITABLES) {
     if (otro.id === id) continue
     if ((efectivos[otro.id] ?? otro.original) !== combo) continue
-    if (otro.ambito === 'global' || propio.ambito === 'global' || otro.ambito === propio.ambito) return `Ya la usa «${otro.que}»`
+    if (otro.ambito === 'global' || propio.ambito === 'global' || otro.ambito === propio.ambito) return t('compartido.teclas.error.yaUsada', { que: otro.que })
   }
   return null
 }

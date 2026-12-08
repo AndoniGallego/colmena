@@ -115,3 +115,16 @@ def test_una_copia_sin_session_de_origen_registrada_no_avisa(repo, tmp_path):
     a.al_stop(_msg())
     _correr(tareas)
     assert avisos == []
+
+
+def test_pane_registrado_como_hija_de_pedido_no_se_avisa_dos_veces(repo, tmp_path):
+    e = _entrada(repo, tmp_path)
+    _commit(e)
+    origen = {"pane_id": "w1:p1", "session_id": "s-uno", "cwd": "/otra"}
+    board = {"workspaces": [{"tabs": [{"agents": [{"pane_id": COPIA_PANE, "cwd": e["ruta"]}, origen]}]}]}
+    avisos, tareas = [], []
+    a = AvisosCopia(lambda: [e], lambda: board, lambda o, t: avisos.append((o, t)), tareas.append,
+                    excluir=lambda pane: pane == COPIA_PANE)
+    a.al_stop(_msg())
+    _correr(tareas)
+    assert avisos == [] and tareas == []

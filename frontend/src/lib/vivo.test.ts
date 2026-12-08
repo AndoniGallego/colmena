@@ -20,6 +20,14 @@ describe('urlVivo', () => {
   })
 })
 
+describe('urlVivo · idioma', () => {
+  it('agrega ?idioma=en solo cuando la pantalla está en inglés', () => {
+    const loc = { protocol: 'http:', host: 'localhost:5173' }
+    expect(urlVivo('g1:p2', loc, 'en')).toBe('ws://localhost:5173/api/terminal/g1%3Ap2/vivo?idioma=en')
+    expect(urlVivo('g1:p2', loc, 'es')).toBe('ws://localhost:5173/api/terminal/g1%3Ap2/vivo')
+  })
+})
+
 describe('parseMensajeVivo', () => {
   it('acepta mensajes válidos', () => {
     expect(parseMensajeVivo({ tipo: 'foto', columnas: 80, filas: 24, texto: 'hola' })).toEqual({

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { actoresEnOrden, ramas, resumenPasos, ruta, type DiagramaPasos, type Rama } from '../lib/pasos'
 import { gsap, useGsap } from '../motion'
+import { t } from '../i18n'
 
 const props = defineProps<{ diagrama: DiagramaPasos; activo: number; playing: boolean }>()
 const emit = defineEmits<{ elegir: [a: number]; reiniciar: [] }>()
@@ -22,9 +23,9 @@ const icono = (a: number) => props.diagrama.actores[a].icono || props.diagrama.a
 const nombre = (a: number) => props.diagrama.actores[a].nombre
 const etiqueta = (i: number) => {
   const at = ruta(props.diagrama).indexOf(i)
-  return at >= 0 ? `Paso ${at + 1} de ${largo.value}` : 'Rama alternativa'
+  return at >= 0 ? t('chat.pasos.paso', { i: at + 1, n: largo.value }) : t('chat.pasos.alternativa')
 }
-const TIPO: Record<string, string> = { llamada: 'Llamada', respuesta: 'Respuesta', evento: 'Evento', error: 'Error' }
+const TIPO = (k: string) => (['llamada', 'respuesta', 'evento', 'error'].includes(k) ? t(`chat.pasos.${k}`) : undefined)
 const siActivo = (r: Rama | null) => !!r && props.playing
 
 function limpiar(el: HTMLElement) {
@@ -125,8 +126,8 @@ defineExpose({ entrar, reveal, altoMax })
     >
       <div class="top" data-a>
         <span class="num mono">{{ etiqueta(i) }}</span>
-        <span v-if="p.decision" class="tag">Decisión</span>
-        <span v-else-if="seq" class="tag" :class="p.tipo">{{ TIPO[p.tipo] }}</span>
+        <span v-if="p.decision" class="tag">{{ t('chat.pasos.decision') }}</span>
+        <span v-else-if="seq" class="tag" :class="p.tipo">{{ TIPO(p.tipo) }}</span>
       </div>
       <div v-if="seq" class="quien" data-a>
         <span class="act"><i>{{ icono(p.de) }}</i>{{ nombre(p.de) }}</span>
@@ -144,17 +145,17 @@ defineExpose({ entrar, reveal, altoMax })
         <div class="ans">
           <div v-for="k in (['si', 'no'] as const)" :key="k" class="opt" :class="[k, { back: decisiones[i]![k]?.vuelve }]">
             <button type="button" class="b" :class="{ auto: k === 'si' && siActivo(decisiones[i]![k]) }" :disabled="i !== activo || !decisiones[i]![k]" @click="emit('elegir', decisiones[i]![k]!.a)">
-              {{ k === 'si' ? 'Sí' : 'No' }}
+              {{ k === 'si' ? t('chat.pasos.si') : t('chat.pasos.no') }}
             </button>
-            <span class="av">{{ decisiones[i]![k] ? `${decisiones[i]![k]!.vuelve ? 'Volvés al' : 'Seguís en el'} paso ${decisiones[i]![k]!.numero}` : 'Termina acá' }}</span>
+            <span class="av">{{ decisiones[i]![k] ? t(decisiones[i]![k]!.vuelve ? 'chat.pasos.vuelves' : 'chat.pasos.seguis', { n: decisiones[i]![k]!.numero }) : t('chat.pasos.termina') }}</span>
           </div>
         </div>
       </div>
     </article>
 
     <article :ref="(el) => (capas[fin] = el as HTMLElement)" class="capa fin" :class="{ on: activo === fin }" :inert="activo !== fin">
-      <div class="top" data-a><span class="num mono">Resumen</span></div>
-      <p class="tx fin-tx" data-a><template v-for="(t, k) in resumen.linea.split(' · ')" :key="k"><template v-if="k"> · </template><span class="nw">{{ t }}</span></template></p>
+      <div class="top" data-a><span class="num mono">{{ t('chat.pasos.resumen') }}</span></div>
+      <p class="tx fin-tx" data-a><template v-for="(seg, k) in resumen.linea.split(' · ')" :key="k"><template v-if="k"> · </template><span class="nw">{{ seg }}</span></template></p>
       <div v-if="orden.length" class="quien" data-a>
         <template v-for="(a, k) in orden" :key="a">
           <b v-if="k" class="ar">→</b>
@@ -164,7 +165,7 @@ defineExpose({ entrar, reveal, altoMax })
       <ul v-if="diagrama.notas.length" class="notas" data-a>
         <li v-for="(n, i) in diagrama.notas" :key="i">{{ n }}</li>
       </ul>
-      <button type="button" class="otra" data-a @click="emit('reiniciar')">Volver a empezar</button>
+      <button type="button" class="otra" data-a @click="emit('reiniciar')">{{ t('chat.pasos.reiniciar') }}</button>
     </article>
   </div>
 </template>
@@ -219,7 +220,7 @@ defineExpose({ entrar, reveal, altoMax })
 .tag {
   padding: 1px 8px;
   border-radius: var(--r-sm);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-weight: 700;
   color: var(--st-working);
   background: var(--st-working-soft);
@@ -233,7 +234,7 @@ defineExpose({ entrar, reveal, altoMax })
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 600;
   color: var(--text-2);
 }
@@ -252,7 +253,7 @@ defineExpose({ entrar, reveal, altoMax })
   width: 22px;
   height: 22px;
   font-style: normal;
-  font-size: 14px;
+  font-size: var(--t-lg);
   line-height: 1;
 }
 .ar {
@@ -282,7 +283,7 @@ defineExpose({ entrar, reveal, altoMax })
   padding: 5px 9px;
   max-width: 100%;
   border-radius: var(--r-sm);
-  font-size: 12px;
+  font-size: var(--t-sm);
   line-height: 1.4;
   background: var(--code-bg);
   color: #c9ccc2;
@@ -290,7 +291,7 @@ defineExpose({ entrar, reveal, altoMax })
 }
 .dur {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 600;
   color: var(--st-blocked);
 }
@@ -322,7 +323,7 @@ defineExpose({ entrar, reveal, altoMax })
 .b {
   height: var(--bh, 38px);
   border-radius: var(--r-12);
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 700;
   color: var(--accent);
   background: var(--accent-soft);
@@ -381,7 +382,7 @@ defineExpose({ entrar, reveal, altoMax })
   height: 36px;
   padding: 0 14px;
   border-radius: var(--r-12);
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 600;
   color: var(--text-2);
   box-shadow: var(--sombra-aro-2);

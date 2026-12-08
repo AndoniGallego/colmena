@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError, type LibFilters, type LibItem, type LibSession } from '../api/types'
 import { chunkIds, emptyFilters, insertNuevos, matchesFilters, mergePage, needsRenewal, parseLibLink, quitadoToast, removeIds } from '../lib/biblioteca'
@@ -89,7 +90,7 @@ export async function loadLibrary(): Promise<void> {
     lib.loaded = true
   } catch (e) {
     if (mine !== seq) return
-    if (!(e instanceof ApiError && e.status === 401)) lib.error = e instanceof ApiError ? e.detail : 'No pude leer la Biblioteca'
+    if (!(e instanceof ApiError && e.status === 401)) lib.error = e instanceof ApiError ? e.detail : tr('compartido.biblioteca.leer')
   } finally {
     if (mine === seq) lib.loading = false
   }
@@ -245,7 +246,7 @@ export async function openOverlay(id: string) {
       overlayPushed = true
     }
   } catch (e) {
-    if (!(e instanceof ApiError && e.status === 401)) lib.aviso = 'Eso ya no está en la Biblioteca'
+    if (!(e instanceof ApiError && e.status === 401)) lib.aviso = tr('compartido.biblioteca.yaNoEsta')
   }
 }
 
@@ -268,7 +269,7 @@ export function openInLibrary(id: string) {
 /** Ir a la sesión que generó el ítem. */
 export function goToSession(item: LibItem): boolean {
   if (!findSession(boardState.value.board, item.session_id)) {
-    lib.aviso = 'Esa sesión ya no está abierta'
+    lib.aviso = tr('compartido.biblioteca.sesionCerrada')
     if (desktop.value) setFilters({ session: item.session_id })
     return false
   }

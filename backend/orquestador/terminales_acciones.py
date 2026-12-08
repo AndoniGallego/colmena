@@ -24,7 +24,7 @@ from .enchufe.modelo import Lanzamiento
 from .guardian.lanzador import MODOS_INTERNOS, MODOS_POR_LANZAMIENTO, carpeta_de_modo, es_carpeta_interna
 from .mensaje import MAX_TEXT
 from .nueva_tarea import (MAX_COPIAS_POR_REPO, Worktrees, _existe, borrar_copia, base_por_defecto, cabeza_de, copias_vivas, estado_copia,
-                          crear_worktree, es_raiz_repo, mensaje_copia, mensaje_ticket, nombre_pestana,
+                          copia_de_rama, crear_worktree, crear_worktree_rama, es_raiz_repo, mensaje_copia, mensaje_ticket, nombre_pestana,
                           nombre_ticket, quitar_recien_creado, rama_copia, rama_existe, rama_para, ruta_libre,
                           slug_de, sufijo_dependencias, validar_rama, validar_ticket)
 from .preparar_copia import (ConfianzaPreparar, ENV_RUTA, HEX64, coincide_en_copia, comando_setup, copiar_ignorados,
@@ -173,7 +173,7 @@ class NuevaTareaBody(_Body):
     rama: Optional[str] = Field(None, max_length=80)
     grupo: Optional[str] = Field(None, pattern=GRUPO_PATTERN)
     ticket: Optional[str] = Field(None, max_length=20)
-    base: Optional[Literal["defecto", "mi_rama"]] = None
+    base: Optional[Literal["defecto", "mi_rama", "rama_mr"]] = None
     base_pane: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9_:.-]{1,64}$")
 
 
@@ -200,6 +200,29 @@ class BifurcarBody(_Body):
     id: str = Field(..., pattern=ID_PATTERN)
     uuid: str = Field(..., min_length=8, max_length=80)
 
+
+
+_APARATOS_UA = (("iPhone", "el iPhone"), ("iPad", "el iPad"), ("Android", "un Android"), ("Windows", "la PC"),
+                ("Macintosh", "una Mac"), ("X11", "la notebook"), ("Linux", "la notebook"))
+_APARATOS_INTERNOS = {"tarea programada": "una tarea programada", "copiloto": "el Zumbido", "guia": "la Exploradora"}
+
+
+def desde_aparato(device: str) -> str:
+    """El aviso dice desde dónde se hizo, no el user-agent crudo (ese queda en la auditoría)."""
+    device = (device or "").strip()
+    if not device:
+        return ""
+    if device in _APARATOS_INTERNOS:
+        return f"desde {_APARATOS_INTERNOS[device]}"
+    for marca, nombre in _APARATOS_UA:
+        if marca in device:
+            return f"desde {nombre}"
+    return "desde otro aparato"
+
+
+def _desde_inicial(device: str) -> str:
+    t = desde_aparato(device)
+    return t[:1].upper() + t[1:]
 
 @dataclass
 class Ctx:
@@ -310,6 +333,25 @@ class Audit:
                         out.append(item)
                     if len(out) >= limit:
                         return out
+        return out
+
+
+    def buscar(self, sirve, limite: int) -> list:
+        """Las entradas que cumplen `sirve`, más recientes primero, mirando hasta `limite` entradas por archivo."""
+        out: list = []
+        with self._lock:
+            for path in (self.path, self.old):
+                try:
+                    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                except OSError:
+                    continue
+                for raw in reversed(lines[-limite:]):
+                    try:
+                        item = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if isinstance(item, dict) and sirve(item):
+                        out.append(item)
         return out
 
 
@@ -492,12 +534,12 @@ class TerminalActions:
 
     async def carpetas_disponibles(self) -> dict:
         plan = self.plan_cwds()
-        out = {"carpetas": enumerar_carpetas(plan), "grupos": []}
+        out = {"carpetas": enumerar_carpetas(plan, self.worktrees.rutas() if self.worktrees else ()), "grupos": []}
         g = self._guardian_backend_optional()
         if g is not None:
             try:
                 tab = await g.tablero()
-                out["grupos"] = grupos_desde_tablero(tab, plan)
+                out["grupos"] = grupos_desde_tablero(tab, plan, getattr(self.t, "interna", None))
             except (NoDisponible, TerminalesError):
                 pass
         return out
@@ -616,7 +658,7 @@ class TerminalActions:
             raise
         self._record(op, True, accion=f"nueva_{body.tipo}")
         titulo = f"Claude nuevo en {nombre}" if body.tipo == "claude" else f"Terminal nueva en {nombre}"
-        await self._push(op, titulo, ctx.device, f"terminal-nueva-{body.tipo}")
+        await self._push(op, titulo, _desde_inicial(ctx.device), f"terminal-nueva-{body.tipo}")
         self._nueva_cache[body.id] = out
         while len(self._nueva_cache) > MAX_IDS:
             self._nueva_cache.popitem(last=False)
@@ -632,7 +674,7 @@ class TerminalActions:
         if clave in self._inflight:
             raise TraspasoError(409, "Ya la estoy abriendo")
         if self.worktrees is None:
-            raise TraspasoError(503, "Nueva tarea no está disponible")
+            raise TraspasoError(503, "Nueva Obrera no está disponible")
         self._inflight.add(clave)
         try:
             out = await self._nueva_tarea(ctx, body, permiso, nota_ajena, copia_de)
@@ -696,6 +738,21 @@ class TerminalActions:
             base = await asyncio.to_thread(base_por_defecto, repo)
             setup = existentes = omitidos = None
             origen = None
+            rama_mr = None
+            if body.base == "rama_mr":
+                # La rama de un MR: si ya está en una copia se abre la sesión ahí; si no, una copia que la sigue.
+                if clave or not body.rama or not body.rama.strip():
+                    raise TraspasoError(400, "Falta la rama del MR")
+                rama_mr = validar_rama(body.rama.strip())
+                destino = await asyncio.to_thread(copia_de_rama, repo, rama_mr)
+                if destino.get("carpeta"):
+                    nombre = normalizar_nombre(body.nombre.strip() if body.nombre else nombre_pestana(tarea), repo)
+                    creado = await self.abrir_desde_pedido_pestana(
+                        ctx, {"carpeta": destino["carpeta"], "nombre": nombre, "mensaje": tarea},
+                        idempotencia=body.id, grupo=body.grupo, permiso=permiso)
+                    self._record(op, True, accion="nueva_tarea")
+                    return {**creado, "ruta": destino["carpeta"], "rama": rama_mr, "base": "", "tarea": tarea}
+                base = destino["base"]
             if body.base == "mi_rama":
                 if clave:
                     raise TraspasoError(400, "Con ticket la copia parte de la rama por defecto")
@@ -735,7 +792,9 @@ class TerminalActions:
                 nombre_base = nombre_ticket(clave, nota)
             else:
                 nota = tarea
-                if origen:
+                if rama_mr:
+                    rama = rama_mr
+                elif origen:
                     rama = validar_rama(body.rama.strip()) if body.rama and body.rama.strip() else rama_copia(tarea)
                     if not rama.startswith("copia/"):
                         raise TraspasoError(400, "Una copia aparte usa una rama copia/…")
@@ -749,14 +808,17 @@ class TerminalActions:
                 else:
                     sufijo = await asyncio.to_thread(sufijo_dependencias, repo, base) if origen else ""
                 tarea = self._mensaje_libre(origen, rama, nota, sufijo, nota_ajena)
-                slug, nombre_base = slug_de(nota), nombre_pestana(nota)
+                slug, nombre_base = slug_de(rama_mr or nota), nombre_pestana(nota)
             nombre = normalizar_nombre(body.nombre.strip() if body.nombre else nombre_base, repo)
             if setup:
                 if not self.confianza.hay(repo, setup.toml_sha, setup.script_sha):
                     raise self._requiere_confianza(repo, base, setup)
                 existentes, omitidos = await asyncio.to_thread(validar_origenes, repo, base, setup)
             ruta = ruta_libre(repo, slug)
-            await asyncio.to_thread(crear_worktree, repo, rama, ruta, base)
+            if rama_mr:
+                await asyncio.to_thread(crear_worktree_rama, repo, rama, ruta)
+            else:
+                await asyncio.to_thread(crear_worktree, repo, rama, ruta, base)
             try:
                 preparar = None
                 extra = {"origen_rama": origen["rama"], "origen_pane": origen["pane"],
@@ -809,7 +871,7 @@ class TerminalActions:
         op = _Op(ctx, "confiar_preparar")
         try:
             if self.worktrees is None or self.confianza is None:
-                raise TraspasoError(503, "Nueva tarea no está disponible")
+                raise TraspasoError(503, "Nueva Obrera no está disponible")
             repo = validar_carpeta(body.repo, [r for r in self.plan_cwds() if r not in self.worktrees.rutas()])
             if not es_raiz_repo(repo):
                 raise TraspasoError(400, "Esa carpeta no es la raíz de un repo de git")
@@ -918,7 +980,7 @@ class TerminalActions:
             raise
         self._record(op, True, accion="retomar_sesion_vieja")
         titulo = f"Claude retomado: {nombre_tab}"
-        await self._push(op, titulo, ctx.device, "terminal-retomar")
+        await self._push(op, titulo, _desde_inicial(ctx.device), "terminal-retomar")
         self._retomar_cache[body.id] = out
         while len(self._retomar_cache) > MAX_IDS:
             self._retomar_cache.popitem(last=False)
@@ -1017,7 +1079,7 @@ class TerminalActions:
                 self._record(op, False, exc.detail, "rechazo")
             raise
         self._record(op, True, accion="bifurcar_sesion")
-        await self._push(op, "Claude: copia abierta en una pestaña nueva", ctx.device, "terminal-retomar")
+        await self._push(op, "Claude: copia abierta en una pestaña nueva", _desde_inicial(ctx.device), "terminal-retomar")
         self._retomar_cache[("bifurcar", body.id)] = {"pedido": (session_id, body.uuid), "out": out}
         while len(self._retomar_cache) > MAX_IDS:
             self._retomar_cache.popitem(last=False)
@@ -1239,7 +1301,7 @@ class TerminalActions:
             tag = "terminal-nueva-claude" if abiertos[0]["tipo"] == "claude" else "terminal-nueva-shell"
             # La guía y el Copiloto son ayudantes internos: abrirlos no es algo que tenga que llegar al celu.
             if permiso not in MODOS_INTERNOS:
-                await self._push(op, titulo, ctx.device, tag)
+                await self._push(op, titulo, _desde_inicial(ctx.device), tag)
             return out
         except TraspasoError as exc:
             if not abiertos:
@@ -1285,7 +1347,7 @@ class TerminalActions:
 
         result = await self._guarded(op, body.id, work)
         self._record(op, True)
-        await self._push(op, f"Ctrl+C en {self._workspace(op)}", f"{op.proceso or 'terminal'} · {ctx.device}".strip(" ·"),
+        await self._push(op, f"Ctrl+C en {self._workspace(op)}", f"{op.proceso or 'terminal'} · {desde_aparato(ctx.device)}".strip(" ·"),
                          "terminal-ctrl-c")
         return result
 
@@ -1340,7 +1402,7 @@ class TerminalActions:
         result = await self._guarded(op, body.id, work)
         self._record(op, True)
         if body.ejecutar:
-            await self._push(op, f"Comando en {self._workspace(op)}", f"{redactar(op.comando)[:80]} · {ctx.device}".strip(" ·"),
+            await self._push(op, f"Comando en {self._workspace(op)}", f"{redactar(op.comando)[:80]} · {desde_aparato(ctx.device)}".strip(" ·"),
                              "terminal-repetir")
         return result
 
@@ -1371,7 +1433,7 @@ class TerminalActions:
         self._used(body.id)
         self._record(op, True)
         await self._push(op, f"Terminal cerrada en {self._workspace(op)}",
-                         f"{op.proceso or 'terminal'} · {ctx.device}".strip(" ·"), "terminal-cerrar")
+                         f"{op.proceso or 'terminal'} · {desde_aparato(ctx.device)}".strip(" ·"), "terminal-cerrar")
         return result
 
     def id_gastado(self, op_id: str) -> bool:
@@ -1480,11 +1542,11 @@ class TerminalActions:
             raise TraspasoError(429, "demasiados intentos", {"retry_after": wait})
         if not ok:
             self._record(op, False, "PIN incorrecto", "ventana_pin_fallido")
-            await self._push(op, "PIN incorrecto al abrir la escritura", ctx.device, "terminal-pin")
+            await self._push(op, "PIN incorrecto al abrir la escritura", _desde_inicial(ctx.device), "terminal-pin")
             raise TraspasoError(401, "PIN incorrecto")
         token = self.ventana.abrir(ctx.cookie, ctx.ip)
         self._record(op, True)
-        await self._push(op, "Se abrió la escritura de terminales", ctx.device, "terminal-ventana")
+        await self._push(op, "Se abrió la escritura de terminales", _desde_inicial(ctx.device), "terminal-ventana")
         return {"token": token, "vence_en": int(VENTANA_ABS), "inactividad": int(VENTANA_IDLE)}
 
     def cerrar_ventana(self, ctx: Ctx, motivo: str = "ventana_cerrada") -> dict:
@@ -1526,6 +1588,6 @@ class TerminalActions:
 
         result = await self._guarded(op, body.id, work)
         self._record(op, True)
-        await self._push(op, f"Comando en {self._workspace(op)}", f"{redactar(op.comando)[:80]} · {ctx.device}".strip(" ·"),
+        await self._push(op, f"Comando en {self._workspace(op)}", f"{redactar(op.comando)[:80]} · {desde_aparato(ctx.device)}".strip(" ·"),
                          "terminal-comando")
         return result

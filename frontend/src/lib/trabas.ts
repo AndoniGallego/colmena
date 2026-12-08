@@ -1,20 +1,15 @@
 import type { Traba, TrabaTipo } from '../api/types'
+import { t as tr } from '../i18n'
 import { ago } from './time'
 
-const ROTULO: Record<TrabaTipo, string> = {
-  repetida: 'Repite lo mismo',
-  fallando: 'Falla una y otra vez',
-  colgada: 'Herramienta colgada',
-  quieta: 'Sin actividad',
-}
-
-const TIPOS = new Set<string>(Object.keys(ROTULO))
+const TIPOS = new Set<string>(['repetida', 'fallando', 'colgada', 'quieta'])
 const DETALLE_MAX = 160
 
 /** `now` en ms; `desde` viene en segundos. */
-export function rotuloTraba(t: Traba, now: number): string {
-  const cuando = t.desde > 0 ? ago(new Date(t.desde * 1000).toISOString(), now) : ''
-  return cuando ? `${ROTULO[t.tipo]} · ${cuando}` : ROTULO[t.tipo]
+export function rotuloTraba(traba: Traba, now: number): string {
+  const cuando = traba.desde > 0 ? ago(new Date(traba.desde * 1000).toISOString(), now) : ''
+  const rotulo = tr(`compartido.trabas.${traba.tipo}`)
+  return cuando ? `${rotulo} · ${cuando}` : rotulo
 }
 
 export function normalizeTraba(raw: unknown): Traba | undefined {

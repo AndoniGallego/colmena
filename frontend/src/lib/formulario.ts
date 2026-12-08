@@ -90,6 +90,23 @@ export function cerradoPorRespuesta(f: Formulario, answer: string | null | undef
   return answer.split('\n', 1)[0] === encabezado(f)
 }
 
+/** Lo que se contestó, pregunta por pregunta, leído del mensaje que mandó la tarjeta; null si no es de este formulario. */
+export function resumenRespuesta(f: Formulario, answer: string | null | undefined): { pregunta: string; respuesta: string }[] | null {
+  if (answer == null) return null
+  const [cabeza, ...resto] = answer.split('\n')
+  if (cabeza !== encabezado(f)) return null
+  const por = new Map<string, string>()
+  for (const l of resto) {
+    const m = /^- ([a-z0-9_-]+): (.*)$/.exec(l)
+    if (m) por.set(m[1], m[2])
+  }
+  return f.campos.map((c) => {
+    const v = por.get(c.id) ?? ''
+    const respuesta = v === '(sin respuesta)' ? '' : c.opciones.length ? v.replace(/^\d+\. /, '') : v
+    return { pregunta: c.pregunta, respuesta }
+  })
+}
+
 function hash(s: string): string {
   let h = 5381
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0

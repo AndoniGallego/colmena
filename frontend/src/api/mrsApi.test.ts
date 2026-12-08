@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { httpMrsApi, normalizeDestinos, normalizeDetalle, normalizeListado, normalizeMr, refPath } from './mrsApi'
+import { i18n } from '../i18n'
+import { httpMrsApi, normalizeListado, normalizeMr, pipeLabel, refPath } from './mrsApi'
 
 const base = { ref: '101:412', project_id: 101, iid: 412, repo: 'g/r', repo_corto: 'r', titulo: 'feat: x', rama: 'feature/X-1', target: 'develop', rol: 'autor', pipeline: { estado: 'fallo', id: 9, url: 'https://gitlab.com/g/r/-/pipelines/9' }, sha: 'a'.repeat(40), creado: '2026-10-01T09:00:00Z', pausado: true }
 
@@ -35,20 +36,13 @@ describe('normalizeMr', () => {
 })
 
 describe('vigilancia de pipelines', () => {
-  it('listado trae vigilar, vigilados y «Mandar solo» con refs válidas', () => {
-    const l = normalizeListado({ items: [], sesiones: {}, vigilar: false, vigilados: ['7:1', 'x'], auto_mandar: ['7:2', 1] })
+  it('listado trae vigilar y vigilados con refs válidas', () => {
+    const l = normalizeListado({ items: [], sesiones: {}, vigilar: false, vigilados: ['7:1', 'x'] })
     expect(l.vigilar).toBe(false)
     expect(l.vigilados).toEqual(['7:1'])
-    expect(l.autoMandar).toEqual(['7:2'])
     expect(normalizeListado({ items: [], sesiones: {} }).vigilar).toBe(true)
   })
 
-  it('cada job trae a quién se mandó y cuándo', () => {
-    const d = normalizeDetalle({ ref: '7:1', project_id: 7, iid: 1, jobs: [
-      { id: 5, estado: 'fallo', mandado: { a: 'Backend', ts: 1700000000 } }, { id: 6, mandado: { a: '', ts: 'x' } }] })!
-    expect(d.jobs[0].mandado).toEqual({ a: 'Backend', ts: 1700000000 })
-    expect(d.jobs[1].mandado).toBeNull()
-  })
 })
 
 describe('normalizeListado y detalle', () => {
@@ -61,15 +55,6 @@ describe('normalizeListado y detalle', () => {
   })
   it('marca deshabilitado cuando el backend lo apaga', () => {
     expect(normalizeListado({ habilitado: false, items: [], sesiones: {} }).habilitado).toBe(false)
-  })
-  it('descarta jobs sin id y normaliza archivos', () => {
-    const d = normalizeDetalle({ ...base, jobs: [{ id: 0 }, { id: 5, estado: 'ok', nombre: 'test' }], archivos: [{ path: 'a.py', nuevo: 'si' }], hilos: [{ id: 'h', notas: [{ id: 1, cuerpo: 'hola' }] }] })!
-    expect(d.jobs.map((j) => j.id)).toEqual([5])
-    expect(d.archivos[0].nuevo).toBe(false)
-    expect(d.hilos[0].notas[0].cuerpo).toBe('hola')
-    expect(d.actividad).toEqual([])
-    const conAct = normalizeDetalle({ ...base, actividad: [{ id: 0 }, { id: 3, cuerpo: 'added 1 commit', autor: { username: 'u' } }, 'x'] })!
-    expect(conAct.actividad.map((e) => [e.id, e.cuerpo, e.autor.username])).toEqual([[3, 'added 1 commit', 'u']])
   })
 })
 
@@ -103,6 +88,19 @@ describe('httpMrsApi', () => {
 })
 
 
+describe('redactar', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('normaliza la nota: ausente es vacía, presente se conserva', async () => {
+    const res = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(res({ titulo: 'feat: x', descripcion: 'd' }))
+      .mockResolvedValueOnce(res({ titulo: 'feat: x', descripcion: 'd', nota: 'Lo hizo Claude porque Codex falló' })))
+    expect((await httpMrsApi.redactar('r', 'b', 'main')).nota).toBe('')
+    expect((await httpMrsApi.redactar('r', 'b', 'main')).nota).toBe('Lo hizo Claude porque Codex falló')
+  })
+})
+
 describe('pedirActualizar', () => {
   afterEach(() => vi.unstubAllGlobals())
   it('hace POST sin contenido a la ruta del MR', async () => {
@@ -116,42 +114,50 @@ describe('pedirActualizar', () => {
   })
 })
 
-describe('destinos para mandar a una sesión', () => {
-  it('normaliza y descarta lo que no es una sesión', () => {
-    const d = normalizeDestinos({
-      sugerida: 'sess-a',
-      sesiones: [
-        { session_id: 'sess-a', pane_id: 'w1:p1', nombre: 'Mi sesión', status: 'idle', carpeta_corta: 'x/y', asociada: true },
-        { session_id: 'mal id!', pane_id: 'w1:p2' },
-        { pane_id: 'w1:p3' },
-        { session_id: 'sess-b', pane_id: 'w1:p4', asociada: 'si' },
-      ],
-    })
-    expect(d.sugerida).toBe('sess-a')
-    expect(d.sesiones.map((x) => [x.session_id, x.asociada])).toEqual([['sess-a', true], ['sess-b', false]])
-    expect(normalizeDestinos(null)).toEqual({ sugerida: null, sesiones: [] })
-    expect(normalizeDestinos({ sugerida: 'raro id!', sesiones: [] }).sugerida).toBeNull()
+describe('la bandeja', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('normaliza necesita inválido a []', () => {
+    expect(normalizeMr(base)!.necesita).toEqual([])
+    expect(normalizeMr({ ...base, necesita: 'x' })!.necesita).toEqual([])
+    const m = normalizeMr({ ...base, necesita: [
+      { clave: 'pipeline:9', tipo: 'pipeline', texto: 'Falló el pipeline' },
+      { clave: 'x', tipo: 'raro', texto: 'y' },
+      { clave: '', tipo: 'review', texto: 'z' },
+      { clave: 'review:a', tipo: 'review', texto: 42 },
+      'nada',
+    ] })!
+    expect(m.necesita).toEqual([{ clave: 'pipeline:9', tipo: 'pipeline', texto: 'Falló el pipeline' }, { clave: 'review:a', tipo: 'review', texto: '' }])
   })
 
-  it('llama a las rutas con solo ids', async () => {
-    const fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, sugerida: null, sesiones: [] }), { status: 200 }))
+  it('conserva la firma', () => {
+    expect(normalizeMr({ ...base, firma: 'a|1|b' })!.firma).toBe('a|1|b')
+    expect(normalizeMr(base)!.firma).toBe('')
+  })
+
+  it('descartar y abrir sesión llaman a sus rutas', async () => {
+    const fetch = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('abrir-sesion') ? { pedido: 'p-1' } : { ok: true }), { status: 200 }))
     vi.stubGlobal('fetch', fetch)
-    await httpMrsApi.destinos('7:1')
-    await httpMrsApi.jobASesion('7:1', 900, 'sess-a')
-    await httpMrsApi.hiloASesion('7:1', 'ab12cd34', 'sess-a')
-    const urls = (fetch.mock.calls as unknown as [string, RequestInit][]).map(([u, i]) => [u, i.method, i.body])
-    expect(urls).toEqual([
-      ['/api/mrs/7/1/destinos', 'GET', undefined],
-      ['/api/mrs/7/1/jobs/900/a-sesion', 'POST', JSON.stringify({ session_id: 'sess-a' })],
-      ['/api/mrs/7/1/hilos/ab12cd34/a-sesion', 'POST', JSON.stringify({ session_id: 'sess-a' })],
+    await httpMrsApi.descartar('7:1', 'pipeline:9')
+    expect(await httpMrsApi.abrirSesion('7:1')).toEqual({ pedido: 'p-1' })
+    const calls = (fetch.mock.calls as unknown as [string, RequestInit][]).map(([u, i]) => [u, i.method, i.body])
+    expect(calls).toEqual([
+      ['/api/mrs/7/1/descartar', 'POST', JSON.stringify({ clave: 'pipeline:9' })],
+      ['/api/mrs/7/1/abrir-sesion', 'POST', '{}'],
     ])
   })
 
-  it('rechaza ids raros sin llamar', async () => {
-    const fetch = vi.fn()
-    vi.stubGlobal('fetch', fetch)
-    await expect(httpMrsApi.hiloASesion('7:1', '../x', 'sess-a')).rejects.toThrow()
-    await expect(httpMrsApi.jobASesion('7:1', -1, 'sess-a')).rejects.toThrow()
-    expect(fetch).not.toHaveBeenCalled()
+  it('abrir sesión sin copia propaga el texto del 409', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'No hay copia local de este repo' }), { status: 409 })))
+    await expect(httpMrsApi.abrirSesion('7:1')).rejects.toMatchObject({ status: 409, message: 'No hay copia local de este repo' })
+  })
+})
+
+describe('pipeLabel', () => {
+  afterEach(() => { i18n.global.locale.value = 'es' })
+  it('sigue el idioma activo', () => {
+    expect(pipeLabel('fallo')).toBe('Pipeline falló')
+    i18n.global.locale.value = 'en'
+    expect(['ok', 'fallo', 'corriendo', 'cancelado', 'manual', 'sin'].map((e) => pipeLabel(e as never))).toEqual(['Pipeline green', 'Pipeline failed', 'Pipeline running', 'Pipeline canceled', 'Waiting for a manual step', 'No pipeline'])
   })
 })

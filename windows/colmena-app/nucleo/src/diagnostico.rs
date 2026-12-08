@@ -2,6 +2,7 @@
 
 use crate::actualizacion::es_mas_nueva;
 use crate::config::Config;
+use crate::textos::{idioma_actual, texto, texto_con, Idioma};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -51,6 +52,11 @@ pub struct Datos {
 pub const LENTO_MS: u64 = 1500;
 
 pub fn chequear(d: &Datos) -> Vec<Chequeo> {
+    chequear_en(d, idioma_actual())
+}
+
+pub fn chequear_en(d: &Datos, i: Idioma) -> Vec<Chequeo> {
+    let x = |clave: &'static str| texto(clave, i);
     let ch = |clave, titulo, estado, detalle: String, consejo: Option<&str>| Chequeo {
         clave,
         titulo,
@@ -61,130 +67,140 @@ pub fn chequear(d: &Datos) -> Vec<Chequeo> {
     let mut v = Vec::new();
 
     v.push(match &d.origen {
-        Some(o) => ch("direccion", "Dirección", Estado::Ok, redactar(o), None),
+        Some(o) => ch("direccion", x("diag.t.direccion"), Estado::Ok, redactar(o), None),
         None => ch(
             "direccion",
-            "Dirección",
+            x("diag.t.direccion"),
             Estado::Falla,
-            "No hay dirección de la notebook guardada".into(),
-            Some("Abrí «Cambiar dirección…» en la bandeja y poné la de la notebook."),
+            x("diag.direccion.falla").into(),
+            Some(x("diag.direccion.consejo")),
         ),
     });
 
     v.push(match &d.notebook {
-        Notebook::SinProbar => ch("notebook", "Notebook", Estado::Aviso, "Todavía no se probó".into(), None),
+        Notebook::SinProbar => {
+            ch("notebook", x("diag.t.notebook"), Estado::Aviso, x("diag.notebook.sin_probar").into(), None)
+        }
         Notebook::NoResponde => ch(
             "notebook",
-            "Notebook",
+            x("diag.t.notebook"),
             Estado::Falla,
-            "La notebook no responde".into(),
-            Some("Revisá que la notebook esté prendida y que Tailscale esté conectado en esta PC."),
+            x("diag.notebook.no_responde").into(),
+            Some(x("diag.notebook.no_responde_consejo")),
         ),
         Notebook::Responde { ms } if *ms >= LENTO_MS => ch(
             "notebook",
-            "Notebook",
+            x("diag.t.notebook"),
             Estado::Aviso,
-            format!("Responde lento ({ms} ms)"),
-            Some("Puede ser la red o la notebook ocupada; si sigue así, mirá la conexión de Tailscale."),
+            texto_con("diag.notebook.lento", i, &[&ms.to_string()]),
+            Some(x("diag.notebook.lento_consejo")),
         ),
-        Notebook::Responde { ms } => ch("notebook", "Notebook", Estado::Ok, format!("Responde en {ms} ms"), None),
+        Notebook::Responde { ms } => {
+            ch("notebook", x("diag.t.notebook"), Estado::Ok, texto_con("diag.notebook.ok", i, &[&ms.to_string()]), None)
+        }
     });
 
     v.push(match &d.version_ficha {
         None => ch(
             "version",
-            "Versión",
+            x("diag.t.version"),
             Estado::Aviso,
-            format!("Instalada {} (no pude ver la de la notebook)", d.version_instalada),
+            texto_con("diag.version.sin_ficha", i, &[&d.version_instalada]),
             None,
         ),
         Some(f) if es_mas_nueva(&d.version_instalada, f) => ch(
             "version",
-            "Versión",
+            x("diag.t.version"),
             Estado::Aviso,
-            format!("Instalada {}, la notebook tiene {f}", d.version_instalada),
-            Some("Tocá «Actualizar» en la bandeja, o esperá: se instala sola cuando no estés usando la PC."),
+            texto_con("diag.version.vieja", i, &[&d.version_instalada, f]),
+            Some(x("diag.version.vieja_consejo")),
         ),
-        Some(_) => ch("version", "Versión", Estado::Ok, format!("Instalada {} (al día)", d.version_instalada), None),
+        Some(_) => ch(
+            "version",
+            x("diag.t.version"),
+            Estado::Ok,
+            texto_con("diag.version.ok", i, &[&d.version_instalada]),
+            None,
+        ),
     });
 
     v.push(if d.tuneles_caidos > 0 {
         ch(
             "tuneles",
-            "Túneles",
+            x("diag.t.tuneles"),
             Estado::Aviso,
-            format!("{} abiertos, {} caídos", d.tuneles_abiertos, d.tuneles_caidos),
-            Some("Cerrá el entorno desde la ventana Entornos y abrilo de nuevo."),
+            texto_con("diag.tuneles.caidos", i, &[&d.tuneles_abiertos.to_string(), &d.tuneles_caidos.to_string()]),
+            Some(x("diag.tuneles.caidos_consejo")),
         )
     } else {
-        ch("tuneles", "Túneles", Estado::Ok, format!("{} abiertos", d.tuneles_abiertos), None)
+        ch("tuneles", x("diag.t.tuneles"), Estado::Ok, texto_con("diag.tuneles.ok", i, &[&d.tuneles_abiertos.to_string()]), None)
     });
 
     let ocupados: Vec<&str> = d.atajos.iter().filter(|(_, ok)| !ok).map(|(n, _)| n.as_str()).collect();
     v.push(if ocupados.is_empty() {
-        ch("atajos", "Atajos", Estado::Ok, "Todos registrados".into(), None)
+        ch("atajos", x("diag.t.atajos"), Estado::Ok, x("diag.atajos.ok").into(), None)
     } else {
         ch(
             "atajos",
-            "Atajos",
+            x("diag.t.atajos"),
             Estado::Aviso,
-            format!("Sin registrar: {}", ocupados.join(", ")),
-            Some("Otro programa usa esa combinación: cambiala en «Cambiar atajos…» de la bandeja."),
+            texto_con("diag.atajos.sin_registrar", i, &[&ocupados.join(", ")]),
+            Some(x("diag.atajos.consejo")),
         )
     });
 
     v.push(if d.arranque {
-        ch("arranque", "Arranque con Windows", Estado::Ok, "Prendido".into(), None)
+        ch("arranque", x("diag.t.arranque"), Estado::Ok, x("diag.arranque.ok").into(), None)
     } else {
         ch(
             "arranque",
-            "Arranque con Windows",
+            x("diag.t.arranque"),
             Estado::Aviso,
-            "Apagado".into(),
-            Some("Marcá «Arrancar con Windows» en la bandeja para que Colmena esté al prender la PC."),
+            x("diag.arranque.off").into(),
+            Some(x("diag.arranque.consejo")),
         )
     });
 
     v.push(match &d.webview2 {
-        Some(ver) => ch("webview2", "WebView2", Estado::Ok, format!("Versión {ver}"), None),
+        Some(ver) => ch("webview2", x("diag.t.webview2"), Estado::Ok, texto_con("diag.webview2.ok", i, &[ver]), None),
         None => ch(
             "webview2",
-            "WebView2",
+            x("diag.t.webview2"),
             Estado::Falla,
-            "No se encontró".into(),
-            Some("Instalá el runtime de WebView2 de Microsoft y reiniciá Colmena."),
+            x("diag.webview2.falla").into(),
+            Some(x("diag.webview2.consejo")),
         ),
     });
 
     v.push(if d.config_escribible {
-        ch("config", "Carpeta de configuración", Estado::Ok, "Se puede escribir".into(), None)
+        ch("config", x("diag.t.config"), Estado::Ok, x("diag.config.ok").into(), None)
     } else {
         ch(
             "config",
-            "Carpeta de configuración",
+            x("diag.t.config"),
             Estado::Falla,
-            "No se puede escribir".into(),
-            Some("Los cambios no se van a guardar: revisá los permisos de la carpeta de Colmena en AppData."),
+            x("diag.config.falla").into(),
+            Some(x("diag.config.consejo")),
         )
     });
 
     v.push(if d.uia {
-        ch("uia", "Lectura de pantalla (nudo y reunión)", Estado::Ok, "Disponible".into(), None)
+        ch("uia", x("diag.t.uia"), Estado::Ok, x("diag.uia.ok").into(), None)
     } else {
         ch(
             "uia",
-            "Lectura de pantalla (nudo y reunión)",
+            x("diag.t.uia"),
             Estado::Aviso,
-            "No disponible".into(),
-            Some("El nudo y la escucha de reuniones pueden no andar; reiniciá Colmena."),
+            x("diag.uia.falla").into(),
+            Some(x("diag.uia.consejo")),
         )
     });
 
     v.push(ch(
         "consumo",
-        "Consumo",
+        x("diag.t.consumo"),
         Estado::Ok,
-        d.consumo.clone().unwrap_or_else(|| "Todavía sin medir".into()),
+        d.consumo.clone().unwrap_or_else(|| x("diag.consumo.sin_medir").into()),
         None,
     ));
     v
@@ -214,16 +230,20 @@ pub fn redactar(texto: &str) -> String {
 }
 
 pub fn texto_para_copiar(version: &str, chequeos: &[Chequeo]) -> String {
+    texto_para_copiar_en(version, chequeos, idioma_actual())
+}
+
+pub fn texto_para_copiar_en(version: &str, chequeos: &[Chequeo], i: Idioma) -> String {
     let mut t = format!("Colmena {}\n", redactar(version));
     for c in chequeos {
         let marca = match c.estado {
-            Estado::Ok => "ok",
-            Estado::Aviso => "aviso",
-            Estado::Falla => "falla",
+            Estado::Ok => texto("diag.estado.ok", i),
+            Estado::Aviso => texto("diag.estado.aviso", i),
+            Estado::Falla => texto("diag.estado.falla", i),
         };
         t.push_str(&format!("[{marca}] {}: {}\n", c.titulo, redactar(&c.detalle)));
         if let Some(consejo) = &c.consejo {
-            t.push_str(&format!("    Qué hacer: {}\n", redactar(consejo)));
+            t.push_str(&format!("    {}: {}\n", texto("diag.copia.que_hacer", i), redactar(consejo)));
         }
     }
     t
@@ -262,7 +282,7 @@ mod tests {
             version_ficha: Some("0.20261128.1430".into()),
             tuneles_abiertos: 2,
             tuneles_caidos: 0,
-            atajos: vec![("Notas".into(), true), ("Notch".into(), true)],
+            atajos: vec![("Notas".into(), true), ("Piquera".into(), true)],
             arranque: true,
             webview2: Some("131.0.2903.86".into()),
             config_escribible: true,
@@ -273,6 +293,23 @@ mod tests {
 
     fn de<'a>(c: &'a [Chequeo], clave: &str) -> &'a Chequeo {
         c.iter().find(|x| x.clave == clave).unwrap_or_else(|| panic!("falta {clave}"))
+    }
+
+    #[test]
+    fn diagnostico_en_ingles() {
+        let mut d = sano();
+        d.notebook = Notebook::NoResponde;
+        d.atajos = vec![("Notes".into(), false)];
+        let v = chequear_en(&d, Idioma::En);
+        let nb = v.iter().find(|c| c.clave == "notebook").unwrap();
+        assert_eq!(nb.titulo, "Laptop");
+        assert_eq!(nb.detalle, "The laptop is not responding");
+        let at = v.iter().find(|c| c.clave == "atajos").unwrap();
+        assert_eq!(at.detalle, "Not registered: Notes");
+        let copia = texto_para_copiar_en("0.1.0", &v, Idioma::En);
+        assert!(copia.contains("[failure] Laptop: The laptop is not responding"));
+        assert!(copia.contains("What to do:"));
+        assert!(chequear_en(&sano(), Idioma::En).iter().all(|c| c.estado == Estado::Ok || c.clave == "version"));
     }
 
     #[test]
@@ -322,9 +359,9 @@ mod tests {
     fn tuneles_caidos_y_atajos_ocupados_avisan() {
         let c = chequear(&Datos { tuneles_caidos: 1, ..sano() });
         assert_eq!(de(&c, "tuneles").estado, Estado::Aviso);
-        let c = chequear(&Datos { atajos: vec![("Notas".into(), true), ("Guía".into(), false)], ..sano() });
+        let c = chequear(&Datos { atajos: vec![("Notas".into(), true), ("Exploradora".into(), false)], ..sano() });
         assert_eq!(de(&c, "atajos").estado, Estado::Aviso);
-        assert!(de(&c, "atajos").detalle.contains("Guía"));
+        assert!(de(&c, "atajos").detalle.contains("Exploradora"));
         assert!(!de(&c, "atajos").detalle.contains("Notas"));
     }
 

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive, ref } from 'vue'
 import { ApiError, type DialogAnswerRequest, type DialogChoice, type DialogView, type PedidoPermiso } from '../api/types'
 import { freezeSent, huellaOf, needsPin, outcomeFor, permisoBody, preguntaBody, wantsComposer, type Outcome, type PinChoice, type Seleccion } from '../lib/dialogo'
@@ -104,7 +105,7 @@ export async function loadDialog(sessionId: string, opts: { keepNotice?: boolean
     }
     if (dlg.pin.open && dlg.pin.huella !== huellaOf(view)) {
       dlg.pin = closedPin()
-      dlg.notice = 'El diálogo cambió'
+      dlg.notice = tr('compartido.dialogoEstado.cambio')
       dlg.noticeKind = 'stale'
       haptic([30, 40, 30])
     }
@@ -139,7 +140,7 @@ async function submit(body: DialogAnswerRequest, choice: DialogChoice | null): P
   verifyTimer = setTimeout(() => dlg.phase === 'sending' && (dlg.phase = 'verifying'), VERIFY_AFTER_MS)
   try {
     const r = await answerDialog(body)
-    if (!r.ok) throw new ApiError(502, 'No se confirmó la respuesta: mirá la terminal')
+    if (!r.ok) throw new ApiError(502, tr('compartido.dialogoEstado.sinConfirmar'))
     succeed(choice, r.interrumpida)
     return null
   } catch (e) {
@@ -208,17 +209,17 @@ export async function confirmPin(pin: string) {
   if (!out) return
   if (out.kind === 'pin') dlg.pin.error = out.message
   else if (out.kind === 'limit') {
-    dlg.pin.error = 'Demasiados intentos.'
+    dlg.pin.error = tr('compartido.pin.demasiados')
     dlg.pin.lockedUntil = Date.now() + (out.retryAfter ?? 600) * 1000
   } else dlg.pin.open = false
 }
 
 function pedidoNotice(p: PedidoPermiso): string {
-  if (p.estado === 'terminal') return 'Resuelto en la terminal'
-  if (p.estado === 'vencido' || p.estado === 'dialogo') return 'Se contesta en el diálogo'
-  if (p.estado === 'permitido') return 'Permitido'
-  if (p.estado === 'rechazado') return 'Rechazado'
-  if (p.estado === 'siempre') return 'Permitido siempre'
+  if (p.estado === 'terminal') return tr('compartido.dialogoEstado.pedido.terminal')
+  if (p.estado === 'vencido' || p.estado === 'dialogo') return tr('compartido.dialogoEstado.pedido.dialogo')
+  if (p.estado === 'permitido') return tr('compartido.dialogoEstado.pedido.permitido')
+  if (p.estado === 'rechazado') return tr('compartido.dialogoEstado.pedido.rechazado')
+  if (p.estado === 'siempre') return tr('compartido.dialogoEstado.pedido.siempre')
   return p.estado
 }
 
@@ -278,7 +279,7 @@ export async function confirmarSiempre(pin: string): Promise<Outcome | null> {
     huellaRegla = dlg.view.pedido.regla.huella
   } else if (dlg.view?.tipo !== 'pedido' || dlg.view.pedido.id !== pedidoId) {
     dlg.pin = closedPin()
-    dlg.notice = 'El diálogo cambió'
+    dlg.notice = tr('compartido.dialogoEstado.cambio')
     dlg.noticeKind = 'stale'
     haptic([30, 40, 30])
     return null

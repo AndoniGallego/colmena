@@ -60,7 +60,7 @@ const t = computed(() => TEXTOS[props.motivo])
   background: var(--st-blocked-soft);
 }
 .tx { min-width: 0; flex: 1; }
-.ti { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
-.de { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
+.ti { margin: 0; font-size: var(--t-lg); font-weight: 600; color: var(--text); }
+.de { margin: 2px 0 0; font-size: var(--t-md); line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
 @media (min-width: 1024px) { .aviso { padding: 12px 24px calc(14px + env(safe-area-inset-bottom)); } }
 </style>

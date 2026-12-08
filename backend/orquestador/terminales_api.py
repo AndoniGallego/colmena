@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 from . import auth
 from . import terminales_acciones as tacc
-from .comando_sesion import ComandoSesionBody
+from .comando_sesion import ComandoLibreBody, ComandoSesionBody
 from .digest import SESSION_ID
 from .dominio import TraspasoError
 
@@ -223,6 +223,19 @@ def build_router(*, comando_sesion, escritura, pegar_mensajes_nuevos, tacciones,
         except TraspasoError as exc:
             return tfail(exc)
 
+    @router.post("/terminales/sesion-comando")
+    async def terminales_sesion_comando(request: Request):
+        """El `!comando` que Ando escribe en la caja del chat de una sesión de Claude."""
+        if not escritura():
+            tacciones.rechazo(tctx(request), "comando_libre")
+            raise HTTPException(status_code=403, detail="escritura apagada")
+        body = await tbody(request, ComandoLibreBody)
+        try:
+            return JSONResponse(await comando_sesion.correr_libre(body, tctx(request)),
+                                headers={"Cache-Control": "no-store"})
+        except TraspasoError as exc:
+            return tfail(exc)
+
     @router.post("/sessions/{session_id}/comando")
     async def session_comando(session_id: str, request: Request):
         if not SESSION_ID.match(session_id):
@@ -238,7 +251,7 @@ def build_router(*, comando_sesion, escritura, pegar_mensajes_nuevos, tacciones,
     async def session_comando_get(session_id: str):
         return JSONResponse({"detail": "método no permitido"}, status_code=405, headers={"Allow": "POST"})
 
-    for _path in ("/terminales/ventana", "/terminales/ventana/cerrar", "/terminales/comando",
+    for _path in ("/terminales/ventana", "/terminales/ventana/cerrar", "/terminales/comando", "/terminales/sesion-comando",
                   "/terminales/ctrl-c", "/terminales/repetir/preparar", "/terminales/repetir/confirmar",
                   "/terminales/preview", "/terminales/nueva", "/terminales/renombrar", "/terminales/nueva-tarea", "/terminales/nueva-tarea/confiar", "/terminales/nueva-tarea/borrar-copia"):
         router.add_api_route(_path, lambda: JSONResponse({"detail": "método no permitido"}, status_code=405,

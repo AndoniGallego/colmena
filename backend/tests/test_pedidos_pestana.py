@@ -442,7 +442,7 @@ def test_abrir_pedido_pega_con_prefijo(apagada_app):
     assert textos[1].startswith(PREFIJO_PEDIDO + "yyy") and len(textos[1]) <= MAX_TEXT
 
 
-def test_abrir_pedido_arranca_en_default(apagada_app):
+def test_abrir_pedido_arranca_en_el_modo_global(apagada_app):
     c, app, _, _, _ = apagada_app
     app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta="/tmp", mensaje="brief")), "w1:p1")
     pid = c.get("/api/pedidos-pestana").json()[0]["id"]
@@ -452,7 +452,7 @@ def test_abrir_pedido_arranca_en_default(apagada_app):
     app.state.tacciones.abrir_desde_pedido_pestana = abrir
     app.state.mensajes.execute = AsyncMock(return_value={"ok": True})
     assert c.post(f"/api/pedidos-pestana/{pid}/abrir").status_code == 200
-    assert abrir.await_args.kwargs.get("permiso") == "default"
+    assert abrir.await_args.kwargs.get("permiso") is None
 
 
 def test_abrir_dos_veces_409(apagada_app):
@@ -1150,7 +1150,24 @@ def test_marcar_aviso_cierre_sin_cierre_o_resuelto_no_marca():
     assert store.marcar_aviso_cierre(item["id"], "h1") is False
 
 
+def _parar_refresco_de_fondo(hub) -> None:
+    """Frena el ciclo del hub (en el loop del TestClient) y espera a que termine: si no, publica el tablero real
+    encima del fijo y el resultado depende de quién gana la carrera."""
+    tarea = hub._task
+    if tarea is None or tarea.done():
+        return
+
+    async def parar():
+        hub.keep_alive = False
+        tarea.cancel()
+        await asyncio.gather(tarea, return_exceptions=True)
+        hub._task = None
+
+    asyncio.run_coroutine_threadsafe(parar(), tarea.get_loop()).result(5)
+
+
 def _tablero_snapshot(app, pinned_dos=False):
+    _parar_refresco_de_fondo(app.state.hub)
     app.state.hub.board = {"workspaces": [
         {"id": "w2", "label": "Dos", "pinned": pinned_dos, "tabs": [
             {"id": "w2:t1", "label": "vacío", "agents": [], "terminales": [
@@ -1162,6 +1179,16 @@ def _tablero_snapshot(app, pinned_dos=False):
             {"id": "w1:t1", "label": "1", "agents": [
                 {"pane_id": "w1:p1", "session_id": SID, "status": "idle", "title": "Título terminal"}],
              "terminales": []}]}]}
+
+
+def test_el_tablero_fijo_no_lo_pisa_el_refresco_de_fondo(protegida_app):
+    """Con push activo el hub refresca solo (poll de 10 ms) y publicaba el tablero real encima del fijo."""
+    _, app, _, _, _ = protegida_app
+    assert app.state.hub._task is not None
+    _tablero_snapshot(app)
+    tarea = app.state.hub._task
+    assert tarea is None or tarea.done()
+    assert app.state.hub.board["workspaces"][0]["label"] == "Dos"
 
 
 def test_pedido_cerrar_pestana_crea_tarjeta_y_push(apagada_app):
@@ -1530,6 +1557,7 @@ def test_aprobar_cierre_con_huella_distinta_de_la_vista_no_cierra(apagada_app, e
 
 def test_aprobar_cierre_si_cambio_el_estado_desde_la_vista_no_cierra(apagada_app, enchufe, monkeypatch):
     from dataclasses import replace
+    from orquestador.avisos_origen import TEXTOS
 
     c, app, _, _, _ = apagada_app
     motivos = _espiar_descartes(app, monkeypatch)
@@ -1541,7 +1569,9 @@ def test_aprobar_cierre_si_cambio_el_estado_desde_la_vista_no_cierra(apagada_app
     enchufe.cambiar(sesiones=sesiones)
     r = c.post(f"/api/pedidos-pestana/{pid}/abrir", json={"huella": v["huella"]})
     assert r.status_code == 409
-    assert enchufe.calls_of("mandar_prompt") == [] and enchufe.calls_of("cerrar") == []
+    assert enchufe.calls_of("cerrar") == []
+    # Lo único que se le escribe a la sesión es el aviso al origen, no el pedido de cierre.
+    assert [x[2] for x in enchufe.calls_of("mandar_prompt")] == [TEXTOS["cierre_cambio"]]
     assert motivos == ["cierre_cambio"]
 
 
@@ -1876,3 +1906,50 @@ def test_listener_que_lanza_no_rompe():
     store.on_final(lambda *a: 1 / 0)
     item, _ = store.crear("/tmp", "a", None, O_FINAL)
     assert store.marcar(item["id"], "abierto")["estado"] == "abierto"
+
+
+def test_resueltos_se_listan_y_sobreviven_en_el_servidor(apagada_app):
+    c, app, _, _, _ = apagada_app
+    assert c.get("/api/pedidos-pestana/resueltos").json() == []
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta="/tmp", mensaje="x")), "w1:p1")
+    pid = c.get("/api/pedidos-pestana").json()[0]["id"]
+    assert c.post(f"/api/pedidos-pestana/{pid}/rechazar").status_code == 200
+    lista = c.get("/api/pedidos-pestana/resueltos").json()
+    assert [(x["id"], x["estado"]) for x in lista] == [(pid, "rechazada")]
+
+
+def test_resueltos_guarda_la_sesion_nueva_al_abrir(apagada_app):
+    c, app, _, _, _ = apagada_app
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta="/tmp", mensaje="brief")), "w1:p1")
+    pid = c.get("/api/pedidos-pestana").json()[0]["id"]
+    app.state.tacciones.abrir_desde_pedido_pestana = AsyncMock(
+        return_value={"ok": True, "pane_id": "w2:p1", "pane_ids": ["w2:p1"],
+                      "detalle": [{"pane_id": "w2:p1", "tipo": "claude", "mensaje": "brief", "pegado": True}]})
+    app.state.mensajes.execute = AsyncMock(return_value={"ok": True, "pane_id": "w2:p1"})
+    assert c.post(f"/api/pedidos-pestana/{pid}/abrir").status_code == 200
+    x = c.get("/api/pedidos-pestana/resueltos").json()[0]
+    assert x["estado"] == "lanzada" and x["pane_id"] == "w2:p1" and not x.get("sin_pegar")
+
+
+def test_sse_pedidos_resueltos_al_decidir(apagada_app):
+    c, app, _, _, _ = apagada_app
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta="/tmp", mensaje="x")), "w1:p1")
+    pid = c.get("/api/pedidos-pestana").json()[0]["id"]
+    queue: asyncio.Queue = asyncio.Queue(maxsize=16)
+    app.state.hub.subscribers.add(queue)
+    assert c.post(f"/api/pedidos-pestana/{pid}/rechazar").status_code == 200
+    eventos = []
+    while not queue.empty():
+        eventos.append(queue.get_nowait())
+    app.state.hub.subscribers.discard(queue)
+    assert ("pedidos_resueltos", {"id": pid}) in [(e[0], e[1]) for e in eventos]
+
+
+def test_descartar_un_resuelto_por_la_api(apagada_app):
+    c, app, _, _, _ = apagada_app
+    app.state.pestana_desde_bash(_msg_bash(SID, _json_cmd(carpeta="/tmp", mensaje="x")), "w1:p1")
+    pid = c.get("/api/pedidos-pestana").json()[0]["id"]
+    assert c.post(f"/api/pedidos-pestana/{pid}/rechazar").status_code == 200
+    assert c.post(f"/api/pedidos-pestana/resueltos/{pid}/descartar").status_code == 204
+    assert c.get("/api/pedidos-pestana/resueltos").json() == []
+    assert c.post(f"/api/pedidos-pestana/resueltos/{pid}/descartar").status_code == 404

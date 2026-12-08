@@ -1,7 +1,7 @@
+import { t } from '../i18n'
 import { pad2 } from './formato'
 
-const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+const lista = (clave: string) => t(`horas.fecha.${clave}`).split(',')
 
 export const ymd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 export const hoyLocal = (now = Date.now()) => ymd(new Date(now))
@@ -22,8 +22,8 @@ export const daysBetween = (a: string, b: string) => Math.round((parse(b).getTim
 /** "Domingo 1 de noviembre" a partir de YYYY-MM-DD. */
 export function diaLargo(fecha: string): string {
   const d = parse(fecha)
-  const dia = DIAS[d.getDay()]
-  return `${dia[0].toUpperCase()}${dia.slice(1)} ${d.getDate()} de ${MESES[d.getMonth()]}`
+  const dia = lista('diasLargos')[d.getDay()]
+  return t('horas.fecha.largo', { dia: `${dia[0].toUpperCase()}${dia.slice(1)}`, n: d.getDate(), mes: lista('meses')[d.getMonth()] })
 }
 
 export function mondayOf(fecha: string): string {
@@ -31,7 +31,6 @@ export function mondayOf(fecha: string): string {
   return shiftFecha(fecha, -((d.getDay() + 6) % 7))
 }
 
-const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
-export const diaCorto = (fecha: string) => DIAS_CORTOS[parse(fecha).getDay()]
+export const diaCorto = (fecha: string) => lista('diasCortos')[parse(fecha).getDay()]
 export const diaDelMes = (fecha: string) => parse(fecha).getDate()
-export const mesCorto = (fecha: string) => MESES[parse(fecha).getMonth()].slice(0, 3)
+export const mesCorto = (fecha: string) => lista('meses')[parse(fecha).getMonth()].slice(0, 3)

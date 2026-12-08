@@ -2,8 +2,9 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { claudeUso, claudeUsoError, refreshClaudeUso } from '../state/app'
 import { fmtTokens } from '../lib/formato'
-import { AGRUPAR, AGRUPAR_LABEL, RANGOS, RANGO_LABEL, fmtUsd, itemsDesglose, reinicioLabel, type UsoAgrupar, type UsoRango } from '../lib/usoClaude'
+import { AGRUPAR, agruparLabel, RANGOS, rangoLabel, rangoSufijo, fmtUsd, itemsDesglose, reinicioLabel, type UsoAgrupar, type UsoRango } from '../lib/usoClaude'
 import { gsap, isSoft, useGsap } from '../motion'
+import { t } from '../i18n'
 import SegControl from './SegControl.vue'
 import DesgloseBar from './DesgloseBar.vue'
 import HistorialBars from './HistorialBars.vue'
@@ -13,8 +14,7 @@ const { run } = useGsap()
 const data = computed(() => claudeUso.value)
 const rango = ref<UsoRango>('hoy')
 const agrupar = ref<UsoAgrupar>('sesiones')
-const AGRUPAR_OPTS = AGRUPAR.map((a) => ({ value: a, label: AGRUPAR_LABEL[a] }))
-const RANGO_SUFIJO: Record<UsoRango, string> = { hoy: 'hoy', '7d': 'en los últimos 7 días', '30d': 'en los últimos 30 días' }
+const AGRUPAR_OPTS = computed(() => AGRUPAR.map((a) => ({ value: a, label: agruparLabel(a) })))
 
 const items = computed(() => {
   if (!data.value) return []
@@ -25,8 +25,8 @@ const limites = computed(() => {
   if (!l) return []
   const now = new Date()
   return [
-    l.fiveHour && { key: '5h', titulo: 'Últimas 5 horas', lim: l.fiveHour, reinicio: reinicioLabel(l.fiveHour, now) },
-    l.sevenDay && { key: '7d', titulo: 'Semana', lim: l.sevenDay, reinicio: reinicioLabel(l.sevenDay, now) },
+    l.fiveHour && { key: '5h', titulo: t('secciones.uso.ultimas5h'), lim: l.fiveHour, reinicio: reinicioLabel(l.fiveHour, now) },
+    l.sevenDay && { key: '7d', titulo: t('secciones.uso.semana'), lim: l.sevenDay, reinicio: reinicioLabel(l.sevenDay, now) },
   ].filter((x): x is NonNullable<typeof x> => !!x)
 })
 
@@ -52,15 +52,15 @@ onMounted(() => {
   <div class="cp">
     <template v-if="data">
       <article v-if="limites.length" class="card lim">
-        <header class="c-head"><h3>Límites del plan</h3></header>
+        <header class="c-head"><h3>{{ t('secciones.uso.limitesPlan') }}</h3></header>
         <div class="lim-grid" :data-n="limites.length">
           <LimiteRing v-for="(l, i) in limites" :key="l.key" :pct="l.lim.pct" :titulo="l.titulo" :reinicio="l.reinicio" :vencido="l.lim.vencido" :delay="i * 0.12" />
         </div>
       </article>
 
       <article class="card tot" :class="{ solo: !limites.length }">
-        <header class="c-head"><h3>Tokens usados</h3></header>
-        <div class="tiles" role="radiogroup" aria-label="Período">
+        <header class="c-head"><h3>{{ t('secciones.uso.tokensUsados') }}</h3></header>
+        <div class="tiles" role="radiogroup" :aria-label="t('secciones.uso.periodo')">
           <button
             v-for="r in RANGOS"
             :key="r"
@@ -70,31 +70,31 @@ onMounted(() => {
             :aria-checked="rango === r"
             @click="rango = r"
           >
-            <span class="t-lbl">{{ RANGO_LABEL[r] }}</span>
+            <span class="t-lbl">{{ rangoLabel(r) }}</span>
             <b class="t-num num">{{ fmtTokens(nums[r]) }}</b>
-            <span class="t-sub">{{ data.totales[r].mensajes }} {{ data.totales[r].mensajes === 1 ? 'mensaje' : 'mensajes' }}</span>
-            <span class="t-sub t-usd" :title="data.totales[r].usdParcial ? 'Falta el precio de algún modelo' : undefined">≈ {{ fmtUsd(data.totales[r].usd) }}{{ data.totales[r].usdParcial ? '+' : '' }}</span>
+            <span class="t-sub">{{ t('secciones.uso.mensajes', { n: data.totales[r].mensajes }, data.totales[r].mensajes) }}</span>
+            <span class="t-sub t-usd" :title="data.totales[r].usdParcial ? t('secciones.uso.faltaPrecio') : undefined">≈ {{ fmtUsd(data.totales[r].usd) }}{{ data.totales[r].usdParcial ? '+' : '' }}</span>
           </button>
         </div>
-        <DesgloseBar :tokens="data.totales[rango]" :label="`Tipos de token ${RANGO_SUFIJO[rango]}`" />
-        <p class="hint">Los dólares son el equivalente a precio de API: sirven para comparar, no es lo que pagás con tu plan.</p>
+        <DesgloseBar :tokens="data.totales[rango]" :label="t('secciones.uso.tiposToken', { rango: rangoSufijo(rango) })" />
+        <p class="hint">{{ t('secciones.uso.dolaresNota') }}</p>
       </article>
 
       <article class="card hist">
-        <header class="c-head"><h3>Últimos días</h3></header>
+        <header class="c-head"><h3>{{ t('secciones.uso.ultimosDias') }}</h3></header>
         <HistorialBars :dias="data.historial" :tope="0" />
       </article>
 
       <article class="card des">
         <header class="c-head">
-          <h3>Quién gastó {{ RANGO_SUFIJO[rango] }}</h3>
+          <h3>{{ t('secciones.uso.quienGasto', { rango: rangoSufijo(rango) }) }}</h3>
         </header>
-        <SegControl v-model="agrupar" :options="AGRUPAR_OPTS" label="Agrupar por" class="ag" />
-        <DesgloseBar v-if="items.length" :key="`${rango}-${agrupar}`" :items="items" :label="`Uso por ${AGRUPAR_LABEL[agrupar].toLowerCase()} ${RANGO_SUFIJO[rango]}`" />
-        <p v-else class="hint">Sin uso {{ RANGO_SUFIJO[rango] }}.</p>
+        <SegControl v-model="agrupar" :options="AGRUPAR_OPTS" :label="t('secciones.uso.agruparPor')" class="ag" />
+        <DesgloseBar v-if="items.length" :key="`${rango}-${agrupar}`" :items="items" :label="t('secciones.uso.usoPor', { grupo: agruparLabel(agrupar).toLowerCase(), rango: rangoSufijo(rango) })" />
+        <p v-else class="hint">{{ t('secciones.uso.sinUso', { rango: rangoSufijo(rango) }) }}</p>
       </article>
     </template>
-    <article v-else class="card full"><p class="hint">{{ claudeUsoError ? 'No pude leer el uso de tus sesiones.' : 'Leyendo tus sesiones… la primera vez tarda unos segundos.' }}</p></article>
+    <article v-else class="card full"><p class="hint">{{ claudeUsoError ? t('secciones.uso.errorLeer') : t('secciones.uso.leyendo') }}</p></article>
 
   </div>
 </template>
@@ -103,8 +103,8 @@ onMounted(() => {
 .cp { display: grid; gap: 14px; min-width: 0; }
 .card { min-width: 0; padding: 18px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--sombra-aro); }
 .c-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-.c-head h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-2); }
-.hint { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-4); }
+.c-head h3 { margin: 0; font-size: var(--t-md); font-weight: 600; letter-spacing: 0.02em; color: var(--text-2); }
+.hint { margin: 10px 0 0; font-size: var(--t-sm); line-height: 1.45; color: var(--text-4); }
 .card > .hint:only-child { margin: 0; }
 
 .lim-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -128,7 +128,7 @@ onMounted(() => {
 .t-lbl { font-size: var(--t-sm); font-weight: 560; color: var(--text-3); }
 .tile.on .t-lbl { color: var(--accent); }
 .t-num { font-family: var(--font-display); font-size: clamp(19px, 5.6vw, 26px); font-weight: 650; letter-spacing: -0.025em; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.t-sub { font-size: 11px; color: var(--text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.t-sub { font-size: var(--t-xs); color: var(--text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
 .ag { margin-bottom: 16px; }
 

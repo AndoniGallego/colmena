@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /** Cuentas puras de la barra de la ventana "Reunión": tiempo, horas, achicar y confirmar Terminar. */
 
 /** Alto de la barra (px CSS). Fuente única: el CSS de la barra lo toma de acá por variable. */
@@ -45,10 +47,10 @@ export interface AlertasReunion {
 
 /** Achicada, la línea corta muestra la alerta que haya en vez de la última nota; `null` si no hay ninguna. */
 export function avisoAchicada(a: AlertasReunion): string | null {
-  if (a.estado === 'llena') return 'Llegó al largo máximo: tocá Terminar para guardarla'
-  if (a.estado === 'sin_pc') return 'Perdí la conexión con la PC'
-  if (a.sinSubtitulos) return 'No encuentro los subtítulos (Win+Ctrl+L)'
-  if (a.copiloto === 'sin_copiloto') return 'El Copiloto no abrió: no respondo preguntas'
-  if (a.sinTexto) return 'Hace 2 minutos que no llega texto de los Subtítulos'
+  if (a.estado === 'llena') return t('notch.reunion.alertaCorta.llena')
+  if (a.estado === 'sin_pc') return t('notch.reunion.alertaCorta.sinPc')
+  if (a.sinSubtitulos) return t('notch.reunion.alertaCorta.sinSubtitulos')
+  if (a.copiloto === 'sin_copiloto') return t('notch.reunion.alertaCorta.sinCopiloto')
+  if (a.sinTexto) return t('notch.reunion.alertaCorta.sinTexto')
   return null
 }

@@ -4,6 +4,7 @@ import { ApiError, type Nota, type TipoNota } from '../api/types'
 import { contarPendientes, filtrarNotas, type FiltroNotas } from '../lib/notas'
 import { bajarTarjeta, cascadaEntrada, completarNota, levantarTarjeta, despedir, entrarNota, rebotarContador, reacomodar } from '../lib/notasMovimiento'
 import { fechaLarga } from '../lib/time'
+import { t } from '../i18n'
 import { focusableIn, useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { desktop } from '../lib/viewport'
@@ -21,18 +22,18 @@ import ViewFrame from './ViewFrame.vue'
 const props = defineProps<{ visible: boolean }>()
 const { run } = useGsap()
 
-const FILTROS: { value: FiltroNotas; label: string }[] = [
-  { value: 'todas', label: 'Todas' },
-  { value: 'para-hacer', label: 'Para hacer' },
-  { value: 'apuntes', label: 'Apuntes' },
-  { value: 'hechas', label: 'Hechas' },
-]
-const VACIO: Record<FiltroNotas, string> = {
-  todas: 'Todavía no hay notas. Anotá la primera arriba.',
-  'para-hacer': 'Nada para hacer. Disfrutalo.',
-  apuntes: 'No hay apuntes sueltos.',
-  hechas: 'Todavía no completaste ningún recordatorio.',
-}
+const FILTROS = computed<{ value: FiltroNotas; label: string }[]>(() => [
+  { value: 'todas', label: t('terminales.notas.filtroTodas') },
+  { value: 'para-hacer', label: t('terminales.notas.filtroParaHacer') },
+  { value: 'apuntes', label: t('terminales.notas.filtroApuntes') },
+  { value: 'hechas', label: t('terminales.notas.filtroHechas') },
+])
+const VACIO = computed<Record<FiltroNotas, string>>(() => ({
+  todas: t('terminales.notas.vacioTodas'),
+  'para-hacer': t('terminales.notas.vacioParaHacer'),
+  apuntes: t('terminales.notas.vacioApuntes'),
+  hechas: t('terminales.notas.vacioHechas'),
+}))
 
 const notas = computed(() => todasLasNotas.value.filter((n) => !estaOculto('nota', n.id)))
 const filtro = ref<FiltroNotas>('todas')
@@ -40,7 +41,7 @@ const filtradas = computed(() => filtrarNotas(notas.value, filtro.value))
 const mostradas = shallowRef<Nota[]>(filtradas.value)
 const pendientesN = computed(() => contarPendientes(notas.value))
 const hechasN = computed(() => notas.value.filter((n) => n.tipo === 'recordatorio' && !!n.hecha_at).length)
-const subtitulo = computed(() => (pendientesN.value ? `${pendientesN.value} para hacer` : 'Nada pendiente'))
+const subtitulo = computed(() => (pendientesN.value ? t('terminales.notas.pendientes', { n: pendientesN.value }) : t('terminales.notas.nadaPendiente')))
 
 const vivas = computed(() => {
   const s = new Set<string>()
@@ -54,8 +55,8 @@ const error = ref('')
 // Los errores de lo que se hace desde el detalle se muestran ahí, no detrás de la hoja.
 const errorDetalle = ref('')
 function mensaje(e: unknown, base: string) {
-  if (e instanceof ApiError && (e.status === 503 || e.status === 422) && e.detail) return `${base} ${e.detail}`
-  return `${base} Probá de nuevo.`
+  if (e instanceof ApiError && (e.status === 503 || e.status === 422) && e.detail) return t('terminales.notas.conDetalle', { base, detalle: e.detail })
+  return t('terminales.notas.probaDeNuevo', { base })
 }
 
 // ---------- tablero: la lista visible se sincroniza con animación ----------
@@ -132,10 +133,10 @@ const guardando = ref(false)
 
 async function guardar(e?: KeyboardEvent) {
   if (e?.isComposing) return
-  const t = texto.value.trim()
-  if (!t || guardando.value) return
-  if (t.length > 4000) {
-    error.value = 'Es muy larga: hasta 4000 letras.'
+  const txt = texto.value.trim()
+  if (!txt || guardando.value) return
+  if (txt.length > 4000) {
+    error.value = t('terminales.notas.muyLarga')
     return
   }
   guardando.value = true
@@ -143,10 +144,10 @@ async function guardar(e?: KeyboardEvent) {
   if (filtro.value !== 'todas' && !(filtro.value === 'apuntes' && tipoNuevo.value === 'apunte') && !(filtro.value === 'para-hacer' && tipoNuevo.value === 'recordatorio'))
     filtro.value = 'todas'
   try {
-    await crearNota({ tipo: tipoNuevo.value, texto: t })
+    await crearNota({ tipo: tipoNuevo.value, texto: txt })
     texto.value = ''
   } catch (err) {
-    error.value = mensaje(err, 'No pude guardar la nota.')
+    error.value = mensaje(err, t('terminales.notas.noPudeGuardar'))
   } finally {
     guardando.value = false
   }
@@ -162,7 +163,7 @@ async function completar(n: Nota, hecha: boolean, enDetalle = false) {
     try {
       await marcarHecha(n.id, false)
     } catch (e) {
-      err.value = mensaje(e, 'No pude volverla a pendiente.')
+      err.value = mensaje(e, t('terminales.notas.noPudeVolverPendiente'))
     }
     return
   }
@@ -174,7 +175,7 @@ async function completar(n: Nota, hecha: boolean, enDetalle = false) {
   ocupada--
   completando.delete(n.id)
   hechasFrasco.value = hechasN.value
-  if (r.status === 'rejected') err.value = mensaje(r.reason, 'No pude marcarla como hecha.')
+  if (r.status === 'rejected') err.value = mensaje(r.reason, t('terminales.notas.noPudeMarcarHecha'))
   await aplicar()
   // Vuelve sellada si sigue a la vista (o restaurada si falló).
   const c = tarjeta(n.id)
@@ -189,10 +190,10 @@ const borrador = ref('')
 const borradorTipo = ref<TipoNota>('apunte')
 const ocupadoDetalle = ref(false)
 const detalle = ref<HTMLElement | null>(null)
-const TIPOS: { value: TipoNota; label: string }[] = [
-  { value: 'recordatorio', label: 'Para hacer' },
-  { value: 'apunte', label: 'Apunte' },
-]
+const TIPOS = computed<{ value: TipoNota; label: string }[]>(() => [
+  { value: 'recordatorio', label: t('terminales.notas.paraHacer') },
+  { value: 'apunte', label: t('terminales.notas.apunte') },
+])
 
 let levantando = false
 async function seleccionar(n: Nota) {
@@ -213,7 +214,7 @@ async function seleccionar(n: Nota) {
   }
   seleccionId.value = seleccionId.value === n.id && !desktop.value ? null : n.id
   const c = tarjeta(n.id)
-  if (c && !isSoft()) run(() => gsap.fromTo(c, { scale: 0.92 }, { scale: 1, duration: 0.5, ease: 'back.out(3)', clearProps: 'transform' }))
+  if (c && !isSoft()) run(() => gsap.fromTo(c, { scale: 0.92 }, { scale: 1, duration: 0.5, ease: 'orq.spring', clearProps: 'transform' }))
 }
 function cerrarDetalle() {
   seleccionId.value = null
@@ -245,10 +246,10 @@ function empezarEdicion() {
 }
 async function guardarEdicion() {
   const s = seleccion.value
-  const t = borrador.value.trim()
-  if (!s || !t || ocupadoDetalle.value) return
+  const txt = borrador.value.trim()
+  if (!s || !txt || ocupadoDetalle.value) return
   const cambios: { texto?: string; tipo?: TipoNota } = {}
-  if (t !== s.texto) cambios.texto = t
+  if (txt !== s.texto) cambios.texto = txt
   if (borradorTipo.value !== s.tipo) cambios.tipo = borradorTipo.value
   if (!cambios.texto && !cambios.tipo) {
     editando.value = false
@@ -260,7 +261,7 @@ async function guardarEdicion() {
     await editarNota(s.id, cambios)
     editando.value = false
   } catch (err) {
-    errorDetalle.value = mensaje(err, 'No pude guardar el cambio.')
+    errorDetalle.value = mensaje(err, t('terminales.notas.noPudeGuardarCambio'))
   } finally {
     ocupadoDetalle.value = false
   }
@@ -279,7 +280,7 @@ function borrar() {
   if (!s || ocupadoDetalle.value) return
   const id = s.id
   borrarConDeshacer({
-    texto: 'Nota borrada',
+    texto: t('terminales.notas.borrada'),
     ocultar: () => ocultar('nota', id),
     mostrar: () => mostrar('nota', id),
     borrar: () => borrarNota(id),
@@ -341,21 +342,21 @@ function hojaSale(el: Element, done: () => void) {
 </script>
 
 <template>
-  <ViewFrame class="notas" aria-label="Notas" title="Notas" :subtitle="subtitulo" body-scroll>
+  <ViewFrame class="notas" :aria-label="t('terminales.notas.titulo')" :title="t('terminales.notas.titulo')" :subtitle="subtitulo" body-scroll>
     <template #actions>
       <button
         ref="frasco"
         type="button"
         class="frasco hit"
-        :aria-label="`${hechasFrasco} hechas: ver las hechas`"
+        :aria-label="t('terminales.notas.hechasAria', { n: hechasFrasco })"
         @click="filtro = 'hechas'"
       >
         <span class="frasco-hex mono">{{ hechasFrasco }}</span>
-        <span class="frasco-l">Hechas</span>
+        <span class="frasco-l">{{ t('terminales.notas.hechas') }}</span>
       </button>
     </template>
     <template #toolbar>
-      <SegControl v-model="filtro" class="notas-filtros" :options="FILTROS" label="Filtrar notas" />
+      <SegControl v-model="filtro" class="notas-filtros" :options="FILTROS" :label="t('terminales.notas.filtrar')" />
     </template>
 
     <div class="notas-cuerpo" :class="{ desk: desktop }">
@@ -364,11 +365,11 @@ function hojaSale(el: Element, done: () => void) {
           <button
             type="button"
             class="anotar-tipo hit"
-            :aria-label="tipoNuevo === 'apunte' ? 'Tipo: apunte. Tocá para que sea para hacer' : 'Tipo: para hacer. Tocá para que sea apunte'"
+            :aria-label="tipoNuevo === 'apunte' ? t('terminales.notas.tipoApunte') : t('terminales.notas.tipoParaHacer')"
             @click="tipoNuevo = tipoNuevo === 'apunte' ? 'recordatorio' : 'apunte'"
           >
             <i class="anotar-sello" aria-hidden="true" />
-            <span>{{ tipoNuevo === 'apunte' ? 'Apunte' : 'Para hacer' }}</span>
+            <span>{{ tipoNuevo === 'apunte' ? t('terminales.notas.apunte') : t('terminales.notas.paraHacer') }}</span>
           </button>
           <input
             v-model="texto"
@@ -377,11 +378,11 @@ function hojaSale(el: Element, done: () => void) {
             maxlength="4000"
             enterkeyhint="done"
             autocomplete="off"
-            aria-label="Nueva nota"
-            :placeholder="tipoNuevo === 'apunte' ? (desktop ? 'Anotá algo y apretá Enter' : 'Anotá algo…') : '¿Qué tenés que hacer?'"
+            :aria-label="t('terminales.notas.nueva')"
+            :placeholder="tipoNuevo === 'apunte' ? (desktop ? t('terminales.notas.phApunteEscritorio') : t('terminales.notas.phApunteCelu')) : t('terminales.notas.phParaHacer')"
             @keydown.enter.prevent="guardar($event)"
           />
-          <button type="button" class="btn btn-primary btn-sm anotar-ok" :disabled="!texto.trim() || guardando" @click="guardar()">Guardar</button>
+          <button type="button" class="btn btn-primary btn-sm anotar-ok" :disabled="!texto.trim() || guardando" @click="guardar()">{{ t('comun.guardar') }}</button>
         </div>
         <p v-if="error" class="notas-error" role="alert">{{ error }}</p>
 
@@ -413,7 +414,7 @@ function hojaSale(el: Element, done: () => void) {
               class="detalle"
               :class="{ 'sheet-panel': !desktop, 'sin-nota': !seleccion }"
               :role="desktop ? undefined : 'dialog'"
-              :aria-label="desktop ? 'Detalle de la nota' : undefined"
+              :aria-label="desktop ? t('terminales.notas.detalle') : undefined"
               :aria-modal="desktop ? undefined : 'true'"
               aria-live="polite"
             >
@@ -421,52 +422,52 @@ function hojaSale(el: Element, done: () => void) {
                 <span v-if="!desktop" class="sheet-grip" aria-hidden="true" />
                 <span class="dk dt-anim">
                   <i class="dk-sello" :class="seleccion.tipo === 'apunte' ? 'apunte' : seleccion.hecha_at ? 'hecha' : 'todo'" aria-hidden="true" />
-                  {{ seleccion.tipo === 'apunte' ? 'Apunte' : seleccion.hecha_at ? 'Hecha' : 'Para hacer' }}
+                  {{ seleccion.tipo === 'apunte' ? t('terminales.notas.apunte') : seleccion.hecha_at ? t('terminales.notas.hecha') : t('terminales.notas.paraHacer') }}
                 </span>
                 <template v-if="editando">
-                  <SegControl v-model="borradorTipo" class="dt-tipo" :options="TIPOS" label="Tipo de nota" />
+                  <SegControl v-model="borradorTipo" class="dt-tipo" :options="TIPOS" :label="t('terminales.notas.tipoDeNota')" />
                   <textarea
                     v-model="borrador"
                     class="dt-edit"
                     rows="5"
                     maxlength="4000"
-                    aria-label="Texto de la nota"
+                    :aria-label="t('terminales.notas.textoDeNota')"
                     @keydown="teclaEdicion"
                   />
                   <div class="acts">
-                    <button type="button" class="btn btn-primary btn-sm" :disabled="!borrador.trim() || ocupadoDetalle" @click="guardarEdicion">Guardar</button>
-                    <button type="button" class="btn btn-ghost btn-sm" @click="editando = false">Cancelar</button>
+                    <button type="button" class="btn btn-primary btn-sm" :disabled="!borrador.trim() || ocupadoDetalle" @click="guardarEdicion">{{ t('comun.guardar') }}</button>
+                    <button type="button" class="btn btn-ghost btn-sm" @click="editando = false">{{ t('comun.cancelar') }}</button>
                   </div>
                 </template>
                 <template v-else>
                   <p class="dt dt-anim">{{ seleccion.texto }}</p>
                   <span class="dm dt-anim">
-                    <template v-if="seleccion.origen">de <b>{{ seleccion.origen.nombre || 'una sesión' }}</b></template>
-                    <template v-else>idea suelta</template>
+                    <template v-if="seleccion.origen">{{ t('terminales.notas.de') }} <b>{{ seleccion.origen.nombre || t('terminales.notas.unaSesion') }}</b></template>
+                    <template v-else>{{ t('terminales.notas.ideaSuelta') }}</template>
                     · {{ fechaLarga(seleccion.creada_at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }}
                   </span>
-                  <span v-if="seleccion.origen && !viva(seleccion)" class="dm-ida dt-anim">la sesión ya no está</span>
+                  <span v-if="seleccion.origen && !viva(seleccion)" class="dm-ida dt-anim">{{ t('terminales.notas.sesionYaNoEsta') }}</span>
                   <div class="acts dt-anim">
                     <button v-if="seleccion.origen" type="button" class="btn btn-ghost btn-sm hit" :disabled="!viva(seleccion)" @click="irASesion(seleccion)">
-                      <Icon name="arrow-right" :size="14" /> Ir a la sesión
+                      <Icon name="arrow-right" :size="14" /> {{ t('terminales.notas.irASesion') }}
                     </button>
                     <button v-if="seleccion.tipo === 'recordatorio'" type="button" class="btn btn-ghost btn-sm hit dt-miel" @click="completar(seleccion, !seleccion.hecha_at, true)">
-                      <Icon name="check" :size="14" /> {{ seleccion.hecha_at ? 'Volver a pendiente' : 'Marcar hecha' }}
+                      <Icon name="check" :size="14" /> {{ seleccion.hecha_at ? t('terminales.notas.volverPendiente') : t('terminales.notas.marcarHecha') }}
                     </button>
-                    <button type="button" class="btn btn-ghost btn-sm hit" @click="empezarEdicion"><Icon name="pen" :size="14" /> Editar</button>
+                    <button type="button" class="btn btn-ghost btn-sm hit" @click="empezarEdicion"><Icon name="pen" :size="14" /> {{ t('terminales.notas.editar') }}</button>
                     <button
                       type="button"
                       class="btn btn-sm btn-ghost hit"
                       :disabled="ocupadoDetalle"
                       @click="borrar"
                     >
-                      <Icon name="trash" :size="14" /> Borrar
+                      <Icon name="trash" :size="14" /> {{ t('terminales.notas.borrar') }}
                     </button>
                   </div>
                 </template>
                 <p v-if="errorDetalle" class="notas-error dt-error" role="alert">{{ errorDetalle }}</p>
               </template>
-              <p v-else class="detalle-vacio">Tocá una nota para verla entera.</p>
+              <p v-else class="detalle-vacio">{{ t('terminales.notas.tocaUna') }}</p>
             </section>
           </div>
         </Transition>
@@ -568,7 +569,7 @@ function hojaSale(el: Element, done: () => void) {
 .anotar-sello {
   width: 12px;
   height: 14px;
-  background: var(--accent);
+  background: var(--accent-marca);
   clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
   position: relative;
   transition: transform 0.4s var(--spring);
@@ -700,7 +701,7 @@ function hojaSale(el: Element, done: () => void) {
   clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
 }
 .dk-sello.apunte {
-  background: var(--accent);
+  background: var(--accent-marca);
 }
 .dk-sello.hecha {
   background: var(--miel);

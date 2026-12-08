@@ -134,7 +134,7 @@ describe('postGuia', () => {
 
 describe('MENSAJE_GUIA', () => {
   it('textos exactos', () => {
-    expect(MENSAJE_GUIA.reunion).toBe('Hay una reunión en curso: usá Mostrame del notch')
+    expect(MENSAJE_GUIA.reunion).toBe('Hay una reunión en curso: usá Mostrame del Zumbido')
     expect(MENSAJE_GUIA.mirando).toBe('Todavía estoy mirando')
   })
 })

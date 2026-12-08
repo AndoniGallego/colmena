@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { LibItem } from '../api/types'
+import { localeIntl, t } from '../i18n'
 import { formatSize } from '../lib/formato'
 import { diagramaOf, KIND_LABEL, pathLabel, pruebasOf, reunionOf, resumenOf, safeClaudeUrl, viewerKind } from '../lib/biblioteca'
 import { copyText } from '../lib/clipboard'
@@ -35,7 +36,7 @@ const resumen = computed(() => (kind.value === 'resumen' ? resumenOf(props.item)
 const reunion = computed(() => (kind.value === 'reunion' ? reunionOf(props.item) : null))
 const when = computed(() => {
   const t = Date.parse(props.item.ts)
-  return Number.isNaN(t) ? '' : `${new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short' }).format(t)} · ${clock(t)}`
+  return Number.isNaN(t) ? '' : `${new Intl.DateTimeFormat(localeIntl(), { day: 'numeric', month: 'short' }).format(t)} · ${clock(t)}`
 })
 
 const root = ref<HTMLElement | null>(null)
@@ -68,8 +69,8 @@ async function load() {
   src.value = ''
   if (kind.value === 'text') {
     try {
-      const t = await getLibraryText(props.item.id)
-      if (mine === sequence) text.value = t
+      const got = await getLibraryText(props.item.id)
+      if (mine === sequence) text.value = got
     } catch {
       if (mine === sequence) textError.value = true
     }
@@ -137,7 +138,7 @@ const copiaRuta = useConfirmacionBoton()
 async function copyPath() {
   copiaRuta.error.value = ''
   const ok = await copyText(pathLabel(props.item))
-  if (!ok) return copiaRuta.fallo('No se pudo copiar la ruta')
+  if (!ok) return copiaRuta.fallo(t('biblioteca.noCopiarRuta'))
   await copiaRuta.pulsarHecho()
 }
 
@@ -160,53 +161,53 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section ref="root" class="viewer" :class="[mode, { full: isFull, 'bar-hidden': barHidden }]" aria-label="Visor">
+  <section ref="root" class="viewer" :class="[mode, { full: isFull, 'bar-hidden': barHidden }]" :aria-label="t('biblioteca.visor')">
     <header class="bar">
-      <button v-if="mode === 'overlay'" class="ic back" aria-label="Cerrar" @click="emit('close')"><Icon name="back" :size="17" /></button>
+      <button v-if="mode === 'overlay'" class="ic back" :aria-label="t('comun.cerrar')" @click="emit('close')"><Icon name="back" :size="17" /></button>
       <div class="titles">
         <b class="title" :title="title">{{ title }}</b>
         <span class="line">
           <i class="chip">{{ KIND_LABEL[item.kind] }}</i>
-          <button class="sess" :title="`Ir a la sesión: ${item.session_titulo}`" @click="emit('session')">{{ item.session_titulo }}</button>
+          <button class="sess" :title="t('biblioteca.irSesion', { titulo: item.session_titulo })" @click="emit('session')">{{ item.session_titulo }}</button>
           <span class="mono muted">{{ when }}</span>
           <span v-if="item.version > 1" class="mono muted">v{{ item.version }}</span>
         </span>
       </div>
       <div class="actions">
-        <button class="ic" :disabled="!hasPrev" aria-label="Anterior" title="Anterior ([)" @click="emit('prev')"><Icon name="prev" :size="15" /></button>
-        <button class="ic" :disabled="!hasNext" aria-label="Siguiente" title="Siguiente (])" @click="emit('next')"><Icon name="next" :size="15" /></button>
-        <button v-if="needsSrc || kind === 'text'" class="ic" aria-label="Recargar" title="Recargar (R)" @click="reload"><Icon name="refresh" :size="15" /></button>
-        <button class="ic" :aria-label="isFull ? 'Salir de pantalla completa' : 'Pantalla completa'" title="Pantalla completa (F)" @click="toggleFullscreen">
+        <button class="ic" :disabled="!hasPrev" :aria-label="t('biblioteca.anterior')" :title="t('biblioteca.anteriorTip')" @click="emit('prev')"><Icon name="prev" :size="15" /></button>
+        <button class="ic" :disabled="!hasNext" :aria-label="t('biblioteca.siguiente')" :title="t('biblioteca.siguienteTip')" @click="emit('next')"><Icon name="next" :size="15" /></button>
+        <button v-if="needsSrc || kind === 'text'" class="ic" :aria-label="t('biblioteca.recargar')" :title="t('biblioteca.recargarTip')" @click="reload"><Icon name="refresh" :size="15" /></button>
+        <button class="ic" :aria-label="isFull ? t('biblioteca.salirPantalla') : t('biblioteca.pantallaCompleta')" :title="t('biblioteca.pantallaCompletaTip')" @click="toggleFullscreen">
           <Icon :name="isFull ? 'shrink' : 'expand'" :size="15" />
         </button>
-        <a v-if="needsSrc && src" class="ic" :href="src" target="_blank" rel="noopener noreferrer" aria-label="Abrir en pestaña nueva" title="Abrir en pestaña nueva"><Icon name="external" :size="15" /></a>
-        <a v-if="claude" class="ic claude" :href="claude" target="_blank" rel="noopener noreferrer" aria-label="Abrir en claude.ai" title="Abrir en claude.ai (O)">
+        <a v-if="needsSrc && src" class="ic" :href="src" target="_blank" rel="noopener noreferrer" :aria-label="t('biblioteca.abrirPestana')" :title="t('biblioteca.abrirPestana')"><Icon name="external" :size="15" /></a>
+        <a v-if="claude" class="ic claude" :href="claude" target="_blank" rel="noopener noreferrer" :aria-label="t('biblioteca.abrirClaude')" :title="t('biblioteca.abrirClaudeTip')">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="m12 2 1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z" /></svg>
         </a>
-        <button class="ic" aria-label="Copiar ruta" title="Copiar ruta (C)" @click="copyPath"><Icon name="copy" :size="15" /></button>
-        <button v-if="mode !== 'mobile'" class="ic del" aria-label="Quitar de la Biblioteca" title="Quitar de la Biblioteca (Supr)" @click="askQuitar"><Icon name="trash" :size="15" /></button>
-        <button class="ic" :class="{ on: info }" aria-label="Detalles" :aria-expanded="info" title="Detalles" @click="info = !info"><Icon name="dots" :size="15" /></button>
-        <button v-if="mode === 'panel' || mode === 'overlay'" class="ic" aria-label="Cerrar" title="Cerrar (Esc)" @click="emit('close')"><Icon name="close" :size="15" /></button>
+        <button class="ic" :aria-label="t('biblioteca.copiarRuta')" :title="t('biblioteca.copiarRutaTip')" @click="copyPath"><Icon name="copy" :size="15" /></button>
+        <button v-if="mode !== 'mobile'" class="ic del" :aria-label="t('biblioteca.quitarDeBib')" :title="t('biblioteca.quitarDeBibTip')" @click="askQuitar"><Icon name="trash" :size="15" /></button>
+        <button class="ic" :class="{ on: info }" :aria-label="t('biblioteca.detalles')" :aria-expanded="info" :title="t('biblioteca.detalles')" @click="info = !info"><Icon name="dots" :size="15" /></button>
+        <button v-if="mode === 'panel' || mode === 'overlay'" class="ic" :aria-label="t('comun.cerrar')" :title="t('biblioteca.cerrarTip')" @click="emit('close')"><Icon name="close" :size="15" /></button>
       </div>
     </header>
-    <button v-if="mode === 'mobile'" class="volver" aria-label="Volver a la lista" @click="emit('close')"><Icon name="back" :size="17" /><span>Volver</span></button>
-    <button v-if="mode === 'mobile'" class="edge" aria-label="Mostrar barra" @click="showBar" />
+    <button v-if="mode === 'mobile'" class="volver" :aria-label="t('biblioteca.volverLista')" @click="emit('close')"><Icon name="back" :size="17" /><span>{{ t('biblioteca.volver') }}</span></button>
+    <button v-if="mode === 'mobile'" class="edge" :aria-label="t('biblioteca.mostrarBarra')" @click="showBar" />
 
     <Transition name="drop">
       <dl v-if="info" class="info">
-        <template v-if="item.description || item.caption"><dt>Descripción</dt><dd>{{ item.description || item.caption }}</dd></template>
-        <dt>Ruta</dt><dd class="mono">{{ pathLabel(item) }}</dd>
-        <dt>Tamaño</dt><dd class="mono">{{ formatSize(item.size) }}</dd>
+        <template v-if="item.description || item.caption"><dt>{{ t('biblioteca.descripcion') }}</dt><dd>{{ item.description || item.caption }}</dd></template>
+        <dt>{{ t('biblioteca.ruta') }}</dt><dd class="mono">{{ pathLabel(item) }}</dd>
+        <dt>{{ t('biblioteca.tamano') }}</dt><dd class="mono">{{ formatSize(item.size) }}</dd>
         <template v-if="item.versions.length > 1">
-          <dt>Versiones</dt>
+          <dt>{{ t('biblioteca.versiones') }}</dt>
           <dd class="mono">{{ item.versions.map((v) => `v${v.version}`).join(' · ') }}</dd>
         </template>
-        <template v-if="!item.copia && kind !== 'remote'"><dt>Copia local</dt><dd>No hay: si el archivo se borra, se pierde.</dd></template>
+        <template v-if="!item.copia && kind !== 'remote'"><dt>{{ t('biblioteca.copiaLocal') }}</dt><dd>{{ t('biblioteca.sinCopia') }}</dd></template>
         <template v-if="mode === 'overlay'">
-          <dt /><dd><button class="link" @click="emit('library')">Ver en la Biblioteca</button></dd>
+          <dt /><dd><button class="link" @click="emit('library')">{{ t('biblioteca.verEnBib') }}</button></dd>
         </template>
         <template v-if="mode === 'mobile'">
-          <dt /><dd><button class="link danger" @click="askQuitar"><Icon name="trash" :size="13" /> Quitar de la Biblioteca</button></dd>
+          <dt /><dd><button class="link danger" @click="askQuitar"><Icon name="trash" :size="13" /> {{ t('biblioteca.quitarDeBib') }}</button></dd>
         </template>
       </dl>
     </Transition>
@@ -217,11 +218,11 @@ onBeforeUnmount(() => {
         <BibFrame v-if="src" :key="nonce" :src="src" :title="title" @load="onFrameLoad" @stalled="stalled = true" />
         <Transition name="fade">
           <div v-if="stalled && !loaded" class="stall">
-            <p>La página tarda en cargar o el enlace venció.</p>
-            <button class="btn" @click="reload"><Icon name="refresh" :size="14" /> Recargar</button>
+            <p>{{ t('biblioteca.tardaCargar') }}</p>
+            <button class="btn" @click="reload"><Icon name="refresh" :size="14" /> {{ t('biblioteca.recargar') }}</button>
           </div>
         </Transition>
-        <p v-if="mode === 'panel' && loaded" class="hint">Clic afuera o <kbd>Esc</kbd> dos veces para volver a los atajos</p>
+        <p v-if="mode === 'panel' && loaded" class="hint">{{ t('biblioteca.hintA') }} <kbd data-i18n-ignorar>Esc</kbd> {{ t('biblioteca.hintB') }}</p>
       </template>
       <BibImage v-else-if="kind === 'image' && src" :key="nonce" :src="src" :alt="title" />
       <video v-else-if="kind === 'video' && src" :key="nonce" class="media" :src="src" controls playsinline preload="metadata" />
@@ -229,19 +230,19 @@ onBeforeUnmount(() => {
         <Icon name="doc" :size="30" />
         <p>{{ item.nombre }}</p>
         <p class="muted">{{ formatSize(item.size) }}</p>
-        <button class="btn primary" :disabled="!src" @click="openPdf">Abrir PDF</button>
+        <button class="btn primary" :disabled="!src" @click="openPdf">{{ t('biblioteca.abrirPdf') }}</button>
       </div>
       <div v-else-if="kind === 'text'" class="doc">
         <div v-if="mdHtml !== null" class="md" v-html="mdHtml" />
         <pre v-else-if="text !== null" class="plain mono">{{ text }}</pre>
-        <p v-else-if="textError" class="muted">No pude leer el archivo.</p>
+        <p v-else-if="textError" class="muted">{{ t('biblioteca.noPudeArchivo') }}</p>
         <div v-else class="skeleton lines sk-sweep" aria-hidden="true" />
       </div>
       <div v-else-if="kind === 'diagrama'" class="doc diagrama">
         <DiagramaCard v-if="diagrama" :diagrama="diagrama" />
         <div v-else class="note">
           <Icon name="diagrama" :size="30" />
-          <p>Diagrama (no se pudo leer)</p>
+          <p>{{ t('biblioteca.diagramaIlegible') }}</p>
           <pre class="plain mono">{{ item.diagrama_raw }}</pre>
         </div>
       </div>
@@ -249,36 +250,36 @@ onBeforeUnmount(() => {
         <PruebasCard v-if="pruebas" :data="pruebas" :evidencias="item.evidencias" />
         <div v-else class="note">
           <Icon name="warn" :size="30" />
-          <p>No pude leer este informe de pruebas.</p>
+          <p>{{ t('biblioteca.pruebasIlegible') }}</p>
         </div>
       </div>
       <div v-else-if="kind === 'reunion'" class="doc diagrama">
         <ReunionCard v-if="reunion" :data="reunion" :item-id="item.id" :tiene-charla="item.tiene_charla === true" />
         <div v-else class="note">
           <Icon name="warn" :size="30" />
-          <p>No pude leer esta reunión.</p>
+          <p>{{ t('biblioteca.reunionIlegible') }}</p>
         </div>
       </div>
       <div v-else-if="kind === 'resumen'" class="doc diagrama">
         <ResumenCard v-if="resumen" :data="resumen" :item-id="item.id" />
         <div v-else class="note">
           <Icon name="warn" :size="30" />
-          <p>No pude leer este resumen.</p>
+          <p>{{ t('biblioteca.resumenIlegible') }}</p>
         </div>
       </div>
       <div v-else-if="kind === 'remote'" class="note">
         <Icon name="external" :size="30" />
-        <p>Esta página solo está en claude.ai.</p>
-        <a v-if="claude" class="btn primary" :href="claude" target="_blank" rel="noopener noreferrer">Abrir en claude.ai</a>
+        <p>{{ t('biblioteca.soloEnClaudePag') }}</p>
+        <a v-if="claude" class="btn primary" :href="claude" target="_blank" rel="noopener noreferrer">{{ t('biblioteca.abrirClaude') }}</a>
       </div>
       <div v-else class="note">
         <Icon name="warn" :size="30" />
-        <p>{{ item.motivo || 'No se puede mostrar este archivo.' }}</p>
-        <a v-if="claude" class="btn" :href="claude" target="_blank" rel="noopener noreferrer">Abrir en claude.ai</a>
+        <p>{{ item.motivo || t('biblioteca.noSePuedeMostrar') }}</p>
+        <a v-if="claude" class="btn" :href="claude" target="_blank" rel="noopener noreferrer">{{ t('biblioteca.abrirClaude') }}</a>
       </div>
     </div>
 
-    <footer class="seal mono">Contenido de una sesión · aislado</footer>
+    <footer class="seal mono">{{ t('biblioteca.sello') }}</footer>
   </section>
 </template>
 
@@ -295,7 +296,7 @@ onBeforeUnmount(() => {
 .viewer.full {
   position: fixed;
   inset: 0;
-  z-index: 400;
+  z-index: var(--z-flotante);
 }
 .bar {
   grid-row: 1;
@@ -330,7 +331,7 @@ onBeforeUnmount(() => {
   height: 40px;
   padding: 0 14px 0 10px;
   border-radius: var(--r-pill);
-  font-size: 14px;
+  font-size: var(--t-lg);
   font-weight: 600;
   color: var(--text);
   background: color-mix(in srgb, var(--surface-2) 88%, transparent);
@@ -362,7 +363,7 @@ onBeforeUnmount(() => {
 .title {
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--t-base);
   letter-spacing: -0.015em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -561,9 +562,9 @@ onBeforeUnmount(() => {
   scale: var(--press-scale);
 }
 .btn.primary {
-  color: var(--accent-ink);
-  background: var(--accent);
-  box-shadow: none;
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
+  box-shadow: var(--sombra-aro-fill);
 }
 .hint {
   position: absolute;
@@ -573,7 +574,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 4px 12px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(6px);
@@ -631,5 +632,6 @@ kbd {
 }
 @media (pointer: coarse) {
   .ic { min-width: 44px; min-height: 44px; }
+  .bar, .volver, .hint { backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 </style>

@@ -104,7 +104,7 @@ Cómo mandarlo, según dónde esté el usuario:
   `echo '[colmena-pestana] {"carpeta":"<ruta absoluta>","mensaje":"<mensaje para el destino>","nombre":"<etiqueta corta>"}'`
   - El JSON va en una sola línea, sin comillas simples adentro (usar `'`), con un mensaje de 4000 caracteres como máximo.
   - Colmena verifica la sesión y la carpeta. Con Centinela apagada, le muestra al usuario un aviso con Abrir/No; con Centinela prendida, se lo pasa a Centinela. No se abre nada sin el toque del usuario, y el pedido vence en 10 minutos.
-  - Para una tarjeta nueva con varias pestañas (Claude o terminal), el formato está en la regla `colmena-pestanas.md`.
+  - Para una tarjeta nueva con varias pestañas (Claude o terminal), el formato está en la skill `colmena-pestana-respaldo` (o usá `colmena_abrir` si está).
   - Decirle al usuario que le llegó un pedido para aprobar. Si la carpeta no es una de las que Colmena permite, no aparece nada: en ese caso, indicar la vía manual.
 - **Colmena, a mano:** abrir la sesión destino en el tablero y pegar el mensaje, o pedirle a Centinela: "mandá el brief `<ruta>` a <destino>". Centinela lo manda (si la sesión está trabajando queda en su cola; a las que esperan una aprobación no les llega).
 

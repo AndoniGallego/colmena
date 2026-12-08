@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { AgentCtx, StatusLine } from '../api/types'
+import { t } from '../i18n'
 import { statusParts, statusText } from '../lib/statusline'
 
 const props = defineProps<{ line: StatusLine | null; ctx?: AgentCtx | null }>()
@@ -9,10 +10,10 @@ const text = computed(() => (parts.value ? statusText(parts.value) : ''))
 </script>
 
 <template>
-  <p v-if="parts && text" class="stat mono" :title="text" aria-label="Estado de la sesión">
+  <p v-if="parts && text" class="stat mono" :title="text" :aria-label="t('tablero.estado.sesion')">
     <span v-if="parts.model" class="keep">{{ parts.model }}</span>
     <template v-if="parts.ctx"><i class="sep">·</i><span class="keep ctx">{{ parts.ctx.text }}</span></template>
-    <template v-if="parts.vpn"><i class="sep">·</i><span class="keep">VPN <b class="dot" :class="parts.vpn" :aria-label="parts.vpn === 'up' ? 'conectada' : 'desconectada'">●</b></span></template>
+    <template v-if="parts.vpn"><i class="sep">·</i><span class="keep">{{ t('tablero.estado.vpn') }} <b class="dot" :class="parts.vpn" :aria-label="parts.vpn === 'up' ? t('tablero.estado.conectada') : t('tablero.estado.desconectada')">●</b></span></template>
   </p>
 </template>
 
@@ -23,7 +24,7 @@ const text = computed(() => (parts.value ? statusText(parts.value) : ''))
   gap: 7px;
   margin: 0;
   padding: 6px 18px 6px 14px;
-  font-size: 11px;
+  font-size: var(--t-xs);
   line-height: 1.3;
   color: var(--text-3);
   border-bottom: 1px solid var(--line);

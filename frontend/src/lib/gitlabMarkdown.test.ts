@@ -76,7 +76,7 @@ describe('markdown de GitLab', () => {
     expect(html).toContain('<li>uno</li>')
     expect(html).toContain('<blockquote>')
     expect(html).toContain('<div class="md-table"><table>')
-    expect(html).toContain('<pre class="md-code"><span class="md-code-lang">js</span><code>const x = 1 &lt; 2')
+    expect(html).toContain('<pre class="md-code"><span class="md-code-lang">js</span><button type="button" class="md-copy" aria-label="Copiar código"></button><code>const x = 1 &lt; 2')
     expect(html).toContain('<code>inline</code>')
   })
 

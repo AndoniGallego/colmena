@@ -22,7 +22,7 @@ pub const ALTO_MIN: u32 = 40;
 pub const ALTO_MAX: u32 = 1400;
 
 fn origen_invalido() -> String {
-    "origen inválido".into()
+    crate::textos::t("val.origen").into()
 }
 
 pub fn validar_origen(entrada: &str) -> Result<String, String> {
@@ -123,8 +123,8 @@ pub fn validar_destino(host: &str, usuario: &str) -> Result<Destino, String> {
     let host = host.trim().to_ascii_lowercase();
     let usuario = usuario.trim();
 
-    validar_host_destino(&host).map_err(|_| "dirección inválida".to_string())?;
-    validar_usuario_destino(usuario).map_err(|_| "usuario inválido".to_string())?;
+    validar_host_destino(&host).map_err(|_| crate::textos::t("val.direccion").to_string())?;
+    validar_usuario_destino(usuario).map_err(|_| crate::textos::t("val.usuario").to_string())?;
 
     Ok(Destino {
         host,

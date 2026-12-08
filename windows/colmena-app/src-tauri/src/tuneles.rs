@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
-use colmena_nucleo::entornos::{EstadoTunel, FaseTunel, ultima_linea};
+use colmena_nucleo::entornos::{tuneles_abiertos, EstadoTunel, FaseTunel, TunelAbierto, ultima_linea};
 use colmena_nucleo::registro::{Nivel, Origen};
 use colmena_nucleo::util::recortar_inicio;
 
@@ -152,6 +152,8 @@ fn finaliza_abierto(
 pub struct Tuneles {
     inner: Arc<Mutex<HashMap<String, Entrada>>>,
     gen_siguiente: Arc<AtomicU64>,
+    /// Puerto principal de cada entorno abierto desde Entornos: lo que ofrece la barra del Navegador.
+    principales: Arc<Mutex<BTreeMap<String, u16>>>,
 }
 
 impl Default for Tuneles {
@@ -159,11 +161,22 @@ impl Default for Tuneles {
         Self {
             inner: Arc::new(Mutex::new(HashMap::new())),
             gen_siguiente: Arc::new(AtomicU64::new(0)),
+            principales: Arc::new(Mutex::new(BTreeMap::new())),
         }
     }
 }
 
 impl Tuneles {
+    pub fn marcar_principal(&self, nombre: &str, principal: u16) {
+        self.principales.lock().unwrap().insert(nombre.to_string(), principal);
+    }
+
+    /// Túneles vivos con su página principal, para el selector de la barra.
+    pub fn principales(&self) -> Vec<TunelAbierto> {
+        let marcados = self.principales.lock().unwrap().clone();
+        tuneles_abiertos(&marcados, |n| self.abiertos(n))
+    }
+
     pub fn estado(&self) -> BTreeMap<String, EstadoTunel> {
         let mut mapa = self.inner.lock().unwrap();
         let claves: Vec<String> = mapa.keys().cloned().collect();

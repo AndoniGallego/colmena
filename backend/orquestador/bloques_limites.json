@@ -47,6 +47,41 @@
     "texto": 100,
     "titulo": 100
   },
+  "kanban": {
+    "columnas": 6,
+    "tarjetas": 20,
+    "titulo": 100,
+    "nombre": 40,
+    "texto": 120,
+    "detalle": 200
+  },
+  "timeline": {
+    "hitos": 20,
+    "titulo": 100,
+    "texto": 120,
+    "fecha": 40,
+    "detalle": 200,
+    "estados": [
+      "hecho",
+      "en_curso",
+      "pendiente"
+    ]
+  },
+  "grafico": {
+    "etiquetas": 12,
+    "series": 4,
+    "porciones": 6,
+    "titulo": 100,
+    "etiqueta": 30,
+    "nombre": 40,
+    "unidad": 12,
+    "valor": 1000000000000000,
+    "tipos": [
+      "barras",
+      "lineas",
+      "torta"
+    ]
+  },
   "guia": {
     "texto_paso": 120
   },

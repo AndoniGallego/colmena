@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { t } from '../i18n'
 import { avance, etiquetaAvance, type Plan } from '../lib/plan'
 
 /** El plan vigente de la sesión, fijo arriba del chat: "3/5" y el paso en curso; tocá para ver todos. */
@@ -12,11 +13,11 @@ const actual = computed(() => (plan.value && av.value && av.value.actual >= 0 ? 
 </script>
 
 <template>
-  <section v-if="plan && av" class="barra" :class="{ falla: av.falla }" aria-label="Plan de la sesión">
+  <section v-if="plan && av" class="barra" :class="{ falla: av.falla }" :aria-label="t('tarjetas.plan.barraAria')">
     <button type="button" class="cab" :aria-expanded="abierto" @click="abierto = !abierto">
       <span class="cuenta">{{ etiquetaAvance(av) }}</span>
       <span class="prog" aria-hidden="true"><i :style="{ transform: `scaleX(${av.total ? av.hechos / av.total : 0})` }" /></span>
-      <span class="actual">{{ actual || plan.titulo || 'Plan' }}</span>
+      <span class="actual">{{ actual || plan.titulo || t('tarjetas.plan.plan') }}</span>
     </button>
     <ol v-if="abierto" class="lista">
       <li v-for="(p, i) in plan.pasos" :key="i" :data-estado="p.estado">{{ p.texto }}</li>
@@ -59,14 +60,14 @@ const actual = computed(() => (plan.value && av.value && av.value.actual >= 0 ? 
   flex: none;
   width: 56px;
   height: 4px;
-  border-radius: var(--r-99);
+  border-radius: var(--r-pill);
   background: var(--line-2);
   overflow: hidden;
 }
 .prog i {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-marca);
   transform-origin: left;
   transition: transform 0.45s var(--spring);
 }

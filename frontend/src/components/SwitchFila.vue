@@ -22,7 +22,7 @@ const emit = defineEmits<{ cambiar: [on: boolean] }>()
   min-height: 44px;
   padding: 6px 0;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   touch-action: manipulation;
   transition: color 0.2s;
@@ -30,7 +30,7 @@ const emit = defineEmits<{ cambiar: [on: boolean] }>()
 .sw-row:disabled { opacity: 0.6; }
 .sw-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
 .sw-txt { display: grid; gap: 1px; min-width: 0; }
-.sw-txt small { font-size: 11px; color: var(--text-4); }
+.sw-txt small { font-size: var(--t-xs); color: var(--text-4); }
 .sw {
   position: relative;
   flex: none;
@@ -52,8 +52,8 @@ const emit = defineEmits<{ cambiar: [on: boolean] }>()
   background: var(--text-3);
   transition: translate 0.45s var(--spring), background 0.3s;
 }
-.sw-row[aria-checked='true'] .sw { background: var(--accent); box-shadow: none; }
-.sw-row[aria-checked='true'] .sw::after { translate: 14px 0; background: var(--accent-ink); }
+.sw-row[aria-checked='true'] .sw { background: var(--accent-fill); box-shadow: none; }
+.sw-row[aria-checked='true'] .sw::after { translate: 14px 0; background: var(--accent-fill-ink); }
 .sw-row:active .sw::after { scale: 1.15 1; }
 @media (hover: hover) and (pointer: fine) {
   .sw-row:hover { color: var(--text); }

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { computed, reactive, shallowRef } from 'vue'
 import { ApiError } from '../api/types'
 import { addHistorial } from '../lib/terminales'
@@ -77,10 +78,10 @@ export function guardVentana(): void {
 }
 
 export function pinProblem(e: unknown): { message: string; retryAfter: number | null } {
-  if (e instanceof ApiError && e.status === 429) return { message: 'Demasiados intentos.', retryAfter: e.retryAfter ?? 600 }
-  if (e instanceof ApiError && e.status === 401) return { message: 'PIN incorrecto', retryAfter: null }
-  if (e instanceof ApiError && e.status === 403) return { message: 'La escritura está apagada en la configuración', retryAfter: null }
-  return { message: 'No pude conectar con el servidor', retryAfter: null }
+  if (e instanceof ApiError && e.status === 429) return { message: tr('compartido.pin.demasiados'), retryAfter: e.retryAfter ?? 600 }
+  if (e instanceof ApiError && e.status === 401) return { message: tr('compartido.dialogo.outcome.pin'), retryAfter: null }
+  if (e instanceof ApiError && e.status === 403) return { message: tr('compartido.escritura.apagada'), retryAfter: null }
+  return { message: tr('compartido.escritura.conectar'), retryAfter: null }
 }
 
 // ---------- historial local de comandos que salieron bien ----------

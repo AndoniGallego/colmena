@@ -13,10 +13,13 @@ from pathlib import Path
 
 from orquestador.ganchos.copiloto_bash import definicion as definicion_bash
 from orquestador.ganchos.definiciones import SCRIPT, definiciones_hooks
+from orquestador.contexto_ia import contexto_claude, fusionar_settings
 
 MODOS_PERMITIDOS = frozenset({"default", "acceptEdits", "plan", "auto", "dontAsk"})
 # Por lanzamiento solo se puede endurecer: nunca auto, dontAsk, acceptEdits ni bypassPermissions.
 MODOS_POR_LANZAMIENTO = frozenset({"default", "plan"})
+# Único modo que se alcanza por la vía de elevación (con PIN desde la app); nunca por un lanzamiento común.
+MODO_ELEVADO = "auto"
 # Modos que solo valen en una carpeta fija: llegan por el enchufe, pero el núcleo los rechaza en otra carpeta.
 MODOS_INTERNOS = frozenset({"copiloto", "guia"})
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -247,7 +250,7 @@ def _path_copiloto(path: str) -> str:
 
 
 def entorno_hijo(base: Mapping[str, str], sesion_id: str, ajustes: AjustesGuardian,
-                 copiloto: bool = False) -> dict[str, str]:
+                 copiloto: bool = False, ayudante: str = "", contexto: Mapping | None = None) -> dict[str, str]:
     nombres = set(ajustes.env_extra) - {"CLAUDECODE"}
     out = {
         clave: valor
@@ -259,6 +262,10 @@ def entorno_hijo(base: Mapping[str, str], sesion_id: str, ajustes: AjustesGuardi
     out["PATH"] = _path_copiloto(ajustes.path) if copiloto else ajustes.path
     out["COLMENA_SESION"] = sesion_id
     out["COLMENA_TERMINAL"] = "1"
+    if ayudante:
+        out["COLMENA_AYUDANTE"] = ayudante
+    if contexto:
+        out.update(contexto_claude(contexto.get("avisa"), contexto.get("compacta"))[0])
     return out
 
 
@@ -273,10 +280,15 @@ def argv_claude(
     entorno: Mapping[str, str] | None = None,
     mcp_config: Path | None = None,
     claude_version: tuple | None = None,
+    elevado: bool = False,
+    contexto: Mapping | None = None,
 ) -> list[str]:
     if (session_id is None) == (resume is None):
         raise ValueError("exactamente uno de session_id o resume")
-    if modo is not None and modo not in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS:
+    if elevado:
+        if modo != MODO_ELEVADO:
+            raise ValueError("la elevación solo admite el modo auto")
+    elif modo is not None and modo not in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS:
         raise ValueError("modo de permisos por lanzamiento inválido")
     clave, valor = ("--session-id", session_id) if session_id is not None else ("--resume", resume)
     try:
@@ -299,7 +311,11 @@ def argv_claude(
         # Antes de --settings: --mcp-config toma varios valores y la opción siguiente lo corta.
         base += ["--mcp-config", str(mcp_config)]
     base += ["--settings", str(settings)]
-    return [*base, "--permission-mode", modo if modo is not None else ajustes.permission_mode]
+    argv = [*base, "--permission-mode", modo if modo is not None else ajustes.permission_mode]
+    if contexto:
+        # Un solo --settings: el de los ganchos más la ventana de autocompactado (el modelo no se conoce acá).
+        argv = fusionar_settings(argv, contexto_claude(contexto.get("avisa"), contexto.get("compacta"))[1])
+    return argv
 
 
 VERSION_MINIMA_MCP = (2, 1, 304)

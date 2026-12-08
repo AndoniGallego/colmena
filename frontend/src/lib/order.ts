@@ -14,7 +14,8 @@ export interface WsFlags {
 /** Cuándo empezó cada workspace a necesitar al usuario (ms); solo ordena entre ellos. */
 export type AttentionSince = Map<string, number>
 
-const agentsOf = (ws: Workspace): Agent[] => ws.tabs.flatMap((t) => t.agents)
+/** Las filas de la tarjeta más sus ayudantes colgados: el estado de las hijas sube a la tarjeta de la madre. */
+const agentsOf = (ws: Workspace): Agent[] => [...ws.tabs.flatMap((t) => t.agents), ...(ws.ayudantes ?? [])]
 
 export function wsFlags(ws: Workspace): WsFlags {
   const ag = agentsOf(ws)

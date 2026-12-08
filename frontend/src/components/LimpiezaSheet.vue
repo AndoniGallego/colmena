@@ -6,6 +6,7 @@ import type { LimpiezaItem } from '../api/types'
 import { agrupar, bloqueoLabel, itemKey, razonIcon, razonLabel, DIAS_MAX, DIAS_MIN } from '../lib/limpieza'
 import { desktop } from '../lib/viewport'
 import { gsap, isSoft, useGsap } from '../motion'
+import { t } from '../i18n'
 import {
   accionLimpieza,
   cerrarHoja,
@@ -41,17 +42,17 @@ const nRevisadas = computed(() => revisadas.value.length)
 const itemsRevision = computed(() => lm.items.filter((i) => lm.previews[itemKey(i)]))
 const itemsFin = computed(() => lm.items.filter((i) => resultadoDe(i)))
 const titulo = computed(() =>
-  lm.paso === 'elegir' ? 'Limpiar sesiones' : lm.paso === 'revisar' ? 'Revisá antes de cerrar' : lm.paso === 'cerrando' ? 'Cerrando…' : 'Listo',
+  lm.paso === 'elegir' ? t('secciones.limpieza.titulo') : lm.paso === 'revisar' ? t('secciones.limpieza.revisa') : lm.paso === 'cerrando' ? t('secciones.limpieza.cerrando') : t('secciones.limpieza.listo'),
 )
 const resumenFin = computed(() => {
   const c = lm.cerrados
   const k = lm.salteados
-  const a = c === 1 ? 'Cerré 1' : `Cerré ${c}`
+  const a = t('secciones.limpieza.cerre', { n: c }, c)
   if (!k) return a
-  return `${a} · ${k === 1 ? '1 quedó abierta' : `${k} quedaron abiertas`}`
+  return `${a} · ${t('secciones.limpieza.quedaronAbiertas', { n: k }, k)}`
 })
 const nota = computed(() =>
-  lm.git === 'ok' ? 'Ramas mergeadas según lo último que bajaste de git' : lm.git === 'parcial' ? 'No pude mirar git en algunas carpetas: puede faltar alguna mergeada' : 'No pude mirar git: solo cuento la inactividad',
+  lm.git === 'ok' ? t('secciones.limpieza.gitOk') : lm.git === 'parcial' ? t('secciones.limpieza.gitParcial') : t('secciones.limpieza.gitNo'),
 )
 
 const sesionLinea = (i: LimpiezaItem) => i.sesiones.map((s) => s.titulo).filter(Boolean).join(' · ')
@@ -129,19 +130,19 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
           <header class="ls-head">
             <i class="sheet-grip grip" aria-hidden="true" />
             <div class="ls-top">
-              <button v-if="lm.paso === 'revisar'" ref="volverBtn" type="button" class="back" aria-label="Volver a elegir" @click="volverAElegir">
+              <button v-if="lm.paso === 'revisar'" ref="volverBtn" type="button" class="back" :aria-label="t('secciones.limpieza.volverElegir')" @click="volverAElegir">
                 <Icon name="back" :size="16" />
               </button>
               <span v-else class="mark"><Icon name="broom" :size="16" /></span>
               <h2 id="ls-title" class="title">{{ titulo }}</h2>
-              <button v-if="lm.paso !== 'cerrando'" type="button" class="x" aria-label="Cerrar" @click="cerrarHoja"><Icon name="close" :size="16" /></button>
+              <button v-if="lm.paso !== 'cerrando'" type="button" class="x" :aria-label="t('comun.cerrar')" @click="cerrarHoja"><Icon name="close" :size="16" /></button>
             </div>
             <div v-if="lm.paso === 'elegir'" class="dias stag">
-              <span class="dias-lbl">Quietas hace más de</span>
-              <div class="stepper" role="group" aria-label="Días de inactividad">
-                <button type="button" aria-label="Un día menos" :disabled="lm.dias <= DIAS_MIN" @click="setDias(lm.dias - 1)">−</button>
-                <output :class="{ calc: lm.recalculando, 'sk-sweep': lm.recalculando }">{{ lm.dias }} {{ lm.dias === 1 ? 'día' : 'días' }}</output>
-                <button type="button" aria-label="Un día más" :disabled="lm.dias >= DIAS_MAX" @click="setDias(lm.dias + 1)">+</button>
+              <span class="dias-lbl">{{ t('secciones.limpieza.quietasMas') }}</span>
+              <div class="stepper" role="group" :aria-label="t('secciones.limpieza.diasInactividad')">
+                <button type="button" :aria-label="t('secciones.limpieza.diaMenos')" :disabled="lm.dias <= DIAS_MIN" @click="setDias(lm.dias - 1)">−</button>
+                <output :class="{ calc: lm.recalculando, 'sk-sweep': lm.recalculando }">{{ t('secciones.limpieza.dias', { n: lm.dias }, lm.dias) }}</output>
+                <button type="button" :aria-label="t('secciones.limpieza.diaMas')" :disabled="lm.dias >= DIAS_MAX" @click="setDias(lm.dias + 1)">+</button>
               </div>
             </div>
           </header>
@@ -152,7 +153,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
             <template v-if="lm.paso === 'elegir'">
               <p v-if="lm.error" class="aviso stag" role="alert"><Icon name="warn" :size="14" /> <span>{{ lm.error }}</span></p>
               <div v-if="!lm.loaded && !lm.error" class="skel" aria-busy="true"><i class="sk-sweep" /><i class="sk-sweep" /><i class="sk-sweep" /></div>
-              <p v-else-if="lm.loaded && !lm.items.length" class="vacio stag">No hay sesiones quietas con ese criterio.</p>
+              <p v-else-if="lm.loaded && !lm.items.length" class="vacio stag">{{ t('secciones.limpieza.vacio') }}</p>
               <div v-else class="lista" :class="{ calc: lm.recalculando, 'sk-sweep': lm.recalculando }">
                 <section v-for="g in agrupado.grupos" :key="g.workspace" class="grupo stag">
                   <h3 class="g-name">{{ g.workspace }}</h3>
@@ -162,15 +163,15 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
                       class="check"
                       role="checkbox"
                       :aria-checked="!!lm.marcas[itemKey(i)]"
-                      :aria-label="`Marcar ${i.label}`"
+                      :aria-label="t('secciones.limpieza.marcar', { label: i.label })"
                       @click="toggleMarca(itemKey(i))"
                     >
                       <span class="box"><Icon name="check" :size="13" /></span>
                     </button>
                     <div class="f-main">
                       <div class="f-line">
-                        <b class="f-label">{{ i.tipo === 'workspace' ? `Todo el workspace ${i.label}` : i.label }}</b>
-                        <button v-if="i.sesiones.length" type="button" class="ver" :aria-expanded="!!verAbierto[itemKey(i)]" @click="toggleVer(i)">Ver</button>
+                        <b class="f-label">{{ i.tipo === 'workspace' ? t('secciones.limpieza.todoWorkspace', { label: i.label }) : i.label }}</b>
+                        <button v-if="i.sesiones.length" type="button" class="ver" :aria-expanded="!!verAbierto[itemKey(i)]" @click="toggleVer(i)">{{ t('secciones.limpieza.ver') }}</button>
                       </div>
                       <p v-if="sesionLinea(i)" class="f-ses">{{ sesionLinea(i) }}</p>
                       <p v-if="pendiente(i)" class="f-pend">{{ pendiente(i) }}</p>
@@ -179,13 +180,13 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
                       </div>
                       <div v-if="verAbierto[itemKey(i)]" class="ver-box">
                         <p v-for="s in i.sesiones" :key="s.session_id"><b>{{ s.titulo || s.session_id }}</b><template v-if="s.pendiente"> · {{ s.pendiente }}</template></p>
-                        <p class="ver-hint">Solo lectura: no se cierra nada desde acá.</p>
+                        <p class="ver-hint">{{ t('secciones.limpieza.soloLectura') }}</p>
                       </div>
                     </div>
                   </div>
                 </section>
                 <section v-if="agrupado.bloqueados.length" class="grupo bloq stag">
-                  <h3 class="g-name">No se pueden cerrar ahora</h3>
+                  <h3 class="g-name">{{ t('secciones.limpieza.noSePuede') }}</h3>
                   <div v-for="i in agrupado.bloqueados" :key="itemKey(i)" class="fila off">
                     <div class="f-main">
                       <b class="f-label">{{ i.label }}</b>
@@ -196,11 +197,11 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
                 <p class="nota stag">{{ nota }}</p>
               </div>
               <section v-if="copias.lista.length" class="grupo copias stag" aria-labelledby="ls-copias">
-                <h3 id="ls-copias" class="g-name">Copias aparte sin sesión</h3>
+                <h3 id="ls-copias" class="g-name">{{ t('secciones.limpieza.copias') }}</h3>
                 <div v-for="c in copias.lista" :key="c.ruta" class="copia-fila">
                   <div class="f-main">
                     <b class="f-label mono">{{ c.rama }}</b>
-                    <p class="f-ses">{{ c.origen_rama ? `Nació de ${c.origen_rama}${c.origen_nombre ? ` (${c.origen_nombre})` : ''}` : c.ruta }}</p>
+                    <p class="f-ses">{{ c.origen_rama ? `${t('secciones.limpieza.nacioDe', { rama: c.origen_rama })}${c.origen_nombre ? ` (${c.origen_nombre})` : ''}` : c.ruta }}</p>
                     <p v-if="!c.borrable" class="f-why"><Icon name="warn" :size="12" /> {{ c.motivo }}</p>
                     <p v-if="c.estado === 'error'" class="f-why" role="alert"><Icon name="warn" :size="12" /> {{ c.error }}</p>
                   </div>
@@ -209,13 +210,13 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
                     type="button"
                     class="btn ghost copia-borrar"
                     :disabled="c.estado === 'borrando'"
-                    :aria-label="c.borrable ? `Borrar la copia ${c.rama}` : `Olvidar la copia ${c.rama}: la carpeta ya no está`"
+                    :aria-label="c.borrable ? t('secciones.limpieza.borrarCopia', { rama: c.rama }) : t('secciones.limpieza.olvidarCopia', { rama: c.rama })"
                     @click="borrarCopiaHuerfana(c.ruta)"
                   >
-                    {{ c.estado === 'borrando' ? (c.borrable ? 'Borrando…' : 'Olvidando…') : c.borrable ? 'Borrar' : 'Olvidar' }}
+                    {{ c.estado === 'borrando' ? (c.borrable ? t('secciones.limpieza.borrando') : t('secciones.limpieza.olvidando')) : c.borrable ? t('secciones.limpieza.borrar') : t('secciones.limpieza.olvidar') }}
                   </button>
                 </div>
-                <p class="nota">Solo se borran las que no tienen cambios sin guardar y están mergeadas. La rama con commits se conserva. Si la carpeta ya no está, podés olvidarla de la lista.</p>
+                <p class="nota">{{ t('secciones.limpieza.copiasNota') }}</p>
               </section>
             </template>
 
@@ -224,10 +225,10 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
               <template v-else>
                 <section v-for="i in itemsRevision" :key="itemKey(i)" class="rev stag" :class="{ amber: !!lm.motivos[itemKey(i)] }">
                   <h3 class="g-name">{{ i.label }}</h3>
-                  <p v-if="lm.motivos[itemKey(i)]" class="motivo"><Icon name="warn" :size="12" /> {{ lm.motivos[itemKey(i)] }} · lo desmarqué</p>
+                  <p v-if="lm.motivos[itemKey(i)]" class="motivo"><Icon name="warn" :size="12" /> {{ lm.motivos[itemKey(i)] }} · {{ t('secciones.limpieza.loDesmarque') }}</p>
                   <ClosePaneList v-if="lm.previews[itemKey(i)].preview" :panes="lm.previews[itemKey(i)].preview!.panes" :bloqueantes="lm.previews[itemKey(i)].preview!.bloqueantes" />
                 </section>
-                <p class="nota stag">Las conversaciones de Claude quedan guardadas: se retoman con <code>claude --resume</code>. Lo que corre en las terminales se corta.</p>
+                <p class="nota stag">{{ t('secciones.limpieza.revisarNotaAntes') }} <code data-i18n-ignorar>claude --resume</code>{{ t('secciones.limpieza.revisarNotaDespues') }}</p>
               </template>
             </template>
 
@@ -242,27 +243,27 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
                 </div>
               </TransitionGroup>
               <GuardandoLote v-if="lm.paso === 'cerrando' && lm.lote" :lote="lm.lote" :ocupado="lm.accionando" @accion="accionLimpieza" />
-              <p v-else-if="lm.paso === 'cerrando'" class="nota">Pidiendo que guarden antes de cerrar…</p>
+              <p v-else-if="lm.paso === 'cerrando'" class="nota">{{ t('secciones.limpieza.pidiendoGuardar') }}</p>
               <p v-else class="resumen stag" role="status">{{ resumenFin }}</p>
             </template>
           </div>
 
           <footer class="ls-foot">
             <template v-if="lm.paso === 'elegir'">
-              <button ref="cancelBtn" type="button" class="btn ghost" @click="cerrarHoja">Cancelar</button>
-              <button type="button" class="btn primary" :disabled="!nMarcadas" @click="revisar">Revisar {{ nMarcadas || '' }}</button>
+              <button ref="cancelBtn" type="button" class="btn ghost" @click="cerrarHoja">{{ t('comun.cancelar') }}</button>
+              <button type="button" class="btn primary" :disabled="!nMarcadas" @click="revisar">{{ t('secciones.limpieza.revisar') }} {{ nMarcadas || '' }}</button>
             </template>
             <template v-else-if="lm.paso === 'revisar'">
-              <button type="button" class="btn ghost" @click="volverAElegir">Volver</button>
-              <HoldButton :disabled="lm.revisando || !nRevisadas" @confirm="confirmar(true)">Cerrar sin guardar</HoldButton>
-              <HoldButton :disabled="lm.revisando || !nRevisadas" @confirm="confirmar()">Cerrar {{ nRevisadas || '' }}</HoldButton>
+              <button type="button" class="btn ghost" @click="volverAElegir">{{ t('secciones.limpieza.volver') }}</button>
+              <HoldButton :disabled="lm.revisando || !nRevisadas" @confirm="confirmar(true)">{{ t('secciones.limpieza.cerrarSinGuardar') }}</HoldButton>
+              <HoldButton :disabled="lm.revisando || !nRevisadas" @confirm="confirmar()">{{ t('secciones.limpieza.cerrarN') }} {{ nRevisadas || '' }}</HoldButton>
             </template>
             <template v-else-if="lm.paso === 'cerrando'">
-              <span class="nota">No cierres esta ventana</span>
+              <span class="nota">{{ t('secciones.limpieza.noCierres') }}</span>
             </template>
             <template v-else>
-              <button v-if="fallidas.length" type="button" class="btn ghost" @click="reintentar(fallidas.map(itemKey))">Reintentar</button>
-              <button type="button" class="btn primary" @click="cerrarHoja">Listo</button>
+              <button v-if="fallidas.length" type="button" class="btn ghost" @click="reintentar(fallidas.map(itemKey))">{{ t('secciones.limpieza.reintentar') }}</button>
+              <button type="button" class="btn primary" @click="cerrarHoja">{{ t('secciones.limpieza.listo') }}</button>
             </template>
           </footer>
         </section>
@@ -275,7 +276,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
 .ls {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--z-hoja);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -358,7 +359,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   flex-wrap: wrap;
 }
 .dias-lbl {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-3);
 }
 .stepper {
@@ -385,7 +386,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
 .stepper output {
   min-width: 78px;
   text-align: center;
-  font-size: 14px;
+  font-size: var(--t-lg);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -469,9 +470,9 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.3s var(--spring);
 }
 .check[aria-checked='true'] .box {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill-line);
+  color: var(--accent-fill-ink);
   transform: scale(1.06);
 }
 .f-main {
@@ -489,7 +490,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
 .f-label {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   overflow-wrap: anywhere;
 }
 .ver {
@@ -591,7 +592,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   margin: 24px 0;
   text-align: center;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--t-lg);
 }
 .aviso,
 .motivo {
@@ -601,7 +602,7 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   margin: 0;
   padding: 9px 11px;
   border-radius: var(--r-md);
-  font-size: 13px;
+  font-size: var(--t-md);
   background: var(--danger-soft);
   color: var(--danger-ink);
 }
@@ -631,8 +632,8 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   margin-right: 8px;
 }
 .res.ok .res-ico {
-  background: var(--accent);
-  color: var(--bg);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
 }
 .res.ko {
   border-color: color-mix(in srgb, var(--danger) 55%, transparent);
@@ -673,9 +674,9 @@ const finVisibles = computed(() => itemsFin.value.filter((i) => !resultadoDe(i)!
   color: var(--text);
 }
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill-line);
+  color: var(--accent-fill-ink);
 }
 .btn.ghost {
   background: transparent;

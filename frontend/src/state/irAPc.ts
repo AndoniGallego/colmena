@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { ref } from 'vue'
 import { ApiError } from '../api/types'
 import { irAPc } from './app'
@@ -21,10 +22,10 @@ export async function irAPcSesion(sid: string): Promise<void> {
   if (irAPcAviso.value?.sid === sid) irAPcAviso.value = null
   try {
     await irAPc(sid)
-    avisar(sid, 'Abierta en la notebook', true)
+    avisar(sid, tr('compartido.irAPc.abierta'), true)
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return
-    avisar(sid, e instanceof ApiError && e.detail ? e.detail : 'No pude abrir la notebook', false)
+    avisar(sid, e instanceof ApiError && e.detail ? e.detail : tr('compartido.irAPc.error'), false)
   } finally {
     const { [sid]: _fin, ...resto } = irAPcEnviando.value
     irAPcEnviando.value = resto

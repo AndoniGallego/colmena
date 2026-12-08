@@ -179,7 +179,7 @@ describe('TerminalVivo textos', () => {
   it('muestra copy de sesión terminada en el template', async () => {
     const fs = await import('node:fs')
     const src = fs.readFileSync(new URL('./TerminalVivo.vue', import.meta.url).pathname, 'utf8')
-    expect(src).toContain('La sesión terminó')
+    expect(src).toContain("t('terminales.vivo.termino')")
     expect(src).toContain('term?.dispose()')
   })
 })

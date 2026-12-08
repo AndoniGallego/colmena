@@ -32,6 +32,7 @@ export function debeCancelarPestHoldPorMovimiento(
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Agent, Workspace } from '../api/types'
+import { t as tr } from '../i18n'
 import { boardState } from '../state/app'
 import {
   agentEsActivoParaOrden,
@@ -60,6 +61,8 @@ import type { Tab } from '../api/types'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
 import { ocultarNombreTab, tituloTarjeta } from '../lib/cardTitle'
 import { estadoDeGrupo } from '../lib/estadoVisual'
+import { claveMadre, type NodoHija } from '../lib/arbolHijas'
+import AyudantesLinea from './AyudantesLinea.vue'
 
 export interface ReorderUi {
   index: number
@@ -90,7 +93,12 @@ const props = defineProps<{
   saltoSesiones?: boolean
   /** El número recién elegido con el atajo: su pastilla hace un pulso miel. */
   saltoElegido?: { modo: 'sesiones' | 'tarjetas'; n: number; seq: number } | null
+  /** pane madre -> sus hijas colgadas (árbol del tablero). */
+  hijasDe?: ReadonlyMap<string, NodoHija[]>
+  /** Claves de las madres vivas, para podar las desplegadas que ya no están. */
+  vivas?: ReadonlySet<string>
 }>()
+const sinVivas: ReadonlySet<string> = new Set()
 const emit = defineEmits<{
   'reorder-key': [delta: -1 | 1]
   'reorder-move': [delta: -1 | 1]
@@ -105,7 +113,7 @@ const flags = computed(() => wsFlags(props.ws))
 const estado = computed(() => estadoDeGrupo(flags.value))
 const soloAgent = computed(() => props.ws.tabs.reduce((n, t) => n + t.agents.length, 0) === 1)
 const { run } = useGsap()
-const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : `Tab ${label || i + 1}`)
+const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : tr('tablero.card.tabN', { n: label || i + 1 }))
 const tituloAgente = (ag: Tab['agents'][number], tab: Tab, i: number) =>
   tituloTarjeta(ag.title, ag.doing, tab.label)
 const ocultarTab = (tab: Tab, i: number) => {
@@ -144,7 +152,7 @@ const wsView = computed(() => ({
 
 const pestCountLabel = computed(() => {
   const n = props.ws.tabs.length
-  return `${n} ${n === 1 ? 'pestaña' : 'pestañas'}`
+  return tr('tablero.board.pestanas', { n }, n)
 })
 
 let cuerpoTween: gsap.core.Tween | null = null
@@ -366,7 +374,7 @@ function onPestGripDown(tab: Tab, index: number, e: PointerEvent) {
   arm()
 }
 
-const wsName = computed(() => props.ws.label || `Workspace ${props.ws.number}`)
+const wsName = computed(() => props.ws.label || tr('tablero.card.workspaceN', { n: props.ws.number }))
 const menu = ref(false)
 const menuEl = ref<HTMLElement | null>(null)
 let hold: ReturnType<typeof setTimeout> | undefined
@@ -433,7 +441,7 @@ async function guardarRenombrar() {
   try {
     await renombrarTerminal(body)
   } catch (err) {
-    renombrarErr.value = err instanceof Error && err.message ? err.message : 'No pude cambiar el nombre'
+    renombrarErr.value = err instanceof Error && err.message ? err.message : tr('tablero.card.errorNombre')
   }
 }
 function onRenombrarKey(ev: KeyboardEvent) {
@@ -615,7 +623,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
           v-if="reorder"
           type="button"
           class="ws-grip hit"
-          aria-label="Mover tarjeta"
+          :aria-label="tr('tablero.card.moverTarjeta')"
           @keydown="onGripKey"
           @contextmenu.prevent
           @pointerdown.stop="onGripDown"
@@ -630,12 +638,12 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
           class="ws-fold hit"
           :class="{ 'fold-ico-on': plegada }"
           :aria-expanded="!plegada"
-          :aria-label="plegada ? 'Desplegar tarjeta' : 'Plegar tarjeta'"
+          :aria-label="plegada ? tr('tablero.card.desplegar') : tr('tablero.card.plegar')"
           @click="onFoldClick"
         >
           <Icon name="chevron" :size="16" class="fold-ico" />
         </button>
-        <i v-if="flags.unread" class="new-dot" title="Respuesta nueva" aria-label="Respuesta nueva" />
+        <i v-if="flags.unread" class="new-dot" :title="tr('tablero.card.respuestaNueva')" :aria-label="tr('tablero.card.respuestaNueva')" />
         <input
           v-if="editando?.tipo === 'grupo'"
           :ref="setInput"
@@ -643,13 +651,13 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
           class="rename-input ws-rename"
           type="text"
           :maxlength="NOMBRE_MAX"
-          aria-label="Nombre del grupo"
+          :aria-label="tr('tablero.card.nombreGrupo')"
           enterkeyhint="done"
           @keydown="onRenombrarKey"
           @blur="cancelarRenombrar"
         />
         <button v-else type="button" class="ws-title-btn label" :aria-expanded="!plegada" @click="togglePlegadaFromHead">
-          {{ wsView.label || `Workspace ${wsView.number}` }}
+          {{ wsView.label || tr('tablero.card.workspaceN', { n: wsView.number }) }}
         </button>
         <StatusPill v-if="estado" class="ws-pill" :status="estado" />
         <Transition name="tab-count-fade">
@@ -664,7 +672,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
             class="dots"
             :aria-expanded="menu"
             aria-haspopup="menu"
-            :aria-label="`Más acciones de ${wsName}`"
+            :aria-label="tr('tablero.card.masAcciones', { nombre: wsName })"
             @click="menu = !menu"
           >
             <Icon name="dots" :size="16" />
@@ -680,7 +688,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
                   :aria-disabled="reorder.canUp === false ? 'true' : undefined"
                   @click="onMenuReorder(-1)"
                 >
-                  <Icon name="arrow-up" :size="13" /> Subir
+                  <Icon name="arrow-up" :size="13" /> {{ tr('tablero.card.subir') }}
                 </button>
                 <button
                   type="button"
@@ -690,20 +698,20 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
                   :aria-disabled="reorder.canDown === false ? 'true' : undefined"
                   @click="onMenuReorder(1)"
                 >
-                  <Icon name="down" :size="13" /> Bajar
+                  <Icon name="down" :size="13" /> {{ tr('tablero.card.bajar') }}
                 </button>
                 <div class="pop-sep" role="separator" aria-hidden="true" />
               </template>
               <button v-if="puedeRenombrarGrupo" type="button" role="menuitem" class="item" @click="sumarPestana">
-                <Icon name="plus" :size="13" /> Sumar pestaña
+                <Icon name="plus" :size="13" /> {{ tr('tablero.card.sumarPestana') }}
               </button>
               <button v-if="puedeRenombrarGrupo" type="button" role="menuitem" class="item" @click="renombrarGrupo">
-                <Icon name="pen" :size="13" /> Renombrar grupo
+                <Icon name="pen" :size="13" /> {{ tr('tablero.card.renombrarGrupo') }}
               </button>
               <button v-if="puedeRenombrarGrupo && ws.tabs.length" type="button" role="menuitem" class="item" @click="renombrarPestanaActiva">
-                <Icon name="pen" :size="13" /> Renombrar pestaña
+                <Icon name="pen" :size="13" /> {{ tr('tablero.card.renombrarPestana') }}
               </button>
-              <button type="button" role="menuitem" class="item danger" @click="closeWorkspace"><Icon name="close" :size="13" /> Cerrar workspace</button>
+              <button type="button" role="menuitem" class="item danger" @click="closeWorkspace"><Icon name="close" :size="13" /> {{ tr('tablero.card.cerrarWorkspace') }}</button>
             </div>
           </Transition>
         </div>
@@ -737,7 +745,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
             class="rename-input tab-rename"
             type="text"
             :maxlength="NOMBRE_MAX"
-            aria-label="Nombre de la pestaña"
+            :aria-label="tr('tablero.card.nombrePestana')"
             enterkeyhint="done"
             @keydown="onRenombrarKey"
             @blur="cancelarRenombrar"
@@ -747,8 +755,8 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
             v-if="protectedTabClosable(ws, tab)"
             type="button"
             class="tab-close"
-            :aria-label="`Cerrar ${tabLabel(tab.label, i)}`"
-            title="Cerrar tab"
+            :aria-label="tr('tablero.card.cerrarNombre', { nombre: tabLabel(tab.label, i) })"
+            :title="tr('tablero.card.cerrarTab')"
             @click="closeTab(tab, i)"
           >
             <Icon name="close" :size="13" />
@@ -767,7 +775,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
             v-if="tab.agents.length > 1 && !pestanaEsActiva(ag)"
             type="button"
             class="pest-grip hit"
-            aria-label="Mover pestaña"
+            :aria-label="tr('tablero.card.moverPestana')"
             @keydown="onPestGripKey(tab, ai, $event)"
             @contextmenu.prevent
             @pointerdown.stop="onPestGripDown(tab, ai, $event)"
@@ -788,7 +796,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
           </Transition>
           <AgentRow
             :agent="ag"
-            :ws-label="wsView.label || `Workspace ${wsView.number}`"
+            :ws-label="wsView.label || tr('tablero.card.workspaceN', { n: wsView.number })"
             :now="now"
             :changed-from="transitions[ag.pane_id]"
             :hide-status="soloAgent"
@@ -797,9 +805,15 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
             :tab-label-raw="tab.label"
             :closable="!ws.pinned"
           />
+          <AyudantesLinea
+            v-if="hijasDe?.get(ag.pane_id)?.length"
+            :nodos="hijasDe.get(ag.pane_id)!"
+            :clave="claveMadre(ag)"
+            :vivas="vivas ?? sinVivas"
+          />
         </div>
         <TerminalGroup v-if="tab.terminales?.length" :terminals="tab.terminales" :collapsible="tab.agents.length > 0" />
-        <p v-else-if="!tab.agents.length" class="no-agent">Terminal sin agente</p>
+        <p v-else-if="!tab.agents.length" class="no-agent">{{ tr('tablero.card.sinAgente') }}</p>
       </section>
         </div>
       </Transition>
@@ -890,7 +904,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
 }
 .tab-count {
   flex: none;
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-3);
   white-space: nowrap;
 }
@@ -900,7 +914,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
 .fold-err {
   flex: 1 1 100%;
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--danger);
 }
 .ws.arming {
@@ -1034,7 +1048,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   height: 36px;
   padding: 0 10px;
   border-radius: var(--r-sm);
-  font-size: 13px;
+  font-size: var(--t-md);
   text-align: left;
   color: var(--text);
 }
@@ -1318,14 +1332,14 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   height: 8px;
   margin: 0 -2px 0 0;
   border-radius: var(--r-circulo);
-  background: var(--accent);
+  background: var(--accent-marca);
   box-shadow: var(--sombra-brillo-10);
 }
 .label {
   min-width: 0;
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: 17.5px;
+  font-size: 18px;
   line-height: 1.2;
   letter-spacing: -0.02em;
   overflow: hidden;

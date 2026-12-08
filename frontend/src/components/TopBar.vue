@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { boardState, jumpTo, revokeAllSessions } from '../state/app'
 import { lib, libVisible } from '../state/biblioteca'
 import { piezas } from '../piezas'
@@ -14,6 +15,7 @@ import { setTheme, theme } from '../lib/theme'
 import { openAjustes } from '../state/ajustes'
 import { openEntornos } from '../state/entornos'
 import { openKit } from '../state/kit'
+import { abrirNavegadorPc, navegadorPcDisponible } from '../lib/navegadorPcPuente'
 import { openTareas } from '../state/tareas'
 import { abrirPaleta } from '../state/buscador'
 import { etiquetaDe } from '../state/atajosEstado'
@@ -28,6 +30,7 @@ import { gsap, isSoft, useGsap } from '../motion'
 import { useTopBarMenu } from './useTopBarMenu'
 import { ACCIONES_BARRA as AB } from '../lib/accionesBarra'
 import { vCartel } from '../lib/vCartel'
+import { formatoConteo } from '../lib/formatoConteo'
 
 const seccionesPieza = piezas().flatMap((p) => (p.seccion ? [{ id: p.id, ...p.seccion }] : []))
 const piezaVisible = computed(() => seccionesPieza.some((s) => s.visible.value))
@@ -38,20 +41,24 @@ function apagarPiezas(salvo = '') {
 defineProps<{ compact?: boolean }>()
 
 const now = useNow()
+const navegadorPc = navegadorPcDisponible()
+function abrirNavegador(): void {
+  abrirNavegadorPc().catch((e) => console.warn('[navegador] no se pudo abrir', e))
+}
 const summary = computed(() => summarize(boardState.value.board))
 const chips = computed(() => {
   const s = summary.value
-  const all: { kind: AttentionKind; n: number; icon: 'warn' | 'ask' | 'chat' | 'pulse'; one: string; many: string }[] = [
-    { kind: 'blocked', n: s.blocked, icon: 'warn', one: 'bloqueado', many: 'bloqueados' },
-    { kind: 'asks', n: s.asks, icon: 'ask', one: 'te pregunta', many: 'te preguntan' },
-    { kind: 'unread', n: s.unread, icon: 'chat', one: 'respuesta nueva', many: 'respuestas nuevas' },
-    { kind: 'working', n: s.working, icon: 'pulse', one: 'trabajando', many: 'trabajando' },
+  const all: { kind: AttentionKind; n: number; icon: 'warn' | 'ask' | 'chat' | 'pulse' }[] = [
+    { kind: 'blocked', n: s.blocked, icon: 'warn' },
+    { kind: 'asks', n: s.asks, icon: 'ask' },
+    { kind: 'unread', n: s.unread, icon: 'chat' },
+    { kind: 'working', n: s.working, icon: 'pulse' },
   ]
-  return all.filter((c) => c.n > 0).map((c) => ({ ...c, label: c.n === 1 ? c.one : c.many }))
+  return all.filter((c) => c.n > 0).map((c) => ({ ...c, label: t(`tablero.chips.${c.kind}`, c.n) }))
 })
-const calmLabel = computed(() => (summary.value.total ? 'Todo en calma' : 'Sin sesiones'))
+const calmLabel = computed(() => (summary.value.total ? t('tablero.topbar.calma') : t('tablero.topbar.sinSesiones')))
 const conn = computed(() => boardState.value.connection)
-const connLabel = computed(() => ({ live: 'En vivo', connecting: 'Conectando', reconnecting: 'Reconectando' })[conn.value])
+const connLabel = computed(() => ({ live: t('tablero.conexion.live'), connecting: t('tablero.conexion.connecting'), reconnecting: t('tablero.conexion.reconnecting') })[conn.value])
 
 const { run } = useGsap()
 const bar = ref<HTMLElement | null>(null)
@@ -90,7 +97,7 @@ watch(
       const was = Number(before[c.kind] ?? 0)
       const el = chipEls.get(c.kind)
       if (!el || !was || c.n === was) continue
-      run(() => gsap.fromTo(el, { scale: c.n > was ? 1.16 : 0.9 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1, 0.45)', clearProps: 'scale' }))
+      run(() => gsap.fromTo(el, { scale: c.n > was ? 1.16 : 0.9 }, { scale: 1, duration: 0.5, ease: 'orq.spring', clearProps: 'scale' }))
       if (c.n > was && c.kind !== 'working') {
         // Pulso de color sobre el propio chip: no crea nodos, así no quedan círculos fantasma.
         const col = getComputedStyle(el).color
@@ -139,13 +146,13 @@ onBeforeUnmount(() => {
       <BrandLockup :size="26" :live="conn === 'live'" :working="summary.working > 0" :active="summary.working" :attention="summary.blocked + summary.asks > 0" />
     </div>
 
-    <nav v-if="!compact" class="sections" aria-label="Secciones">
-      <button class="sec" title="Tablero" :class="{ on: !libVisible && !piezaVisible && !mrsVisible && !notasVisible }" :aria-current="!libVisible && !piezaVisible && !mrsVisible && !notasVisible ? 'page' : undefined" @click="libVisible = mrsVisible = notasVisible = false; apagarPiezas()">
-        <NavMark name="board" :size="15" :active="!libVisible && !piezaVisible && !mrsVisible && !notasVisible" /> <span class="sec-lbl">Tablero</span>
+    <nav v-if="!compact" class="sections" :aria-label="t('tablero.secciones')">
+      <button class="sec" :title="t('tablero.nav.tablero')" :class="{ on: !libVisible && !piezaVisible && !mrsVisible && !notasVisible }" :aria-current="!libVisible && !piezaVisible && !mrsVisible && !notasVisible ? 'page' : undefined" @click="libVisible = mrsVisible = notasVisible = false; apagarPiezas()">
+        <NavMark name="board" :size="15" :active="!libVisible && !piezaVisible && !mrsVisible && !notasVisible" /> <span class="sec-lbl">{{ t('tablero.nav.tablero') }}</span>
       </button>
-      <button v-if="mrs.habilitado" class="sec" title="Merge requests" :class="{ on: mrsVisible }" :aria-current="mrsVisible ? 'page' : undefined" @click="libVisible = notasVisible = false; apagarPiezas(); mrsVisible = true">
-        <NavMark name="merge" :size="15" :active="mrsVisible" /> <span class="sec-lbl">MRs</span>
-        <i v-if="pendientesMrs && !mrsVisible" class="sec-dot" role="img" aria-label="Hay MRs que piden atención" />
+      <button v-if="mrs.habilitado" class="sec" :title="t('tablero.nav.mergeRequests')" :class="{ on: mrsVisible }" :aria-current="mrsVisible ? 'page' : undefined" @click="libVisible = notasVisible = false; apagarPiezas(); mrsVisible = true">
+        <NavMark name="merge" :size="15" :active="mrsVisible" /> <span class="sec-lbl">{{ t('tablero.nav.mrs') }}</span>
+        <i v-if="pendientesMrs && !mrsVisible" class="sec-dot" role="img" :aria-label="t('tablero.topbar.mrsAtencion')" />
       </button>
       <button
         v-for="sp in seccionesPieza"
@@ -160,23 +167,23 @@ onBeforeUnmount(() => {
       </button>
       <button
         class="sec"
-        title="Notas"
+        :title="t('tablero.nav.notas')"
         data-notas-destino
         :class="{ on: notasVisible }"
         :aria-current="notasVisible ? 'page' : undefined"
-        :aria-label="notasPendientes ? `Notas, ${notasPendientes} para hacer` : undefined"
+        :aria-label="notasPendientes ? t('tablero.nav.notasPendientes', { n: notasPendientes }) : undefined"
         @click="libVisible = mrsVisible = false; apagarPiezas(); notasVisible = true"
       >
-        <Icon name="hex" :size="15" /> <span class="sec-lbl">Notas</span>
+        <Icon name="nota" :size="15" /> <span class="sec-lbl">{{ t('tablero.nav.notas') }}</span>
         <b v-if="notasPendientes" class="sec-miel num">{{ notasPendientes }}</b>
       </button>
-      <button class="sec" title="Biblioteca" :class="{ on: libVisible }" :aria-current="libVisible ? 'page' : undefined" @click="mrsVisible = notasVisible = false; apagarPiezas(); libVisible = true">
-        <NavMark name="library" :size="15" :active="libVisible" /> <span class="sec-lbl">Biblioteca</span>
-        <i v-if="lib.newCount && !libVisible" class="sec-dot" role="img" aria-label="Hay novedades" />
+      <button class="sec" :title="t('tablero.nav.biblioteca')" :class="{ on: libVisible }" :aria-current="libVisible ? 'page' : undefined" @click="mrsVisible = notasVisible = false; apagarPiezas(); libVisible = true">
+        <NavMark name="library" :size="15" :active="libVisible" /> <span class="sec-lbl">{{ t('tablero.nav.biblioteca') }}</span>
+        <i v-if="lib.newCount && !libVisible" class="sec-dot" role="img" :aria-label="t('tablero.topbar.novedades')" />
       </button>
     </nav>
 
-    <div class="readout" role="group" aria-label="Resumen">
+    <div class="readout" role="group" :aria-label="t('tablero.topbar.resumen')">
       <TransitionGroup name="chipx">
         <button
           v-for="c in chips"
@@ -184,12 +191,12 @@ onBeforeUnmount(() => {
           :ref="chipRef(c.kind)"
           class="stat hit"
           :data-st="c.kind"
-          :title="`${c.n} ${c.label}: ir a la primera`"
-          :aria-label="`${c.n} ${c.label}: ir a la primera`"
+          :title="t('tablero.chips.ir', { n: c.n, label: c.label })"
+          :aria-label="t('tablero.chips.ir', { n: c.n, label: c.label })"
           @click="jumpTo(c.kind)"
         >
           <Icon :name="c.icon" :size="13" />
-          <b class="num"><RollingNumber :value="c.n" /></b>
+          <b class="num"><RollingNumber v-if="c.n < 1000" :value="c.n" /><template v-else>{{ formatoConteo(c.n) }}</template></b>
           <span class="lbl">{{ c.label }}</span>
         </button>
       </TransitionGroup>
@@ -203,15 +210,15 @@ onBeforeUnmount(() => {
         <span class="conn-lbl">{{ connLabel }}</span>
       </span>
       <span class="clock num">{{ clock(now) }}</span>
-      <button v-if="!compact" class="search" aria-label="Buscar" aria-keyshortcuts="Control+K Meta+K" @click="abrirPaleta">
+      <button v-if="!compact" class="search" :aria-label="t('tablero.topbar.buscar')" aria-keyshortcuts="Control+K Meta+K" @click="abrirPaleta">
         <Icon name="search" :size="14" />
-        <span>Buscar</span>
+        <span>{{ t('tablero.topbar.buscar') }}</span>
         <kbd>{{ etiquetaDe('buscador') }}</kbd>
       </button>
-      <button v-else class="icon-btn hit" aria-label="Buscar" @click="abrirPaleta"><Icon name="search" :size="16" /></button>
+      <button v-else class="icon-btn hit" :aria-label="t('tablero.topbar.buscar')" @click="abrirPaleta"><Icon name="search" :size="16" /></button>
       <AvisosBell />
       <div ref="menuEl" class="menu-wrap">
-        <button class="icon-btn hit" aria-label="Más opciones" aria-haspopup="menu" :aria-expanded="menuOpen" @click="toggleMenu">
+        <button class="icon-btn hit" :aria-label="t('tablero.topbar.masOpciones')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="toggleMenu">
           <Icon name="dots" :size="16" />
         </button>
         <Teleport to="body">
@@ -219,37 +226,41 @@ onBeforeUnmount(() => {
           <div v-if="menuOpen" ref="menuPop" class="menu" role="menu" :style="{ top: `${menuPos.top}px`, right: `${menuPos.right}px` }">
             <button v-if="!confirming" class="item" role="menuitem" @click="menuOpen = false; openAjustes()">
               <Icon name="grid" :size="14" />
-              <span class="item-txt">Ajustes<small>{{ AB.ajustes.desc }}</small></span>
+              <span class="item-txt">{{ t('tablero.menu.ajustes') }}<small>{{ AB.ajustes.desc }}</small></span>
             </button>
             <button v-if="!confirming" class="item" role="menuitem" @click="toggleTheme($event); menuOpen = false">
               <Icon :name="theme === 'dark' ? 'sun' : 'moon'" :size="14" />
-              <span class="item-txt">{{ theme === 'dark' ? 'Tema claro' : 'Tema oscuro' }}<small>{{ AB.tema.desc }}</small></span>
+              <span class="item-txt">{{ theme === 'dark' ? t('tablero.menu.temaClaro') : t('tablero.menu.temaOscuro') }}<small>{{ AB.tema.desc }}</small></span>
             </button>
             <button v-if="!confirming" class="item" role="menuitem" @click="menuOpen = false; openEntornos()">
               <Icon name="monitor" :size="14" />
-              <span class="item-txt">Entornos<small>{{ AB.entornos.desc }}</small></span>
+              <span class="item-txt">{{ t('tablero.menu.entornos') }}<small>{{ AB.entornos.desc }}</small></span>
             </button>
             <button v-if="!confirming" class="item" role="menuitem" @click="menuOpen = false; openKit()">
-              <Icon name="hex" :size="14" />
-              <span class="item-txt">Kit<small>{{ AB.kit.desc }}</small></span>
+              <Icon name="sparkle" :size="14" />
+              <span class="item-txt">{{ t('tablero.menu.kit') }}<small>{{ AB.kit.desc }}</small></span>
+            </button>
+            <button v-if="!confirming && navegadorPc" class="item" role="menuitem" @click="menuOpen = false; abrirNavegador()">
+              <Icon name="globe" :size="14" />
+              <span class="item-txt">{{ t('tablero.menu.navegador') }}<small>{{ AB.navegador.desc }}</small></span>
             </button>
             <button v-if="!confirming" class="item" role="menuitem" @click="menuOpen = false; openTareas()">
               <Icon name="clock" :size="14" />
-              <span class="item-txt">Tareas programadas<small>{{ AB.tareas.desc }}</small></span>
+              <span class="item-txt">{{ t('tablero.menu.tareas') }}<small>{{ AB.tareas.desc }}</small></span>
             </button>
             <button v-if="!confirming && desktop" class="item" role="menuitem" @click="menuOpen = false; abrirLimpiezaSesiones()">
               <Icon name="broom" :size="14" />
-              <span class="item-txt">Limpiar sesiones…<small>{{ AB.limpiar.desc }}</small></span>
+              <span class="item-txt">{{ t('tablero.menu.limpiar') }}<small>{{ AB.limpiar.desc }}</small></span>
             </button>
             <button v-if="!confirming" class="item" role="menuitem" @click="confirming = true">
               <Icon name="power" :size="14" />
-              <span class="item-txt">Salir de Colmena<small>{{ AB.salir.desc }}</small></span>
+              <span class="item-txt">{{ t('tablero.menu.salir') }}<small>{{ AB.salir.desc }}</small></span>
             </button>
             <div v-else class="confirm">
-              <p>Salís de Colmena en todos tus dispositivos, este incluido, y vas a tener que poner el PIN de nuevo. Las terminales y las sesiones de Claude no se tocan.</p>
+              <p>{{ t('tablero.menu.confirmar') }}</p>
               <div class="confirm-actions">
-                <button class="c-btn" :disabled="revoking" @click="confirming = false">Cancelar</button>
-                <button class="c-btn danger" :disabled="revoking" @click="revoke">{{ revoking ? 'Saliendo…' : 'Salir' }}</button>
+                <button class="c-btn" :disabled="revoking" @click="confirming = false">{{ t('comun.cancelar') }}</button>
+                <button class="c-btn danger" :disabled="revoking" @click="revoke">{{ revoking ? t('tablero.menu.saliendo') : t('tablero.menu.salirBoton') }}</button>
               </div>
             </div>
           </div>
@@ -348,7 +359,7 @@ onBeforeUnmount(() => {
   width: 6px;
   height: 6px;
   border-radius: var(--r-circulo);
-  background: var(--accent);
+  background: var(--accent-marca);
   box-shadow: var(--sombra-brillo-8);
 }
 .readout {
@@ -420,7 +431,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 .conn i {
@@ -515,7 +526,7 @@ onBeforeUnmount(() => {
   background: var(--surface-2);
   box-shadow: var(--shadow-pop);
   transform-origin: top right;
-  z-index: 500;
+  z-index: var(--z-top);
 }
 .item {
   display: flex;
@@ -524,7 +535,7 @@ onBeforeUnmount(() => {
   width: 100%;
   padding: 9px 10px;
   border-radius: var(--r-sm);
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-2);
   text-align: left;
   transition: background 0.2s, color 0.2s;
@@ -614,7 +625,9 @@ onBeforeUnmount(() => {
   margin-left: 0;
   padding-left: 10px;
   gap: 5px;
+  flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 .compact .lbl,
 .compact .conn-lbl,
@@ -637,6 +650,9 @@ onBeforeUnmount(() => {
   .compact .right .icon-btn,
   .compact .right :deep(.bell) { width: 28px; }
   .compact .conn { display: none; }
+}
+@media (max-width: 340px) {
+  .compact { padding-left: 8px; padding-right: 8px; gap: 4px; }
 }
 @media (pointer: coarse) {
   .stat { min-height: 44px; }

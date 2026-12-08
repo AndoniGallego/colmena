@@ -20,6 +20,11 @@ describe('toReunion', () => {
     expect(toReunion({ ...base, tema: 5 })!.tema).toBe('')
     expect(toReunion({ ...base, tema: 'x'.repeat(300) })!.tema).toBe('x'.repeat(200) + '…')
   })
+  it('lee la nota del respaldo; sin nota o con una que no es texto da vacío', () => {
+    expect(toReunion({ ...base, nota: 'Lo hizo Claude porque Codex falló' })!.nota).toBe('Lo hizo Claude porque Codex falló')
+    expect(toReunion(base)!.nota).toBe('')
+    expect(toReunion({ ...base, nota: 7 })!.nota).toBe('')
+  })
   it('devuelve null con lo que no es un objeto o con JSON roto', () => {
     for (const v of [null, undefined, 'x', 3, [], '{no es json']) expect(toReunion(v)).toBeNull()
   })

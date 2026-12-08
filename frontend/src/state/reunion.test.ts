@@ -348,7 +348,7 @@ describe('acciones descartar y anotar', () => {
     preparar()
     await m.descartar('l1')
     expect(m.reunion.value.lineas).toHaveLength(2)
-    expect(m.errorReunion.value).toBe('El Copiloto está buscando esa línea. Esperá que termine para descartarla.')
+    expect(m.errorReunion.value).toBe('El Zumbido está buscando esa línea. Esperá que termine para descartarla.')
   })
   it('anotar marca la línea con la nota que devuelve el back', async () => {
     const llamadas: unknown[] = []
@@ -438,10 +438,10 @@ describe('Mostrame: estado', () => {
       expect(m.puedeMostrar(listo({ estado: 'pausada' }), null, null).ok).toBe(true)
     })
     it('nudo apagado', () => {
-      expect(m.puedeMostrar(listo(), false, null)).toEqual({ ok: false, motivo: 'Prendé el nudo en la bandeja' })
+      expect(m.puedeMostrar(listo(), false, null)).toEqual({ ok: false, motivo: 'Prendé la Danza en la bandeja' })
     })
     it('ocupado', () => {
-      expect(m.puedeMostrar(listo({ ocupado: true }), true, null)).toEqual({ ok: false, motivo: 'El Copiloto está ocupado' })
+      expect(m.puedeMostrar(listo({ ocupado: true }), true, null)).toEqual({ ok: false, motivo: 'El Zumbido está ocupado' })
     })
     it('línea buscando o en cola', () => {
       for (const estado of ['buscando', 'en_cola'] as const) {
@@ -450,7 +450,7 @@ describe('Mostrame: estado', () => {
       }
     })
     it('copiloto abriendo', () => {
-      expect(m.puedeMostrar(activa({ copiloto: 'abriendo' }), true, null)).toEqual({ ok: false, motivo: 'El Copiloto todavía no está listo' })
+      expect(m.puedeMostrar(activa({ copiloto: 'abriendo' }), true, null)).toEqual({ ok: false, motivo: 'El Zumbido todavía no está listo' })
     })
     it('en espera', () => {
       expect(m.puedeMostrar(listo(), true, 'l3').ok).toBe(false)

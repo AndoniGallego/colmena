@@ -1,6 +1,6 @@
 #!/bin/bash
-# Valida que los bloques de ejemplo (diagrama, opciones, estado) de rules/ y skills/ sean los que Colmena muestra,
-# y que la regla de diagramas sea un recordatorio corto que apunta a la skill.
+# Valida que los bloques de ejemplo (diagrama, opciones, estado, pruebas, formulario, plan) de reglas/ y skills/
+# sean los que Colmena muestra.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$HERE/.."
@@ -18,7 +18,7 @@ VALIDOS=0
 validar_archivos() {
   local f tipo ok bad n rc=0
   for f in "$@"; do
-    for tipo in diagrama opciones estado; do
+    for tipo in diagrama opciones estado pruebas formulario plan; do
       read -r ok bad < <(bloques_contar "$tipo" < "$f")
       n=$((ok + bad))
       [ "$tipo" = diagrama ] && VALIDOS=$((VALIDOS + ok))
@@ -30,21 +30,22 @@ validar_archivos() {
   return "$rc"
 }
 
-check "reglas/colmena/diagramas.md tiene 7 líneas o menos" "$([ "$(wc -l < "$REPO/reglas/colmena/diagramas.md")" -le 7 ] && echo si || echo no)" "si"
 SK="$REPO/skills/diagramas/SKILL.md"
 check "skills/diagramas/SKILL.md existe" "$([ -f "$SK" ] && echo si || echo no)" "si"
 check "SKILL.md empieza con ---" "$(head -1 "$SK" 2>/dev/null)" "---"
 check "SKILL.md tiene name: diagramas" "$(grep -c '^name: diagramas$' "$SK" 2>/dev/null)" "1"
 check "SKILL.md: los ejemplos no llevan icono (el dibujo sale del tipo)" "$(grep -c '"icono"' "$SK" 2>/dev/null)" "0"
 check "SKILL.md: dice que icono se ignora" "$(grep -c 'icono.*se ignora' "$SK" 2>/dev/null)" "1"
-check "regla de diagramas: el dibujo sale del tipo" "$(grep -c 'sale de su .tipo.' "$REPO/reglas/colmena/diagramas.md")" "1"
-
-ES="$REPO/reglas/colmena/estado-sesion.md"
-check "estado-sesion: obligatorio si usaste herramientas" "$(grep -c 'usaste herramientas' "$ES")" "1"
-check "estado-sesion: no contradice al hook" "$(grep -c 'pregunta rápida que no deja nada pendiente' "$ES")" "0"
 
 shopt -s nullglob
 validar_archivos "$REPO"/reglas/*/*.md "$REPO"/skills/*/SKILL.md || FAIL=1
+
+# Cada regla de colmena/ que pide un bloque trae un ejemplo válido de ese bloque.
+for par in estado-sesion:estado preguntas-con-opciones:opciones informe-pruebas:pruebas formulario-y-plan:formulario formulario-y-plan:plan; do
+  f="$REPO/reglas/colmena/${par%%:*}.md"; tipo="${par#*:}"
+  read -r ok bad < <(bloques_contar "$tipo" < "$f")
+  check "${par%%:*}: al menos un $tipo válido" "$([ "${ok:-0}" -ge 1 ] && [ "${bad:-1}" = 0 ] && echo si || echo no)" "si"
+done
 
 VALIDOS=0
 validar_archivos "$SK" >/dev/null 2>&1

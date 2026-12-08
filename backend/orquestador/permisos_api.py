@@ -2,12 +2,13 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from .dialogos import RespuestaBody
 from .digest import SESSION_ID
 from .dominio import TraspasoError
 from .estado_sesiones import agentes_del_tablero
+from .ganchos.ajustes import desde_app_efectivo, origen_desde_app, permisos_espera
 from .permisos import PermisoError
 from .uso_claude import nombres_herdr
 
@@ -21,7 +22,31 @@ class DecidirBody(BaseModel):
     huella_regla: str | None = None
 
 
-def build_router(*, dialogos, hub, permisos) -> APIRouter:
+class AjustesPermisosBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    desde_app: StrictBool
+    pin: str | None = None
+
+
+def _respuesta_pin(exc: TraspasoError) -> JSONResponse:
+    # 401 desloguea al front: un PIN incorrecto acá no es una sesión vencida.
+    if exc.status == 401:
+        return JSONResponse({"detail": "PIN incorrecto"}, status_code=403)
+    headers = {"Retry-After": str(exc.extra["retry_after"])} if "retry_after" in exc.extra else None
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status, headers=headers)
+
+
+def _ajustes(state, cfg) -> dict:
+    valor = state.permisos_desde_app()
+    return {
+        "desde_app": desde_app_efectivo(cfg, valor),
+        "origen": origen_desde_app(valor),
+        "espera": permisos_espera(cfg),
+    }
+
+
+def build_router(*, dialogos, hub, permisos, state, cfg, emit_all) -> APIRouter:
     router = APIRouter()
 
     @router.get("/sessions/{session_id}/dialog")
@@ -36,6 +61,27 @@ def build_router(*, dialogos, hub, permisos) -> APIRouter:
     @router.get("/permisos")
     def permisos_listar():
         return {"pedidos": permisos.listar()}
+
+    @router.get("/permisos/ajustes")
+    def permisos_ajustes_get():
+        return _ajustes(state, cfg)
+
+    @router.put("/permisos/ajustes")
+    async def permisos_ajustes_put(request: Request):
+        try:
+            body = AjustesPermisosBody.model_validate(await request.json())
+        except (ValidationError, ValueError):
+            # Sin el detalle de pydantic: devolvería el cuerpo recibido, que puede traer el PIN.
+            raise HTTPException(status_code=422, detail="cuerpo inválido")
+        if body.desde_app:
+            try:
+                await dialogos.verificar_pin(body.pin, request.client.host if request.client else "?")
+            except TraspasoError as exc:
+                return _respuesta_pin(exc)
+        state.set_permisos_desde_app(body.desde_app)
+        ajustes = _ajustes(state, cfg)
+        emit_all("permisos_ajustes", ajustes)
+        return ajustes
 
     @router.get("/permisos/registro")
     def permisos_registro():

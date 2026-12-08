@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive } from 'vue'
 import * as api from '../api/cambiosApi'
 import type { ArchivoDiff, Cambios, Consulta } from '../api/cambiosApi'
@@ -71,7 +72,7 @@ export async function cargarCambios(sid: string, refrescar = false): Promise<voi
     alcanceForzado = alcance === 'todo' && data.alcance === 'sin_commitear'
     cambios.alcance = alcanceForzado ? data.alcance : alcance
   } catch (e) {
-    if (mine === seq) cambios.error = detalle(e, 'No pude leer los cambios')
+    if (mine === seq) cambios.error = detalle(e, tr('compartido.cambios.leer'))
   } finally {
     if (mine === seq) cambios.loading = false
   }
@@ -88,7 +89,7 @@ export async function cargarArchivo(path: string, forzar = false): Promise<void>
     const r = await fuente.archivo(sid, path, consulta())
     if (mine === seq) cambios.diffs[path] = { diff: r.diff, truncado: r.truncado, loading: false, error: '' }
   } catch (e) {
-    if (mine === seq) cambios.diffs[path] = { diff: '', truncado: false, loading: false, error: detalle(e, 'No pude leer el diff') }
+    if (mine === seq) cambios.diffs[path] = { diff: '', truncado: false, loading: false, error: detalle(e, tr('compartido.cambios.diff')) }
   } finally {
     // Respuesta vieja (la lista se recargó en el medio): sin esto el archivo queda cargando para siempre.
     if (mine !== seq && ultimoPedido[path] === pedido && cambios.diffs[path]?.loading) delete cambios.diffs[path]
@@ -109,7 +110,7 @@ export async function elegirBase(base: string | null): Promise<void> {
   try {
     await fuente.base(sid, base)
   } catch (e) {
-    cambios.error = detalle(e, 'No pude cambiar la base')
+    cambios.error = detalle(e, tr('compartido.cambios.base'))
     return
   }
   await cargarCambios(sid, true)

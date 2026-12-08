@@ -6,6 +6,7 @@ import { parseSegments } from '../lib/segments'
 vi.mock('../lib/markdown', () => ({ renderMarkdown: (t: string) => (t.includes('```') ? `<pre><code>${t}</code></pre>` : `<p>${t}</p>`) }))
 vi.mock('./DiagramaCard.vue', () => ({ default: { render: () => null } }))
 vi.mock('./PruebasCard.vue', () => ({ default: { render: () => null } }))
+vi.mock('./FormularioCard.vue', () => ({ default: { render: () => null } }))
 
 import SegmentsView from './SegmentsView.vue'
 

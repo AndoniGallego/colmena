@@ -110,12 +110,14 @@ export interface IconPalette {
   dim: string
   glow: string
 }
+/** Mismo valor que --accent-fill en base.css (un test lo ata); el ícono se genera en Node, sin CSS. */
+const ACCENT_FILL = '#c6f25e'
 export const ICON_PALETTE: IconPalette = {
   bg: ['#1b211d', '#101412', '#090b0a'],
   ink: '#e9e7df',
-  lit: '#c6f25e',
+  lit: ACCENT_FILL,
   dim: 'rgba(233,231,223,0.16)',
-  glow: '#c6f25e',
+  glow: ACCENT_FILL,
 }
 
 export interface IconOpts {

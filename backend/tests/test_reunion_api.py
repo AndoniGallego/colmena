@@ -197,7 +197,7 @@ def test_flujo_completo(rc, armado):
     assert charla.status_code == 200 and charla.headers["cache-control"] == "no-store"
     assert "reembolsos parciales" in charla.json()["charla"]
     assert rc.get("/api/reunion/estado").json() is None
-    assert ("cerrar", "w1:t1") in armado.enchufe.calls_of("cerrar")
+    assert ("cerrar", "w1") in armado.enchufe.calls_of("cerrar")
 
 
 def test_empezar_con_repo_fuera_de_la_lista_es_422(rc, tmp_path):
@@ -481,7 +481,7 @@ def test_memoria_endpoint_sin_configurar_es_503(rc, armado):
 
 
 def test_guardador_memoria_trabajo_valida_la_config(cfg):
-    from orquestador.app import guardador_memoria_trabajo
+    from orquestador.composicion import guardador_memoria_trabajo
     cfg.docker_bin = "/usr/bin/docker"
     cfg.guardian = {"memoria_contenedor": "engram", "memoria_trabajo": "trabajo"}
     assert callable(guardador_memoria_trabajo(cfg))

@@ -29,8 +29,8 @@ describe('TerminalPinSheet arrastrar para cerrar', () => {
     Object.defineProperty(panel, 'offsetHeight', { value: 400 })
     const grip = panel.querySelector('.sheet-grip') as Element
     ptr('pointerdown', grip, 0, 0)
-    ptr('pointermove', grip, 150, 300)
-    ptr('pointerup', grip, 150, 600)
+    ptr('pointermove', grip, 220, 300)
+    ptr('pointerup', grip, 220, 600)
     expect(w.emitted('close')).toHaveLength(1)
     w.unmount()
   })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { splitAttachments } from '../lib/attachments'
+import { esAvisoColmena, resumenAviso } from '../lib/avisoColmena'
 import { bashLocal } from '../lib/bashLocal'
 import { libIdsPorDiagrama } from '../lib/biblioteca'
 import { parseSegments } from '../lib/segments'
@@ -15,6 +16,7 @@ import AttachThumbs from './AttachThumbs.vue'
 import Icon from './Icon.vue'
 import LibChips from './LibChips.vue'
 import SegmentsView from './SegmentsView.vue'
+import { t } from '../i18n'
 
 const props = defineProps<{
   item: IndexedItem
@@ -30,7 +32,10 @@ const props = defineProps<{
 const emit = defineEmits<{ pick: [text: string]; other: []; seguir: [uuid: string, boton: HTMLElement | null] }>()
 
 const bash = computed(() => (props.item.kind === 'user' ? bashLocal(props.item.text) : null))
-const user = computed(() => (props.item.kind === 'user' && !bash.value ? splitAttachments(props.item.text) : null))
+const aviso = computed(() => (props.item.kind === 'user' && esAvisoColmena(props.item.text) ? { resumen: resumenAviso(props.item.text), texto: props.item.text } : null))
+const avisoAbierto = ref(false)
+const avisoId = `aviso-${props.item.idx}-${props.item.ts}`
+const user = computed(() => (props.item.kind === 'user' && !bash.value && !aviso.value ? splitAttachments(props.item.text) : null))
 const segments = computed(() => (props.item.kind === 'claude' ? parseSegments(props.item.text) : []))
 const diagramaLibIds = ref<(string | null)[]>([])
 const titulosDiagrama = computed(() => segments.value.flatMap((s) => (s.type === 'diagrama' ? [s.data.titulo] : [])))
@@ -47,8 +52,8 @@ watch(
   { immediate: true },
 )
 const when = computed(() => {
-  const t = Date.parse(props.item.ts)
-  return Number.isNaN(t) ? '' : clock(t)
+  const ms = Date.parse(props.item.ts)
+  return Number.isNaN(ms) ? '' : clock(ms)
 })
 
 const { run } = useGsap()
@@ -75,8 +80,8 @@ function textoAGuardar(): string {
   const sel = window.getSelection()
   const el = textoEl.value
   if (sel && el && !sel.isCollapsed && sel.rangeCount && el.contains(sel.anchorNode) && el.contains(sel.focusNode)) {
-    const t = sel.toString().trim()
-    if (t) return t
+    const sel2 = sel.toString().trim()
+    if (sel2) return sel2
   }
   return textoVisible.value
 }
@@ -91,14 +96,14 @@ async function guardarNota() {
   try {
     await crearNota({ tipo: 'apunte', texto, origen: { sid: props.sessionId, nombre: props.sessionNombre ?? '', ts: props.item.ts } })
   } catch {
-    errorNota.value = 'No pude guardar la nota. Probá de nuevo.'
+    errorNota.value = t('chat.msg.errorNota')
     errorTimer = setTimeout(() => (errorNota.value = ''), 4000)
     guardando.value = false
     return
   }
   guardando.value = false
   if (recortado) {
-    avisoNota.value = 'Guardé la nota recortada: era muy larga.'
+    avisoNota.value = t('chat.msg.notaRecortada')
     errorTimer = setTimeout(() => (avisoNota.value = ''), 4000)
   }
   const origen = textoEl.value
@@ -130,11 +135,11 @@ onMounted(() => {
   const delay = cascadeDelay(0.05, 8)
   run(() => {
     if (props.item.kind === 'user') {
-      gsap.from(q('.bubble'), { y: 18, scale: 0.9, opacity: 0, transformOrigin: '100% 100%', duration: 0.65, ease: 'back.out(1.8)', delay })
+      gsap.from(q('.bubble'), { y: 18, scale: 0.9, opacity: 0, transformOrigin: '100% 100%', duration: 0.6, ease: 'power3.out', delay })
     } else {
       gsap
         .timeline({ delay })
-        .from(q('.rail'), { scale: 0, opacity: 0, duration: 0.6, ease: 'elastic.out(1.2, 0.45)', transformOrigin: '7px 4px' })
+        .from(q('.rail'), { scale: 0, opacity: 0, duration: 0.6, ease: 'orq.spring', transformOrigin: '7px 4px' })
         .from(q('.content'), { y: 10, opacity: 0, duration: 0.55, ease: 'power3.out' }, 0.05)
     }
   })
@@ -149,11 +154,24 @@ onMounted(() => {
         <template v-else>
           <pre v-if="bash.texto" class="salida mono">{{ bash.texto }}</pre>
           <pre v-if="bash.error" class="error mono">{{ bash.error }}</pre>
-          <p v-if="!bash.texto && !bash.error" class="vacia">Sin salida</p>
+          <p v-if="!bash.texto && !bash.error" class="vacia">{{ t('chat.msg.sinSalida') }}</p>
         </template>
       </div>
       <span v-if="when && bash.tipo === 'salida'" class="when num">{{ when }}</span>
     </template>
+    <div v-else-if="aviso" class="aviso">
+      <button
+        class="aviso-linea"
+        type="button"
+        :aria-expanded="avisoAbierto"
+        :aria-controls="avisoId"
+        @click="avisoAbierto = !avisoAbierto"
+      >
+        <span class="aviso-texto">{{ aviso.resumen }}</span>
+        <span class="aviso-flecha" aria-hidden="true">{{ avisoAbierto ? '▴' : '▾' }}</span>
+      </button>
+      <p v-if="avisoAbierto" :id="avisoId" class="aviso-completo">{{ aviso.texto }}</p>
+    </div>
     <template v-else-if="user">
       <div ref="textoEl" class="bubble">
         <AttachThumbs v-if="user.ids.length || user.images" :ids="user.ids" :images="user.images" :solo="!user.text" />
@@ -161,26 +179,26 @@ onMounted(() => {
       </div>
       <div class="pie">
         <span v-if="when" class="when num">{{ when }}</span>
-        <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">NOTA</span>
+        <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">{{ t('chat.msg.nota') }}</span>
         <button
           v-if="puedeGuardar"
           class="guardar hit"
           type="button"
           data-guardar-nota
-          :aria-label="tieneNota ? 'Ya está en notas' : 'Guardar como nota'"
-          :title="tieneNota ? 'Ya está en notas' : 'Guardar como nota'"
+          :aria-label="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
+          :title="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
           :disabled="guardando || tieneNota"
           @click="guardarNota"
         >
-          <Icon name="hex" :size="13" />
+          <Icon name="nota" :size="13" />
         </button>
         <button
           v-if="puedeSeguir"
           class="guardar seguir hit"
           type="button"
           data-seguir-desde
-          aria-label="Seguir desde acá en una pestaña nueva"
-          title="Seguir desde acá"
+          :aria-label="t('chat.msg.seguirAria')"
+          :title="t('chat.msg.seguirTitulo')"
           :disabled="abriendoCopia"
           @click="pedirSeguir"
         >
@@ -210,26 +228,26 @@ onMounted(() => {
         <LibChips v-if="item.lib_ids?.length" :ids="item.lib_ids" library />
         <div class="pie">
           <span v-if="when" class="when num">{{ when }}</span>
-          <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">NOTA</span>
+          <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">{{ t('chat.msg.nota') }}</span>
           <button
           v-if="puedeGuardar"
           class="guardar hit"
           type="button"
           data-guardar-nota
-          :aria-label="tieneNota ? 'Ya está en notas' : 'Guardar como nota'"
-          :title="tieneNota ? 'Ya está en notas' : 'Guardar como nota'"
+          :aria-label="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
+          :title="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
           :disabled="guardando || tieneNota"
           @click="guardarNota"
         >
-            <Icon name="hex" :size="13" />
+            <Icon name="nota" :size="13" />
           </button>
           <button
             v-if="puedeSeguir"
             class="guardar seguir hit"
             type="button"
             data-seguir-desde
-            aria-label="Seguir desde acá en una pestaña nueva"
-            title="Seguir desde acá"
+            :aria-label="t('chat.msg.seguirAria')"
+            :title="t('chat.msg.seguirTitulo')"
             :disabled="abriendoCopia"
             @click="pedirSeguir"
           >
@@ -300,6 +318,74 @@ onMounted(() => {
   gap: 3px;
   margin: 20px 0 12px;
 }
+.msg[data-role='user']:has(> .aviso) {
+  align-items: stretch;
+  margin: 4px 0;
+}
+.aviso {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.aviso-linea {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-4);
+  font: inherit;
+  font-size: var(--t-sm, var(--t-xs));
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  transition: color 120ms ease-out, background-color 120ms ease-out;
+}
+.aviso-linea:active {
+  color: var(--text-2);
+}
+.aviso-linea:focus-visible {
+  outline: 2px solid var(--accent, var(--text-2));
+  outline-offset: 2px;
+}
+.aviso-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aviso-flecha {
+  flex: none;
+  font-size: 0.8em;
+}
+.aviso-completo {
+  margin: 2px 8px 6px;
+  padding: 8px 10px;
+  max-width: min(100%, 560px);
+  border-left: 2px solid var(--line-2);
+  color: var(--text-3);
+  font-size: var(--t-sm, var(--t-xs));
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .aviso-linea {
+    min-height: 44px;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .aviso-linea:hover {
+    color: var(--text-2);
+    background: var(--surface-2);
+  }
+}
 .bubble {
   max-width: min(78%, 560px);
   padding: 9px 14px;
@@ -307,7 +393,7 @@ onMounted(() => {
   background: var(--surface-2);
   border: 1px solid var(--line-2);
   overflow-wrap: anywhere;
-  font-size: 14.5px;
+  font-size: var(--t-lg);
   line-height: 1.5;
 }
 .text {
@@ -351,7 +437,7 @@ onMounted(() => {
 }
 .content {
   min-width: 0;
-  font-size: 14.5px;
+  font-size: var(--t-lg);
   line-height: 1.62;
   color: var(--text);
 }

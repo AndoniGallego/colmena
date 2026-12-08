@@ -1,4 +1,5 @@
 import type { AgentCtx, CtxCompact } from '../api/types'
+import { t } from '../i18n'
 import { fmtTokens } from './formato'
 import { ago } from './time'
 
@@ -11,11 +12,11 @@ export function compactText(c: Pick<CtxCompact, 'pre' | 'post'>): string {
 
 /** "179k de 1M tokens · compactada 2 veces, la última hace 3 h (229k → 23k)". */
 export function ctxLine(c: AgentCtx, now: number): string {
-  const base = `${fmtTokens(c.tokens)} de ${fmtTokens(c.window)} tokens`
+  const base = t('compartido.contexto.base', { tokens: fmtTokens(c.tokens), ventana: fmtTokens(c.window) })
   if (!c.compactaciones) return base
-  const veces = c.compactaciones === 1 ? 'compactada 1 vez' : `compactada ${c.compactaciones} veces`
+  const veces = t('compartido.contexto.veces', c.compactaciones)
   const last = c.ultima_compactacion
   const cuando = last ? ago(last.ts, now) : ''
   const tail = last ? ` (${compactText(last)})` : ''
-  return `${base} · ${veces}${cuando ? `, la última ${cuando}` : ''}${tail}`
+  return `${base} · ${veces}${cuando ? t('compartido.contexto.ultima', { cuando }) : ''}${tail}`
 }

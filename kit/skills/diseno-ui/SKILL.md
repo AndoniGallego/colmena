@@ -19,6 +19,9 @@ Esta skill es un enrutador: las reglas de fondo están en `fuentes/` (copias fij
 | Control antes de cerrar (SIEMPRE antes de dar por terminada una pantalla) | `control-anti-slop.md` |
 | Microinteracciones: copiar, presionar, error, éxito, progreso, contador | `momentos.md` |
 | Animación que se traba, qué propiedad animar, `will-change`, CSS vs JS | `fuentes/emilkowalski-animation-performance/animation-performance.md` |
+| "En la compu anda, en el celu se siente a página web": hover pegado, destello al tocar, zoom en inputs, notch, barra de estado, pull to refresh | `fuentes/emilkowalski-mobile-native/mobile-native.md` (tabla de síntomas, base mínima y "Never Ship"); lo esencial ya está en "iPhone y táctil" abajo |
+| Que un gesto o transición se sienta físico: resortes, heredar la velocidad del dedo, proyectar a dónde va, poder agarrarlo a mitad de camino, materiales y profundidad | `fuentes/emilkowalski-apple-design/apple-design.md` (complementa a `gestures.md`, que manda en lo práctico) |
+| Probar una pantalla con datos extremos (nombres largos, vacíos, emoji, 1.000 filas) | la skill `romper-ui` |
 
 ## Precedencia
 
@@ -63,17 +66,25 @@ Las fuentes están escritas para React/Next/Tailwind/Motion. Equivalentes:
 | Comandos con `impeccable detect`, `{{scripts_path}}`, `PRODUCT.md` | no hay CLI acá: mirar el CSS y la pantalla a mano con el catálogo de `antipatterns.json` | impeccable |
 | Scripts, `assets/`, `library/` y plantillas `.html` que nombra Taste | no están copiados (tampoco su texto principal ni varias referencias; para eso `taste-resumen.md`): tomar solo las reglas de texto y aplicarlas en el CSS del proyecto; sus escenas y efectos de shader solo si el usuario los pide | taste-skill |
 | Tailwind, Next/React o fuentes webfont de las guías de Taste | tokens y CSS del proyecto; `<Transition>` en vez de Motion | taste-skill |
+| `export const viewport` / `themeColor` de Next | las `<meta>` directo en `index.html` | mobile-native |
+| `useIsTouchDevice()` o detectar el navegador | media queries `(hover: hover)` / `(pointer: fine)` | mobile-native |
+| Resortes de Motion (`animate(x, { type: 'spring', velocity })`) | `gsap` con la velocidad medida al soltar, o transición CSS que arranca del valor actual (`getComputedStyle`); nunca `@keyframes` en algo que el dedo puede agarrar | apple-design, gestures |
+| Saludo fijo ("I'm ready to...") del comienzo de cada skill de Emil | ignorarlo | todas las de Emil |
 
 Lo que sigue igual en cualquier framework: `aria-label`, `alt`, `aria-live`, `prefers-reduced-motion`, solo animar `transform`/`opacity`, `Intl.*`, `touch-action`, `overscroll-behavior`.
 
 ## iPhone y táctil
 
-Las fuentes cubren poco esto. Revisar siempre:
+Lo esencial, resumido (el detalle y el porqué de cada uno están en `fuentes/emilkowalski-mobile-native/mobile-native.md`). Revisar siempre:
 
 - **Zona segura**: en `index.html`, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`. En barras fijas: `padding-bottom: max(12px, env(safe-area-inset-bottom))`; lo mismo con `-top`, `-left` y `-right` en pantalla completa o PWA.
 - **Alto de pantalla**: `100dvh` (o `svh` si no debe cambiar con la barra de Safari), nunca `100vh` para pantallas completas.
 - **Hover**: solo dentro de `@media (hover: hover) and (pointer: fine) { ... }`. En táctil el hover se queda pegado tras tocar.
 - **Toque**: `touch-action: manipulation` en controles (saca el retraso de doble toque); `-webkit-tap-highlight-color: transparent` solo si hay estado `:active` propio.
+- **Respuesta al apoyar el dedo**: el botón cambia en `:active` (o `pointerdown` si hace falta JS), no en `click`, que llega cuando el dedo se levanta y se siente lento. 100 a 160 ms, `ease-out`.
+- **Mantener apretado**: `user-select: none` en botones y controles para que no se seleccione su texto; nunca en `body` ni en texto que se lee.
+- **Pull to refresh y rebote**: en una app con scroll propio, `overscroll-behavior: none` en `html, body` (sacarlo si es una página de lectura donde recargar tirando sirve). Nunca `touchmove` + `preventDefault()` para esto.
+- **Barra de estado**: una `<meta name="theme-color">` por esquema (`media="(prefers-color-scheme: light)"` y `dark`) con el color de arriba de la página, no el de marca; si el tema cambia por clase, actualizarla desde JS. `-webkit-text-size-adjust: 100%` en `html` evita que el texto se agrande en horizontal.
 - **Inputs**: `font-size: 16px` o más, o Safari hace zoom al enfocar. Usar `type`/`inputmode` correctos.
 - **Zoom**: no poner `maximum-scale` ni `user-scalable=no` en el viewport.
 - **Zonas táctiles**: >= 44x44 px (si el elemento es chico, ampliar con `::before` sin mover el layout). Que dos zonas no se pisen.
@@ -81,6 +92,7 @@ Las fuentes cubren poco esto. Revisar siempre:
 - **Gestos**: `touch-action: pan-x` / `pan-y` según el eje del arrastre; todo gesto tiene alternativa por toque/click y teclado.
 - **Teclado virtual**: puede tapar inputs abajo. Escuchar `window.visualViewport` (`resize`/`scroll`) y subir el contenedor con `visualViewport.height`, o hacer `scrollIntoView({ block: 'center' })` al enfocar.
 - Probar a 390 px de ancho y en escritorio, con orientación vertical y horizontal si la pantalla lo permite.
+- **Celular de verdad**: el modo dispositivo del navegador no reproduce hover pegado, retraso al tocar, rebote, notch ni teclado. Si no se probó en un celular, decir qué quedó verificado solo en el código.
 
 ## Cierre
 

@@ -1,5 +1,7 @@
 import type { Aviso, AvisoKindBase, FiltroAvisos } from '../api/types'
+import { idioma, localeIntl, t } from '../i18n'
 import { diaLargo, hoyLocal, shiftFecha, ymd } from './fechas'
+import { textosVivos } from './textosVivos'
 
 export type IconoAviso = 'ask' | 'warn' | 'check' | 'terminal' | 'clock' | 'bell' | 'link' | 'merge' | 'moon' | 'calendar' | 'board' | 'library' | 'chat' | 'grid' | 'sun' | 'sparkle' | 'pulse' | 'doc' | 'diagrama' | 'image' | 'film'
 
@@ -19,21 +21,7 @@ export const AVISO_ICON: Record<AvisoKindBase, IconoAviso> = {
   trabada: 'warn',
 }
 
-export const AVISO_TIPO: Record<AvisoKindBase, string> = {
-  asks: 'Pregunta',
-  blocked: 'Aprobación',
-  done: 'Terminó',
-  terminal: 'Terminal',
-  encadenar: 'Encadenado',
-  vigia: 'Vi esto',
-  progreso: 'Avance',
-  mr: 'MR',
-  entorno: 'Entornos',
-  cierre: 'Cierre del día',
-  test: 'Prueba',
-  pestana: 'Pestaña',
-  trabada: 'Trabada',
-}
+export const AVISO_TIPO: Record<AvisoKindBase, string> = textosVivos(Object.keys(AVISO_ICON) as AvisoKindBase[], (k) => t(`compartido.avisos.tipo.${k}`))
 
 /** Lo que una pieza aporta para mostrar sus avisos. */
 export interface AvisoDePieza {
@@ -55,9 +43,11 @@ export function etiquetaAviso(kind: string, piezas: AvisoDePieza[] = []): string
 export const diaDeAviso = (ts: number) => ymd(new Date(ts * 1000))
 
 export function etiquetaDia(fecha: string, hoy = hoyLocal()): string {
-  if (fecha === hoy) return 'Hoy'
-  if (fecha === shiftFecha(hoy, -1)) return 'Ayer'
-  return diaLargo(fecha)
+  if (fecha === hoy) return t('compartido.avisos.hoy')
+  if (fecha === shiftFecha(hoy, -1)) return t('compartido.avisos.ayer')
+  if (idioma.value === 'es') return diaLargo(fecha)
+  const [y, m, d] = fecha.split('-').map(Number)
+  return new Intl.DateTimeFormat(localeIntl(), { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(y, m - 1, d, 12))
 }
 
 export function horaDeAviso(ts: number): string {

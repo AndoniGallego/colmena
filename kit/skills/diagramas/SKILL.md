@@ -1,6 +1,6 @@
 ---
 name: diagramas
-description: Formato del bloque ```diagrama que la app Colmena dibuja (estructura, secuencia, proceso). Usar cuando Ando pide explicar una arquitectura, cómo se comunican las cosas, un proceso o un plan.
+description: Formato de los bloques ```diagrama (estructura, secuencia, proceso), ```kanban, ```timeline y ```grafico que la app Colmena dibuja. Usar cuando Ando pide explicar una arquitectura, cómo se comunican las cosas, un proceso o un plan, o ver el estado de una tanda, una línea de tiempo o unos números.
 ---
 
 Ando maneja las sesiones desde la app Orquestador (celular y PC). Cuando pide que le expliques algo (una arquitectura, cómo se comunican las cosas, un proceso, un plan), respondé con un texto breve y un bloque `diagrama`: la app lo dibuja entero, al tocar un nodo muestra su detalle y se puede ampliar a pantalla completa con zoom.
@@ -87,3 +87,41 @@ El diagrama tiene que entenderlo alguien que no sabe nada técnico.
 - `proceso`: pasos con `id`; `duracion` y `decision` (`si`/`no` apuntan a ids de pasos) son opcionales.
 - Límites de `secuencia` y `proceso`: hasta 60 pasos; `texto` 120 caracteres, `detalle` 400, `datos` 160, `titulo` 100, `resumen` 300, hasta 6 `notas`.
 - Todo es texto plano. El JSON tiene que ser válido (si no, la app lo muestra como código). Un bloque por diagrama; si hay varios en el mensaje, se muestran todos en orden.
+
+## Tablero, línea de tiempo y gráfico
+
+Además del diagrama, la app dibuja tres bloques más. Elegí el que responde la pregunta de Ando:
+
+- `kanban`: en qué estado está cada cosa de una tanda (hecho, en curso, falta). Columnas con tarjetas; en el celu las columnas se deslizan de costado.
+- `timeline`: qué pasó y qué viene, en orden (un lanzamiento, una historia de cambios, un plan con fechas). Cada hito tiene `estado`: `hecho`, `en_curso` o `pendiente` (el default).
+- `grafico`: comparar pocos números (`barras`), ver cómo cambian en el tiempo (`lineas`) o cómo se reparte un total (`torta`). Solo con números que mediste o leíste, nunca inventados.
+
+```kanban
+{"titulo": "Avisos al celu", "columnas": [
+ {"nombre": "Hecho", "tarjetas": [{"texto": "Aviso cuando termina una sesión", "detalle": "Probado en el iPhone"}]},
+ {"nombre": "En curso", "tarjetas": [{"texto": "Silenciar de noche"}]},
+ {"nombre": "Falta", "tarjetas": []}]}
+```
+
+```timeline
+{"titulo": "Versión nueva de la app", "hitos": [
+ {"fecha": "2 dic", "texto": "Diseño aprobado", "estado": "hecho"},
+ {"fecha": "4 dic", "texto": "Prueba en el celu", "estado": "en_curso", "detalle": "iPhone y Android"},
+ {"fecha": "9 dic", "texto": "Publicar"}]}
+```
+
+```grafico
+{"tipo": "barras", "titulo": "Tiempo de carga del chat", "unidad": "ms", "etiquetas": ["lun", "mar", "mié"],
+ "series": [{"nombre": "Antes", "valores": [420, 380, 510]}, {"nombre": "Después", "valores": [210, 190, 260]}]}
+```
+
+```grafico
+{"tipo": "torta", "titulo": "Dónde se fue el tiempo", "unidad": "h", "etiquetas": ["Pantallas", "Servidor", "Pruebas"],
+ "series": [{"valores": [6, 3, 2]}]}
+```
+
+Formato (si algo no cumple, la app lo muestra como código; los textos largos se recortan):
+
+- `kanban`: `columnas` (1 a 6) con `nombre` (hasta 40) y `tarjetas` (0 a 20) con `texto` (hasta 120) y `detalle` opcional (hasta 200). `titulo` opcional (hasta 100).
+- `timeline`: `hitos` (1 a 20) en orden, con `texto` (hasta 120); opcionales `fecha` (texto libre, hasta 40: "2 dic", "v1.3", "ayer"), `estado` y `detalle` (hasta 200). `titulo` opcional (hasta 100).
+- `grafico`: `tipo` (`barras`, `lineas` o `torta`), `titulo` (obligatorio, hasta 100), `unidad` opcional (hasta 12), `etiquetas` (hasta 12, cada una hasta 30; `lineas` necesita 2 o más; `torta`, hasta 6) y `series` (1 a 4; `torta`, una sola) con `nombre` opcional (hasta 40) y `valores`: un número de 0 a 1.000.000.000.000.000 (1e15) por etiqueta. Ponele `nombre` a cada serie cuando hay más de una.

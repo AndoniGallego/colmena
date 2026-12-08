@@ -119,3 +119,9 @@ def test_el_guardian_pasa_config_y_version_al_lanzar(tmp_path):
 
 def test_el_guardian_sin_mcp_lanza_igual_que_antes(tmp_path):
     assert "--mcp-config" not in _guardian_con_sesion(tmp_path)
+
+
+@pytest.mark.parametrize("modo", ["auto", "dontAsk", "bypassPermissions"])
+def test_con_mcp_igual_rechaza_modos_que_relajan(modo):
+    with pytest.raises(ValueError):
+        _argv(modo=modo, mcp_config=CFG, claude_version=(2, 1, 304))

@@ -158,3 +158,21 @@ def test_flush_without_changes_does_not_write(tmp_path):
     with patch("orquestador.state.private_write", side_effect=lambda p, t: calls.append(t)):
         store.flush()
     assert calls == []
+
+
+def test_permisos_desde_app_sin_clave_es_none(tmp_path):
+    assert StateStore(tmp_path).permisos_desde_app() is None
+
+
+@pytest.mark.parametrize("valor", [True, False])
+def test_permisos_desde_app_sobrevive_recarga(tmp_path, valor):
+    s = StateStore(tmp_path)
+    s.set_permisos_desde_app(valor)
+    s.flush()
+    assert StateStore(tmp_path).permisos_desde_app() is valor
+
+
+@pytest.mark.parametrize("crudo", ["true", 1, None, {}])
+def test_permisos_desde_app_no_bool_es_none(tmp_path, crudo):
+    (tmp_path / "state.json").write_text(json.dumps({"permisos_desde_app": crudo}), encoding="utf-8")
+    assert StateStore(tmp_path).permisos_desde_app() is None

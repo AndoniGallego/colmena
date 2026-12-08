@@ -50,7 +50,7 @@ impl Actualizador {
 }
 
 pub fn crear_item(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
-    let inicial = EstadoItem::Inicial;
+    let inicial = app.state::<Actualizador>().actual();
     let item = MenuItem::with_id(app, ID_ITEM, texto_item(&inicial), item_habilitado(&inicial), None::<&str>)?;
     *app.state::<Actualizador>().item.lock().unwrap() = Some(item.clone());
     Ok(item)

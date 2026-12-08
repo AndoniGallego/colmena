@@ -3,14 +3,17 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { desktop } from '../lib/viewport'
+import { t } from '../i18n'
 import { CLAVES, guardarTexto, leerTexto } from '../lib/storage'
 import {
   ConexionVivo,
+  MSG_NO_CONECTE,
   MSG_SESION_VENCIDA,
   textoEstado,
   type EstadoVivo,
   type FotoVivo,
 } from '../lib/vivo'
+import { crearSocketVivo } from '../lib/socketVivo'
 import { formatClock } from '../lib/formato'
 import { gsap, isSoft, useGsap } from '../motion'
 import {
@@ -282,12 +285,12 @@ function montarConexion(paneId: string): void {
     paneId,
     loc: location,
     deps: {
-      crearSocket: (url) => new WebSocket(url) as unknown as import('../lib/vivo').WebSocketLike,
+      crearSocket: crearSocketVivo,
       setTimeout: (fn, ms) => window.setTimeout(fn, ms),
       clearTimeout: (id) => window.clearTimeout(id),
     },
     onFoto: aplicarFoto,
-    onSalida: (t) => term?.write(t),
+    onSalida: (txt) => term?.write(txt),
     onEstado: (e, msg, extra) => {
       estado.value = e
       mensaje.value = msg
@@ -360,7 +363,7 @@ const relojVentana = computed(() => formatClock(countdown.value))
 watch(countdown, (n) => {
   if (escribiendo.value && n <= 0) {
     desactivarEscritura()
-    avisoEscritura.value = 'Se cerró la ventana de escritura'
+    avisoEscritura.value = t('terminales.vivo.ventanaCerrada')
     forgetVentana()
   }
 })
@@ -381,11 +384,14 @@ const bandaReconectando = computed(() => estado.value === 'reconectando')
 
 const textoOverlay = computed(() => {
   if (estado.value === 'terminada') {
-    return codigoTermino.value != null ? `La sesión terminó (${codigoTermino.value})` : 'La sesión terminó'
+    return codigoTermino.value != null ? t('terminales.vivo.terminoCodigo', { codigo: codigoTermino.value }) : t('terminales.vivo.termino')
   }
-  if (estado.value === 'cerrada') return 'La sesión se cerró'
-  if (estado.value === 'caido') return 'Las terminales propias no responden. Reintento solo…'
-  if (estado.value === 'error') return mensaje.value ?? MSG_SESION_VENCIDA
+  if (estado.value === 'cerrada') return t('terminales.vivo.sesionCerrada')
+  if (estado.value === 'caido') return t('terminales.vivo.caido')
+  if (estado.value === 'error') {
+    if (mensaje.value === undefined || mensaje.value === MSG_SESION_VENCIDA) return t('terminales.vivo.sesionVencida')
+    return mensaje.value === MSG_NO_CONECTE ? t('terminales.vivo.noConecte') : mensaje.value
+  }
   return ''
 })
 
@@ -438,13 +444,13 @@ onBeforeUnmount(() => {
 <template>
   <Transition name="ov">
     <div v-if="abierto" class="ov" :class="{ desktop }" @click.self="cerrar">
-      <div ref="root" class="card" :class="{ escribiendo }" role="dialog" aria-modal="true" :aria-label="`Terminal en vivo: ${titulo}`" @keydown="trapKeydown">
+      <div ref="root" class="card" :class="{ escribiendo }" role="dialog" aria-modal="true" :aria-label="t('terminales.vivo.aria', { titulo })" @keydown="trapKeydown">
         <header class="vhead">
-          <button ref="closeBtn" type="button" class="x hit" aria-label="Cerrar" @click="cerrar"><Icon name="close" :size="16" /></button>
+          <button ref="closeBtn" type="button" class="x hit" :aria-label="t('terminales.vivo.cerrar')" @click="cerrar"><Icon name="close" :size="16" /></button>
           <h1 class="tit" :title="titulo">{{ titulo }}</h1>
           <span class="chip" :class="chipClase" role="status"><i class="dot" aria-hidden="true" />{{ rotuloChip }}</span>
-          <span v-if="escribiendo" class="write-tag mono">Escribiendo · {{ relojVentana }}</span>
-          <span v-else class="ro-tag">solo lectura</span>
+          <span v-if="escribiendo" class="write-tag mono">{{ t('terminales.vivo.escribiendo', { reloj: relojVentana }) }}</span>
+          <span v-else class="ro-tag">{{ t('terminales.vivo.soloLectura') }}</span>
           <button
             v-if="escrituraRemota"
             type="button"
@@ -452,11 +458,11 @@ onBeforeUnmount(() => {
             :aria-pressed="escribiendo"
             @click="toggleTeclado"
           >
-            <Icon name="keyboard" :size="14" /><span>Teclado</span>
+            <Icon name="keyboard" :size="14" /><span>{{ t('terminales.vivo.teclado') }}</span>
           </button>
-          <div class="zoom" role="group" aria-label="Tamaño de letra">
-            <button type="button" class="zbtn" aria-label="Achicar letra" @click="cambiarLetra(-1)"><Icon name="minus" :size="14" /></button>
-            <button type="button" class="zbtn" aria-label="Agrandar letra" @click="cambiarLetra(1)"><Icon name="plus" :size="14" /></button>
+          <div class="zoom" role="group" :aria-label="t('terminales.vivo.tamanoLetra')">
+            <button type="button" class="zbtn" :aria-label="t('terminales.vivo.achicar')" @click="cambiarLetra(-1)"><Icon name="minus" :size="14" /></button>
+            <button type="button" class="zbtn" :aria-label="t('terminales.vivo.agrandar')" @click="cambiarLetra(1)"><Icon name="plus" :size="14" /></button>
           </div>
           <button
             type="button"
@@ -464,11 +470,11 @@ onBeforeUnmount(() => {
             :aria-pressed="ajustarAncho"
             @click="toggleAjuste"
           >
-            <Icon :name="ajustarAncho ? 'shrink' : 'expand'" :size="14" /><span>Ajustar al ancho</span>
+            <Icon :name="ajustarAncho ? 'shrink' : 'expand'" :size="14" /><span>{{ t('terminales.vivo.ajustar') }}</span>
           </button>
         </header>
 
-        <div v-if="bandaReconectando" class="banda" role="status">Reconectando…</div>
+        <div v-if="bandaReconectando" class="banda" role="status">{{ t('terminales.vivo.reconectando') }}</div>
         <div v-if="avisoEscritura" class="banda aviso" role="status">{{ avisoEscritura }}</div>
 
         <div ref="scroll" class="scroll">
@@ -479,15 +485,15 @@ onBeforeUnmount(() => {
               <div v-else class="velo-msg">
                 <p>{{ textoOverlay }}</p>
                 <button v-if="estado === 'error' && puedeReintentar" type="button" class="retry" @click="reintentar">
-                  <Icon name="refresh" :size="14" /> Reintentar
+                  <Icon name="refresh" :size="14" /> {{ t('terminales.vivo.reintentar') }}
                 </button>
               </div>
             </div>
           </Transition>
         </div>
         <div v-if="escribiendo && !desktop" class="movil-teclado">
-          <div class="teclas" role="toolbar" aria-label="Teclas especiales">
-            <button v-for="t in TECLAS_BARRA" :key="t" type="button" class="tkey" :aria-label="t" @click="enviarTeclaMovil(t)">{{ rotuloTecla(t) }}</button>
+          <div class="teclas" role="toolbar" :aria-label="t('terminales.vivo.teclasEspeciales')">
+            <button v-for="k in TECLAS_BARRA" :key="k" type="button" class="tkey" :aria-label="k" @click="enviarTeclaMovil(k)">{{ rotuloTecla(k) }}</button>
           </div>
           <div class="enviar-fila">
             <input
@@ -499,10 +505,10 @@ onBeforeUnmount(() => {
               autocomplete="off"
               autocapitalize="off"
               spellcheck="false"
-              aria-label="Texto para la terminal"
+              :aria-label="t('terminales.vivo.textoTerminal')"
               @keydown.enter.prevent="enviarTextoMovil('\r')"
             />
-            <button type="button" class="enviar-btn" aria-label="Enviar" @click="enviarTextoMovil('\r')"><Icon name="arrow-right" :size="16" /></button>
+            <button type="button" class="enviar-btn" :aria-label="t('terminales.vivo.enviar')" @click="enviarTextoMovil('\r')"><Icon name="arrow-right" :size="16" /></button>
           </div>
         </div>
       </div>
@@ -523,7 +529,7 @@ onBeforeUnmount(() => {
 .ov {
   position: fixed;
   inset: 0;
-  z-index: 85;
+  z-index: calc(var(--z-vista) + 5);
   background: var(--bg);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -569,7 +575,7 @@ onBeforeUnmount(() => {
   flex: 1 1 120px;
   min-width: 0;
   margin: 0;
-  font-size: 15px;
+  font-size: var(--t-base);
   font-weight: 620;
   white-space: nowrap;
   overflow: hidden;
@@ -592,7 +598,7 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 4px 10px;
   border-radius: var(--r-pill);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 560;
   color: var(--text-2);
   background: var(--surface-2);
@@ -643,7 +649,7 @@ onBeforeUnmount(() => {
 }
 .ro-tag,
 .write-tag {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--text-4);
   letter-spacing: 0.02em;
 }
@@ -658,13 +664,13 @@ onBeforeUnmount(() => {
   height: 32px;
   padding: 0 10px;
   border-radius: var(--r-md);
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 560;
   color: var(--text-2);
   box-shadow: var(--sombra-aro-2);
 }
 .kbd-btn[aria-pressed='true'] {
-  color: var(--accent-ink);
+  color: var(--accent);
   background: var(--accent-soft);
   box-shadow: var(--sombra-aro-accent);
 }
@@ -688,7 +694,7 @@ onBeforeUnmount(() => {
   height: 34px;
   padding: 0 10px;
   border-radius: var(--r-sm);
-  font-size: 11px;
+  font-size: var(--t-xs);
   font-family: var(--font-mono);
   text-transform: uppercase;
   color: var(--text-2);
@@ -706,7 +712,7 @@ onBeforeUnmount(() => {
   padding: 0 12px;
   border-radius: var(--r-md);
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: var(--t-lg);
   color: var(--text);
   background: var(--term-bg);
   box-shadow: var(--sombra-aro-2);
@@ -717,8 +723,9 @@ onBeforeUnmount(() => {
   width: 40px;
   height: 40px;
   border-radius: var(--r-md);
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
+  box-shadow: var(--sombra-aro-fill);
 }
 .zoom {
   display: flex;
@@ -733,7 +740,7 @@ onBeforeUnmount(() => {
   height: 32px;
   padding: 0 10px;
   border-radius: var(--r-md);
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-2);
   box-shadow: var(--sombra-aro-2);
 }
@@ -772,7 +779,7 @@ onBeforeUnmount(() => {
 }
 .banda {
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 560;
   text-align: center;
   color: var(--st-blocked);
@@ -793,7 +800,7 @@ onBeforeUnmount(() => {
 }
 .velo-msg p {
   margin: 0 0 12px;
-  font-size: 15px;
+  font-size: var(--t-base);
   color: var(--text);
 }
 .retry {
@@ -804,8 +811,8 @@ onBeforeUnmount(() => {
   padding: 0 16px;
   border-radius: var(--r-12);
   font-weight: 560;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
 }
 .ov-enter-active {
   transition: opacity 0.25s;

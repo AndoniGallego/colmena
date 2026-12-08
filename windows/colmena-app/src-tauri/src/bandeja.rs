@@ -3,6 +3,7 @@ use std::sync::atomic::Ordering;
 use colmena_nucleo::atajo_cambio::{aviso_ocupado, linea_bandeja, tooltip_bandeja};
 use colmena_nucleo::config::{escribir_config, leer_config, Accion, Config, ConfigNudo};
 use colmena_nucleo::registro::{Nivel, Origen};
+use colmena_nucleo::textos::{t, t_con};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -207,7 +208,7 @@ pub fn refrescar_atajos(app: &AppHandle) {
     if let Ok(sep) = PredefinedMenuItem::separator(app) {
         let _ = sub.append(&sep);
     }
-    if let Ok(item) = MenuItem::with_id(app, ID_CAMBIAR_ATAJOS, "Cambiar atajos…", true, None::<&str>) {
+    if let Ok(item) = MenuItem::with_id(app, ID_CAMBIAR_ATAJOS, t("menu.cambiar_atajos"), true, None::<&str>) {
         let _ = sub.append(&item);
     }
     *estado.aviso_atajo.lock().unwrap() = aviso_tooltip;
@@ -250,14 +251,14 @@ fn rotulo_monitor(app: &AppHandle, idx: usize, m: &Monitor) -> String {
     let n = idx + 1;
     let w = m.size().width;
     let h = m.size().height;
-    let mut s = format!("Monitor {n} ({w}x{h})");
+    let mut s = t_con("menu.monitor_rotulo", &[&n.to_string(), &w.to_string(), &h.to_string()]);
     if app
         .primary_monitor()
         .ok()
         .flatten()
         .is_some_and(|p| ventanas::monitors_iguales(m, &p))
     {
-        s.push_str(" · principal");
+        s.push_str(t("menu.principal"));
     }
     s
 }
@@ -291,7 +292,7 @@ fn construir_submenu_monitor(
         refs.push(item);
     }
 
-    let submenu = Submenu::with_id_and_items(app, "monitores", "Monitor del notch", true, &refs)
+    let submenu = Submenu::with_id_and_items(app, "monitores", t("menu.monitor"), true, &refs)
         .map_err(|e| e.to_string())?;
     Ok((submenu, checks))
 }
@@ -305,14 +306,15 @@ pub fn aplicar_arranque(app: &AppHandle, cfg: &Config) {
     }
 }
 
-pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
+/// Arma el menú de la bandeja con los textos del idioma actual y deja en `Estado` las referencias a sus ítems.
+fn construir_menu(app: &AppHandle, estado: &Estado) -> Result<Menu<Wry>, String> {
     let cfg = leer_cfg(estado);
-    let arranque_item = CheckMenuItem::with_id(app, "arranque", "Arrancar con Windows", true, cfg.arranque, None::<&str>)
+    let arranque_item = CheckMenuItem::with_id(app, "arranque", t("menu.arranque"), true, cfg.arranque, None::<&str>)
         .map_err(|e| e.to_string())?;
     let nudo_prendido = CheckMenuItem::with_id(
         app,
         "nudo_prendido",
-        "Nudo: dejar que las sesiones me señalen",
+        t("menu.nudo_prendido"),
         true,
         cfg.nudo.prendido,
         None::<&str>,
@@ -321,7 +323,7 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
     let nudo_se_ve = CheckMenuItem::with_id(
         app,
         "nudo_se_ve",
-        "Nudo: que se vea al compartir pantalla",
+        t("menu.nudo_se_ve"),
         true,
         cfg.nudo.se_ve_al_compartir,
         None::<&str>,
@@ -331,43 +333,45 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
     let toasts_item = CheckMenuItem::with_id(
         app,
         "toasts",
-        "Avisos de Windows si no atiendo el notch",
+        t("menu.toasts"),
         true,
         cfg.toasts.prendido,
         None::<&str>,
     )
     .map_err(|e| e.to_string())?;
     *estado.toasts_check.lock().unwrap() = Some(toasts_item.clone());
-    let toggle_notch = MenuItem::with_id(app, "toggle_notch", "Mostrar u ocultar el notch", true, None::<&str>)
+    let toggle_notch = MenuItem::with_id(app, "toggle_notch", t("menu.toggle_notch"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let abrir = MenuItem::with_id(app, "abrir_colmena", "Abrir Colmena", true, None::<&str>)
+    let abrir = MenuItem::with_id(app, "abrir_colmena", t("menu.abrir_colmena"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let entornos = MenuItem::with_id(app, "entornos", "Entornos", true, None::<&str>)
+    let entornos = MenuItem::with_id(app, "entornos", t("menu.entornos"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let registro_item = MenuItem::with_id(app, "abrir_registro", "Abrir registro", true, None::<&str>)
+    let navegador_item = MenuItem::with_id(app, "navegador", t("menu.navegador"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let notebook = MenuItem::with_id(app, "notebook", "Dirección de la notebook…", true, None::<&str>)
+    let registro_item = MenuItem::with_id(app, "abrir_registro", t("menu.abrir_registro"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let cambiar = MenuItem::with_id(app, "cambiar_origen", "Cambiar dirección…", true, None::<&str>)
+    let notebook = MenuItem::with_id(app, "notebook", t("menu.notebook"), true, None::<&str>)
+        .map_err(|e| e.to_string())?;
+    let cambiar = MenuItem::with_id(app, "cambiar_origen", t("menu.cambiar_origen"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let actualizar = crate::actualizador::crear_item(app).map_err(|e| e.to_string())?;
-    let diagnostico = MenuItem::with_id(app, "diagnostico", "Diagnóstico…", true, None::<&str>)
+    let diagnostico = MenuItem::with_id(app, "diagnostico", t("menu.diagnostico"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let auto_actualizar = CheckMenuItem::with_id(
         app,
         "actualizar_sola",
-        "Actualizar sola",
+        t("menu.actualizar_sola"),
         true,
         cfg.actualizacion.automatica,
         None::<&str>,
     )
     .map_err(|e| e.to_string())?;
-    let salir = MenuItem::with_id(app, "salir", "Salir", true, None::<&str>)
+    let salir = MenuItem::with_id(app, "salir", t("menu.salir"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
 
     let (submenu_monitor, monitor_checks) = construir_submenu_monitor(app, &cfg)?;
     *estado.monitor_checks.lock().unwrap() = monitor_checks;
-    let submenu_atajo = Submenu::with_id(app, "atajos", "Atajos", true).map_err(|e| e.to_string())?;
+    let submenu_atajo = Submenu::with_id(app, "atajos", t("menu.atajos"), true).map_err(|e| e.to_string())?;
     *estado.atajo_submenu.lock().unwrap() = Some(submenu_atajo.clone());
     refrescar_atajos(app);
 
@@ -377,6 +381,7 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             &toggle_notch,
             &abrir,
             &entornos,
+            &navegador_item,
             &registro_item,
             &arranque_item,
             &nudo_prendido,
@@ -396,7 +401,7 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
 
-    let reunion_parar = MenuItem::with_id(app, ID_REUNION_PARAR, "Reunión: dejar de escuchar", true, None::<&str>)
+    let reunion_parar = MenuItem::with_id(app, ID_REUNION_PARAR, t("menu.reunion_parar"), true, None::<&str>)
         .map_err(|e| e.to_string())?;
     *estado.reunion_bandeja.lock().unwrap() = Some((menu.clone(), reunion_parar));
 
@@ -417,6 +422,26 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
         menu.append(&dibujo).map_err(|e| e.to_string())?;
     }
+
+    Ok(menu)
+}
+
+/// Vuelve a armar el menú (cambió el idioma) y refresca lo que depende de él: checks, reunión y tooltip.
+pub fn rearmar_menu(app: &AppHandle) {
+    let estado = app.state::<Estado>();
+    let Ok(menu) = construir_menu(app, &estado) else {
+        registro::anotar(Nivel::Aviso, Origen::App, "no pude rearmar el menú de la bandeja");
+        return;
+    };
+    if let Some(tray) = app.tray_by_id("colmena") {
+        let _ = tray.set_menu(Some(menu));
+    }
+    sincronizar_nudo(app);
+    sincronizar_reunion(app);
+}
+
+pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
+    let menu = construir_menu(app, estado)?;
 
     let icon = app
         .default_window_icon()
@@ -475,6 +500,15 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
                     if let Some(o) = origen {
                         let _ = crate::entornos::abrir_entornos_desde_bandeja(app, &o);
                     }
+                }
+                "navegador" => {
+                    // Se crea fuera del manejador del menú, como las ventanas que abren los comandos (wry#583).
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(e) = crate::navegador::abrir(&app, None) {
+                            registro::anotar(Nivel::Aviso, Origen::App, &format!("navegador desde la bandeja: {e}"));
+                        }
+                    });
                 }
                 "abrir_registro" => {
                     let abierto = registro::carpeta().is_some_and(|c| {

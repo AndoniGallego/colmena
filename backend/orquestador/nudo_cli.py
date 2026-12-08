@@ -8,14 +8,14 @@ from .rutas import socket_nudo
 
 MENSAJES = {
     "offline": "Colmena no está andando.",
-    "apagado": "El nudo está apagado en la PC. Lo prende Ando desde la bandeja.",
+    "apagado": "La Danza está apagada en la PC. La prende Ando desde la bandeja.",
     "sin_pc": "PC no conectada: la app de Windows no está abierta.",
     "foto_vieja": 'Foto vieja: la ventana cambió. Pedí "orquestador nudo controles" de nuevo o, si venías de Mostrame, pedile a Ando que vuelva a tocar "Mostrame".',
     "sin_control": "Ese número no está en la última lista de controles.",
     "sin_controles": "La app al frente no informa sus controles (sin controles accesibles).",
     "sin_ventana": "No hay ninguna ventana al frente para leer (PC bloqueada o solo Colmena abierta).",
     "ocupado": "Ocupado por otra sesión.",
-    "en_curso": "Ya hay un pedido tuyo en curso en el nudo.",
+    "en_curso": "Ya hay un pedido tuyo en curso en la Danza.",
     "vencido": "La PC no respondió a tiempo.",
     "fallo_pc": "La PC no pudo hacerlo.",
 }
@@ -143,7 +143,7 @@ def main_nudo(argv: list[str], environ: Optional[dict] = None) -> int:
         return 2 if e.code else 0
     sesion = env.get("COLMENA_SESION")
     if not sesion:
-        return _fallar("invalido", "El nudo se usa solo desde una sesión de Colmena.")
+        return _fallar("invalido", "La Danza se usa solo desde una sesión de Colmena.")
     args: dict = {}
     op = OPS_SOCKET.get(ns.op, ns.op)
     if ns.op == "senalar-zona":

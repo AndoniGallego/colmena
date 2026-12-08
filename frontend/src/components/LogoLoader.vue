@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import BrandMark from './BrandMark.vue'
 </script>
 
 <template>
   <div class="logo-loader" role="status" aria-busy="true">
     <BrandMark :size="60" loader :intro="false" />
-    <span class="sr-only">Cargando</span>
+    <span class="sr-only">{{ t('tablero.cargando') }}</span>
   </div>
 </template>
 

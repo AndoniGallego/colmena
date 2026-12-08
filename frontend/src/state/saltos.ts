@@ -1,11 +1,15 @@
 import { computed, ref } from 'vue'
+import { armarArbol } from '../lib/arbolHijas'
 import { aplicarOrdenManual, idDeWorkspace, sortWorkspaces } from '../lib/order'
 import { boardState } from './app'
 import { ordenGuardado } from './ordenTablero'
 
+/** El tablero con cada hija colgada de su madre. */
+export const arbolTablero = computed(() => armarArbol(boardState.value.board?.workspaces ?? []))
+
 /** Las tarjetas en el orden en que se ven en el tablero. */
 export const tarjetasVisibles = computed(() =>
-  aplicarOrdenManual(sortWorkspaces(boardState.value.board?.workspaces ?? []), ordenGuardado.value, idDeWorkspace),
+  aplicarOrdenManual(sortWorkspaces(arbolTablero.value.workspaces), ordenGuardado.value, idDeWorkspace),
 )
 
 /** Qué números de salto se ven: con Alt, los de las sesiones de la tarjeta abierta; con Alt+Shift (o sin sesión abierta), los de las tarjetas. */

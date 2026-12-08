@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { LibItem } from '../api/types'
+import { t } from '../i18n'
 import { formatSize } from '../lib/formato'
 import { diagramaOf, cardVariant, reunionOf, coverHues, KIND_LABEL, safeClaudeUrl } from '../lib/biblioteca'
 import { clock } from '../lib/time'
@@ -29,8 +30,8 @@ const hues = computed(() => coverHues(props.item.id))
 const dot = computed(() => `hsl(${coverHues(props.item.session_id)[0]} 62% 58%)`)
 const cover = computed(() => ({ '--h1': hues.value[0], '--h2': hues.value[1] }))
 const when = computed(() => {
-  const t = Date.parse(props.item.ts)
-  return Number.isNaN(t) ? '' : clock(t)
+  const ms = Date.parse(props.item.ts)
+  return Number.isNaN(ms) ? '' : clock(ms)
 })
 const name = computed(() => props.item.title || props.item.nombre || KIND_LABEL[props.item.kind])
 const claude = computed(() => safeClaudeUrl(props.item.url))
@@ -65,7 +66,7 @@ function pulse() {
   if (isSoft()) run(() => gsap.fromTo(root.value, { opacity: 0.4 }, { opacity: 1, duration: 0.2 }))
   else
     run(() =>
-      gsap.fromTo(root.value, { scale: 0.94, boxShadow: '0 0 0 2px var(--accent), 0 0 34px -4px var(--accent)' }, { scale: 1, boxShadow: '0 0 0 0px transparent, 0 0 0 transparent', duration: 1.4, ease: 'elastic.out(1, 0.5)', clearProps: 'boxShadow,scale' }),
+      gsap.fromTo(root.value, { scale: 0.94, boxShadow: '0 0 0 2px var(--accent), 0 0 34px -4px var(--accent)' }, { scale: 1, boxShadow: '0 0 0 0px transparent, 0 0 0 transparent', duration: 1.4, ease: 'orq.spring', clearProps: 'boxShadow,scale' }),
     )
 }
 defineExpose({ el: root, measure, pulse })
@@ -91,7 +92,7 @@ defineExpose({ el: root, measure, pulse })
     @pointerleave="$emit('leave')"
   >
     <span v-if="selecting" class="pick" :class="{ on: checked }" aria-hidden="true"><Icon name="check" :size="13" /></span>
-    <button v-else type="button" class="del" aria-label="Quitar de la Biblioteca" title="Quitar de la Biblioteca (Supr)" @click.stop="$emit('quitar')" @dblclick.stop>
+    <button v-else type="button" class="del" :aria-label="t('biblioteca.quitarDeBib')" :title="t('biblioteca.quitarDeBibTip')" @click.stop="$emit('quitar')" @dblclick.stop>
       <Icon name="trash" :size="14" />
     </button>
     <div ref="thumb" class="thumb" :style="cover">
@@ -124,15 +125,15 @@ defineExpose({ el: root, measure, pulse })
       </template>
       <template v-else-if="variant === 'remoto'">
         <div class="art"><Icon name="external" :size="28" /></div>
-        <span class="art-note">Solo en claude.ai</span>
+        <span class="art-note">{{ t('biblioteca.soloClaude') }}</span>
       </template>
       <template v-else>
         <Icon class="doc-ico" :name="item.kind === 'video' ? 'film' : 'doc'" :size="20" />
         <code v-if="item.nombre" class="cover-file mono">{{ item.nombre }}</code>
       </template>
-      <span v-if="variant === 'gone'" class="gone-note">{{ item.motivo || 'Ya no está en disco' }}</span>
+      <span v-if="variant === 'gone'" class="gone-note">{{ item.motivo || t('biblioteca.yaNoEsta') }}</span>
       <span class="chips">
-        <b v-if="claude" class="chip">claude.ai</b>
+        <b v-if="claude" class="chip" data-i18n-ignorar>claude.ai</b>
         <b v-if="item.versions.length > 1" class="chip mono">v{{ item.version || item.versions.length }}</b>
         <b class="chip kind">{{ KIND_LABEL[item.kind] }}</b>
       </span>
@@ -495,8 +496,8 @@ defineExpose({ el: root, measure, pulse })
   pointer-events: none;
 }
 .pick.on {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   box-shadow: none;
   animation: pop 0.35s var(--spring);
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { idioma, t } from '../../i18n'
+import { avisarIdioma } from '../../lib/notchPuente'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ALTO_ACHICADO, ventanaAchica } from '../../lib/reunionBarra'
 import { normalizarLector } from '../../lib/reunionPuente'
@@ -277,12 +279,15 @@ onMounted(() => {
   document.documentElement.classList.add('vista-reunion')
   if (sinMarco) document.documentElement.classList.add('reunion-sin-marco')
   fijarEnVentana(true)
+  avisarIdioma(idioma.value)
   void seguirLector()
   void seguirVuelo()
   if (achicable) void puente.achicar(false)
   window.addEventListener('focus', vigilarVisible)
   document.addEventListener('visibilitychange', vigilarVisible)
 })
+
+watch(idioma, (i) => avisarIdioma(i))
 
 onBeforeUnmount(() => {
   desmontado = true
@@ -314,7 +319,7 @@ watch(
     :style="{ '--alto-achicado': `${ALTO_ACHICADO}px` }"
   >
     <NotchLogin v-if="auth === 'login'" />
-    <p v-else-if="auth !== 'ready'" class="espera" role="status">Conectando…</p>
+    <p v-else-if="auth !== 'ready'" class="espera" role="status">{{ t('notch.app.conectando') }}</p>
     <NotchReunion
       v-else
       ventana

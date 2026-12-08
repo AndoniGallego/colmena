@@ -4,6 +4,7 @@ import { estiloHoja } from '../lib/capaHoja'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { useKeyboard } from '../lib/keyboard'
+import { t } from '../i18n'
 import { gsap, isSoft, useGsap } from '../motion'
 import Icon from './Icon.vue'
 import ListoOverlay from './ListoOverlay.vue'
@@ -38,7 +39,7 @@ let tick: ReturnType<typeof setInterval> | undefined
 
 const remaining = computed(() => (props.lockedUntil ? Math.max(0, Math.ceil((props.lockedUntil - now.value) / 1000)) : 0))
 const locked = computed(() => remaining.value > 0)
-const remainingLabel = computed(() => (remaining.value >= 60 ? `${Math.ceil(remaining.value / 60)} min` : `${remaining.value} s`))
+const remainingLabel = computed(() => (remaining.value >= 60 ? t('terminales.pin.min', { n: Math.ceil(remaining.value / 60) }) : t('terminales.pin.seg', { n: remaining.value })))
 
 watch(
   () => props.open,
@@ -104,9 +105,9 @@ function onLeave(el: Element, done: () => void) {
         <form ref="panel" class="sheet-panel ps-panel" role="dialog" aria-modal="true" aria-labelledby="tps-title" @submit.prevent="submit">
           <i class="sheet-grip grip" aria-hidden="true" />
           <div class="sheet-stagger ps-stagger">
-            <h2 id="tps-title" class="sheet-title title"><Icon name="lock" :size="17" /> {{ title ?? 'Abrí la escritura por 5 minutos' }}</h2>
+            <h2 id="tps-title" class="sheet-title title"><Icon name="lock" :size="17" /> {{ title ?? t('terminales.pin.titulo') }}</h2>
             <p class="note">
-              {{ note ?? 'Con tu PIN se habilita mandar comandos a las terminales durante 5 minutos, o 2 minutos sin usarla. Se cierra sola al salir de la app y cada comando vuelve a pedir confirmación.' }}
+              {{ note ?? t('terminales.pin.nota') }}
             </p>
             <input
               ref="input"
@@ -118,19 +119,19 @@ function onLeave(el: Element, done: () => void) {
               autocapitalize="off"
               spellcheck="false"
               enterkeyhint="done"
-              placeholder="PIN"
-              aria-label="PIN"
+              :placeholder="t('terminales.pin.pin')"
+              :aria-label="t('terminales.pin.pin')"
               :disabled="busy || locked"
             />
             <p v-if="error" class="problem" role="alert">
               <Icon name="warn" :size="14" />
-              <span>{{ error }}<template v-if="locked"> Probá de nuevo en {{ remainingLabel }}.</template></span>
+              <span>{{ error }}<template v-if="locked"> {{ t('terminales.pin.probaEn', { tiempo: remainingLabel }) }}</template></span>
             </p>
             <div class="sheet-actions actions">
               <button type="submit" class="btn" :class="[danger ? 'btn-danger' : 'btn-primary', { spinning: busy }]" :disabled="!pin || busy || locked" :aria-busy="busy">
-                <span v-if="busy" class="spin" aria-hidden="true" />{{ busy ? 'Verificando…' : (cta ?? 'Abrir la escritura') }}
+                <span v-if="busy" class="spin" aria-hidden="true" />{{ busy ? t('terminales.pin.verificando') : (cta ?? t('terminales.pin.cta')) }}
               </button>
-              <button type="button" class="btn btn-ghost" :disabled="busy" @click="emit('close')">Cancelar</button>
+              <button type="button" class="btn btn-ghost" :disabled="busy" @click="emit('close')">{{ t('comun.cancelar') }}</button>
             </div>
           </div>
           <ListoOverlay :visible="!!listo" :texto="listoTxt || ''" />
@@ -141,7 +142,7 @@ function onLeave(el: Element, done: () => void) {
 </template>
 
 <style scoped>
-.ps { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+.ps { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: var(--z-hoja-2); display: flex; align-items: flex-end; justify-content: center; }
 .ps-panel { position: relative; }
 .grip { display: block; width: 38px; height: 4px; border-radius: var(--r-4); margin: 0 auto 12px; background: var(--line-2); }
 .ps-stagger { display: grid; gap: 12px; }
@@ -150,17 +151,17 @@ function onLeave(el: Element, done: () => void) {
 .pin { width: 100%; height: 50px; padding: 0 14px; border-radius: var(--r-12); font: inherit; font-size: 18px; letter-spacing: 0.3em; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; transition: border-color 0.2s, box-shadow 0.25s; }
 .pin::placeholder { letter-spacing: 0; color: var(--text-4); }
 .pin:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
-.problem { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px; border-radius: var(--r-md); font-size: 13px; line-height: 1.4; color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
+.problem { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 9px 12px; border-radius: var(--r-md); font-size: var(--t-md); line-height: 1.4; color: var(--danger); background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
 .problem svg { flex: none; margin-top: 2px; }
 .actions { display: flex; flex-direction: column-reverse; gap: 8px; margin-top: 4px; }
 @media (min-width: 640px) { .actions { flex-direction: row-reverse; } .actions .btn { flex: 1; } }
 .btn { gap: 8px; height: 44px; padding: 0 16px; border-radius: var(--r-12); transition: background 0.2s, color 0.2s, scale 0.3s var(--spring), box-shadow 0.25s, opacity 0.2s; }
-.go { background: var(--accent); color: var(--accent-ink); }
+.go { background: var(--accent-fill); color: var(--accent-fill-ink); box-shadow: var(--sombra-aro-fill); }
 .go:hover:not(:disabled) { box-shadow: var(--sombra-resalte); }
 .go:disabled { background: var(--surface-2); color: var(--text-4); box-shadow: var(--sombra-aro-2); }
 .go.danger:not(:disabled) { background: var(--danger); color: var(--danger-ink); }
 .go.danger:hover:not(:disabled) { box-shadow: 0 0 0 4px var(--danger-soft), 0 8px 26px -10px var(--danger); }
-.go.busy:disabled { background: var(--accent); color: var(--accent-ink); box-shadow: none; opacity: 0.85; }
+.go.busy:disabled { background: var(--accent-fill); color: var(--accent-fill-ink); box-shadow: var(--sombra-aro-fill); opacity: 0.85; }
 .ghost { color: var(--text-2); background: var(--surface-2); box-shadow: var(--sombra-aro-2); }
 .ghost:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); }
 .spin { width: 14px; height: 14px; border-radius: var(--r-circulo); border: 1.5px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }

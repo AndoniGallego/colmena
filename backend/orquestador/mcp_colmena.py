@@ -100,12 +100,15 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
            "tarjeta": _str(64, desc="id o nombre de una tarjeta" + _UNO),
            "terminal": _str(64, desc="id de panel o nombre de una terminal común" + _UNO)})),
     ("colmena_cursor", "cursor", True,
-     "Pide un trabajador Cursor para un cambio mecánico y bien especificado. En el repo de Colmena se rechaza "
+     "Pide una Obrera de fondo (Cursor, Codex, Gemini o Claude) para un cambio mecánico y bien especificado. "
+     "En el repo de Colmena se rechaza "
      "con carpeta_colmena. Devuelve pedido_id y estado pendiente. " + _PIDE,
-     _obj({"carpeta": _str(4096, desc=_CARPETA_SIN_COLMENA + "; Cursor parte del último commit"),
+     _obj({"carpeta": _str(4096, desc=_CARPETA_SIN_COLMENA + "; la Obrera parte del último commit"),
            "nombre": _str(60, desc="Etiqueta corta del trabajo"),
            "pedido": _str(4000, desc="Qué hacer, con archivos, criterio de listo y qué no tocar"),
-           "modelo": _str(80, desc="Modelo de Cursor (opcional)")},
+           "modelo": _str(80, desc="Modelo de la IA elegida (opcional)"),
+           "ia": {"type": "string", "enum": ["cursor", "codex", "gemini", "claude"],
+                  "description": "IA de la Obrera (opcional; si falta, la de Ajustes)"}},
           ("carpeta", "nombre", "pedido"))),
     ("colmena_mensaje", "mensaje", True,
      "Pide mandarle un mensaje a otra sesión. Devuelve pedido_id y estado pendiente. Ando lo aprueba siempre.",
@@ -144,7 +147,8 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
      "la rama donde estás parada (lo no commiteado no viaja). " + _EN_COLMENA +
      "Devuelve pedido_id y estado pendiente. " + _PIDE,
      _obj({"carpeta": _str(4096, desc=_CARPETA),
-           "tarea": _str(3500, desc="Qué tiene que hacer la sesión de la copia; tiene que bastarse sola"),
+           "tarea": _str(3500, desc="Qué tiene que hacer la sesión de la copia; tiene que bastarse sola. Pedile que al "
+                                    "terminar del todo cierre con un estado sin falta ni pide: solo así te avisa"),
            "nombre": _str(60, desc="Etiqueta corta (opcional)"),
            "base": {"type": "string", "enum": ["defecto", "mi_rama"],
                     "description": "defecto: rama por defecto del repo; mi_rama: la rama de esta sesión"}},
@@ -155,6 +159,18 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
      "Devuelve ok.",
      _obj({"mensaje": _str(2000, desc="Mensaje completo: título Conventional Commit de hasta 72 caracteres, línea "
                                       "en blanco y cuerpo opcional")}, ("mensaje",))),
+    ("colmena_revisor", "revisor", False,
+     "Lanza un Revisor independiente de fondo (Cursor, Codex o Gemini) sobre una copia descartable del repo: "
+     "no pide aprobación. Pasale el pedido de Ando en sus palabras, la base del diff y el comando de tests con su "
+     "resultado, nunca tu conclusión. Si la IA del Revisor es Claude, usá un subagente en vez de esta herramienta. "
+     "Devuelve revisor_id, ia y estado corriendo; los hallazgos llegan después como mensaje a tu sesión.",
+     _obj({"carpeta": _str(4096, desc=_CARPETA),
+           "pedido": _str(2000, desc="El pedido de Ando en sus palabras"),
+           "base": _str(200, desc="Base del diff (rama o commit): se revisa lo que cambió desde ahí"),
+           "tests": _str(2000, desc="Comando de tests y su resultado"),
+           "ia": {"type": "string", "enum": ["cursor", "codex", "gemini"],
+                  "description": "IA del Revisor (opcional; si falta, la de Ajustes)"}},
+          ("carpeta", "pedido", "base", "tests"))),
     ("colmena_estado_pedido", "estado_pedido", False,
      "Estado de un pedido tuyo (respaldo si no hay Tasks). Devuelve estado y detalle.",
      _obj({"pedido_id": _str(64, desc="El pedido_id que devolvió la acción")}, ("pedido_id",))),
@@ -171,6 +187,10 @@ class NoDisponible(Exception):
 
 def _ahora_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+# Igual a TEXTOS_MCP["colmena_no_disponible"] (un test lo vigila): este cliente no importa el backend.
+_QUE_HACER_NO_DISPONIBLE = "Colmena no responde ahora. Usá la marca [colmena-pestana] de respaldo."
 
 
 def _resultado(datos, error: bool = False) -> dict:
@@ -251,7 +271,7 @@ class ServidorStdio:
         try:
             res = self.canal(op, args, timeout)
         except NoDisponible:
-            return None, {"codigo": "colmena_no_disponible", "mensaje": "Colmena no está disponible ahora."}
+            return None, {"codigo": "colmena_no_disponible", "mensaje": _QUE_HACER_NO_DISPONIBLE}
         if res.get("ok") is True:
             return res.get("resultado"), None
         err = res.get("error") if isinstance(res.get("error"), dict) else {}
@@ -304,8 +324,8 @@ class ServidorStdio:
     @staticmethod
     def _definicion(h: tuple) -> dict:
         nombre, _op, accion, desc, esquema = h
-        # Proponer un commit no crea un pedido, pero tampoco es solo lectura: guarda una sugerencia.
-        lectura = not accion and nombre != "colmena_proponer_commit"
+        # Proponer un commit o lanzar un Revisor no crean un pedido, pero tampoco son solo lectura.
+        lectura = not accion and nombre not in ("colmena_proponer_commit", "colmena_revisor")
         out = {"name": nombre, "description": desc, "inputSchema": esquema,
                "annotations": {"readOnlyHint": lectura, "openWorldHint": False}}
         if not accion and not lectura:

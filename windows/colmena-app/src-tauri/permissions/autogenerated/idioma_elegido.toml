@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-idioma-elegido"
+description = "Enables the idioma_elegido command without any pre-configured scope."
+commands.allow = ["idioma_elegido"]
+
+[[permission]]
+identifier = "deny-idioma-elegido"
+description = "Denies the idioma_elegido command without any pre-configured scope."
+commands.deny = ["idioma_elegido"]

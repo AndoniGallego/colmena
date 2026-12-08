@@ -207,3 +207,11 @@ describe('formaPedido', () => {
     expect(formaPedido(pedidoCierre('sesion'), { enviando: true, error: 'x' })).toMatchObject({ enviando: true, error: 'x' })
   })
 })
+
+describe('formaPedido con IA desconocida', () => {
+  it('marca sinLanzar para que el notch no ofrezca Lanzar', () => {
+    const base = { id: '550e8400-e29b-41d4-a716-446655440000', carpeta: '/r', mensaje: 'm', nombre: 'n', origen: { pane_id: 'w1:p1', nombre: 'S' }, ts: 1, vence: 2, accion: 'cursor' as const, estado: 'abierto' as const }
+    expect(formaPedido({ ...base, cursor: { iaDesconocida: 'zzz' } } as never)).toMatchObject({ sinLanzar: true })
+    expect(formaPedido({ ...base, cursor: { ia: 'codex' } } as never)).toMatchObject({ sinLanzar: false })
+  })
+})

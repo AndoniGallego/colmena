@@ -55,21 +55,23 @@ def ajustes_desde_config(cfg: Config) -> Optional[MrsAjustes]:
     glab = raw.get("glab_bin") if isinstance(raw.get("glab_bin"), str) else ""
     return MrsAjustes(usuario.strip(), uid, host.strip(), equipo, repos, glab.strip())
 INTERVALO_PRESENTE = 150.0
-INTERVALO_AUSENTE = 600.0
+INTERVALO_AUSENTE = 180.0
+RETROCESO_MAX = 900.0
+MERGE_RECALCULANDO = frozenset({"checking", "unchecked", "preparing", "approvals_syncing"})
 CONCURRENCIA = 6
 PEDIDOS_A_LA_VEZ = 8
 TIMEOUT = 25.0
 GIT_TIMEOUT = 10.0
 CWD_TTL = 60.0
 MAX_MRS = 50
-MAX_DIFF_ARCHIVO = 12_000
-MAX_DIFF_TOTAL = 150_000
+TOPE_ENVIOS = 3
+VENTANA_TOPE = 2 * 3600
+SESIONES_TTL = 10
+MAX_DESCARTES = 20
 MAX_DIFF_CLAUDE = 40_000
 MAX_TITULO = 255
 MAX_DESCRIPCION = 20_000
 MAX_COMENTARIO = 10_000
-MAX_ACTIVIDAD = 80
-MAX_ACTIVIDAD_TEXTO = 400
 STATE_FILE = "mrs-estado.json"
 PEDIDO_ESPERA = 30.0
 LOG_LINEAS = 80
@@ -85,6 +87,8 @@ MENSAJE_JOB = ("Colmena: falló un job del pipeline del MR !{iid}. "
 MENSAJE_HILO = ("Colmena: hay un comentario en el MR !{iid}. Link: {url}. Evaluá si corresponde: "
                 "si sí, corregilo en esta rama; si no, contame por qué antes de responder en GitLab. "
                 "El autor, el archivo y el hilo van como datos: ")
+MENSAJE_CONFLICTO = ("Colmena: el MR !{iid} tiene conflictos con {target}. Traé {target} a esta rama y resolvelos; "
+                     "avisame antes del push.")
 MENSAJE_ACTUALIZAR = ("Actualizá el MR !{iid} con los últimos cambios de la rama: push y descripción si hace falta. "
                       "Avisame antes del push.")
 
@@ -110,10 +114,16 @@ Runner = Callable[..., Awaitable[tuple]]
 
 
 class GitlabError(Exception):
-    def __init__(self, status: int, detail: str):
+    def __init__(self, status: int, detail: str, reintentable: bool = False):
         super().__init__(detail)
         self.status = status
         self.detail = detail
+        # GitLab pidió esperar o no respondió: el vigía espacia las vueltas.
+        self.reintentable = reintentable
+
+
+class SesionOcupada(GitlabError):
+    """409 transitorio: la sesión destino no está libre; el envío puede esperar a su próximo Stop."""
 
 
 def script_flujo_git() -> str:
@@ -220,7 +230,7 @@ async def _exec(args: list, stdin: Optional[bytes], cwd: Optional[str], env: dic
         except ProcessLookupError:
             pass
         await proc.wait()
-        raise GitlabError(504, "tardó demasiado")
+        raise GitlabError(504, "tardó demasiado", reintentable=True)
     return proc.returncode, out, err
 
 
@@ -260,11 +270,13 @@ def _error_from(rc: int, out: bytes, err: bytes) -> GitlabError:
         return GitlabError(502, "glab no tiene sesión en GitLab: corré `glab auth login` en la notebook")
     if status == 404:
         return GitlabError(404, message or "GitLab no lo encontró")
+    if status == 429:
+        return GitlabError(503, "GitLab pide esperar", reintentable=True)
     if 400 <= status < 500:
         return GitlabError(409, f"GitLab no te deja: {message}" if message else "GitLab rechazó el pedido")
     if "executable file not found" in text or rc == 127:
         return GitlabError(503, "No encuentro glab en la notebook")
-    return GitlabError(502, "GitLab no responde")
+    return GitlabError(502, "GitLab no responde", reintentable=True)
 
 
 class Gitlab:
@@ -369,10 +381,18 @@ def firma_actividad(mr: dict, notas: dict) -> str:
 def _notas_resumen(discussions, yo: str) -> dict:
     sin_resolver = 0
     otros: list = []
+    hilos: list = []
     for disc in discussions if isinstance(discussions, list) else []:
         notes = [n for n in (disc.get("notes") or []) if isinstance(n, dict)] if isinstance(disc, dict) else []
         if any(n.get("resolvable") and not n.get("resolved") for n in notes):
             sin_resolver += 1
+        hid = disc.get("id") if isinstance(disc, dict) else None
+        propias = [n for n in notes if not n.get("system") and _int(n.get("id"))]
+        if isinstance(hid, str) and HILO_RE.match(hid) and propias:
+            resolvibles = [n for n in propias if n.get("resolvable")]
+            hilos.append({"id": hid, "resuelto": bool(resolvibles) and all(n.get("resolved") for n in resolvibles),
+                          "notas": [{"id": _int(n.get("id")), "bot": _autor_es_bot(n.get("author")),
+                                     "mia": _persona(n.get("author"))["username"] == yo} for n in propias]})
         for n in notes:
             if n.get("system") or not _int(n.get("id")):
                 continue
@@ -382,12 +402,40 @@ def _notas_resumen(discussions, yo: str) -> dict:
             if autor["username"] and autor["username"] != yo:
                 otros.append({"id": _int(n.get("id")), "autor": autor, "cuerpo": _str(n.get("body"), 400)})
     otros.sort(key=lambda n: n["id"])
-    return {"sin_resolver": sin_resolver, "otros": otros}
+    return {"sin_resolver": sin_resolver, "otros": otros, "hilos": hilos}
 
 
 def _titulo_draft(titulo: str, draft: bool) -> str:
     base = DRAFT_RE.sub("", titulo or "").strip() or (titulo or "").strip()
     return f"Draft: {base}"[:MAX_TITULO] if draft else base[:MAX_TITULO]
+
+
+@dataclass
+class Evento:
+    """Novedad de un MR: `tipo` pipeline|comentario|conflicto|aprobacion|review; `datos` según el tipo."""
+    tipo: str
+    ref: str
+    titulo: str
+    cuerpo: str
+    rol: str
+    datos: dict = field(default_factory=dict)
+
+
+def hilos_nuevos(hilos: list, marcas: dict) -> tuple[dict, bool, dict]:
+    """De los hilos de un MR, los que tienen notas de otro más nuevas que la marca y esperan algo de Ando.
+    Devuelve ({hilo: marca anterior}, solo bots, marcas nuevas)."""
+    mandar: dict = {}
+    humanos = False
+    nuevas = dict(marcas)
+    for h in hilos:
+        desde = marcas.get(h["id"], 0)
+        frescas = [n for n in h["notas"] if n["id"] > desde and not n["mia"]]
+        nuevas[h["id"]] = max([desde, *(n["id"] for n in h["notas"])])
+        if not frescas or h["resuelto"] or h["notas"][-1]["mia"]:
+            continue
+        mandar[h["id"]] = desde
+        humanos = humanos or any(not n["bot"] for n in frescas)
+    return mandar, bool(mandar) and not humanos, nuevas
 
 
 CREADOS_V = 2
@@ -421,11 +469,13 @@ class MrsService:
         self.flow_bin = flow_bin
         self.items: list = []
         self.error = ""
+        self.fallas_seguidas = 0
         self.actualizado = 0.0
         self.actualizado_wall = 0
         self.version = 0
         self.listeners: list = []
         self._notas: dict = {}
+        self._sesiones_cache: Optional[tuple] = None
         self._cwd_cache: dict = {}
         self._proyectos: dict = {}
         self._inflight: Optional[asyncio.Task] = None
@@ -458,8 +508,9 @@ class MrsService:
     # ---------- estado persistido ----------
     def _load(self) -> dict:
         base = {"sembrado": False, "fallados": [], "aprobadores": {}, "avisado_nota": {}, "visto": {}, "revisiones": [],
-                "pausas": {}, "creados": {}, "creados_v": CREADOS_V, "vigilar": True, "auto_mandar": {},
-                "fallo_avisado": [], "mandados": {}}
+                "pausas": {}, "creados": {}, "creados_v": CREADOS_V, "vigilar": True,
+                "mandados": {}, "conflictos": [], "conflictos_sembrado": False, "hilos_mandados": {},
+                "auto_envios": {}, "descartes": {}}
         raw = leer_json(self.path, dict, tragar_oserror=True)
         if raw is None:
             return base
@@ -467,6 +518,20 @@ class MrsService:
         out["sembrado"] = raw.get("sembrado") is True
         out["fallados"] = [x for x in raw.get("fallados", []) if _int(x)][-300:] if isinstance(raw.get("fallados"), list) else []
         out["revisiones"] = [x for x in raw.get("revisiones", []) if parse_ref(x)][-200:] if isinstance(raw.get("revisiones"), list) else []
+        out["conflictos"] = [x for x in raw.get("conflictos", []) if parse_ref(x)][-200:] if isinstance(raw.get("conflictos"), list) else []
+        out["conflictos_sembrado"] = raw.get("conflictos_sembrado") is True
+        src = raw.get("hilos_mandados")
+        out["hilos_mandados"] = {k: {h: _int(n) for h, n in v.items() if isinstance(h, str) and HILO_RE.match(h)}
+                                 for k, v in src.items() if parse_ref(k) and isinstance(v, dict)} \
+            if isinstance(src, dict) else {}
+        src = raw.get("auto_envios")
+        out["auto_envios"] = {k: [t for t in v if isinstance(t, int)][-10:] for k, v in src.items()
+                              if isinstance(k, str) and "|" in k and parse_ref(k.split("|")[0]) and isinstance(v, list)} \
+            if isinstance(src, dict) else {}
+        src = raw.get("descartes")
+        out["descartes"] = {k: [c for c in v if isinstance(c, str) and 0 < len(c) <= 120][-MAX_DESCARTES:]
+                            for k, v in src.items() if parse_ref(k) and isinstance(v, list)} \
+            if isinstance(src, dict) else {}
         for key in ("avisado_nota", "visto"):
             src = raw.get(key)
             out[key] = {k: v for k, v in src.items() if parse_ref(k) and _int(v)} if isinstance(src, dict) else {}
@@ -493,10 +558,6 @@ class MrsService:
                 creados.append((k, v))
         out["creados"] = dict(creados[-300:]) if raw.get("creados_v") == CREADOS_V else {}
         out["vigilar"] = raw.get("vigilar") is not False
-        src = raw.get("auto_mandar")
-        out["auto_mandar"] = {k: True for k, v in src.items() if parse_ref(k) and v is True} if isinstance(src, dict) else {}
-        src = raw.get("fallo_avisado")
-        out["fallo_avisado"] = [x for x in src if isinstance(x, int) and _int(x)][-300:] if isinstance(src, list) else []
         mandados: list = []
         src = raw.get("mandados")
         if isinstance(src, dict):
@@ -516,8 +577,13 @@ class MrsService:
     def disponible(self) -> bool:
         return self.habilitado and self.gitlab.disponible()
 
+    def espera_retroceso(self, normal: float) -> float:
+        return min(normal * 2 ** self.fallas_seguidas, RETROCESO_MAX)
+
     def viejo(self) -> bool:
-        return not self.actualizado or self.clock() - self.actualizado >= INTERVALO_PRESENTE
+        # Con GitLab pidiendo esperar, ni la app abierta adelanta la próxima vuelta.
+        umbral = self.espera_retroceso(INTERVALO_PRESENTE) if self.fallas_seguidas else INTERVALO_PRESENTE
+        return not self.actualizado or self.clock() - self.actualizado >= umbral
 
     async def refresh(self) -> None:
         if self._inflight is None or self._inflight.done():
@@ -540,15 +606,18 @@ class MrsService:
             normal = INTERVALO_PRESENTE if self.presente() else INTERVALO_AUSENTE
             try:
                 # Con pipelines vigilados, las vueltas entre refrescos completos piden solo esos MRs.
-                if self.vigilancia is not None and self.actualizado and self.clock() - self.actualizado < normal \
-                        and self.vigilancia.rapido():
+                if self.vigilancia is not None and not self.fallas_seguidas and self.actualizado \
+                        and self.clock() - self.actualizado < normal and self.vigilancia.rapido():
                     await self.vigilancia.vuelta_rapida()
                 else:
                     await self.refresh()
             except Exception as exc:
                 log.warning("refresco de MRs falló: %s", type(exc).__name__)
             self._wake.clear()
-            espera = self.vigilancia.intervalo(normal) if self.vigilancia is not None else normal
+            if self.fallas_seguidas:
+                espera = self.espera_retroceso(normal)
+            else:
+                espera = self.vigilancia.intervalo(normal) if self.vigilancia is not None else normal
             try:
                 await asyncio.wait_for(self._wake.wait(), espera)
             except asyncio.TimeoutError:
@@ -576,11 +645,15 @@ class MrsService:
             items, listados = await self._fetch()
         except GitlabError as exc:
             self.error = exc.detail
+            if exc.reintentable:
+                self.fallas_seguidas += 1
             log.info("MRs: %s", exc.detail)
         else:
             self.error = ""
+            self.fallas_seguidas = 0
             await self._eventos(items, listados)
             self.items = items
+            self._sesiones_cache = None
             self.actualizado_wall = int(time.time())
             if self.vigilancia is not None:
                 try:
@@ -673,11 +746,14 @@ class MrsService:
     async def _eventos(self, items: list, listados: set) -> None:
         est = self.estado
         sembrar = not est["sembrado"]
+        sembrar_conflictos = not est["conflictos_sembrado"]
         eventos: list = []
         revisiones = set(est["revisiones"])
+        conflictos = set(est["conflictos"])
         for item in items:
             key = item["ref"]
-            notas = (self._notas.get(key) or (0, {"otros": []}))[1]["otros"]
+            resumen = (self._notas.get(key) or (0, {"otros": [], "hilos": []}))[1]
+            notas = resumen["otros"]
             if key in est["pausas"] and actividad_despausa(est["pausas"][key]["firma"], item["firma"], notas):
                 del est["pausas"][key]
             item["pausado"] = key in est["pausas"]
@@ -686,42 +762,66 @@ class MrsService:
             if key not in est["visto"]:
                 est["visto"][key] = max_otro or 1
             if item["rol"] == "autor":
+                if not item["conflictos"]:
+                    # Mientras GitLab recalcula, has_conflicts da false aunque el conflicto siga.
+                    if item["estado_merge"] not in MERGE_RECALCULANDO:
+                        conflictos.discard(key)
+                elif key not in conflictos:
+                    conflictos.add(key)
+                    if not sembrar_conflictos:
+                        eventos.append(Evento("conflicto", key, "Tu MR tiene conflictos",
+                                              f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", "autor",
+                                              {"target": item["target"]}))
                 pipe = item["pipeline"]
                 if pipe["estado"] == "fallo" and pipe["id"] not in est["fallados"]:
                     est["fallados"] = (est["fallados"] + [pipe["id"]])[-300:]
-                    eventos.append(("Falló el pipeline", f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", key))
+                    eventos.append(Evento("pipeline", key, "Falló el pipeline",
+                                          f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", "autor",
+                                          {"pipeline_id": pipe["id"]}))
                 antes = set(est["aprobadores"].get(key, []))
                 ahora = [p for p in item["aprobaciones"]["por"] if p["username"] and p["username"] != self._yo()]
                 for p in ahora:
                     if p["username"] not in antes and not nuevo:
-                        eventos.append((f"{p['nombre'] or p['username']} aprobó tu MR",
-                                        f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", key))
+                        eventos.append(Evento("aprobacion", key, f"{p['nombre'] or p['username']} aprobó tu MR",
+                                              f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", "autor"))
                 est["aprobadores"][key] = [p["username"] for p in ahora]
                 ultimo = est["avisado_nota"].get(key)
-                if ultimo is not None:
-                    frescas = [n for n in notas if n["id"] > ultimo]
-                    if frescas:
-                        n = frescas[-1]
-                        extra = f" (+{len(frescas) - 1})" if len(frescas) > 1 else ""
-                        eventos.append((f"{n['autor']['nombre'] or n['autor']['username']} comentó en tu MR{extra}",
-                                        f"!{item['iid']}: {n['cuerpo'][:160]}", key))
+                marcas = est["hilos_mandados"].get(key)
+                hilos, solo_bots, est["hilos_mandados"][key] = hilos_nuevos(resumen.get("hilos", []), marcas or {})
+                if marcas is None:
+                    hilos = {}
+                frescas = [n for n in notas if n["id"] > ultimo] if ultimo is not None else []
+                if frescas:
+                    n = frescas[-1]
+                    extra = f" (+{len(frescas) - 1})" if len(frescas) > 1 else ""
+                    eventos.append(Evento("comentario", key,
+                                          f"{n['autor']['nombre'] or n['autor']['username']} comentó en tu MR{extra}",
+                                          f"!{item['iid']}: {n['cuerpo'][:160]}", "autor",
+                                          {"hilos": hilos, "bot": False}))
+                elif hilos:
+                    eventos.append(Evento("comentario", key, "Un bot comentó en tu MR",
+                                          f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", "autor",
+                                          {"hilos": hilos, "bot": solo_bots}))
                 if max_otro or ultimo is None:
                     est["avisado_nota"][key] = max(max_otro, ultimo or 0) or 1
             else:
                 if key not in revisiones:
                     revisiones.add(key)
                     autor = item["autor"]["nombre"] or item["autor"]["username"]
-                    eventos.append((f"{autor} te pidió revisión", f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", key))
+                    eventos.append(Evento("review", key, f"{autor} te pidió revisión",
+                                          f"{item['repo_corto']} !{item['iid']}: {item['titulo']}", "revisor"))
         est["revisiones"] = sorted(r for r in revisiones if r in listados)[-200:]
-        for bucket in ("aprobadores", "avisado_nota", "visto", "pausas", "creados"):
+        est["conflictos"] = sorted(r for r in conflictos if r in listados)[-200:]
+        est["conflictos_sembrado"] = True
+        for bucket in ("aprobadores", "avisado_nota", "visto", "pausas", "creados", "hilos_mandados", "descartes"):
             est[bucket] = {k: v for k, v in est[bucket].items() if k in listados}
         est["sembrado"] = True
         self._save()
         if sembrar or self.avisar is None:
             return
-        for titulo, cuerpo, key in eventos:
+        for ev in eventos:
             try:
-                await self.avisar(titulo, cuerpo, key)
+                await self.avisar(ev)
             except Exception as exc:
                 log.warning("aviso de MR falló: %s", type(exc).__name__)
 
@@ -730,88 +830,75 @@ class MrsService:
         key = ref_de(pid, iid)
         return next((i for i in self.items if i["ref"] == key), None)
 
+    async def _sesiones_cacheadas(self) -> dict:
+        if not self.habilitado:
+            return {}
+        ahora = self.clock()
+        if self._sesiones_cache is not None and ahora - self._sesiones_cache[0] < SESIONES_TTL:
+            return self._sesiones_cache[1]
+        out = await self.sesiones()
+        self._sesiones_cache = (ahora, out)
+        return out
+
+    def _necesidades(self, item: dict) -> list:
+        out: list = []
+        pipe = item["pipeline"]
+        if item["rol"] == "autor":
+            if pipe["estado"] == "fallo":
+                out.append({"clave": f"pipeline:{pipe['id']}", "tipo": "pipeline", "texto": "Falló el pipeline"})
+            if item["conflictos"]:
+                out.append({"clave": f"conflicto:{item['sha']}", "tipo": "conflicto",
+                            "texto": f"Tiene conflictos con {item['target']}"})
+            nuevos = item["comentarios_nuevos"]
+            if nuevos > 0 and item["hilos_sin_resolver"] > 0:
+                ultimo = (item["firma"].split("|") + ["0", "0"])[1]
+                out.append({"clave": f"comentario:{ultimo}", "tipo": "comentario",
+                            "texto": "1 comentario nuevo" if nuevos == 1 else f"{nuevos} comentarios nuevos"})
+        elif not item["draft"] and not item["aprobaciones"]["yo"]:
+            autor = item["autor"]["nombre"] or item["autor"]["username"]
+            out.append({"clave": f"review:{item['sha']}", "tipo": "review", "texto": f"{autor} te pidió revisión"})
+        if item["rol"] == "autor":
+            ahora = int(time.time())
+            for clave, marcas in sorted(self.estado.get("auto_envios", {}).items()):
+                ref, _, tipo = clave.partition("|")
+                recientes = [t for t in marcas if ahora - t < VENTANA_TOPE]
+                if ref == item["ref"] and len(recientes) >= TOPE_ENVIOS:
+                    out.append({"clave": f"tope:{tipo}:{max(recientes)}", "tipo": "tope",
+                                "texto": f"Ya le mandé {TOPE_ENVIOS} veces lo mismo a la sesión"})
+                    break
+        orden = {t: n for n, t in enumerate(("pipeline", "conflicto", "comentario", "review", "tope"))}
+        return sorted(out, key=lambda n: orden[n["tipo"]])
+
+    def _pendientes(self, item: dict) -> list:
+        descartadas = set(self.estado["descartes"].get(item["ref"], []))
+        return [n for n in self._necesidades(item) if n["clave"] not in descartadas]
+
     async def listado(self) -> dict:
-        sesiones = await self.sesiones() if self.habilitado else {}
-        return {"items": self.items, "error": self.error, "actualizado": self.actualizado_wall,
+        sesiones = await self._sesiones_cacheadas()
+        items = [{**i, "necesita": self._pendientes(i)} for i in self.items]
+        return {"items": items, "error": self.error, "actualizado": self.actualizado_wall,
                 "refrescando": self.refrescando, "disponible": self.disponible(), "habilitado": self.habilitado,
                 "sesiones": sesiones, "version": self.version,
                 "vigilar": self.estado.get("vigilar") is not False,
-                "vigilados": self.vigilancia.vigilados() if self.vigilancia is not None else [],
-                "auto_mandar": sorted(self.estado.get("auto_mandar") or {})}
+                "vigilados": self.vigilancia.vigilados() if self.vigilancia is not None else []}
 
-    async def detalle(self, pid: int, iid: int) -> dict:
+    async def descartar(self, pid: int, iid: int, clave: str) -> None:
         item = await self._exigir(pid, iid)
-        base = f"projects/{pid}/merge_requests/{iid}"
-        pipe_previo = item["pipeline"]["id"]
-
-        async def jobs_de(pipeline_id: int):
-            return await self.gitlab.get(f"projects/{pid}/pipelines/{pipeline_id}/jobs?per_page=100") if pipeline_id else None
-
-        mr, disc, diffs, raw = await asyncio.gather(
-            self.gitlab.get(base), self.gitlab.get(f"{base}/discussions?per_page=100"),
-            self.gitlab.get(f"{base}/diffs?per_page=100"), jobs_de(pipe_previo))
-        mr = mr if isinstance(mr, dict) else {}
-        pipe = _pipeline(mr.get("head_pipeline"), self.gitlab.url_prefix) if mr else item["pipeline"]
-        jobs = []
-        if pipe["id"] != pipe_previo:
-            raw = await jobs_de(pipe["id"])
-        if pipe["id"]:
-            for j in raw if isinstance(raw, list) else []:
-                if not isinstance(j, dict) or not _int(j.get("id")):
-                    continue
-                status = j.get("status")
-                jobs.append({"id": _int(j.get("id")), "nombre": _str(j.get("name"), 120),
-                             "etapa": _str(j.get("stage"), 80), "estado": PIPE_ESTADOS.get(status, "sin"),
-                             "status": _str(status, 30), "url": _url(j.get("web_url"), self.gitlab.url_prefix),
-                             "duracion": round(j["duration"]) if isinstance(j.get("duration"), (int, float)) else 0,
-                             "reintentable": status in ("failed", "canceled"), "permitido_fallar": j.get("allow_failure") is True,
-                             "mandado": (self.estado.get("mandados") or {}).get(f"{ref_de(pid, iid)}:{_int(j.get('id'))}")})
-        hilos = []
-        actividad = []
-        resumen = _notas_resumen(disc, self._yo())
-        for d in disc if isinstance(disc, list) else []:
-            for n in (d.get("notes") or []) if isinstance(d, dict) else []:
-                if isinstance(n, dict) and n.get("system") and _int(n.get("id")):
-                    actividad.append({"id": _int(n.get("id")), "autor": _persona(n.get("author")),
-                                      "cuerpo": _str(n.get("body"), MAX_ACTIVIDAD_TEXTO), "fecha": _str(n.get("created_at"), 40),
-                                      "mio": _persona(n.get("author"))["username"] == self._yo()})
-            notes = [n for n in (d.get("notes") or []) if isinstance(n, dict) and not n.get("system")] if isinstance(d, dict) else []
-            if not notes:
-                continue
-            pos = notes[0].get("position") if isinstance(notes[0].get("position"), dict) else {}
-            hilos.append({
-                "id": _str(d.get("id"), 64), "resoluble": any(n.get("resolvable") for n in notes),
-                "resuelto": all(n.get("resolved") for n in notes if n.get("resolvable")) and any(n.get("resolvable") for n in notes),
-                "archivo": _str(pos.get("new_path") or pos.get("old_path"), 300),
-                "linea": _int(pos.get("new_line") or pos.get("old_line")),
-                "notas": [{"id": _int(n.get("id")), "autor": _persona(n.get("author")),
-                           "cuerpo": _str(n.get("body"), 5000), "fecha": _str(n.get("created_at"), 40),
-                           "mio": _persona(n.get("author"))["username"] == self._yo()} for n in notes],
-            })
-        archivos = []
-        total = 0
-        for f in diffs if isinstance(diffs, list) else []:
-            if not isinstance(f, dict):
-                continue
-            diff = f.get("diff") if isinstance(f.get("diff"), str) else ""
-            cabe = max(0, min(MAX_DIFF_ARCHIVO, MAX_DIFF_TOTAL - total))
-            total += min(len(diff), cabe)
-            archivos.append({"path": _str(f.get("new_path"), 400), "viejo": _str(f.get("old_path"), 400),
-                             "nuevo": f.get("new_file") is True, "borrado": f.get("deleted_file") is True,
-                             "renombrado": f.get("renamed_file") is True, "diff": diff[:cabe],
-                             "truncado": len(diff) > cabe or f.get("too_large") is True})
-        key = ref_de(pid, iid)
-        max_otro = max((n["id"] for n in resumen["otros"]), default=0)
-        if max_otro and self.estado["visto"].get(key, 0) < max_otro:
-            self.estado["visto"][key] = max_otro
-            self._save()
-        item = dict(item, comentarios_nuevos=0, hilos_sin_resolver=resumen["sin_resolver"], pipeline=pipe)
-        if mr:
-            item.update(sha=_str(mr.get("sha"), 40), conflictos=mr.get("has_conflicts") is True,
-                        draft=mr.get("draft") is True, titulo=_str(mr.get("title"), MAX_TITULO),
-                        creado=_str(mr.get("created_at"), 40))
-        return {**item, "descripcion": _str(mr.get("description"), MAX_DESCRIPCION), "jobs": jobs, "hilos": hilos,
-                "actividad": actividad[-MAX_ACTIVIDAD:], "archivos": archivos}
+        necesidad = next((n for n in self._necesidades(item) if n["clave"] == clave), None)
+        if necesidad is None:
+            raise GitlabError(400, "Eso ya no está en la lista de pendientes")
+        lista = self.estado["descartes"].setdefault(item["ref"], [])
+        if clave not in lista:
+            lista.append(clave)
+            del lista[:-MAX_DESCARTES]
+        if necesidad["tipo"] == "comentario":
+            _, _, id_visto = clave.partition(":")
+            ultimo = int(id_visto) if id_visto.isdigit() else 0
+            if ultimo:
+                self.estado["visto"][item["ref"]] = max(self.estado["visto"].get(item["ref"], 0), ultimo)
+            item["comentarios_nuevos"] = 0
+        self._save()
+        self._notificar()
 
     async def _exigir(self, pid: int, iid: int) -> dict:
         self._exigir_habilitado()
@@ -854,6 +941,10 @@ class MrsService:
             if job.get("status") not in ("failed", "canceled"):
                 raise GitlabError(409, "Ese job no falló")
             await self.gitlab.call("POST", f"projects/{pid}/jobs/{job_id}/retry")
+        lista = self.estado["descartes"].get(ref_de(pid, iid))
+        if lista:
+            lista[:] = [c for c in lista if not c.startswith("pipeline:")]
+            self._save()
         self.refresh_soon()
 
     async def reviewers(self, pid: int, iid: int, usernames: list) -> None:
@@ -969,11 +1060,11 @@ class MrsService:
             raise GitlabError(404, "Esa sesión ya no está abierta")
         status = agente.get("status")
         if status == "working":
-            raise GitlabError(409, "La sesión está trabajando. Reintentá cuando termine.")
+            raise SesionOcupada(409, "La sesión está trabajando. Reintentá cuando termine.")
         if status == "blocked":
-            raise GitlabError(409, "La sesión espera una aprobación tuya en la terminal. Reintentá cuando la resuelvas.")
+            raise SesionOcupada(409, "La sesión espera una aprobación tuya en la terminal. Reintentá cuando la resuelvas.")
         if status not in ("idle", "done"):
-            raise GitlabError(409, "La sesión no está esperando todavía. Reintentá en un momento.")
+            raise SesionOcupada(409, "La sesión no está esperando todavía. Reintentá en un momento.")
         return agente
 
     async def _enviar_unico(self, clave: tuple, agente: dict, texto: str, ident: str, origen: str) -> dict:
@@ -1032,8 +1123,25 @@ class MrsService:
         self._save()
         return out
 
-    async def mandar_hilo(self, pid: int, iid: int, hilo_id: str, session_id: str) -> dict:
-        """Le manda a una sesión los últimos comentarios de un hilo del MR. Solo recibe ids."""
+    async def primer_job_fallido(self, pid: int, pipeline_id: int) -> Optional[dict]:
+        """El primer job fallido (sin allow_failure) de un pipeline, o None."""
+        jobs = await self.gitlab.get(f"projects/{pid}/pipelines/{pipeline_id}/jobs?per_page=100")
+        fallidos = sorted((j for j in jobs if isinstance(j, dict) and _int(j.get("id"))
+                           and j.get("status") == "failed" and j.get("allow_failure") is not True),
+                          key=lambda j: _int(j.get("id"))) if isinstance(jobs, list) else []
+        return fallidos[0] if fallidos else None
+
+    async def mandar_conflicto(self, pid: int, iid: int, session_id: str) -> dict:
+        """Le pide a la sesión del MR que traiga la rama destino y resuelva los conflictos."""
+        item = await self._exigir(pid, iid)
+        agente = self._agente_libre(session_id)
+        target = envio_sesion.linea_unica(item.get("target") or "", 120) or "la rama destino"
+        texto = MENSAJE_CONFLICTO.format(iid=iid, target=target)
+        return await self._enviar_unico((ref_de(pid, iid), "conflicto", session_id), agente, texto,
+                                        f"mrc-{pid}-{iid}-{uuid.uuid4().hex[:12]}", "mr-conflicto")
+
+    async def mandar_hilo(self, pid: int, iid: int, hilo_id: str, session_id: str, desde_nota: int = 0) -> dict:
+        """Le manda a una sesión los últimos comentarios de un hilo del MR (solo los de id > desde_nota). Solo ids."""
         item = await self._exigir(pid, iid)
         if not isinstance(hilo_id, str) or not HILO_RE.match(hilo_id):
             raise GitlabError(422, "hilo inválido")
@@ -1041,6 +1149,8 @@ class MrsService:
         disc = await self.gitlab.call("GET", f"projects/{pid}/merge_requests/{iid}/discussions/{hilo_id}")
         notas = [n for n in (disc.get("notes") or []) if isinstance(n, dict) and not n.get("system")] \
             if isinstance(disc, dict) and isinstance(disc.get("notes"), list) else []
+        if desde_nota:
+            notas = [n for n in notas if _int(n.get("id")) > desde_nota]
         if not notas:
             raise GitlabError(404, "Ese comentario ya no está")
         unica = envio_sesion.linea_unica
@@ -1059,8 +1169,18 @@ class MrsService:
         ficha = f"comentario de {autor}" + (f" sobre {donde}" if donde else "") + envio_sesion.SEP
         texto = MENSAJE_HILO.format(iid=iid, url=url) + envio_sesion.bloque_datos(
             "comentarios del MR en GitLab", ficha + cuerpo, HILO_CHARS + len(ficha))
-        return await self._enviar_unico((ref_de(pid, iid), f"hilo:{hilo_id}", session_id), agente, texto,
-                                        f"mrh-{pid}-{iid}-{uuid.uuid4().hex[:12]}", "mr-hilo")
+        out = await self._enviar_unico((ref_de(pid, iid), f"hilo:{hilo_id}", session_id), agente, texto,
+                                       f"mrh-{pid}-{iid}-{uuid.uuid4().hex[:12]}", "mr-hilo")
+        mayor = max(_int(n.get("id")) for n in notas)
+        visto = self.estado["visto"]
+        if mayor > visto.get(item["ref"], 0):
+            visto[item["ref"]] = mayor
+            resumen = self._notas.get(item["ref"])
+            if resumen is not None:
+                item["comentarios_nuevos"] = sum(1 for n in resumen[1]["otros"] if n["id"] > mayor)
+            self._save()
+            self._notificar()
+        return out
 
     # ---------- git local ----------
     async def _git(self, args: list, cwd: str) -> Optional[str]:

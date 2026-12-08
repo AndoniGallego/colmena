@@ -85,6 +85,13 @@ def test_lineas_y_eventos_en_el_mismo_lote(authed, app, carpeta_reg):
     assert len(lineas_tel(app)) == 1 and next(carpeta_reg.glob("*.log")).read_text() == L + "\n"
 
 
+def test_evento_del_navegador_se_guarda(authed, app):
+    ev = {**EV, "origen": "navegador", "evento": "error", "codigo": "frenado"}
+    assert authed.post("/api/registro/app", json={"eventos": [ev]}, headers=ORIGIN).json()["eventos"] == 1
+    (l,) = lineas_tel(app)
+    assert l["origen"] == "navegador"
+
+
 def test_evento_con_texto_libre_pasa_a_otro(authed, app):
     ev = {**EV, "evento": "C:\\Users\\ana", "codigo": "/home/ana/x"}
     assert authed.post("/api/registro/app", json={"eventos": [ev]}, headers=ORIGIN).json()["eventos"] == 1

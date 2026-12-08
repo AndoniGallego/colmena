@@ -24,6 +24,7 @@ import { cierreSinTransicion, closeSessionChat, coldLink, initSessionNav, openSe
 import LogoLoader from './components/LogoLoader.vue'
 import { desktop } from './lib/viewport'
 import Icon from './components/Icon.vue'
+import { t } from './i18n'
 import { cargarSessionChatView } from './lib/precarga'
 const SessionChatView = defineAsyncComponent(cargarSessionChatView)
 const TerminalViewer = defineAsyncComponent(() => import('./components/TerminalViewer.vue'))
@@ -330,16 +331,16 @@ onMounted(() => {
     />
 
     <div v-else-if="auth === 'forbidden' || auth === 'offline'" key="error" class="fallback">
-      <p class="fallback-code mono">{{ auth === 'forbidden' ? '403' : 'Sin señal' }}</p>
-      <h1>{{ auth === 'forbidden' ? 'Esta red no tiene acceso' : 'No llego al servidor' }}</h1>
+      <p class="fallback-code mono">{{ auth === 'forbidden' ? '403' : t('tablero.app.sinSenal') }}</p>
+      <h1>{{ auth === 'forbidden' ? t('tablero.app.sinAcceso') : t('tablero.app.noLlego') }}</h1>
       <p class="fallback-sub">
         {{
           auth === 'forbidden'
-            ? 'Colmena solo atiende desde la LAN o Tailscale.'
-            : 'Fijate que Colmena esté corriendo en la notebook.'
+            ? t('tablero.app.soloLan')
+            : t('tablero.app.fijate')
         }}
       </p>
-      <button class="fallback-btn" @click="boot()"><Icon name="refresh" :size="15" /> Reintentar</button>
+      <button class="fallback-btn" @click="boot()"><Icon name="refresh" :size="15" /> {{ t('tablero.reintentar') }}</button>
     </div>
 
     <div
@@ -360,7 +361,7 @@ onMounted(() => {
         @pointerup="onUp"
         @pointercancel="onUp"
       >
-        <Divisor v-if="desktop" v-show="columnas" :ancho="tablero" label="Ancho del tablero" />
+        <Divisor v-if="desktop" v-show="columnas" :ancho="tablero" :label="t('tablero.app.anchoTablero')" />
         <div
           ref="track"
           class="track"
@@ -415,6 +416,8 @@ onMounted(() => {
     <KitView v-if="auth === 'ready' && kitOpen" />
   </Transition>
   <Transition name="aj">
+  </Transition>
+  <Transition name="aj">
     <TareasView v-if="auth === 'ready' && tareasOpen" />
   </Transition>
   <BibOverlay v-if="auth === 'ready'" />
@@ -444,7 +447,7 @@ onMounted(() => {
   right: 0;
   top: 0;
   height: 38vh;
-  z-index: 40;
+  z-index: var(--z-barra);
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 7%, transparent) 70%, color-mix(in srgb, var(--accent) 22%, transparent) 98%, var(--accent));
@@ -501,13 +504,17 @@ onMounted(() => {
   left: var(--tablero, 40%);
   border-left: 1px solid var(--line);
 }
-.sess-enter-active { transition: transform 0.55s var(--spring), opacity 0.3s; }
-.sess-leave-active { transition: opacity 0.2s; }
+.sess-enter-active { transition: transform var(--dur-4) var(--mov-entra), opacity var(--dur-3); }
+.sess-leave-active { transition: transform var(--dur-3) var(--mov-sale); }
 .sess-enter-from { transform: translateX(100%); }
+.sess-leave-to { transform: translateX(100%); }
 .desktop .sess-enter-from { transform: translateX(24px); opacity: 0; }
-.sess-leave-to { opacity: 0; }
-:root[data-motion='soft'] .sess-enter-active { transition: opacity 0.2s; }
-:root[data-motion='soft'] .sess-enter-from { transform: none; opacity: 0; }
+.desktop .sess-leave-active { transition: transform var(--dur-2) var(--mov-sale), opacity var(--dur-2); }
+.desktop .sess-leave-to { transform: translateX(24px); opacity: 0; }
+:root[data-motion='soft'] .sess-enter-active,
+:root[data-motion='soft'] .sess-leave-active { transition: opacity var(--dur-2); }
+:root[data-motion='soft'] .sess-enter-from,
+:root[data-motion='soft'] .sess-leave-to { transform: none; opacity: 0; }
 .pane {
   min-height: 0;
   min-width: 0;
@@ -536,7 +543,7 @@ onMounted(() => {
 }
 .fallback-code {
   color: var(--st-blocked);
-  font-size: 13px;
+  font-size: var(--t-md);
   letter-spacing: 0.01em;
   margin: 0 0 10px;
 }

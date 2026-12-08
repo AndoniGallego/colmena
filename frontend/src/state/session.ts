@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { ApiError, type AgentStatus, type StatusLine } from '../api/types'
 import { findSession, mergeTail, parseDeepLink, parseDialogFlag, prependOlder, sentArrived, type IndexedItem, type ThreadState } from '../lib/transcript'
@@ -165,7 +166,7 @@ function failure(e: unknown) {
     chat.missing = true
     chat.error = null
   } else {
-    chat.error = e instanceof ApiError ? e.detail : 'No pude leer la sesión'
+    chat.error = e instanceof ApiError ? e.detail : tr('compartido.app.leerSesion')
   }
 }
 
@@ -272,12 +273,25 @@ function select(id: string | null) {
   writeUrl(id, 'replace')
 }
 
-export function openSessionChat(id: string) {
-  if (openSessionId.value === id) return
+/**
+ * `reemplazar`: otra vista (el visor de terminal) cede su lugar a la conversación sin apilar historial.
+ * `conEntrada`: esa vista había sumado su propia entrada, así que Volver puede usarla.
+ */
+export function openSessionChat(id: string, { reemplazar = false, conEntrada = false }: { reemplazar?: boolean; conEntrada?: boolean } = {}) {
+  if (openSessionId.value === id) {
+    if (reemplazar) writeUrl(id, 'replace')
+    return
+  }
   if (desktop.value) return select(id)
   show(id)
-  writeUrl(id, 'push')
-  pushed = true
+  writeUrl(id, reemplazar ? 'replace' : 'push')
+  pushed = reemplazar ? conEntrada : true
+}
+
+/** Cierre tras un gesto de la propia app: el panel ya salió animado, la capa no repite la transición. */
+export function cerrarSesionPorGesto() {
+  if (openSessionId.value) cierreSinTransicion.value = true
+  closeSessionChat()
 }
 
 export function closeSessionChat() {

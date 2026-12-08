@@ -5,6 +5,7 @@ export { destinoReordenQuieto } from '../lib/order'
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { boardState, highlight } from '../state/app'
 import { gsap, isSoft, useGsap } from '../motion'
 import { deltasFlip, vivos } from '../lib/flipTablero'
@@ -14,9 +15,12 @@ import {
   moverEnOrden,
   ordenTrasArrastreQuietos,
   wsEsActivoParaOrden,
+  wsNeedsUser,
 } from '../lib/order'
 import { corrimientoPx, deltaArrastreY } from '../lib/boardDrag'
+import { caminoHastaHija } from '../lib/arbolHijas'
 import {
+  desplegarClaves,
   guardarOrden,
   guardarPlegadas,
   hayOrdenManual,
@@ -26,7 +30,7 @@ import {
   plegadasGuardado,
   volverOrdenAutomatico,
 } from '../state/ordenTablero'
-import { numerosDeSalto, saltoElegido, tarjetasVisibles } from '../state/saltos'
+import { arbolTablero, numerosDeSalto, saltoElegido, tarjetasVisibles } from '../state/saltos'
 import { ago, useNow } from '../lib/time'
 import WorkspaceCard, { type ReorderUi } from './WorkspaceCard.vue'
 import { compartir } from '../lib/compartir'
@@ -62,6 +66,15 @@ function abrirRetomar() {
 const now = useNow()
 const board = computed(() => boardState.value.board)
 const workspaces = tarjetasVisibles
+const TOPE_TARJETAS = 30
+const verTodas = ref(false)
+const visibles = computed(() => {
+  const todas = workspaces.value.map((ws, i) => ({ ws, i }))
+  if (verTodas.value) return todas
+  return todas.filter(({ ws, i }) => i < TOPE_TARJETAS || wsNeedsUser(ws))
+})
+const ocultas = computed(() => workspaces.value.length - visibles.value.length)
+const hayHuecos = computed(() => ocultas.value > 0 && visibles.value.some(({ i }, k) => i !== k))
 const manualIds = computed(() => workspaces.value.map(idDeWorkspace))
 
 const dragFrom = ref<number | null>(null)
@@ -179,7 +192,7 @@ function seguirArrastre(clientY: number) {
   if (!isSoft()) actualizarVisualArrastre(clientY)
 }
 
-const wsPorId = computed(() => new Map((board.value?.workspaces ?? []).map((w) => [w.id, w])))
+const wsPorId = computed(() => new Map(workspaces.value.map((w) => [w.id, w])))
 
 function indexAtY(clientY: number): number {
   if (!cardMids.length) return 0
@@ -227,6 +240,7 @@ function onReorderKey(index: number, delta: -1 | 1) {
 }
 
 function onReorderMove(index: number, delta: -1 | 1) {
+  verTodas.value = true
   const wsId = workspaces.value[index]?.id
   const to = destinoReordenQuieto(index, delta, workspaces.value)
   if (to === null || !wsId) return
@@ -240,7 +254,7 @@ function onGripCancelHold() {
 }
 
 function onGripDown(index: number, e: PointerEvent) {
-  if (e.button !== 0) return
+  if (e.button !== 0 || hayHuecos.value) return
   const ws = workspaces.value[index]
   if (!ws || wsEsActivoParaOrden(ws)) return
   const el = e.currentTarget as HTMLElement
@@ -357,6 +371,12 @@ const tabs = computed(() => workspaces.value.reduce((n, w) => n + w.tabs.length,
 const updated = computed(() => ago(board.value?.updated_at, now.value))
 watch(highlight, async (h) => {
   if (!h) return
+  const camino = caminoHastaHija(arbolTablero.value.hijasDe, (board.value?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.agents)), h.paneId)
+  if (camino) void desplegarClaves(camino.claves, arbolTablero.value.clavesMadres)
+  const pane = camino?.raiz ?? h.paneId
+  const ws = workspaces.value.find((w) => w.tabs.some((t) => t.agents.some((a) => a.pane_id === pane)))
+  if (ws && plegadasGuardado.value.includes(ws.id)) void guardarPlegadas(plegadasGuardado.value.filter((id) => id !== ws.id))
+  if (ws && !visibles.value.some((v) => v.ws.id === ws.id)) verTodas.value = true
   await nextTick()
   requestAnimationFrame(() => {
     const el = [...(scroller.value?.querySelectorAll<HTMLElement>('[data-pane]') ?? [])].find((e) => e.dataset.pane === h.paneId)
@@ -450,7 +470,7 @@ function onEnter(el: Element, done: () => void) {
       y: -14,
       scale: 0.96,
       duration: 0.7,
-      ease: 'back.out(1.6)',
+      ease: 'orq.spring',
       clearProps: 'transform,opacity',
       onComplete: done,
     }),
@@ -472,24 +492,24 @@ const conflictosTexto = computed(() => conflictosIds.value.join(', '))
 const guardianCaido = computed(() => !terminalesSinConexion.value && (board.value?.caidos ?? []).includes('guardian'))
 const tableroMeta = computed(() => {
   const n = workspaces.value.length
-  const w = `${n} ${n === 1 ? 'espacio' : 'espacios'}`
-  const t = `${tabs.value} ${tabs.value === 1 ? 'pestaña' : 'pestañas'}`
-  return updated.value ? `${w} · ${t} · ${updated.value}` : `${w} · ${t}`
+  const w = t('tablero.board.espacios', { n }, n)
+  const p = t('tablero.board.pestanas', { n: tabs.value }, tabs.value)
+  return updated.value ? `${w} · ${p} · ${updated.value}` : `${w} · ${p}`
 })
 </script>
 
 <template>
-  <ViewFrame title="Tablero" :subtitle="tableroMeta" aria-label="Tablero">
+  <ViewFrame :title="t('tablero.nav.tablero')" :subtitle="tableroMeta" :aria-label="t('tablero.nav.tablero')">
     <div class="nt-row">
-      <button type="button" class="nt-chip" aria-label="Nueva terminal" @click="abrirNueva">
+      <button type="button" class="nt-chip" :aria-label="t('tablero.board.nuevaTerminal')" @click="abrirNueva">
         <Icon name="plus" :size="14" />
-        <span class="nt-chip-txt">Nueva terminal</span>
+        <span class="nt-chip-txt">{{ t('tablero.board.nuevaTerminal') }}</span>
       </button>
       <button
         type="button"
         class="nt-chip nt-clock"
-        aria-label="Retomar una sesión vieja"
-        title="Retomar una sesión vieja"
+        :aria-label="t('tablero.board.retomar')"
+        :title="t('tablero.board.retomar')"
         @click="abrirRetomar"
       >
         <Icon name="clock" :size="14" />
@@ -501,29 +521,29 @@ const tableroMeta = computed(() => {
     <Transition name="banner">
       <div v-if="reconnecting" class="banner" role="status">
         <span class="banner-dot" />
-        Perdí la conexión con las terminales. Reintentando…
+        {{ t('tablero.board.perdiConexion') }}
       </div>
     </Transition>
     <Transition name="banner">
       <div v-if="terminalesSinConexion" class="banner" role="status">
-        Sin conexión con las terminales
+        {{ t('tablero.board.sinTerminales') }}
       </div>
     </Transition>
     <Transition name="banner">
       <div v-if="guardianCaido" class="banner" role="status">
-        Sin conexión con las terminales propias. Reintentando…
+        {{ t('tablero.board.sinPropias') }}
       </div>
     </Transition>
     <Transition name="banner">
       <div v-if="conflictosIds.length" class="banner" role="status">
-        Conflicto de ids: {{ conflictosTexto }}
+        {{ t('tablero.board.conflicto', { ids: conflictosTexto }) }}
       </div>
     </Transition>
 
     <div ref="scroller" class="scroll view-scroll">
       <TransitionGroup ref="list" tag="div" class="list" :css="false" @enter="onEnter" @leave="onLeave">
         <WorkspaceCard
-          v-for="(ws, i) in workspaces"
+          v-for="{ ws, i } in visibles"
           :key="ws.id"
           :data-ws="ws.id"
           :ws="ws"
@@ -533,6 +553,8 @@ const tableroMeta = computed(() => {
           :salto="numerosDeSalto === 'tarjetas' && i < 9 ? i + 1 : 0"
           :salto-sesiones="numerosDeSalto === 'sesiones'"
           :salto-elegido="saltoElegido"
+          :hijas-de="arbolTablero.hijasDe"
+          :vivas="arbolTablero.clavesMadres"
           :plegadas-err="plegadasError && plegadasGuardado.includes(ws.id) ? plegadasError : ''"
           @reorder-key="onReorderKey(i, $event)"
           @reorder-move="onReorderMove(i, $event)"
@@ -542,10 +564,11 @@ const tableroMeta = computed(() => {
           @sumar-pestana="sumarPestana(ws.id)"
         />
       </TransitionGroup>
-      <EmptyState v-if="board && !workspaces.length" title="No hay sesiones abiertas">Cuando abras un espacio aparece acá.</EmptyState>
+      <button v-if="ocultas > 0" type="button" class="ver-mas" @click="verTodas = true">{{ t('tablero.board.verMas', { n: ocultas }) }}</button>
+      <EmptyState v-if="board && !workspaces.length" :title="t('tablero.board.vacioTitulo')">{{ t('tablero.board.vacioTexto') }}</EmptyState>
       <p v-if="hayOrdenManual || ordenError" class="orden-reset">
         <span v-if="ordenError" class="orden-err" role="alert">{{ ordenError }}</span>
-        <button type="button" class="orden-reset-btn" @click="volverOrdenAutomatico">Volver al orden automático</button>
+        <button type="button" class="orden-reset-btn" @click="volverOrdenAutomatico">{{ t('tablero.board.ordenAuto') }}</button>
       </p>
     </div>
     <MudanzaSheet />
@@ -576,7 +599,7 @@ const tableroMeta = computed(() => {
   border: 1px solid var(--line-2);
   background: var(--bg-2);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--t-md);
   cursor: pointer;
   transition: border-color 0.2s, color 0.2s, background 0.2s;
 }
@@ -640,14 +663,32 @@ const tableroMeta = computed(() => {
   gap: 6px;
 }
 .orden-err {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--danger);
+}
+.ver-mas {
+  display: block;
+  margin: 10px auto 0;
+  padding: 8px 16px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  box-shadow: var(--sombra-aro);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.ver-mas:hover,
+.ver-mas:focus-visible {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 .orden-reset-btn {
   border: none;
   background: none;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
   cursor: pointer;
   border-radius: var(--r-pill);

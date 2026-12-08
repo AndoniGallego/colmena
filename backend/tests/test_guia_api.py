@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 
 from conftest import ORIGIN, PIN, make_snapshot
 from orquestador import mostrar as mostrar_mod
-from orquestador.app import carpetas_internas, create_app
+from orquestador.app import create_app
+from orquestador.composicion import carpetas_internas
 from orquestador.board import BoardHub
 from orquestador.digest import DigestService
 from orquestador.enchufe import FakeTerminales
@@ -225,7 +226,7 @@ def test_pedir_desde_otro_device_es_409_otra_pc(rc):
     Pc(rc)
     r = rc.post("/api/guia/pedir", json=_pedir(device=OTRA))
     assert r.status_code == 409 and r.json()["detail"]["codigo"] == "otra_pc"
-    assert r.json()["detail"]["mensaje"] == "La guía está en otra PC"
+    assert r.json()["detail"]["mensaje"] == "La Exploradora está en otra PC"
 
 
 def test_pedir_con_reunion_en_curso_es_409_reunion(rc):
@@ -285,7 +286,7 @@ def test_siguiente_sin_guia_es_409_sin_guia(rc):
     Pc(rc)
     r = rc.post("/api/guia/siguiente", json=_siguiente())
     assert r.status_code == 409
-    assert r.json()["detail"] == {"codigo": "sin_guia", "mensaje": "No hay una guía en curso"}
+    assert r.json()["detail"] == {"codigo": "sin_guia", "mensaje": "La Exploradora no está guiando nada"}
 
 
 def test_salir_sin_guia_es_ok(rc):
@@ -451,7 +452,7 @@ def test_carpetas_internas_incluye_la_guia(armado, tmp_path):
 
 def test_los_defaults_de_las_carpetas_internas_no_son_las_reales(tmp_path_factory):
     """Ningún test puede borrar capturas reales: los defaults que usa el arranque apuntan al tmp de pytest."""
-    import orquestador.app as app_mod
+    import orquestador.composicion as app_mod
 
     base = str(tmp_path_factory.getbasetemp())
     assert str(app_mod.CARPETA_GUIA).startswith(base)
@@ -459,7 +460,7 @@ def test_los_defaults_de_las_carpetas_internas_no_son_las_reales(tmp_path_factor
 
 
 def test_arranque_con_defaults_limpia_solo_la_carpeta_del_tmp(cfg, tmp_path, handoffs):
-    import orquestador.app as app_mod
+    import orquestador.composicion as app_mod
 
     base = str(tmp_path.parent.parent)
     assert str(app_mod.CARPETA_GUIA).startswith(base)  # nunca se planta nada fuera del tmp de pytest

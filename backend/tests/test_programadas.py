@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from orquestador import programadas as pg
-from orquestador.programadas import Cuando, Programadas, ocurrencias, proxima
+from orquestador.programadas import Cuando, Programadas, ia_de_agente, ocurrencias, proxima
 from orquestador.dominio import TraspasoError
 
 MAD = ZoneInfo("Europe/Madrid")
@@ -124,15 +124,18 @@ class CursorFalso:
         self.trabajadores = {}
         self.error = None
 
-    def disponible(self):
-        return self.ok
+    def disponible(self, ia="cursor"):
+        return self.ok if isinstance(self.ok, bool) else ia in self.ok
+
+    def disponibles(self):
+        return {ia: self.disponible(ia) for ia in ("claude", "cursor", "codex", "gemini")}
 
     async def lanzar(self, **kw):
         self.calls.append(kw)
         if self.error:
             raise self.error
         tid = f"cur{len(self.calls):03d}"
-        t = {"id": tid, "nombre": kw["nombre"], "estado": "corriendo", "ruta": kw["carpeta"] + "-c", "rama": "feature/c",
+        t = {"id": tid, "ia": kw.get("ia", "cursor"), "nombre": kw["nombre"], "estado": "corriendo", "ruta": kw["carpeta"] + "-c", "rama": "feature/c",
              "base": "main", "inicio": 0, "origen": kw["origen"]}
         self.trabajadores[tid] = t
         return dict(t)
@@ -156,6 +159,8 @@ class Mundo:
         self.claude = Claude()
         self.cursor = CursorFalso()
         self.usar_cursor = True
+        self.ias = type("IasFalsa", (), {"de": lambda _s, t: self.obrera})()
+        self.obrera = ("cursor", "")
         self.abiertas = set()
         self.eventos = []
         self.avisos = []
@@ -168,7 +173,7 @@ class Mundo:
         return Programadas(
             self.tmp / "data", lanzar_claude=self.claude,
             cursor_runner=lambda: self.cursor if self.usar_cursor else None,
-            plan_cwds=lambda: [str(self.tmp)], sesion_abierta=lambda pane: pane in self.abiertas,
+            ias=self.ias, plan_cwds=lambda: [str(self.tmp)], sesion_abierta=lambda pane: pane in self.abiertas,
             emit=lambda ev, d: self.eventos.append((ev, d)), avisar=avisar,
             reloj=self.reloj.tiempo, ahora=self.reloj.ahora)
 
@@ -313,11 +318,11 @@ def test_cursor_sin_runner_fallo(mundo):
     p = mundo.crear(agente="cursor")
     mundo.usar_cursor = False
     c = run(mundo.svc.correr(p["id"], manual=True))
-    assert c["estado"] == "fallo" and c["motivo"] == "Cursor no está disponible"
+    assert c["estado"] == "fallo" and c["motivo"] == "La Obrera Cursor no está disponible"
     mundo.usar_cursor = True
     mundo.cursor.ok = False
     c = run(mundo.svc.correr(p["id"], manual=True))
-    assert c["estado"] == "fallo" and c["motivo"] == "Cursor no está disponible"
+    assert c["estado"] == "fallo" and c["motivo"] == "La Obrera Cursor no está disponible"
 
 
 def test_al_terminar_trabajador_cierra_corrida(mundo):
@@ -658,3 +663,69 @@ def test_reloj_que_estuvo_adelantado_no_congela_las_tareas(mundo):
     mundo.reloj.dt = mad(2026, 11, 17, 8, 0)
     run(mundo.svc.tick())
     assert mundo.svc._estado["ultimo_chequeo"] == mundo.reloj.dt.timestamp()
+
+
+def test_ia_de_agente():
+    assert ia_de_agente("fondo", "codex") == "codex"
+    assert ia_de_agente("claude_fondo", "cursor") == "claude"
+    assert ia_de_agente("cursor", "codex") == "cursor"
+
+
+def test_programa_viejo_cursor_sigue(mundo):
+    mundo.obrera = ("codex", "gpt-x")
+    p = mundo.crear(agente="cursor", modelo="auto")
+    run(mundo.svc.correr(p["id"], manual=True))
+    assert mundo.cursor.calls[0]["ia"] == "cursor" and mundo.cursor.calls[0]["modelo"] == "auto"
+
+
+def test_programa_fondo_usa_la_ia_de_ajustes_al_correr(mundo):
+    p = mundo.crear(agente="fondo")
+    mundo.obrera = ("codex", "gpt-x")
+    run(mundo.svc.correr(p["id"], manual=True))
+    assert mundo.cursor.calls[0]["ia"] == "codex" and mundo.cursor.calls[0]["modelo"] == "gpt-x"
+    mundo.cursor.terminar("cur001")
+    mundo.obrera = ("cursor", "auto")
+    run(mundo.svc.correr(p["id"], manual=True))
+    assert mundo.cursor.calls[1]["ia"] == "cursor" and mundo.cursor.calls[1]["modelo"] == "auto"
+
+
+def test_agente_explicito_con_otra_ia_no_hereda_el_modelo_de_ajustes(mundo):
+    mundo.obrera = ("cursor", "auto")
+    p = mundo.crear(agente="codex")
+    run(mundo.svc.correr(p["id"], manual=True))
+    assert mundo.cursor.calls[0]["ia"] == "codex" and mundo.cursor.calls[0]["modelo"] == ""
+
+
+def test_claude_fondo_lanza_con_ia_claude(mundo):
+    p = mundo.crear(agente="claude_fondo")
+    run(mundo.svc.correr(p["id"], manual=True))
+    assert mundo.cursor.calls[0]["ia"] == "claude" and mundo.claude.calls == []
+
+
+def test_obrera_no_disponible_motivo_con_su_nombre(mundo):
+    mundo.cursor.ok = {"cursor"}
+    p = mundo.crear(agente="codex")
+    c = run(mundo.svc.correr(p["id"], manual=True))
+    assert c["estado"] == "fallo" and c["motivo"] == "La Obrera Codex no está disponible"
+    # Una tarea vieja guardada con Gemini (ya no se puede crear): se saltea con motivo.
+    g = mundo.crear(agente="codex")
+    next(x for x in mundo.svc._estado["programas"] if x["id"] == g["id"])["agente"] = "gemini"
+    c = run(mundo.svc.correr(g["id"], manual=True))
+    assert c["motivo"] == "La Obrera Gemini no está disponible" and mundo.cursor.calls == []
+
+
+def test_motivos_de_cierre_con_nombre_de_la_obrera(mundo):
+    p = mundo.crear(agente="codex")
+    run(mundo.svc.correr(p["id"], manual=True))
+    mundo.cursor.terminar("cur001", "vencido")
+    assert mundo.svc.historial()[0]["motivo"] == "La Obrera Codex tardó demasiado"
+    run(mundo.svc.correr(p["id"], manual=True))
+    mundo.cursor.terminar("cur002", "error", 1)
+    assert mundo.svc.historial()[0]["motivo"] == "La Obrera Codex terminó con error"
+
+
+def test_listar_suma_obreras_disponibles(mundo):
+    mundo.cursor.ok = {"codex"}
+    d = mundo.svc.listar()
+    assert d["obreras_disponibles"]["codex"] is True and d["obreras_disponibles"]["cursor"] is False
+    assert d["cursor_disponible"] is False

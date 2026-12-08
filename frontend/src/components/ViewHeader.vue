@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 
 withDefaults(
@@ -32,7 +33,7 @@ const emit = defineEmits<{ back: [] }>()
           type="button"
           class="btn btn-back btn-icon"
           :class="{ 'btn-back--wide': showBackText }"
-          :aria-label="backLabel ?? 'Volver'"
+          :aria-label="backLabel ?? t('tablero.volver')"
           @click="emit('back')"
         >
           <Icon :name="backIcon" :size="compact ? 18 : 19" />
@@ -124,7 +125,7 @@ const emit = defineEmits<{ back: [] }>()
 }
 
 .vh.compact .vh-sub {
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
 }
 
@@ -157,7 +158,7 @@ const emit = defineEmits<{ back: [] }>()
 }
 
 .vh-back-txt {
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 580;
 }
 

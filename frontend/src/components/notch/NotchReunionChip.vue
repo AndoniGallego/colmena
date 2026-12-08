@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { ref, watch } from 'vue'
 import { debeLatir } from '../../lib/notchReunionVentana'
 import { gsap, isSoft, useGsap } from '../../motion'
@@ -43,18 +44,18 @@ watch(
     type="button"
     class="chip-reunion"
     :class="{ llegando: cara === 'frente' }"
-    :aria-label="nuevas > 0 ? `Volver a la reunión, ${nuevas} nuevas` : 'Volver a la reunión'"
-    title="Volver a la reunión"
+    :aria-label="nuevas > 0 ? t('notch.reunion.chip.volverNuevas', { n: nuevas }) : t('notch.reunion.chip.volver')"
+    :title="t('notch.reunion.chip.volver')"
     @click="tocar"
   >
     <span class="puerta" :class="{ 'en-dorso': cara === 'dorso' }">
       <span class="cara frente" aria-hidden="true">
         <svg class="entrada" viewBox="0 0 10 10" width="9" height="9"><polygon points="5,0.5 9,2.75 9,7.25 5,9.5 1,7.25 1,2.75" /></svg>
-        <span class="rotulo">Reunión</span>
+        <span class="rotulo">{{ t('notch.reunion.titulo') }}</span>
       </span>
       <span class="cara dorso">
         <span class="escucha loop" aria-hidden="true" />
-        <span class="rotulo">Reunión</span>
+        <span class="rotulo">{{ t('notch.reunion.titulo') }}</span>
         <b v-if="nuevas > 0" ref="cuenta" class="cuenta">{{ nuevas }}</b>
       </span>
     </span>

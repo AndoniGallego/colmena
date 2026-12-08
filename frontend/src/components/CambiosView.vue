@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { mover, teclaMovimiento } from '../lib/cambios'
 import { parseDiff } from '../lib/diff'
 import {
@@ -20,8 +21,6 @@ import Icon from './Icon.vue'
 import InlineAlert from './InlineAlert.vue'
 
 const props = defineProps<{ sid: string; desktop: boolean; status?: string }>()
-
-const BLOQUEADA = 'La sesión espera que apruebes algo en la terminal; mandalos después'
 
 const root = ref<HTMLElement | null>(null)
 const sel = ref('')
@@ -73,18 +72,18 @@ const fuera = computed(() => {
 })
 /** Los que no encajan dentro de la tanda: esos frenan Mandar; los de después se marcan en la lista. */
 const fueraTanda = computed(() => tanda.value.filter((c) => fuera.value.has(c.id)).length)
-const cuenta = computed(() => (pend.value.length > tanda.value.length ? `${tanda.value.length} de ${pend.value.length}` : `${pend.value.length}`))
-const cerrada = computed(() => fase.value.fase === 'error' && fase.value.error.includes('ya no está abierta'))
-const errorEnvio = computed(() => (props.status === 'blocked' && fase.value.fase === 'error' ? BLOQUEADA : fase.value.error))
-const textoMandar = computed(() => (trabajando.value ? `Mandar (${cuenta.value}) · la lee al terminar` : `Mandar a la sesión (${cuenta.value})`))
+const cuenta = computed(() => (pend.value.length > tanda.value.length ? t('cambios.cuenta', { n: tanda.value.length, total: pend.value.length }) : `${pend.value.length}`))
+const cerrada = computed(() => fase.value.fase === 'error' && (fase.value.original ?? fase.value.error).includes('ya no está abierta'))
+const errorEnvio = computed(() => (props.status === 'blocked' && fase.value.fase === 'error' ? t('cambios.bloqueada') : fase.value.error))
+const textoMandar = computed(() => (trabajando.value ? t('cambios.mandar.trabajando', { cuenta: cuenta.value }) : t('cambios.mandar.normal', { cuenta: cuenta.value })))
 const noSePuedeMandar = computed(() => demasiado.value || fueraTanda.value > 0 || fase.value.fase === 'enviando')
 const ultimoForm = computed(() => (form.value ? Math.min(form.value.ultimo, lineas.value.length - 1) : -1))
 const etiquetaForm = computed(() => (form.value ? `${actual.value?.path ?? ''}:${etiquetaRango(form.value.rango)}` : ''))
 const vacio = computed(() => {
   const a = data.value?.alcance ?? 'todo'
-  if (a.startsWith('commit:')) return 'Ese commit no cambia archivos'
-  if (a === 'sin_commitear') return 'No hay nada sin commitear'
-  return `Sin cambios respecto de ${data.value?.base || 'la base'}`
+  if (a.startsWith('commit:')) return t('cambios.vacio.commit')
+  if (a === 'sin_commitear') return t('cambios.vacio.sinCommitear')
+  return t('cambios.vacio.base', { base: data.value?.base || t('cambios.vacio.laBase') })
 })
 
 /** Por índice de línea: los comentarios pendientes de este archivo que la cubren (el último trae el chip). */
@@ -143,11 +142,11 @@ function cerrarForm() {
 
 function guardarForm() {
   const f = form.value
-  const t = texto.value.trim()
-  if (!f || !t || !actual.value) return
-  if (f.editId) editar(props.sid, f.editId, t)
-  else if (!agregar(props.sid, { path: actual.value.path, ...f.rango, texto: t })) {
-    avisoLocal.value = `Ya hay ${MAX_COMENTARIOS} comentarios: mandalos antes de seguir`
+  const txt = texto.value.trim()
+  if (!f || !txt || !actual.value) return
+  if (f.editId) editar(props.sid, f.editId, txt)
+  else if (!agregar(props.sid, { path: actual.value.path, ...f.rango, texto: txt })) {
+    avisoLocal.value = t('cambios.limite', { max: MAX_COMENTARIOS })
     return
   }
   selec.value = null
@@ -165,7 +164,7 @@ async function copiar() {
     await navigator.clipboard.writeText(armarMensaje(pend.value, ctx.value))
     copiado.value = true
   } catch {
-    avisoLocal.value = 'No pude copiar: tu navegador no deja usar el portapapeles'
+    avisoLocal.value = t('cambios.noCopio')
   }
 }
 
@@ -229,8 +228,8 @@ function irA(delta: number) {
 function onKey(e: KeyboardEvent) {
   if (modo.value === 'commitear') return
   if (e.ctrlKey || e.metaKey || e.altKey) return
-  const t = e.target as HTMLElement | null
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
+  const tgt = e.target as HTMLElement | null
+  if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA')) return
   if (e.key === 'Escape' && selec.value && !form.value) {
     e.preventDefault()
     selec.value = null
@@ -264,8 +263,8 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 </script>
 
 <template>
-  <section ref="root" class="cambios" tabindex="0" aria-label="Cambios de la sesión" @keydown="onKey">
-    <div v-if="!(enDiff && !desktop && modo === 'revisar')" class="modos" role="tablist" aria-label="Qué hacer con los cambios">
+  <section ref="root" class="cambios" tabindex="0" :aria-label="t('cambios.aria')" @keydown="onKey">
+    <div v-if="!(enDiff && !desktop && modo === 'revisar')" class="modos" role="tablist" :aria-label="t('cambios.modos.aria')">
       <button
         v-for="m in (['revisar', 'commitear'] as const)"
         :key="m"
@@ -275,7 +274,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
         data-test="modo"
         :aria-selected="modo === m ? 'true' : 'false'"
         @click="modo = m"
-      >{{ m === 'revisar' ? 'Revisar' : 'Commitear' }}</button>
+      >{{ t(m === 'revisar' ? 'cambios.modos.revisar' : 'cambios.modos.commitear') }}</button>
     </div>
 
     <CambiosCommit v-if="modo === 'commitear'" :sid="sid" :desktop="desktop" :status="status" />
@@ -300,24 +299,24 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
         <button type="button" class="chip prim hit" data-test="mandar" :disabled="noSePuedeMandar" :aria-busy="fase.fase === 'enviando'" @click="enviar">
           {{ textoMandar }}
         </button>
-        <button type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">Ver comentarios</button>
+        <button type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">{{ t('cambios.mandar.ver') }}</button>
       </div>
 
       <div v-if="fase.fase === 'ok' || fase.fase === 'error' || demasiado || avisoLocal || fueraTanda" class="avisos">
-        <p v-if="fase.fase === 'ok'" class="ok" role="status">{{ mandadoTrabajando ? 'Mandado: lo lee cuando termine' : 'Comentarios mandados' }}</p>
+        <p v-if="fase.fase === 'ok'" class="ok" role="status">{{ mandadoTrabajando ? t('cambios.mandado') : t('cambios.mandados') }}</p>
         <InlineAlert v-if="fase.fase === 'error'">{{ errorEnvio }}</InlineAlert>
         <div v-if="cerrada && pend.length" class="copiar">
-          <button type="button" class="chip hit" data-test="copiar-comentarios" @click="copiar">Copiar comentarios</button>
-          <span v-if="copiado" class="ok" role="status">Copiados</span>
+          <button type="button" class="chip hit" data-test="copiar-comentarios" @click="copiar">{{ t('cambios.copiar') }}</button>
+          <span v-if="copiado" class="ok" role="status">{{ t('cambios.copiados') }}</span>
         </div>
         <InlineAlert v-if="fueraTanda" tone="warn">
-          {{ fueraTanda === 1 ? 'Un comentario ya no está en el diff' : `${fueraTanda} comentarios ya no están en el diff` }}: editalos o quitalos en "Ver comentarios"
+          {{ t('cambios.fuera', { n: fueraTanda }, fueraTanda) }}
         </InlineAlert>
-        <InlineAlert v-if="demasiado" tone="warn">Es mucho para un solo mensaje: mandá menos comentarios por vez</InlineAlert>
+        <InlineAlert v-if="demasiado" tone="warn">{{ t('cambios.demasiado') }}</InlineAlert>
         <InlineAlert v-if="avisoLocal" tone="warn">{{ avisoLocal }}</InlineAlert>
       </div>
 
-      <p v-if="!data.repo" class="vacio">{{ data.aviso || 'No es un repo git' }}</p>
+      <p v-if="!data.repo" class="vacio">{{ data.aviso || t('cambios.noGit') }}</p>
       <p v-else-if="!archivos.length" class="vacio">{{ vacio }}</p>
 
       <div v-else class="cuerpo" :class="{ ancho: desktop }">
@@ -326,30 +325,30 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
         <div v-if="actual && (desktop || enDiff)" class="visor" data-test="diff">
           <div class="vh">
             <button v-if="!desktop" type="button" class="chip hit" data-test="volver-lista" @click="enDiff = false">
-              <Icon name="back" :size="13" /><span>Archivos</span>
+              <Icon name="back" :size="13" /><span>{{ t('cambios.archivos') }}</span>
             </button>
             <span class="ruta mono" :title="actual.path"><bdi>{{ actual.path }}</bdi></span>
-            <button type="button" class="chip nav hit" data-test="anterior" aria-label="Archivo anterior" :disabled="idx <= 0" @click="irA(-1)"><Icon name="prev" :size="13" /></button>
-            <button type="button" class="chip nav hit" data-test="siguiente" aria-label="Archivo siguiente" :disabled="idx >= orden.length - 1" @click="irA(1)"><Icon name="next" :size="13" /></button>
-            <button v-if="!desktop" type="button" class="chip hit" data-test="ajustar" :aria-pressed="!ajustar" @click="ajustar = !ajustar">{{ ajustar ? 'Sin ajustar' : 'Ajustar' }}</button>
+            <button type="button" class="chip nav hit" data-test="anterior" :aria-label="t('cambios.anterior')" :disabled="idx <= 0" @click="irA(-1)"><Icon name="prev" :size="13" /></button>
+            <button type="button" class="chip nav hit" data-test="siguiente" :aria-label="t('cambios.siguiente')" :disabled="idx >= orden.length - 1" @click="irA(1)"><Icon name="next" :size="13" /></button>
+            <button v-if="!desktop" type="button" class="chip hit" data-test="ajustar" :aria-pressed="!ajustar" @click="ajustar = !ajustar">{{ ajustar ? t('cambios.sinAjustar') : t('cambios.ajustar') }}</button>
           </div>
           <div v-if="!desktop && pend.length" class="vh acc">
             <button type="button" class="chip prim hit" data-test="mandar" :disabled="noSePuedeMandar" :aria-busy="fase.fase === 'enviando'" @click="enviar">
               {{ textoMandar }}
             </button>
-            <button type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">Ver</button>
+            <button type="button" class="chip hit" data-test="ver-comentarios" @click="listaAbierta = true">{{ t('cambios.mandar.verCorto') }}</button>
           </div>
           <div class="codigo">
-            <p v-if="actual.binario" class="nota">Binario: no se muestra el diff.</p>
-            <p v-else-if="actual.submodulo" class="nota">Submódulo: {{ actual.submodulo }}.</p>
+            <p v-if="actual.binario" class="nota">{{ t('cambios.binario') }}</p>
+            <p v-else-if="actual.submodulo" class="nota">{{ t('cambios.submodulo', { nombre: actual.submodulo }) }}</p>
             <div v-else-if="diffActual?.error" class="nota">
               <InlineAlert>{{ diffActual.error }}</InlineAlert>
-              <button type="button" class="chip hit reintentar" data-test="reintentar" @click="cargarArchivo(actual.path, true)">Reintentar</button>
+              <button type="button" class="chip hit reintentar" data-test="reintentar" @click="cargarArchivo(actual.path, true)">{{ t('cambios.reintentar') }}</button>
             </div>
-            <div v-else-if="!diffActual || (diffActual.loading && !lineas.length)" class="esqueleto" data-test="esqueleto" role="status" aria-label="Leyendo el diff">
+            <div v-else-if="!diffActual || (diffActual.loading && !lineas.length)" class="esqueleto" data-test="esqueleto" role="status" :aria-label="t('cambios.leyendoDiff')">
               <i v-for="n in 6" :key="n" class="hueso" :style="{ width: `${[72, 48, 86, 60, 78, 40][n - 1]}%` }" />
             </div>
-            <p v-else-if="!lineas.length" class="nota">Sin diff para mostrar.</p>
+            <p v-else-if="!lineas.length" class="nota">{{ t('cambios.sinDiff') }}</p>
             <div v-else class="lineas mono" :class="{ ajustar }">
               <template v-for="(l, i) in lineas" :key="i">
                 <div
@@ -364,7 +363,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
                     type="button"
                     class="gut"
                     data-test="marcar"
-                    :aria-label="`Línea ${l.b ?? l.a}, marcar`"
+                    :aria-label="t('cambios.linea', { n: l.b ?? l.a })"
                     @click.stop="marcarLinea(i, $event.shiftKey)"
                   >
                     <span class="num" data-test="num-a">{{ l.a ?? '' }}</span>
@@ -382,7 +381,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
                       type="button"
                       class="chipc"
                       data-test="chip-comentario"
-                      :aria-label="`Comentario ${m.n}, editar`"
+                      :aria-label="t('cambios.comentarioEditar', { n: m.n })"
                       @click.stop="editarDesdeChip(m.id, i)"
                     >{{ m.n }}</button>
                   </template>
@@ -400,20 +399,20 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
                 />
               </template>
             </div>
-            <p v-if="diffActual?.truncado" class="nota">Diff recortado por tamaño: el resto está en el repo.</p>
+            <p v-if="diffActual?.truncado" class="nota">{{ t('cambios.recortado') }}</p>
           </div>
           <div v-if="rangoSel && !form" class="barra" data-test="barra-comentar">
-            <button type="button" class="btn btn-primary hit" data-test="comentar" @click="abrirForm">Comentar {{ etiquetaRango(rangoSel) }}</button>
-            <button type="button" class="btn btn-ghost hit" data-test="limpiar-seleccion" @click="selec = null">Limpiar</button>
+            <button type="button" class="btn btn-primary hit" data-test="comentar" @click="abrirForm">{{ t('cambios.comentar', { rango: etiquetaRango(rangoSel) }) }}</button>
+            <button type="button" class="btn btn-ghost hit" data-test="limpiar-seleccion" @click="selec = null">{{ t('cambios.limpiar') }}</button>
           </div>
         </div>
       </div>
     </template>
 
-    <p v-else-if="cambios.loading" class="vacio" role="status">Leyendo los cambios…</p>
+    <p v-else-if="cambios.loading" class="vacio" role="status">{{ t('cambios.leyendo') }}</p>
     </template>
 
-    <DiffComentarioSheet :open="!!form && !desktop" :titulo="`Comentar ${form ? etiquetaRango(form.rango) : ''}`" test-id="comentario-sheet" @close="cerrarForm">
+    <DiffComentarioSheet :open="!!form && !desktop" :titulo="t('cambios.comentar', { rango: form ? etiquetaRango(form.rango) : '' })" test-id="comentario-sheet" @close="cerrarForm">
       <DiffComentarioForm
         v-if="form && !desktop"
         v-model="texto"
@@ -425,7 +424,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
         @cancelar="cerrarForm"
       />
     </DiffComentarioSheet>
-    <DiffComentariosLista :open="listaAbierta" :comentarios="pend" :fuera="fuera" @close="listaAbierta = false" @editar="(id, t) => editar(sid, id, t)" @quitar="(id) => quitar(sid, id)" />
+    <DiffComentariosLista :open="listaAbierta" :comentarios="pend" :fuera="fuera" @close="listaAbierta = false" @editar="(id, tx) => editar(sid, id, tx)" @quitar="(id) => quitar(sid, id)" />
     <CambiosBaseSheet
       v-if="data"
       :open="baseAbierta"
@@ -441,19 +440,19 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 
 <style scoped>
 .cambios { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: none; overflow: hidden; }
-.chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600; color: var(--text-2); box-shadow: var(--sombra-aro-2); text-decoration: none; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: var(--r-sm); font-size: var(--t-sm); font-weight: 600; color: var(--text-2); box-shadow: var(--sombra-aro-2); text-decoration: none; }
 .chip:disabled { opacity: 0.55; cursor: not-allowed; }
 .modos { flex: none; display: flex; gap: 4px; margin: 8px var(--gutter) 0; padding: 3px; border-radius: var(--r-md); background: var(--surface-2); }
-.modo { flex: 1; min-height: 32px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; color: var(--text-3); touch-action: manipulation; transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.modo { flex: 1; min-height: 32px; border-radius: var(--r-sm); font-size: var(--t-md); font-weight: 600; color: var(--text-3); touch-action: manipulation; transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
 .modo[aria-selected='true'] { color: var(--text); background: var(--bg); box-shadow: var(--sombra-aro-2); }
-.aviso.err { margin: 10px var(--gutter); color: var(--danger); font-size: 13px; }
-.vacio { margin: 0; padding: 36px var(--gutter); text-align: center; color: var(--text-3, var(--text-2)); font-size: 14px; }
+.aviso.err { margin: 10px var(--gutter); color: var(--danger); font-size: var(--t-md); }
+.vacio { margin: 0; padding: 36px var(--gutter); text-align: center; color: var(--text-3, var(--text-2)); font-size: var(--t-lg); }
 .cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .cuerpo.ancho { display: grid; grid-template-columns: minmax(220px, 340px) minmax(0, 1fr); }
 .visor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .vh { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px var(--gutter); border-bottom: 1px solid var(--line); font-size: var(--t-md); color: var(--text-2); }
 .codigo { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.lineas { min-width: max-content; font-size: 12px; line-height: 1.55; padding: 4px 0; }
+.lineas { min-width: max-content; font-size: var(--t-sm); line-height: 1.55; padding: 4px 0; }
 .ln { --tint: transparent; display: flex; white-space: pre; background: var(--tint); }
 .gut { flex: none; position: sticky; left: 0; z-index: 1; display: flex; padding: 0; background: linear-gradient(var(--tint), var(--tint)), var(--bg); color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .num { flex: none; width: 4ch; padding: 0 6px; text-align: right; color: var(--text-4); user-select: none; }
@@ -471,21 +470,21 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 .ln.sel .gut { box-shadow: var(--sombra-aro-accent-45); }
 .ln.sel.comentada .gut { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .ln.sel.comentada { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
-.chipc { flex: none; align-self: center; min-width: 20px; height: 18px; margin: 0 6px 0 auto; padding: 0 6px; border-radius: var(--r-pill); font-size: 11px; font-weight: 700; line-height: 18px; color: var(--accent-ink, #fff); background: var(--accent); position: sticky; right: 8px; }
+.chipc { flex: none; align-self: center; min-width: 20px; height: 18px; margin: 0 6px 0 auto; padding: 0 6px; border-radius: var(--r-pill); font-size: var(--t-xs); font-weight: 700; line-height: 18px; color: var(--accent-fill-ink); background: var(--accent-fill); position: sticky; right: 8px; }
 .dcf-inline { position: sticky; left: 0; width: min(560px, calc(100vw - 2 * var(--gutter))); margin: 6px var(--gutter) 8px; box-sizing: border-box; }
 .barra { flex: none; display: flex; gap: 8px; padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
 .barra .btn { touch-action: manipulation; }
 .chip.prim { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .linea.acc { flex-wrap: wrap; }
 .avisos { flex: none; display: grid; gap: 6px; padding: 8px var(--gutter) 0; }
-.ok { margin: 0; font-size: 13px; color: var(--st-done); }
+.ok { margin: 0; font-size: var(--t-md); color: var(--st-done); }
 @media (pointer: coarse) {
   .ln.elegible { min-height: 36px; align-items: center; }
   .gut { align-self: stretch; align-items: center; }
   .gut .num { width: 5ch; }
 }
 .nota { margin: 0; padding: 12px var(--gutter); font-size: var(--t-md); color: var(--text-4); }
-.linea { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px var(--gutter) 0; font-size: 13px; }
+.linea { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px var(--gutter) 0; font-size: var(--t-md); }
 .vh .ruta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .vh.acc { gap: 8px; }
 .chip.nav { padding: 0 8px; }

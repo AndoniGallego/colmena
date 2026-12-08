@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { PIPE_LABEL, type PipeEstado } from '../api/mrsApi'
+import { pipeLabel, type PipeEstado } from '../api/mrsApi'
+import { t } from '../i18n'
 
 const props = defineProps<{ estado: PipeEstado; label?: string; compact?: boolean }>()
-const texto = computed(() => props.label ?? { ok: 'Verde', fallo: 'Falló', corriendo: 'Corriendo', cancelado: 'Cancelado', manual: 'Manual', sin: 'Sin pipeline' }[props.estado])
+const texto = computed(() => props.label ?? t(`cambios.mrs.pipe.corto.${props.estado}`))
 </script>
 
 <template>
-  <span class="pipe" :class="[estado, { compact }]" :title="PIPE_LABEL[estado]">
+  <span class="pipe" :class="[estado, { compact }]" :title="pipeLabel(estado)">
     <i class="dot" aria-hidden="true" />
     <span v-if="!compact">{{ texto }}</span>
-    <span v-else class="sr">{{ PIPE_LABEL[estado] }}</span>
+    <span v-else class="sr">{{ pipeLabel(estado) }}</span>
   </span>
 </template>
 

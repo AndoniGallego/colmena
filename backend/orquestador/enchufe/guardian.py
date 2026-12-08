@@ -21,6 +21,7 @@ from .base import (
     NoDisponible,
     NoExiste,
     NoTomado,
+    Ocupada,
     Tecla,
     TerminalesError,
     Tiempo,
@@ -103,6 +104,8 @@ def _error_de(codigo: str, mensaje: str) -> TerminalesError:
         return Tiempo(mensaje)
     if codigo == "no_tomado":
         return NoTomado(mensaje)
+    if codigo == "ocupada":
+        return Ocupada(mensaje)
     return TerminalesError(mensaje)
 
 
@@ -209,7 +212,7 @@ def _estado_actual(
 
 class ClienteGuardian:
     nombre = "guardian"
-    capacidades = frozenset({"renombrar", "retoma"})
+    capacidades = frozenset({"renombrar", "retoma", "subir_a_auto"})
 
     def __init__(
         self,
@@ -307,7 +310,7 @@ class ClienteGuardian:
         self._pendientes.clear()
 
     def _timeout_de(self, op: str) -> float:
-        if op == "arrancar_claude":
+        if op in ("arrancar_claude", "subir_a_auto"):
             return 45.0
         if op == "cerrar":
             return 15.0
@@ -472,6 +475,11 @@ class ClienteGuardian:
             except TerminalesError as exc:
                 log.warning("no pude cerrar %s tras un arranque sin modo: %s", sesion_id, type(exc).__name__)
             raise NoDisponible("Actualizá el guardián: no pude arrancar Claude en modo seguro")
+
+    async def subir_a_auto(self, sesion_id: str) -> None:
+        res = await self._pedir("subir_a_auto", {"sesion_id": sesion_id, "modo": "auto"})
+        if not isinstance(res, dict) or res.get("modo") != "auto":
+            raise NoDisponible("Actualizá el guardián: no sabe pasar una sesión a automático")
 
     async def renombrar(self, objetivo_id: str, nombre: str) -> None:
         await self._pedir("renombrar", {"objetivo_id": objetivo_id, "nombre": nombre})

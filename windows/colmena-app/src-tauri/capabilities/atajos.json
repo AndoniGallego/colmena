@@ -1,11 +1,15 @@
 {
   "identifier": "atajos",
-  "windows": ["atajos"],
+  "windows": [
+    "atajos"
+  ],
   "permissions": [
+    "core:event:allow-listen",
     "allow-leer-atajos",
     "allow-pausar-atajos",
     "allow-reanudar-atajos",
     "allow-probar-atajo",
-    "allow-guardar-atajo"
+    "allow-guardar-atajo",
+    "allow-idioma-leer"
   ]
 }

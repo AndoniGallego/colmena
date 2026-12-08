@@ -22,7 +22,7 @@ def test_state_store_plegadas_vacio(tmp_path):
 
 
 def test_get_incluye_plegadas(authed):
-    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "silenciadas": []}
+    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "desplegadas": [], "silenciadas": []}
 
 
 def test_put_y_get(authed):
@@ -51,7 +51,7 @@ def test_dedup(authed):
 
 
 def test_requiere_login(client):
-    assert client.put("/api/tablero/plegadas", json={"plegadas": [], "silenciadas": []}).status_code == 401
+    assert client.put("/api/tablero/plegadas", json={"plegadas": [], "desplegadas": [], "silenciadas": []}).status_code == 401
 
 
 def test_emite_sse(authed, app):

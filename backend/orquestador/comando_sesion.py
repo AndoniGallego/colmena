@@ -23,7 +23,7 @@ from .bloques import LIMITES, TIPOS_TARJETA, de_tipos, lenient_json
 from .terminales import clean, redactar
 from .telemetria import proyecto_de
 from . import telemetria_eventos
-from .terminales_acciones import COMANDO_LIMITS, MAX_COMMAND, validar_comando
+from .terminales_acciones import COMANDO_LIMITS, ID_PATTERN, MAX_COMMAND, validar_comando
 from .dominio import CARPETA_DISTINTA, NO_PREPARADO, TRABAJANDO, YA_CORRIDO, TraspasoError
 
 log = logging.getLogger(__name__)
@@ -47,6 +47,18 @@ class ComandoSesionBody(BaseModel):
     mid: str = Field(..., pattern=r"^[A-Za-z0-9_-]{8,80}$")
     indice: int = Field(..., ge=0, lt=MAX_BLOQUES)
     comando: str = Field(..., max_length=MAX_COMMAND + 100)
+
+
+class ComandoLibreBody(BaseModel):
+    """Un `!comando` que Ando escribió en la caja del chat: el texto sin el `!`."""
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(..., pattern=ID_PATTERN)
+    pane_id: str = Field(..., min_length=1, max_length=64)
+    comando: str = Field(..., max_length=MAX_COMMAND + 100)
+
+
+def _sin_ventana(_ctx) -> None:
+    raise TraspasoError(401, "abrí la escritura de nuevo")
 
 
 def puede_tener_comando(text: str) -> bool:
@@ -189,12 +201,27 @@ def leer_pedido(path: Path, mid: str, indice: int) -> dict:
             "cwd": cwd_de(objs[pos])}
 
 
+def _lista(agent: dict) -> dict:
+    estado = agent.get("status")
+    if estado == "working":
+        raise TraspasoError(409, TRABAJANDO)
+    if estado == "blocked":
+        raise TraspasoError(409, "La sesión espera una aprobación tuya en la terminal")
+    if estado not in ("idle", "done"):
+        raise TraspasoError(409, "La sesión no está lista para recibir un comando")
+    return agent
+
+
 class ComandoSesionService:
     def __init__(self, board: Callable[[], Awaitable[Optional[dict]]], digests, enchufe, locks, audit, limit,
                  enabled: Callable[[], bool], notify=None, protected_panes: Callable[[], set] = lambda: set(),
                  sleep: Callable[[float], Awaitable] = asyncio.sleep, protected_workspaces: Optional[list] = None,
-                 anotar: Callable = lambda ev, **c: None):
+                 anotar: Callable = lambda ev, **c: None, check_ventana: Callable = _sin_ventana,
+                 usar_ventana: Callable[[], None] = lambda: None):
         self.board = board
+        # Lo que escribe Ando (no lo pidió la sesión) es una terminal libre: exige la escritura abierta con PIN.
+        self.check_ventana = check_ventana
+        self.usar_ventana = usar_ventana
         self.digests = digests
         self.enchufe = enchufe
         self.locks = locks
@@ -209,10 +236,11 @@ class ComandoSesionService:
         self._usados: OrderedDict = OrderedDict()
         self._inflight: set = set()
 
-    def _registrar(self, ctx, sid: str, pane: str, cwd: str, comando: str, ok: bool, error: str = "") -> None:
+    def _registrar(self, ctx, sid: str, pane: str, cwd: str, comando: str, ok: bool, error: str = "",
+                   accion: str = "comando_sesion") -> None:
         self.audit.write({
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "accion": "comando_sesion" if ok else "rechazo",
+            "accion": accion if ok else "rechazo",
             "ip": ctx.ip, "tailscale_user": ctx.user, "dispositivo": ctx.device[:80],
             "session_id": sid, "pane_id": pane, "cwd": clean(cwd, 200),
             "comando": redactar(comando)[:MAX_COMMAND], "ok": ok, "error": redactar(error)[:200],
@@ -299,14 +327,64 @@ class ComandoSesionService:
             raise TraspasoError(400, "Esa sesión no admite comandos desde acá")
         if pedido["carpeta"] is not None and not misma_carpeta(pedido["carpeta"].strip(), info["cwd"]):
             raise TraspasoError(400, CARPETA_DISTINTA)
-        estado = agent.get("status")
-        if estado == "working":
-            raise TraspasoError(409, TRABAJANDO)
-        if estado == "blocked":
-            raise TraspasoError(409, "La sesión espera una aprobación tuya en la terminal")
-        if estado not in ("idle", "done"):
-            raise TraspasoError(409, "La sesión no está lista para recibir un comando")
-        return agent
+        return _lista(agent)
+
+    # ---------- `!comando` escrito por Ando ----------
+
+    async def correr_libre(self, body: ComandoLibreBody, ctx) -> dict:
+        key = f"libre:{body.id}"
+        info = {"pane": body.pane_id, "cwd": "", "comando": "", "tocado": False, "nombre": "", "sid": ""}
+        try:
+            result = await self._correr_libre(body, key, info, ctx)
+        except TraspasoError as exc:
+            if info["tocado"]:
+                self._usado(key)
+            self._registrar(ctx, info["sid"], info["pane"], info["cwd"], info["comando"], False, exc.detail)
+            self._anotar(info, "fallo", exc.detail)
+            raise
+        self._registrar(ctx, info["sid"], info["pane"], info["cwd"], info["comando"], True, accion="comando_libre")
+        self._anotar(info, "corrido")
+        await self._avisar(info, ctx)
+        return result
+
+    async def _correr_libre(self, body: ComandoLibreBody, key: str, info: dict, ctx) -> dict:
+        if not self.enabled():
+            raise TraspasoError(403, "escritura apagada")
+        self.check_ventana(ctx)
+        info["comando"] = validar_comando(body.comando)
+        wait = self.limit.hit("comando_sesion", *COMANDO_LIMITS)
+        if wait:
+            raise TraspasoError(429, "demasiadas acciones seguidas", {"retry_after": wait})
+        if key in self._usados or key in self._inflight:
+            raise TraspasoError(409, YA_CORRIDO)
+        self._inflight.add(key)
+        try:
+            await self._verificar_pane(body.pane_id, info)
+            async with self.locks.get(body.pane_id):
+                if key in self._usados:
+                    raise TraspasoError(409, YA_CORRIDO)
+                await self._verificar_pane(body.pane_id, info)
+                await self._escribir(body.pane_id, info["comando"], info)
+            self._usado(key)
+        finally:
+            self._inflight.discard(key)
+        self.usar_ventana()
+        return {"ok": True, "comando": info["comando"],
+                "cwd": posixpath.normpath(info["cwd"]) if info["cwd"] else ""}
+
+    async def _verificar_pane(self, pane: str, info: dict) -> dict:
+        try:
+            board = await self.board()
+        except TerminalesError as exc:
+            raise TraspasoError(502, f"Las terminales no responden: {str(exc)[:150]}")
+        nombre, agent, ws = next(((n, a, w) for n, _d, a, w in nombres(board).values()
+                                  if (a or {}).get("pane_id") == pane), ("", None, None))
+        if agent is None or agent.get("kind") != "claude":
+            raise TraspasoError(404, "Esa sesión ya no está abierta")
+        if pane in self.protected_panes() or ((ws or {}).get("label") or "").strip().casefold() in self.protected:
+            raise TraspasoError(400, "Esa sesión no admite comandos desde acá")
+        info.update(cwd=agent.get("cwd") or "", nombre=nombre, sid=agent.get("session_id") or "")
+        return _lista(agent)
 
     async def _escribir(self, pane: str, comando: str, info: dict) -> None:
         try:

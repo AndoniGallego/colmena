@@ -22,7 +22,7 @@ def test_state_store_orden_vacio(tmp_path):
 
 
 def test_get_vacio(authed):
-    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "silenciadas": []}
+    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "desplegadas": [], "silenciadas": []}
 
 
 def test_put_y_get(authed):
@@ -53,7 +53,7 @@ def test_dedup(authed):
 def test_vacio_borra(authed):
     authed.put("/api/tablero/orden", json={"orden": ["w1"]})
     assert authed.put("/api/tablero/orden", json={"orden": []}).status_code == 200
-    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "silenciadas": []}
+    assert authed.get("/api/tablero/orden").json() == {"orden": [], "pestanas": {}, "plegadas": [], "desplegadas": [], "silenciadas": []}
 
 
 def test_requiere_login(client):

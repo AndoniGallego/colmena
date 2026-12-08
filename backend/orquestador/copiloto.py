@@ -15,6 +15,7 @@ from typing import Any, Awaitable, Callable
 from .mensaje import MensajeBody
 from .mostrar import PREGUNTA_MOSTRAR_MAX
 from .bloques import LIMITES, de_tipos
+from .uso_claude import _repo_principal
 
 log = logging.getLogger(__name__)
 
@@ -137,13 +138,28 @@ def preparar_carpeta(base: Path, dirs: list[str], regla: str, protegidos: list[s
 
 
 def relacionada(ruta: str | Path, protegidos: list[str]) -> bool:
-    """True si `ruta` es una protegida, está adentro de una o la contiene."""
+    """True si `ruta` es una protegida, está adentro de una, la contiene o es una copia aparte (worktree) de una."""
     real = Path(os.path.realpath(ruta))
+    principal = _principal_de_copia(real)
     for p in protegidos:
         prot = Path(os.path.realpath(p))
         if real == prot or prot in real.parents or real in prot.parents:
             return True
+        if principal is not None and (principal == prot or prot in principal.parents):
+            return True
     return False
+
+
+def _principal_de_copia(real: Path) -> Path | None:
+    """Repo principal si `real` está dentro de un worktree (su `.git` es un archivo); si no, None."""
+    for d in (real, *real.parents):
+        marca = d / ".git"
+        if marca.is_dir():
+            return None
+        if marca.is_file():
+            principal = Path(_repo_principal(str(d)))
+            return principal if principal != d else None
+    return None
 
 
 def _candidato(valor: str, home: Path) -> Path | None:

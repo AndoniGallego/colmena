@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 export type EnterMode = 'send' | 'stop'
 
 export interface EnterKeyInput {
@@ -12,7 +13,7 @@ export function enterKeyState(p: EnterKeyInput) {
   const stop = p.mode === 'stop'
   return {
     type: stop ? ('button' as const) : ('submit' as const),
-    label: stop ? (p.stopLabel ?? 'Detener') : (p.label ?? 'Enviar'),
+    label: stop ? (p.stopLabel ?? tr('compartido.enter.detener')) : (p.label ?? tr('compartido.enter.enviar')),
     disabled: !!p.disabled,
     glyph: p.busy ? ('spin' as const) : stop ? ('stop' as const) : ('enter' as const),
   }

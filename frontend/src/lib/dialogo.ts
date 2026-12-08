@@ -10,8 +10,11 @@ import {
   type PreguntaView,
   type ReglaPedido,
 } from '../api/types'
+import { t } from '../i18n'
+import { textosVivos } from './textosVivos'
 
 export const MAX_OTRO = 500
+/** Lo que dice el servidor con un PIN malo: se compara tal cual, no se muestra. */
 export const PIN_WRONG = 'PIN incorrecto'
 const CHOICES: DialogChoice[] = ['si', 'si_siempre', 'si_auto', 'si_ediciones', 'no']
 const TOOLS = ['Bash', 'Write', 'Edit']
@@ -105,13 +108,7 @@ export function normalizeDialog(raw: unknown): DialogView {
   return opaque(paneId, str(d.pantalla))
 }
 
-export const CHOICE_LABEL: Record<DialogChoice, string> = {
-  si: 'Sí',
-  si_siempre: 'Sí, y no volver a preguntar',
-  si_auto: 'Sí y pasar a modo automático',
-  si_ediciones: 'Sí y aceptar todas las ediciones',
-  no: 'No',
-}
+export const CHOICE_LABEL: Record<DialogChoice, string> = textosVivos(CHOICES, (k) => t(`compartido.dialogo.choice.${k}`))
 
 export interface PinCopy {
   note: string
@@ -123,20 +120,20 @@ export interface PinCopy {
 /** What the PIN sheet says before the user confirms: the consequence, in plain words. */
 export function pinCopy(c: PinChoice, regla: string | null): PinCopy {
   if (c === 'si_auto')
-    return { note: 'Desde ahora esta sesión deja de pedirte permiso para comandos. Claude va a poder correr lo que necesite sin preguntarte, aunque no estés mirando. Vale mientras dure la sesión; en la terminal se vuelve atrás con shift+tab.', code: null, tail: '', confirm: 'Confirmar y pasar a modo automático' }
+    return { note: t('compartido.dialogo.pin.autoNota'), code: null, tail: '', confirm: t('compartido.dialogo.pin.autoConfirmar') }
   if (c === 'si_ediciones')
-    return { note: 'Desde ahora esta sesión deja de pedirte permiso para ediciones. Claude va a poder crear y modificar archivos sin preguntarte, aunque no estés mirando. Vale mientras dure la sesión; en la terminal se vuelve atrás con shift+tab.', code: null, tail: '', confirm: 'Confirmar y aceptar las ediciones' }
+    return { note: t('compartido.dialogo.pin.edicionesNota'), code: null, tail: '', confirm: t('compartido.dialogo.pin.edicionesConfirmar') }
   return {
-    note: `“Sí, y no volver a preguntar” guarda una regla permanente${regla ? ':' : '.'}`,
+    note: t(regla ? 'compartido.dialogo.pin.siempreNotaRegla' : 'compartido.dialogo.pin.siempreNota'),
     code: regla,
-    tail: 'Claude va a poder repetirlo sin pedirte permiso, aunque no estés mirando.',
-    confirm: 'Confirmar y permitir siempre',
+    tail: t('compartido.dialogo.pin.siempreCola'),
+    confirm: t('compartido.dialogo.pin.siempreConfirmar'),
   }
 }
 
 export function toolTitle(p: PermisoView): string {
-  if (p.herramienta === 'Bash') return 'Quiere correr un comando'
-  return p.herramienta === 'Write' ? 'Quiere crear un archivo' : 'Quiere editar un archivo'
+  if (p.herramienta === 'Bash') return t('compartido.dialogo.tool.bash')
+  return p.herramienta === 'Write' ? t('compartido.dialogo.tool.write') : t('compartido.dialogo.tool.edit')
 }
 
 /** Every choice that outlives this prompt (a saved rule or a mode switch) asks for the PIN first. */
@@ -174,10 +171,10 @@ export function permisoBody(v: DialogView, sessionId: string, id: string, choice
 }
 
 export function otroProblem(text: string): string | null {
-  const t = text.trim()
-  if (!t) return 'Escribí la respuesta'
-  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(t)) return 'No puede tener saltos de línea ni caracteres de control'
-  return t.length > MAX_OTRO ? `Máximo ${MAX_OTRO} caracteres (van ${t.length})` : null
+  const limpio = text.trim()
+  if (!limpio) return t('compartido.dialogo.otro.vacio')
+  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(limpio)) return t('compartido.dialogo.otro.control')
+  return limpio.length > MAX_OTRO ? t('compartido.dialogo.otro.largo', { max: MAX_OTRO, n: limpio.length }) : null
 }
 
 /** `opciones[i]` holds the picked option indexes of question i. */
@@ -215,12 +212,12 @@ export type Outcome =
 
 /** Maps the server's answer to what the card does next; an unknown failure never reads as success. */
 export function outcomeFor(e: unknown): Outcome {
-  if (!(e instanceof ApiError)) return { kind: 'error', message: 'Se cortó la conexión: mirá la terminal antes de reintentar' }
-  if (e.status === 409 && /ya se respondió/i.test(e.detail)) return { kind: 'done', message: 'Ya estaba respondido' }
-  if (e.status === 409 && /ya se mandó/i.test(e.detail)) return { kind: 'half', message: e.detail }
+  if (!(e instanceof ApiError)) return { kind: 'error', message: t('compartido.dialogo.outcome.corte') }
+  if (e.status === 409 && /ya se respondió/i.test(e.original)) return { kind: 'done', message: t('compartido.dialogo.outcome.yaRespondido') }
+  if (e.status === 409 && /ya se mandó/i.test(e.original)) return { kind: 'half', message: e.detail }
   if (e.status === 409) return { kind: 'stale', message: e.detail }
   if (e.status === 502) return { kind: 'half', message: e.detail }
-  if (e.status === 401 && e.detail === PIN_WRONG) return { kind: 'pin', message: PIN_WRONG }
+  if (e.status === 401 && e.original === PIN_WRONG) return { kind: 'pin', message: t('compartido.dialogo.outcome.pin') }
   if (e.status === 429) return { kind: 'limit', message: e.detail, retryAfter: e.retryAfter }
   return { kind: 'error', message: e.detail }
 }

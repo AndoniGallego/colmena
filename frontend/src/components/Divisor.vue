@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { t } from '../i18n'
 import { gsap, isSoft, useGsap } from '../motion'
 import type { Ancho } from '../lib/divisor'
 
@@ -115,8 +116,8 @@ onBeforeUnmount(() => {
     :aria-valuenow="ancho.ancho.value"
     :aria-valuemin="ancho.limites.value.min"
     :aria-valuemax="ancho.limites.value.max"
-    :aria-valuetext="`${ancho.ancho.value} píxeles`"
-    title="Arrastrá para cambiar el ancho · doble click vuelve al original"
+    :aria-valuetext="t('hojas.divisor.pixeles', { n: ancho.ancho.value })"
+    :title="t('hojas.divisor.titulo')"
     tabindex="0"
     @pointerdown.stop="onDown"
     @pointermove="onMove"
@@ -154,7 +155,7 @@ onBeforeUnmount(() => {
   width: 2px;
   translate: -50% 0;
   border-radius: var(--r-2);
-  background: var(--accent);
+  background: var(--accent-marca);
   opacity: 0;
   scale: 1 0.6;
   transition: opacity 0.25s var(--ease-out), scale 0.45s var(--spring);
@@ -170,7 +171,7 @@ onBeforeUnmount(() => {
   align-content: center;
   justify-items: center;
   gap: 4px;
-  border-radius: var(--r-99);
+  border-radius: var(--r-pill);
   background: var(--bg);
   box-shadow: var(--sombra-aro-2);
   opacity: 0.55;
@@ -199,7 +200,7 @@ onBeforeUnmount(() => {
 .divisor:hover .grip b,
 .divisor:focus-visible .grip b,
 .arrastrando .grip b {
-  background: var(--accent);
+  background: var(--accent-marca);
 }
 :root[data-motion='soft'] .linea {
   scale: 1 1;

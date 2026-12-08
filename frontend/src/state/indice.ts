@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive } from 'vue'
 import * as api from '../api/indiceApi'
 import type { ArchivoHunks, EntradaPapelera, EstadoIndice, ItemIndice, Lado, ResultadoCommit } from '../api/indiceApi'
@@ -76,7 +77,7 @@ export async function cargarIndice(sid: string): Promise<void> {
     indice.data = data
     indice.error = ''
   } catch (e) {
-    if (mine === seq) indice.error = detalle(e, 'No pude leer qué está preparado')
+    if (mine === seq) indice.error = detalle(e, tr('compartido.indice.leer'))
   } finally {
     if (mine === seq) indice.loading = false
   }
@@ -93,7 +94,7 @@ export async function abrirArchivo(lado: Lado, path: string, forzar = false): Pr
     const data = await fuente.archivo(sid, path, lado)
     if (mine === seq) indice.archivos[k] = { loading: false, error: '', data }
   } catch (e) {
-    if (mine === seq) indice.archivos[k] = { loading: false, error: detalle(e, 'No pude leer el archivo'), data: null }
+    if (mine === seq) indice.archivos[k] = { loading: false, error: detalle(e, tr('compartido.indice.archivo')), data: null }
   } finally {
     if (mine !== seq && indice.archivos[k]?.loading) delete indice.archivos[k]
   }
@@ -123,12 +124,12 @@ async function escribir<T>(accion: (sid: string, firma: string) => Promise<T>, f
 export async function mover(accion: 'preparar' | 'sacar', items: ItemIndice[]): Promise<boolean> {
   if (!items.length) return false
   const f = accion === 'preparar' ? fuente.preparar : fuente.sacar
-  const r = await escribir(async (sid, firma) => { await f(sid, firma, items); return true }, accion === 'preparar' ? 'No pude preparar' : 'No pude sacarlo')
+  const r = await escribir(async (sid, firma) => { await f(sid, firma, items); return true }, tr(accion === 'preparar' ? 'compartido.indice.preparar' : 'compartido.indice.sacar'))
   return r === true
 }
 
 export async function commitearIndice(mensaje: string, confirmoRama?: string): Promise<ResultadoCommit | null> {
-  const r = await escribir((sid, firma) => fuente.commit(sid, firma, mensaje, confirmoRama), 'No pude commitear')
+  const r = await escribir((sid, firma) => fuente.commit(sid, firma, mensaje, confirmoRama), tr('compartido.indice.commit'))
   if (r) indice.mensaje = { borrador: '', propuesta: '', pedido: false }
   return r
 }
@@ -141,7 +142,7 @@ export interface Descarte {
 /** Descarta (siempre a la papelera del servidor) y devuelve sesión + id para Deshacer, o null si no se pudo. */
 export async function descartarIndice(items: ItemIndice[]): Promise<Descarte | null> {
   if (!items.length) return null
-  const r = await escribir(async (sid, firma) => ({ sid, id: await fuente.descartar(sid, firma, items) }), 'No pude descartar')
+  const r = await escribir(async (sid, firma) => ({ sid, id: await fuente.descartar(sid, firma, items) }), tr('compartido.indice.descartar'))
   await cargarPapelera()
   return r?.id ? r : null
 }
@@ -156,7 +157,7 @@ export async function deshacerDescarte(d: Descarte): Promise<boolean> {
     await fuente.restaurar(d.sid, d.id)
   } catch (e) {
     ok = false
-    avisarAccion({ texto: detalle(e, 'No pude deshacer') })
+    avisarAccion({ texto: detalle(e, tr('compartido.indice.deshacer')) })
   }
   if (indice.sid === d.sid) {
     await Promise.all([cargarIndice(d.sid), cargarPapelera()])
@@ -186,7 +187,7 @@ export async function restaurarPapelera(id: string): Promise<boolean> {
     await fuente.restaurar(sid, id)
     return true
   } catch (e) {
-    error = detalle(e, 'No pude devolverlo')
+    error = detalle(e, tr('compartido.indice.devolver'))
     return false
   } finally {
     indice.ocupado = false
@@ -223,7 +224,7 @@ export async function pedirMensajeSesion(): Promise<boolean> {
     indice.mensaje.pedido = true
     return true
   } catch (e) {
-    indice.error = detalle(e, 'No pude pedírselo a la sesión')
+    indice.error = detalle(e, tr('compartido.indice.pedir'))
     return false
   }
 }

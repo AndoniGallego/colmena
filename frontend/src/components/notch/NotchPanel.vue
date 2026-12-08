@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Grupos, SesionNotch } from '../../lib/notchCeldas'
 import { cascadeDelay, gsap, isSoft, useGsap } from '../../motion'
@@ -19,9 +20,9 @@ const otrasRoot = ref<HTMLElement | null>(null)
 const { run } = useGsap()
 
 const orden = [
-  { key: 'teToca' as const, label: 'Te toca' },
-  { key: 'trabajando' as const, label: 'Trabajando' },
-  { key: 'termino' as const, label: 'Terminó' },
+  { key: 'teToca' as const, label: () => t('notch.panel.teToca') },
+  { key: 'trabajando' as const, label: () => t('notch.panel.trabajando') },
+  { key: 'termino' as const, label: () => t('notch.panel.termino') },
 ]
 
 function toggleOtras() {
@@ -76,7 +77,7 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
   <div class="panel">
     <template v-for="g in orden" :key="g.key">
       <template v-if="grupos[g.key].length">
-        <p class="grp">{{ g.label }}</p>
+        <p class="grp">{{ g.label() }}</p>
         <NotchFila
           v-for="s in grupos[g.key]"
           :key="s.pane_id"
@@ -84,7 +85,7 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
           @abrir="emit('abrir-sesion', $event)"
           @activar="(sid) => activar(sid, s)"
           @opcion="(i) => elegirOpcion(s, i)"
-          @texto="(t) => mandarTexto(s, t)"
+          @texto="(txt) => mandarTexto(s, txt)"
           @permiso="(a) => resolverPermiso(s, a)"
           @pedido="(a, id) => resolverPedido(s, a, id)"
         />
@@ -97,16 +98,10 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
       :aria-expanded="otrasDesplegadas"
       @click="toggleOtras"
     >
-      {{
-        otrasDesplegadas
-          ? 'Ocultar'
-          : grupos.otras.length === 1
-            ? 'Ver 1 sesión más'
-            : `Ver ${grupos.otras.length} sesiones más`
-      }}
+      {{ otrasDesplegadas ? t('notch.panel.ocultar') : t('notch.panel.verMas', { n: grupos.otras.length }, grupos.otras.length) }}
     </button>
     <div v-if="otrasDesplegadas && grupos.otras.length" ref="otrasRoot">
-      <p class="grp">Otras</p>
+      <p class="grp">{{ t('notch.panel.otras') }}</p>
       <NotchFila
         v-for="s in grupos.otras"
         :key="s.pane_id"
@@ -114,18 +109,18 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
         @abrir="emit('abrir-sesion', $event)"
         @activar="activar"
         @opcion="(i) => elegirOpcion(s, i)"
-        @texto="(t) => mandarTexto(s, t)"
+        @texto="(txt) => mandarTexto(s, txt)"
         @permiso="(a) => resolverPermiso(s, a)"
         @pedido="(a, id) => resolverPedido(s, a, id)"
       />
     </div>
     <button type="button" class="mas avisos-btn" :aria-expanded="centro.abierto" aria-controls="notch-centro" @click="toggleCentro">
-      <span>{{ centro.abierto ? 'Ocultar avisos' : 'Avisos' }}</span>
+      <span>{{ centro.abierto ? t('notch.panel.ocultarAvisos') : t('notch.panel.avisos') }}</span>
       <b v-if="!centro.abierto && centro.noLeidos" class="pip">{{ centro.noLeidos > 99 ? '99+' : centro.noLeidos }}</b>
     </button>
-    <div v-if="centro.abierto" id="notch-centro" class="centro" role="region" aria-label="Avisos">
+    <div v-if="centro.abierto" id="notch-centro" class="centro" role="region" :aria-label="t('notch.panel.avisos')">
       <p v-if="centro.error && !centro.loaded" class="centro-msg">{{ centro.error }}</p>
-      <p v-else-if="centro.loaded && !centro.items.length" class="centro-msg">Todavía no hay avisos.</p>
+      <p v-else-if="centro.loaded && !centro.items.length" class="centro-msg">{{ t('notch.panel.sinAvisos') }}</p>
       <ListaAvisos
         v-else
         :items="centro.items"
@@ -138,10 +133,10 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
     </div>
     <NotchNotas />
     <div class="foot">
-      <span>Tocá una sesión para abrirla en Colmena</span>
+      <span>{{ t('notch.panel.pie') }}</span>
       <span class="foot-btns">
-        <button v-if="reunionDisponible" type="button" class="reunion-btn" @click="emit('abrir-reunion')">Reunión</button>
-        <button type="button" class="open-btn" @click="emit('abrir-colmena')">Abrir Colmena</button>
+        <button v-if="reunionDisponible" type="button" class="reunion-btn" @click="emit('abrir-reunion')">{{ t('notch.panel.reunion') }}</button>
+        <button type="button" class="open-btn" @click="emit('abrir-colmena')">{{ t('notch.panel.abrirColmena') }}</button>
       </span>
     </div>
   </div>
@@ -199,8 +194,8 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--accent-fill);
+  color: var(--accent-fill-ink);
 }
 .centro {
   max-height: 260px;
@@ -259,13 +254,14 @@ function filaGrupo(s: SesionNotch, teToca: boolean) {
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--accent-fill-ink);
+  background: var(--accent-fill);
   border: 0;
   border-radius: var(--r-pill);
   padding: 6px 14px;
   cursor: pointer;
   white-space: nowrap;
+  box-shadow: var(--sombra-aro-fill);
 }
 .open-btn:focus-visible {
   outline: 2px solid var(--accent);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeAvisos, normalizeBoard, normalizeLibItem, normalizeMessage, normalizeTerminalPreview, normalizeTranscript } from './normalize'
+import { normalizeLimpiezaPreview, normalizeAvisos, normalizeBoard, normalizeLibItem, normalizeMessage, normalizeTerminalPreview, normalizeTranscript } from './normalize'
 
 const ID = 'a'.repeat(32)
 const SIG = 'B'.repeat(43)
@@ -72,6 +72,20 @@ describe('normalizeBoard · pendiente', () => {
     expect(si.pendiente).toBe(true)
     const no = normalizeBoard(tab({ pane_id: 'p' })).workspaces[0]!.tabs[0]!.agents[0]!
     expect(no.pendiente).toBe(false)
+  })
+})
+
+describe('normalizeBoard · origen', () => {
+  const agente = (extra: object) =>
+    normalizeBoard({ workspaces: [{ id: 'w1', number: 1, tabs: [{ id: 't', label: 'x', agents: [{ pane_id: 'p', ...extra }] }] }] }).workspaces[0]!.tabs[0]!.agents[0]!
+  it('conserva los strings no vacíos', () => {
+    expect(agente({ origen: { session_id: 's', pane_id: 'w1:p1' } }).origen).toEqual({ session_id: 's', pane_id: 'w1:p1' })
+    expect(agente({ origen: { session_id: 's' } }).origen).toEqual({ session_id: 's' })
+    expect(agente({ origen: { session_id: 's', extra: 1 } }).origen).toEqual({ session_id: 's' })
+  })
+  it('sin ningún string válido no hay origen', () => {
+    for (const o of [{ pane_id: 7, session_id: '' }, 'x', [], null, undefined]) expect(agente({ origen: o }).origen).toBeUndefined()
+    expect(agente({}).origen).toBeUndefined()
   })
 })
 
@@ -190,6 +204,14 @@ describe('normalizePedidosPestana: pedido de trabajador Cursor', () => {
     expect(sin.cursor).toEqual({})
   })
 
+  it('conserva la ia del pedido; sin ia queda sin ella (es Cursor) y una ia desconocida lo descarta', async () => {
+    const { normalizePedidosPestana } = await import('./normalize')
+    expect(normalizePedidosPestana([{ ...base, cursor: { modelo: 'm', ia: 'codex' } }])[0].cursor).toEqual({ modelo: 'm', ia: 'codex' })
+    expect(normalizePedidosPestana([{ ...base, cursor: { ia: 'cursor' } }])[0].cursor).toEqual({ ia: 'cursor' })
+    expect(normalizePedidosPestana([{ ...base, cursor: { ia: 'otra' } }])[0].cursor).toEqual({ iaDesconocida: 'otra' })
+    expect(normalizePedidosPestana([{ ...base, cursor: { ia: 7 } }])[0].cursor).toEqual({ iaDesconocida: '7' })
+  })
+
   it('sin pedido, sin nombre o sin carpeta no se muestra', async () => {
     const { normalizePedidosPestana } = await import('./normalize')
     expect(normalizePedidosPestana([{ ...base, mensaje: '   ' }])).toEqual([])
@@ -286,6 +308,20 @@ describe('normalizePedidosPestana: acciones del MCP y lectura previa', () => {
     expect(b.tarea).toEqual({ base: 'mi_rama', rama: 'copia/x-1abc', origen_rama: 'feature/o', origen_nombre: 'Uno' })
   })
 
+  it('mr_sesion: lo arma Colmena, sin pane de origen, y se descarta sin rama o ref', async () => {
+    const { normalizePedidosPestana } = await import('./normalize')
+    const col = { ...base, carpeta: '/clon', accion: 'mr_sesion', via: 'colmena', origen: { pane_id: '', nombre: 'Colmena', session_id: '' } }
+    const ms = { ref: '7:12', repo: '/clon', rama: 'feature/x', repo_corto: 'repo7' }
+    const [a] = normalizePedidosPestana([{ ...col, mr_sesion: ms }])
+    expect(a.accion).toBe('mr_sesion')
+    expect(a.mr_sesion).toEqual(ms)
+    expect(normalizePedidosPestana([
+      { ...col, mr_sesion: { ...ms, rama: '' } },
+      { ...col, mr_sesion: { ...ms, ref: 'x' } },
+      { ...col },
+    ])).toEqual([])
+  })
+
   it('sin los datos de su acción se descartan', async () => {
     const { normalizePedidosPestana } = await import('./normalize')
     expect(normalizePedidosPestana([
@@ -303,21 +339,6 @@ describe('normalizePedidosPestana: acciones del MCP y lectura previa', () => {
           disparo: { tipo: 'pipeline_termina', mr: '7:22' } } },
     ])
     expect(a.programada).toEqual({ cuando: '', cuando_texto: 'cuando termine el pipeline del MR !22', pane_id: 'w2:p1', nombre: 'Dos' })
-  })
-
-  it('mr_error: lo arma Colmena (sin pane de origen) y trae el job y la cola del log', async () => {
-    const { normalizePedidosPestana } = await import('./normalize')
-    const info = { ref: '7:1', project_id: 7, iid: 1, titulo: 'Arreglar login', repo_corto: 'repo7', url: 'https://gitlab.com/x',
-      pipeline_id: 501, job: { id: 901, nombre: 'unit', etapa: 'test', url: '' }, mas: 1, log: 'AssertionError',
-      session_id: '11111111-1111-4111-8111-111111111111', pane_id: 'w1:p4', nombre_sesion: 'Backend', auto: false }
-    const [e] = normalizePedidosPestana([
-      { ...base, origen: { pane_id: '', nombre: 'Colmena', session_id: '' }, accion: 'mr_error', mr_error: info },
-      { ...base, origen: { pane_id: '', nombre: 'Colmena' }, accion: 'mr_error', mr_error: { ref: '7:1' } },
-      { ...base, origen: { pane_id: '', nombre: 'Colmena' } },
-    ])
-    expect(e.accion).toBe('mr_error')
-    expect(e.mr_error).toMatchObject({ iid: 1, repo_corto: 'repo7', job: { id: 901, nombre: 'unit' }, mas: 1, nombre_sesion: 'Backend' })
-    expect(normalizePedidosPestana([{ ...base, origen: { pane_id: '', nombre: 'Colmena' }, accion: 'mr_error', mr_error: { ref: '7:1' } }])).toEqual([])
   })
 
   it('conserva leyo_otra_sesion solo si es válido', async () => {
@@ -345,5 +366,35 @@ describe('normalizePedidosPestana: acciones del MCP y lectura previa', () => {
   it('el evento descartado se acepta (el pedido sale de la lista)', async () => {
     const { normalizePedidoPestanaEvento } = await import('./normalize')
     expect(normalizePedidoPestanaEvento({ id: base.id, estado: 'descartado' })).toEqual({ id: base.id, estado: 'descartado' })
+  })
+})
+
+describe('normalizeLimpiezaPreview · error traducido', () => {
+  it('guarda el error en castellano para poder compararlo', () => {
+    const [x] = normalizeLimpiezaPreview([{ tipo: 'tab', target_id: 'a', error: 'It changed', error_original: 'Cambió', bloqueantes: [] }])
+    expect(x.error).toBe('It changed')
+    expect(x.errorOriginal).toBe('Cambió')
+  })
+})
+
+describe('normalizeBoard · subagentes_trabajando', () => {
+  const sub = (v: unknown) => normalizeBoard({ workspaces: [{ id: 'w1', number: 1, tabs: [{ id: 't', label: 'x', agents: [{ pane_id: 'p', subagentes_trabajando: v }] }] }] }).workspaces[0]!.tabs[0]!.agents[0]!.subagentes_trabajando
+  it('conserva enteros positivos', () => {
+    expect(sub(2)).toBe(2)
+    expect(sub(2.7)).toBe(2)
+  })
+  it.each([0, -1, '3', NaN, undefined])('descarta %s', (v) => expect(sub(v)).toBeUndefined())
+})
+
+describe('normalizePedidosResueltos', () => {
+  it('deja solo lanzadas y rechazadas bien formadas', async () => {
+    const { normalizePedidosResueltos } = await import('./normalize')
+    const out = normalizePedidosResueltos([
+      { id: 'a', accion: 'tarea', titulo: 'X', estado: 'lanzada', origen: { session_id: 's', pane_id: 'p' }, pane_id: 'w2:p1', sin_pegar: true, ts: 5 },
+      { id: 'b', estado: 'rara' },
+      null,
+    ])
+    expect(out).toEqual([{ id: 'a', accion: 'tarea', titulo: 'X', estado: 'lanzada', origen: { session_id: 's', pane_id: 'p' }, pane_id: 'w2:p1', sin_pegar: true, ts: 5 }])
+    expect(normalizePedidosResueltos('nada')).toEqual([])
   })
 })

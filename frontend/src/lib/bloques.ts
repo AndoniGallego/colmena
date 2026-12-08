@@ -3,7 +3,7 @@ import { LEGACY_FENCE } from './legado'
 /** Único lector de bloques ```tipo de los mensajes: segments (tarjetas), preview (texto plano) y biblioteca lo usan. */
 
 /** Tipos de bloque con tarjeta propia (más el nombre viejo de los diagramas). */
-export const TIPOS_TARJETA = ['opciones', 'diagrama', 'pregunta', 'aviso', 'estado', 'pruebas', 'comando', 'formulario', 'plan', LEGACY_FENCE] as const
+export const TIPOS_TARJETA = ['opciones', 'diagrama', 'pregunta', 'aviso', 'estado', 'pruebas', 'comando', 'formulario', 'plan', 'kanban', 'timeline', 'grafico', LEGACY_FENCE] as const
 const ALTERNATIVA = TIPOS_TARJETA.join('|')
 const TIPO_RE = new RegExp(`^(${ALTERNATIVA})\\b`, 'i')
 

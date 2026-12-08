@@ -13,12 +13,18 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 from .claude_cli import (ClaudeTimeout, args_headless, fmt_tokens, headless_env, json_suelto, parse_headless,
                          resultado_headless, run_claude)
 from .config import Config
-from .mrs import MAX_COMENTARIO, MAX_DESCRIPCION, MAX_TITULO, GitlabError, MrsService, rama_valida, texto_limpio
+from .idiomas import idioma_de, traducir_campos
+from .mrs import (MAX_COMENTARIO, MAX_DESCRIPCION, MAX_TITULO, GitlabError, MrsService, rama_valida, ref_de,
+                  texto_limpio)
+from .textos import nota_respaldo
 from .uso import usage_from, valid_modelo, valid_tope
 
 log = logging.getLogger(__name__)
 ID_MAX = 10**12
 SESSION_Q = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+
+MENSAJE_ABRIR_SESION = ("Colmena: seguí con el MR !{iid}: revisá su estado en GitLab (pipeline, comentarios, conflictos) "
+                        "y contame qué hace falta. Avisame antes del push.")
 
 PROMPT = """Redactá el título y la descripción de un merge request de GitLab, en español rioplatense neutro.
 Título: Conventional Commits (feat:, fix:, chore:, refactor:, docs:), máximo 90 caracteres, sin punto final.
@@ -79,9 +85,9 @@ class ActivoBody(BaseModel):
     activo: StrictBool
 
 
-class ASesionBody(BaseModel):
+class DescartarBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    session_id: str = Field(pattern=SESSION_Q.pattern)
+    clave: str = Field(min_length=1, max_length=120)
 
 
 class PedirActualizarBody(BaseModel):
@@ -116,12 +122,14 @@ class CrearBody(RedactarBody):
 class Redactor:
     """Título y descripción con Claude: solo cuando el usuario lo pide, con tope diario y de gasto propios o heredados."""
 
-    def __init__(self, cfg: Config, uso, legado_dir: Optional[Path], workdir: Path, runner: Optional[Callable] = None):
+    def __init__(self, cfg: Config, uso, legado_dir: Optional[Path], workdir: Path, runner: Optional[Callable] = None,
+                 textos=None):
         self.cfg = cfg
         self.uso = uso
         self.legado_dir = legado_dir
         self.workdir = workdir
         self.runner = runner or run_claude
+        self.textos = textos
         self._lock = asyncio.Lock()
 
     def _legado(self) -> dict:
@@ -134,6 +142,9 @@ class Redactor:
         return data if isinstance(data, dict) else {}
 
     def modelo(self) -> str:
+        de_ajustes = self.textos.modelo_claude("mrs") if self.textos is not None else ""
+        if de_ajustes:
+            return de_ajustes
         if self.cfg.mrs_modelo:
             return valid_modelo(self.cfg.mrs_modelo)
         return valid_modelo(self._legado().get("modelo", self.cfg.dios_modelo))
@@ -163,35 +174,48 @@ class Redactor:
         binary = self.cfg.claude_bin or shutil.which("claude") or "claude"
         return args_headless(binary, self.modelo(), self.tope_mensaje_usd())
 
+    async def _con_claude(self, prompt: str) -> str:
+        self._check_tope()
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        try:
+            rc, out, err = await self.runner(self.args(), prompt.encode(), str(self.workdir), headless_env())
+        except FileNotFoundError:
+            raise GitlabError(503, "No encuentro claude en la notebook")
+        except ClaudeTimeout:
+            raise GitlabError(504, "Claude tardó demasiado, probá de nuevo")
+        obj = parse_headless(out)
+        if self.uso is not None:
+            self.uso.add("mrs", usage_from(obj.get("usage")))
+        if obj.get("subtype") == "error_max_budget_usd":
+            raise GitlabError(502, "Claude llegó al tope de gasto por mensaje. Escribilo a mano o achicá la rama.")
+        texto = resultado_headless(rc, obj)
+        if texto is None:
+            log.warning("redactar MR: claude salió con %s", rc)
+            raise GitlabError(502, "Claude no pudo redactarlo")
+        return texto
+
+    @staticmethod
+    def _titulo(texto: str) -> str:
+        return texto_limpio(str((json_suelto(texto) or {}).get("titulo") or ""), MAX_TITULO).strip()
+
     async def redactar(self, ctx: dict, rama: str, target: str) -> dict:
         if self._lock.locked():
             raise GitlabError(409, "Ya estoy redactando otro")
         async with self._lock:
-            self._check_tope()
             prompt = PROMPT.format(proyecto=ctx["proyecto"], rama=rama, target=target, log=ctx["log"] or "(sin commits)",
                                    stat=ctx["stat"], diff=ctx["diff"], truncado=' truncado="sí"' if ctx["truncado"] else "")
-            self.workdir.mkdir(parents=True, exist_ok=True)
-            try:
-                rc, out, err = await self.runner(self.args(), prompt.encode(), str(self.workdir), headless_env())
-            except FileNotFoundError:
-                raise GitlabError(503, "No encuentro claude en la notebook")
-            except ClaudeTimeout:
-                raise GitlabError(504, "Claude tardó demasiado, probá de nuevo")
-            obj = parse_headless(out)
-            if self.uso is not None:
-                self.uso.add("mrs", usage_from(obj.get("usage")))
-            if obj.get("subtype") == "error_max_budget_usd":
-                raise GitlabError(502, "Claude llegó al tope de gasto por mensaje. Escribilo a mano o achicá la rama.")
-            texto = resultado_headless(rc, obj)
-            if texto is None:
-                log.warning("redactar MR: claude salió con %s", rc)
-                raise GitlabError(502, "Claude no pudo redactarlo")
+            nota = ""
+            if self.textos is None:
+                texto = await self._con_claude(prompt)
+            else:
+                r = await self.textos.completar("mrs", prompt, self._con_claude, valido=lambda t: bool(self._titulo(t)))
+                texto, nota = r.texto, nota_respaldo(r)
             data = json_suelto(texto) or {}
-            titulo = texto_limpio(str(data.get("titulo") or ""), MAX_TITULO).strip()
+            titulo = self._titulo(texto)
             descripcion = texto_limpio(str(data.get("descripcion") or ""), MAX_DESCRIPCION).replace("\r", "").strip()
             if not titulo:
                 raise GitlabError(502, "Claude no devolvió un título")
-            return {"titulo": titulo, "descripcion": descripcion}
+            return {"titulo": titulo, "descripcion": descripcion, "nota": nota}
 
 
 def _fail(exc: GitlabError):
@@ -259,13 +283,13 @@ def build_router(mrs: MrsService, redactor: Redactor, limiter, verify: Callable,
             _fail(exc)
 
     @router.post("/mrs/crear/redactar")
-    async def crear_redactar(body: RedactarBody):
+    async def crear_redactar(body: RedactarBody, request: Request):
         _exigir_mrs()
         if not rama_valida(body.rama) or not rama_valida(body.target):
             raise HTTPException(status_code=422, detail="rama inválida")
         try:
             ctx = await mrs.contexto_git(body.repo, body.rama, body.target)
-            return await redactor.redactar(ctx, body.rama, body.target)
+            return traducir_campos(await redactor.redactar(ctx, body.rama, body.target), idioma_de(request), campos=("nota",))
         except GitlabError as exc:
             _fail(exc)
 
@@ -280,14 +304,27 @@ def build_router(mrs: MrsService, redactor: Redactor, limiter, verify: Callable,
         except GitlabError as exc:
             _fail(exc)
 
-    @router.get("/mrs/{pid}/{iid}")
-    async def detalle(pid: int, iid: int):
+    @router.post("/mrs/{pid}/{iid}/descartar")
+    async def descartar(pid: int, iid: int, body: DescartarBody):
         _exigir_mrs()
         _ids(pid, iid)
         try:
-            return JSONResponse(await mrs.detalle(pid, iid), headers={"Cache-Control": "no-store"})
+            await mrs.descartar(pid, iid, body.clave)
         except GitlabError as exc:
             _fail(exc)
+        return {"ok": True}
+
+    @router.post("/mrs/{pid}/{iid}/abrir-sesion")
+    async def abrir_sesion(pid: int, iid: int, request: Request):
+        _exigir_mrs()
+        _ids(pid, iid)
+        pedir = getattr(request.app.state, "pedir_sesion_mr", None)
+        if pedir is None or mrs.item(pid, iid) is None:
+            raise HTTPException(status_code=404, detail="Ese MR no está en tu lista")
+        pedido = await pedir(ref_de(pid, iid), MENSAJE_ABRIR_SESION.format(iid=iid))
+        if not pedido:
+            raise HTTPException(status_code=409, detail="No hay copia local de este repo")
+        return {"pedido": pedido}
 
     @router.post("/mrs/{pid}/{iid}/aprobar")
     async def aprobar(pid: int, iid: int, body: AprobarBody):
@@ -358,52 +395,12 @@ def build_router(mrs: MrsService, redactor: Redactor, limiter, verify: Callable,
         mrs.vigilancia.poner_activo(body.activo)
         return {"vigilar": mrs.vigilancia.activo}
 
-    @router.post("/mrs/{pid}/{iid}/auto-mandar")
-    async def auto_mandar(pid: int, iid: int, body: ActivoBody):
-        """«Mandar solo»: el error de un job que no podía fallar va directo a la sesión de ese MR, sin tarjeta."""
-        _exigir_mrs()
-        _ids(pid, iid)
-        if mrs.vigilancia is None:
-            raise HTTPException(status_code=503, detail="La vigilancia no está disponible")
-        if mrs.item(pid, iid) is None:
-            raise HTTPException(status_code=404, detail="No encuentro ese MR")
-        mrs.vigilancia.poner_auto_mandar(f"{pid}:{iid}", body.activo)
-        return {"auto_mandar": mrs.vigilancia.auto_mandar(f"{pid}:{iid}")}
-
     @router.post("/mrs/{pid}/{iid}/pedir-actualizar")
     async def pedir_actualizar(pid: int, iid: int, body: PedirActualizarBody):
         _exigir_mrs()
         _ids(pid, iid)
         try:
             return await mrs.pedir_actualizacion(pid, iid)
-        except GitlabError as exc:
-            _fail(exc)
-
-    @router.get("/mrs/{pid}/{iid}/destinos")
-    async def destinos(pid: int, iid: int):
-        _exigir_mrs()
-        _ids(pid, iid)
-        try:
-            return JSONResponse(await mrs.destinos(pid, iid), headers={"Cache-Control": "no-store"})
-        except GitlabError as exc:
-            _fail(exc)
-
-    @router.post("/mrs/{pid}/{iid}/jobs/{job_id}/a-sesion")
-    async def job_a_sesion(pid: int, iid: int, job_id: int, body: ASesionBody):
-        _exigir_mrs()
-        _ids(pid, iid)
-        _ids(pid, job_id)
-        try:
-            return await mrs.mandar_job(pid, iid, job_id, body.session_id)
-        except GitlabError as exc:
-            _fail(exc)
-
-    @router.post("/mrs/{pid}/{iid}/hilos/{hilo_id}/a-sesion")
-    async def hilo_a_sesion(pid: int, iid: int, hilo_id: str, body: ASesionBody):
-        _exigir_mrs()
-        _ids(pid, iid)
-        try:
-            return await mrs.mandar_hilo(pid, iid, hilo_id, body.session_id)
         except GitlabError as exc:
             _fail(exc)
 

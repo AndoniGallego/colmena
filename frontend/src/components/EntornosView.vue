@@ -14,11 +14,12 @@ import {
   type EstadoVista,
   type FaseTunel,
 } from '../lib/entornos'
-import { SOLO_APP } from '../lib/entornosPuente'
+import { t } from '../i18n'
 import type { EstadoTunel } from '../lib/entornosPuente'
 import { animateViewEnter, gsap, isSoft, useGsap } from '../motion'
 import {
   abrirEntorno,
+  abrirEnNavegador,
   abrirPuerto,
   entornos,
   cargarEntornos,
@@ -93,10 +94,7 @@ function explicado(nombre: string) {
 }
 
 function etiquetaFase(f: FaseTunel): string {
-  if (f === 'cerrado') return 'Cerrado'
-  if (f === 'abriendo') return 'Conectando…'
-  if (f === 'abierto') return 'Abierto'
-  return 'Falló'
+  return t(`terminales.entornos.fase.${f}`)
 }
 
 function onWinFocus() {
@@ -137,20 +135,20 @@ onBeforeUnmount(() => {
     :class="{ desk: desktop }"
     role="dialog"
     aria-modal="true"
-    aria-label="Entornos"
+    :aria-label="t('terminales.entornos.titulo')"
     tabindex="-1"
-    title="Entornos"
+    :title="t('terminales.entornos.titulo')"
     sticky-head
     show-back
     :back-icon="desktop ? 'close' : 'back'"
-    :back-label="desktop ? 'Cerrar Entornos' : 'Volver'"
+    :back-label="desktop ? t('terminales.entornos.cerrar') : t('terminales.entornos.volver')"
     @back="closeEntornos"
     @keydown="trapKeydown"
   >
     <template #back>
-      <button ref="backBtn" type="button" class="btn btn-back btn-icon" :class="{ 'btn-back--wide': desktop }" :aria-label="desktop ? 'Cerrar Entornos' : 'Volver'" @click="closeEntornos">
+      <button ref="backBtn" type="button" class="btn btn-back btn-icon" :class="{ 'btn-back--wide': desktop }" :aria-label="desktop ? t('terminales.entornos.cerrar') : t('terminales.entornos.volver')" @click="closeEntornos">
         <Icon :name="desktop ? 'close' : 'back'" :size="18" />
-        <span v-if="desktop" class="esc mono">Esc</span>
+        <span v-if="desktop" class="esc mono" data-i18n-ignorar>Esc</span>
       </button>
     </template>
 
@@ -159,19 +157,19 @@ onBeforeUnmount(() => {
         <div class="en-bar-main">
           <template v-if="entornos.enPrograma">
             <span class="en-luz" aria-hidden="true" :data-fase="faseBarra" />
-            <span class="en-lab">Notebook</span>
+            <span class="en-lab">{{ t('terminales.entornos.notebook') }}</span>
             <code v-if="entornos.notebook">{{ entornos.notebook }}</code>
-            <span v-else class="en-sin-notebook">Configurá la notebook</span>
-            <button type="button" class="btn btn-ghost en-cambiar" @click="cambiarNotebook">cambiar</button>
+            <span v-else class="en-sin-notebook">{{ t('terminales.entornos.configuraNotebook') }}</span>
+            <button type="button" class="btn btn-ghost en-cambiar" @click="cambiarNotebook">{{ t('terminales.entornos.cambiar') }}</button>
           </template>
-          <p v-else class="en-solo">{{ SOLO_APP }}</p>
+          <p v-else class="en-solo">{{ t('terminales.entornos.soloApp') }}</p>
         </div>
         <div class="en-bar-side">
           <span v-if="resumen.texto" class="en-resumen">{{ resumen.texto }}</span>
           <button
             type="button"
             class="btn btn-icon"
-            aria-label="Actualizar"
+            :aria-label="t('terminales.entornos.actualizar')"
             :disabled="entornos.cargando"
             @click="cargarEntornos()"
           >
@@ -183,7 +181,7 @@ onBeforeUnmount(() => {
       <InlineAlert v-if="entornos.error" :detalle="entornos.errorDetalle">{{ entornos.error }}</InlineAlert>
 
       <template v-if="entornos.cargando && entornos.lista.length === 0">
-        <p class="sr-only">Buscando entornos…</p>
+        <p class="sr-only">{{ t('terminales.entornos.buscando') }}</p>
         <div v-for="n in 3" :key="n" class="en-skel" aria-hidden="true" />
       </template>
 
@@ -192,7 +190,7 @@ onBeforeUnmount(() => {
         class="en-vacio"
       >
         <Icon name="monitor" :size="32" />
-        <p>No hay entornos corriendo en la notebook</p>
+        <p>{{ t('terminales.entornos.vacio') }}</p>
       </div>
 
       <div v-else class="en-main">
@@ -213,7 +211,7 @@ onBeforeUnmount(() => {
               :aria-label="ariaSalud(e.salud) ?? undefined"
             />
             <div class="en-head-main">
-              <h2 class="en-nombre">{{ e.nombre }}</h2>
+              <h2 class="en-nombre" :title="e.nombre">{{ e.nombre }}</h2>
               <p class="en-carpeta mono" :title="e.carpeta">{{ e.carpeta }}</p>
             </div>
             <span class="en-tag">{{ etiquetaFase(vistaCard(e.nombre).fase) }}</span>
@@ -226,7 +224,7 @@ onBeforeUnmount(() => {
           <div v-if="vistaCard(e.nombre).fase === 'error'" class="en-falla" role="alert">
             <span>{{ explicado(e.nombre).texto }}</span>
             <details v-if="explicado(e.nombre).original" class="en-detalle">
-              <summary>Ver detalle</summary>
+              <summary>{{ t('terminales.entornos.verDetalle') }}</summary>
               <pre>{{ explicado(e.nombre).original }}</pre>
             </details>
           </div>
@@ -239,7 +237,7 @@ onBeforeUnmount(() => {
                 class="en-chip on"
                 :style="{ '--i': i }"
                 :data-principal="p.puerto === e.principal ? '' : undefined"
-                :aria-label="`Abrir ${p.servicio} en el navegador`"
+                :aria-label="t('terminales.entornos.abrirServicio', { servicio: p.servicio })"
                 @click="abrirPuerto(e, p.puerto)"
               >
                 <span class="en-svc">{{ p.servicio }}</span>
@@ -264,7 +262,7 @@ onBeforeUnmount(() => {
               class="btn btn-ghost"
               @click="abrirProbador(e)"
             >
-              Probar
+              {{ t('terminales.entornos.probar') }}
             </button>
             <template v-if="entornos.enPrograma">
               <button
@@ -274,7 +272,7 @@ onBeforeUnmount(() => {
                 :disabled="entornos.cerrando.includes(e.nombre)"
                 @click="cerrarEntorno(e.nombre)"
               >
-                {{ entornos.cerrando.includes(e.nombre) ? 'Desconectando…' : 'Desconectar' }}
+                {{ entornos.cerrando.includes(e.nombre) ? t('terminales.entornos.desconectando') : t('terminales.entornos.desconectar') }}
               </button>
               <button
                 v-else
@@ -284,7 +282,18 @@ onBeforeUnmount(() => {
                 @click="abrirEntorno(e)"
               >
                 <Icon name="play" :size="14" />
-                {{ entornos.abriendo.includes(e.nombre) ? 'Conectando…' : 'Conectar' }}
+                {{ entornos.abriendo.includes(e.nombre) ? t('terminales.entornos.conectando') : t('terminales.entornos.conectar') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                :disabled="e.principal === null || entornos.abriendo.includes(e.nombre)"
+                :aria-label="t('terminales.entornos.abrirNavegador')"
+                :title="t('terminales.entornos.abrirNavegador')"
+                @click="abrirEnNavegador(e)"
+              >
+                <Icon name="globe" :size="14" />
+                {{ t('terminales.entornos.navegador') }}
               </button>
             </template>
           </div>
@@ -297,7 +306,7 @@ onBeforeUnmount(() => {
       </div>
 
       <details v-if="listaApagados.length" class="en-apagados">
-        <summary>Apagados ({{ listaApagados.length }})</summary>
+        <summary>{{ t('terminales.entornos.apagados', { n: listaApagados.length }) }}</summary>
         <div class="en-apagados-grid">
           <article v-for="e in listaApagados" :key="e.nombre" class="en-card ui-card en-card--apagado">
             <header class="en-head en-head--simple">
@@ -308,7 +317,7 @@ onBeforeUnmount(() => {
                 :data-salud="e.salud"
                 :aria-label="ariaSalud(e.salud) ?? undefined"
               />
-              <h2 class="en-nombre">{{ e.nombre }}</h2>
+              <h2 class="en-nombre" :title="e.nombre">{{ e.nombre }}</h2>
             </header>
             <ul v-if="problemasDe(e).length" class="en-svc-prob">
               <li v-for="s in problemasDe(e)" :key="`${e.nombre}-${s.servicio}-${s.estado}`">{{ lineaServicioProblema(s) }}</li>
@@ -325,7 +334,7 @@ onBeforeUnmount(() => {
 .en {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-vista);
   background-image: radial-gradient(1000px 420px at 0% -10%, var(--accent-soft), transparent 60%);
   outline: none;
   overflow: hidden;
@@ -376,7 +385,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
-  font-size: 14px;
+  font-size: var(--t-lg);
   min-width: 0;
 }
 .en-bar-side {
@@ -389,7 +398,7 @@ onBeforeUnmount(() => {
   font-weight: 540;
 }
 .en-bar-main code {
-  font-size: 13px;
+  font-size: var(--t-md);
   padding: 2px 8px;
   border-radius: var(--r-xs);
   background: var(--surface-2);
@@ -397,12 +406,12 @@ onBeforeUnmount(() => {
 }
 .en-solo {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--t-lg);
   color: var(--text-2);
   line-height: 1.45;
 }
 .en-resumen {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--text-3);
   white-space: nowrap;
 }
@@ -446,7 +455,7 @@ onBeforeUnmount(() => {
   padding: 32px 16px;
   text-align: center;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--t-lg);
 }
 .en-vacio p {
   margin: 0;
@@ -557,13 +566,13 @@ onBeforeUnmount(() => {
   list-style: none;
   display: grid;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-2);
   line-height: 1.35;
 }
 .en-apagados summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--t-md);
   font-weight: 540;
   color: var(--text-2);
   margin-bottom: 10px;
@@ -594,17 +603,23 @@ onBeforeUnmount(() => {
   font-size: 17px;
   font-weight: 620;
   line-height: 1.25;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .en-carpeta {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .en-tag {
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 560;
   padding: 3px 10px;
   border-radius: var(--r-pill);
@@ -625,7 +640,7 @@ onBeforeUnmount(() => {
   color: var(--danger);
 }
 .en-falla {
-  font-size: 13px;
+  font-size: var(--t-md);
   color: var(--danger);
   line-height: 1.45;
   padding: 10px 12px;
@@ -638,7 +653,7 @@ onBeforeUnmount(() => {
 }
 .en-detalle summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--t-sm);
   font-weight: 540;
   color: var(--text-2);
 }
@@ -693,7 +708,7 @@ onBeforeUnmount(() => {
 }
 .en-port {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--t-sm);
 }
 .en-actions {
   display: flex;

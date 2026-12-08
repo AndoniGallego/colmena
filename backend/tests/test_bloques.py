@@ -90,3 +90,9 @@ def test_permisivo_bloque_vacio_no_se_traga_el_siguiente():
     t = '```copiloto\n```\ntexto\n```copiloto\n{"a":1}\n```\n'
     bloques = de_tipos(t, ("copiloto",), permisivo=True)
     assert [b.cuerpo for b in bloques] == ["", '{"a":1}']
+
+
+def test_tipos_tarjeta_incluye_tableros_y_graficos():
+    # El front dibuja ```kanban, ```timeline y ```grafico: un ```comando citado adentro no es un pedido.
+    assert {"kanban", "timeline", "grafico"} <= set(bloques.TIPOS_TARJETA)
+    assert {"kanban", "timeline", "grafico"} <= set(LIMITES)

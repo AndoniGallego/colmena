@@ -1,6 +1,9 @@
-export function urlVivo(paneId: string, loc: { protocol: string; host: string }): string {
+import { idioma, t } from '../i18n'
+
+export function urlVivo(paneId: string, loc: { protocol: string; host: string }, lang = 'es'): string {
   const proto = loc.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${proto}//${loc.host}/api/terminal/${encodeURIComponent(paneId)}/vivo`
+  const q = lang === 'en' ? '?idioma=en' : ''
+  return `${proto}//${loc.host}/api/terminal/${encodeURIComponent(paneId)}/vivo${q}`
 }
 
 export type MensajeVivo =
@@ -70,22 +73,7 @@ export function parseMensajeVivo(data: unknown): MensajeVivo | null {
 export type EstadoVivo = 'conectando' | 'en_vivo' | 'reconectando' | 'terminada' | 'cerrada' | 'caido' | 'error'
 
 export function textoEstado(estado: EstadoVivo): string {
-  switch (estado) {
-    case 'conectando':
-      return 'Conectando…'
-    case 'en_vivo':
-      return 'En vivo'
-    case 'reconectando':
-      return 'Reconectando…'
-    case 'terminada':
-      return 'Terminada'
-    case 'cerrada':
-      return 'Cerrada'
-    case 'caido':
-      return 'Sin respuesta'
-    case 'error':
-      return 'Error'
-  }
+  return t(`terminales.vivo.estado.${estado}`)
 }
 
 export const MSG_SESION_VENCIDA = 'Tu sesión de Colmena venció. Volvé a entrar.'
@@ -154,7 +142,7 @@ export class ConexionVivo {
   private mensajeError: string | undefined
   private puedeReintentar = false
   constructor(opts: ConexionVivoOpts) {
-    this.url = urlVivo(opts.paneId, opts.loc)
+    this.url = urlVivo(opts.paneId, opts.loc, idioma.value)
     this.deps = opts.deps
     this.onFoto = opts.onFoto
     this.onSalida = opts.onSalida

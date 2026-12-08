@@ -5,6 +5,8 @@ mod captura;
 mod consumo;
 mod diagnostico;
 mod entornos;
+mod navegador;
+mod navegador_cdp;
 mod nudo;
 mod registro;
 mod reunion;
@@ -17,6 +19,7 @@ use colmena_nucleo::config::{escribir_config, leer_config, Config};
 use colmena_nucleo::notas_pendiente::AperturaNotas;
 use colmena_nucleo::posicion::Ancla;
 use colmena_nucleo::registro::{Nivel, Origen};
+use colmena_nucleo::textos::{fijar_idioma, idioma_actual, t, Idioma};
 use colmena_nucleo::toast::{clave_toast, tag_toast, validar_pedido, validar_toast, xml_toast, AvisoToast};
 use colmena_nucleo::validar::{
     es_url_local, mismo_origen, url_biblioteca, validar_aviso, validar_origen, validar_sesion,
@@ -44,6 +47,7 @@ pub struct Estado {
     pub apertura_notas: Mutex<AperturaNotas>,
     pub apertura_guia: Mutex<AperturaNotas>,
     pub nudo: nudo::EstadoNudo,
+    pub navegador: navegador::EstadoNavegador,
     pub aviso_atajo: Mutex<Option<String>>,
     pub nudo_checks: Mutex<Option<(CheckMenuItem<Wry>, CheckMenuItem<Wry>)>>,
     pub toasts_check: Mutex<Option<CheckMenuItem<Wry>>>,
@@ -148,12 +152,16 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-abrir-biblioteca")
             .permission("allow-mostrar-aviso")
             .permission("allow-bandeja-contador")
+            .permission("allow-idioma-elegido")
+            .permission("allow-idioma-leer")
             .permission("allow-toast-mostrar")
             .permission("allow-toast-quitar")
             .permission("allow-toast-limpiar")
             .permission("allow-toast-acuse")
             .permission("allow-notch-arrastrar")
             .permission("allow-notch-forma")
+            .permission("allow-atajos-pc-informe")
+            .permission("allow-atajos-pc-cambiar")
             .permission("allow-nudo-controles")
             .permission("allow-nudo-senalar")
             .permission("allow-nudo-marcar")
@@ -174,6 +182,7 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-registro-enviado")
             .permission("allow-registro-anotar")
             .permission("allow-registro-evento")
+            .permission("allow-navegador-op")
             .permission("core:event:allow-listen")
             .permission("core:event:allow-emit"),
     )
@@ -205,7 +214,8 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-entorno-abrir")
             .permission("allow-entorno-cerrar")
             .permission("allow-entornos-estado")
-            .permission("allow-abrir-ajuste-notebook"),
+            .permission("allow-abrir-ajuste-notebook")
+            .permission("allow-navegador-abrir"),
     )
     .map_err(|e| e.to_string())?;
 
@@ -370,6 +380,60 @@ fn toast_acuse(window: WebviewWindow, estado: State<'_, Estado>) -> Result<(), S
     Ok(())
 }
 
+#[cfg(windows)]
+fn idioma_del_sistema() -> Idioma {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultLocaleName(nombre: *mut u16, largo: i32) -> i32;
+    }
+    let mut buf = [0u16; 85];
+    // SAFETY: el buffer mide `largo` u16 y la función escribe como mucho eso.
+    let n = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+    if n > 1 {
+        Idioma::desde_locale(&String::from_utf16_lossy(&buf[..n as usize - 1]))
+    } else {
+        Idioma::Es
+    }
+}
+
+#[cfg(not(windows))]
+fn idioma_del_sistema() -> Idioma {
+    std::env::var("LC_ALL")
+        .or_else(|_| std::env::var("LANG"))
+        .map(|l| Idioma::desde_locale(&l))
+        .unwrap_or(Idioma::Es)
+}
+
+/// Idioma al arrancar: el que eligió el usuario en el notch; si nunca eligió, el de Windows.
+fn idioma_inicial(cfg: &Config) -> Idioma {
+    cfg.idioma.as_deref().and_then(Idioma::desde_codigo).unwrap_or_else(idioma_del_sistema)
+}
+
+/// El notch avisa el idioma que eligió el usuario (`es` o `en`): se guarda, y el menú de la bandeja,
+/// los títulos de ventanas y los textos nuevos pasan a ese idioma. Si ya era ese, no hace nada.
+#[tauri::command]
+fn idioma_elegido(app: AppHandle, window: WebviewWindow, estado: State<'_, Estado>, idioma: String) -> Result<(), String> {
+    exige_notch(&window, &estado)?;
+    let nuevo = Idioma::desde_codigo(&idioma).ok_or_else(|| "idioma inválido".to_string())?;
+    let mut cfg = leer_config_archivo(&estado.ruta_config);
+    if cfg.idioma.as_deref() != Some(nuevo.codigo()) {
+        cfg.idioma = Some(nuevo.codigo().to_string());
+        escribir_config_archivo(&estado.ruta_config, &escribir_config(&cfg)).map_err(|e| e.to_string())?;
+    }
+    if idioma_actual() != nuevo {
+        fijar_idioma(nuevo);
+        bandeja::rearmar_menu(&app);
+        ventanas::retitular(&app);
+    }
+    Ok(())
+}
+
+/// Idioma activo (`es` o `en`) para las pantallas locales y el notch.
+#[tauri::command]
+fn idioma_leer() -> String {
+    idioma_actual().codigo().to_string()
+}
+
 // async: arrancar crea el webview notch; desde un comando sync en Windows cuelga la UI (wry#583).
 #[tauri::command]
 async fn guardar_origen(
@@ -398,7 +462,7 @@ async fn guardar_origen(
     *estado.origen.lock().unwrap() = Some(nuevo);
 
     if had {
-        return Err("Reiniciá el programa para que tome la nueva dirección.".into());
+        return Err(t("origen.reiniciar").into());
     }
 
     arrancar(&app, &estado)?;
@@ -452,6 +516,8 @@ pub fn run() {
             guardar_origen,
             entornos::entorno_abrir,
             entornos::entorno_cerrar,
+            idioma_elegido,
+            idioma_leer,
             entornos::entornos_estado,
             entornos::abrir_ajuste_notebook,
             entornos::leer_notebook,
@@ -490,7 +556,17 @@ pub fn run() {
             registro::registro_anotar,
             registro::registro_evento,
             diagnostico::diagnostico_correr,
-            diagnostico::diagnostico_registrar
+            diagnostico::diagnostico_registrar,
+            navegador::navegador_op,
+            atajos::atajos_pc_informe,
+            atajos::atajos_pc_cambiar,
+            navegador::navegador_abrir,
+            navegador::navegador_ir,
+            navegador::navegador_mover,
+            navegador::navegador_frenar,
+            navegador::navegador_permitir,
+            navegador::navegador_barra_estado,
+            navegador::navegador_tuneles
         ])
         .setup(|app| {
             toasts::iniciar();
@@ -508,6 +584,7 @@ pub fn run() {
             let ruta_config = config_dir.join("config.json");
             let cfg = leer_config_archivo(&ruta_config);
             let origen = cfg.origen.clone();
+            fijar_idioma(idioma_inicial(&cfg));
 
             app.manage(Estado {
                 origen: Mutex::new(origen.clone()),
@@ -522,6 +599,7 @@ pub fn run() {
                 apertura_notas: Mutex::new(AperturaNotas::default()),
                 apertura_guia: Mutex::new(AperturaNotas::default()),
                 nudo: Default::default(),
+                navegador: Default::default(),
                 aviso_atajo: Mutex::new(None),
                 nudo_checks: Mutex::new(None),
                 toasts_check: Mutex::new(None),

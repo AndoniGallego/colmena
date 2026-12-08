@@ -61,6 +61,10 @@ describe('subscribeRequest', () => {
       subscription: { endpoint: 'https://x', keys: { p256dh: 'a', auth: 'b' } }, device: 'iPhone', prefs,
     })
   })
+  it('suma el idioma de la pantalla cuando se lo pasan', () => {
+    const body = subscribeRequest({ endpoint: 'https://x', keys: { p256dh: 'a', auth: 'b' } }, 'iPhone', prefs, 'en')
+    expect(body?.idioma).toBe('en')
+  })
   it('descarta suscripciones sin claves', () => {
     expect(subscribeRequest({ endpoint: 'https://x' }, 'iPhone', prefs)).toBeNull()
     expect(subscribeRequest({ keys: { p256dh: 'a', auth: 'b' } }, 'iPhone', prefs)).toBeNull()

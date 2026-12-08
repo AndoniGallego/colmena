@@ -1,4 +1,5 @@
 import type { ConsumoApp, ConsumoRegresion, ConsumoVentana } from '../api/types'
+import { t } from '../i18n'
 import type { AvisoNotch } from './notchAvisos'
 
 const MAX_TEXTO = 120
@@ -24,17 +25,17 @@ const porCiento = (pm: number): string => {
 }
 
 export function textoConsumo(c: Pick<ConsumoApp, 'cpu_pm' | 'ram_mb'> | null): string {
-  if (!c) return 'Sin datos todavía'
-  return `${porCiento(c.cpu_pm)} % de CPU · ${c.ram_mb} MB`
+  if (!c) return t('secciones.rendimiento.sinDatos')
+  return t('secciones.rendimiento.consumo', { cpu: porCiento(c.cpu_pm), ram: c.ram_mb })
 }
 
 export function textoVentana(v: ConsumoVentana | null): string {
-  if (!v) return 'Se arma a los 10 minutos de arrancar'
-  return `${porCiento(v.cpu_pm_mediana)} % de CPU · ${v.ram_mb_mediana} MB (máx. ${porCiento(v.cpu_pm_max)} % · ${v.ram_mb_max} MB)`
+  if (!v) return t('secciones.rendimiento.seArma')
+  return t('secciones.rendimiento.ventana', { cpu: porCiento(v.cpu_pm_mediana), ram: v.ram_mb_mediana, cpuMax: porCiento(v.cpu_pm_max), ramMax: v.ram_mb_max })
 }
 
 export function textoRegresion(r: ConsumoRegresion): string {
   const ram = r.metrica === 'ram_mb'
   const fmt = (n: number) => (ram ? `${n} MB` : `${porCiento(n)} %`)
-  return `La versión ${r.version} usa más ${ram ? 'memoria' : 'procesador'} que la ${r.anterior}: ${fmt(r.ahora)} contra ${fmt(r.antes)}.`
+  return t('secciones.rendimiento.regresion', { version: r.version, que: ram ? t('secciones.rendimiento.memoria') : t('secciones.rendimiento.procesador'), anterior: r.anterior, ahora: fmt(r.ahora), antes: fmt(r.antes) })
 }

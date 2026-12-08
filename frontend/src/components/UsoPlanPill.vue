@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getUsoLimites } from '../api/usoPlanApi'
 import { faltaPara, horaLocal, nivel, textoCorto, ariaPlan, ventanas, viejo, type UsoPlan } from '../lib/usoPlan'
+import { t } from '../i18n'
 import { ago, useNow } from '../lib/time'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
@@ -120,25 +121,25 @@ useSheetSwipe(panel, cerrar, { direccion: 'arriba', activo: () => !ancha.value }
         <div v-if="abierto" class="up-root" @keydown="onKeydown">
           <div class="up-scrim" @click="cerrar" />
           <div ref="panel" class="up" :class="ancha ? 'ancla' : 'arriba'" role="dialog" aria-modal="true" aria-labelledby="up-t" tabindex="-1" :style="ancha ? { top: `${pos.top}px`, right: `${pos.right}px` } : undefined">
-            <h3 id="up-t" class="sheet-title">Plan de Claude</h3>
+            <h3 id="up-t" class="sheet-title">{{ t('secciones.plan.titulo') }}</h3>
             <ul class="vent">
               <li v-for="f in filas" :key="f.key" class="v" :data-nivel="f.nivel">
                 <div class="v-head">
                   <span class="v-t">{{ f.titulo }}</span>
-                  <b class="num v-pct">{{ f.vencido ? 'renovado' : `${f.pct}% usado` }}</b>
+                  <b class="num v-pct">{{ f.vencido ? t('secciones.plan.renovado') : t('secciones.limite.usadoPct', { pct: f.pct }) }}</b>
                 </div>
                 <i class="bar grande"><b :style="{ width: `${f.vencido ? 0 : f.pct}%` }" /></i>
                 <p class="v-sub">
-                  <template v-if="f.vencido">Ya se renovó; esperando el dato nuevo.</template>
+                  <template v-if="f.vencido">{{ t('secciones.plan.yaRenovo') }}</template>
                   <template v-else>
-                    Quedan {{ f.quedan }}%<template v-if="f.falta"> · se renueva en {{ f.falta }}<template v-if="f.hora"> ({{ f.hora }})</template></template>
+                    {{ t('secciones.plan.quedan', { n: f.quedan }) }}<template v-if="f.falta"> · {{ t('secciones.plan.seRenueva', { falta: f.falta }) }}<template v-if="f.hora"> ({{ f.hora }})</template></template>
                   </template>
                 </p>
               </li>
             </ul>
-            <p class="act" :class="{ gris }">Actualizado {{ hace || 'hace un rato' }}<template v-if="gris"> · puede estar desfasado</template></p>
+            <p class="act" :class="{ gris }">{{ t('secciones.plan.actualizado', { hace: hace || t('secciones.plan.haceUnRato') }) }}<template v-if="gris"> · {{ t('secciones.plan.desfasado') }}</template></p>
             <div class="sheet-actions">
-              <button ref="cerrarBtn" type="button" class="btn btn-ghost" @click="cerrar">Cerrar</button>
+              <button ref="cerrarBtn" type="button" class="btn btn-ghost" @click="cerrar">{{ t('comun.cerrar') }}</button>
             </div>
             <i class="sheet-grip" aria-hidden="true" />
           </div>
@@ -184,7 +185,7 @@ useSheetSwipe(panel, cerrar, { direccion: 'arriba', activo: () => !ancha.value }
 .mini .arc[data-nivel='alto'] { stroke: var(--danger); }
 
 .up { display: grid; gap: 14px; align-content: start; position: relative; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow-pop); outline: none; overflow-y: auto; overscroll-behavior: contain; }
-.up-root { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-start; justify-content: center; }
+.up-root { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: flex-start; justify-content: center; }
 .up-scrim { position: absolute; inset: 0; background: var(--scrim); overscroll-behavior: contain; touch-action: none; }
 .up .sheet-title { touch-action: none; }
 .up .sheet-grip { margin: 0 auto; }
@@ -196,9 +197,9 @@ useSheetSwipe(panel, cerrar, { direccion: 'arriba', activo: () => !ancha.value }
 .vent { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .v { display: grid; gap: 6px; }
 .v-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.v-t { font-size: 14px; color: var(--text-2); }
-.v-pct { font-size: 14px; color: var(--text); }
-.v-sub, .act { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-3); }
+.v-t { font-size: var(--t-lg); color: var(--text-2); }
+.v-pct { font-size: var(--t-lg); color: var(--text); }
+.v-sub, .act { margin: 0; font-size: var(--t-md); line-height: 1.45; color: var(--text-3); }
 .act.gris { color: var(--text-4); }
 .up-enter-active { transition: opacity 0.22s; }
 .up-enter-active .up.arriba { transition: transform 0.42s var(--ease-sheet); }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { t } from '../i18n'
 import { useFocusTrap } from '../lib/focusTrap'
 import { desktop } from '../lib/viewport'
 import { closeOverlay, goToSession, openInLibrary, overlayItem } from '../state/biblioteca'
@@ -16,7 +17,7 @@ const { onKeydown } = useFocusTrap(panel, () => !!overlayItem.value, {
 <template>
   <Transition name="ov">
     <div v-if="overlayItem" class="ov" :class="{ desktop }" @click.self="closeOverlay" @keydown="onKeydown">
-      <div ref="panel" class="card" role="dialog" aria-modal="true" aria-label="Visor">
+      <div ref="panel" class="card" role="dialog" aria-modal="true" :aria-label="t('biblioteca.visor')">
         <BibViewer
           :item="overlayItem"
           :mode="desktop ? 'overlay' : 'mobile'"
@@ -35,7 +36,7 @@ const { onKeydown } = useFocusTrap(panel, () => !!overlayItem.value, {
 .ov {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-vista);
   background: var(--bg);
 }
 .ov.desktop {

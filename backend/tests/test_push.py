@@ -99,9 +99,9 @@ def observe_and_dispatch(svc, prev, new):
     return events
 
 
-def board(status="idle", asks=False, pending="", session=SID, label="Uno", fondo=None):
+def board(status="idle", asks=False, pending="", session=SID, label="Uno", fondo=None, pregunta_id=""):
     agent = {"pane_id": "p1", "status": status, "asks_user": asks, "pending": pending, "session_id": session,
-             "fondo": fondo if fondo is not None else []}
+             "fondo": fondo if fondo is not None else [], "pregunta_id": pregunta_id}
     return {"workspaces": [{"label": label, "tabs": [{"agents": [agent]}]}]}
 
 
@@ -784,3 +784,150 @@ def test_dispatch_traba_con_texto_apagado_no_pone_el_titulo_de_la_sesion(sender,
     svc.store.upsert({"endpoint": APPLE, "keys": KEYS, "device": "a", "prefs": {"trabada": True, "texto": True}})
     asyncio.run(svc.dispatch_traba("Proyecto secreto", "Grep repetido", SID, "w1:p1"))
     assert sender.sent[-1][1]["title"] == "Proyecto secreto parece trabada"
+
+
+def test_aviso_nombra_la_pestana_no_la_tarjeta():
+    from orquestador.push import agentes_por_pane
+
+    b = {"workspaces": [{"label": "Colmena", "tabs": [
+        {"label": "Refactor y orden", "agents": [{"pane_id": "p1", "title": "otra cosa"}]},
+        {"label": "2", "agents": [{"pane_id": "p2", "title": "Quiero analizar este repo"}]},
+        {"label": "3", "agents": [{"pane_id": "p3", "title": ""}]},
+    ]}]}
+    got = {pane: name for pane, (name, _) in agentes_por_pane(b).items()}
+    assert got == {"p1": "Refactor y orden", "p2": "Quiero analizar este repo", "p3": "Colmena"}
+
+
+def test_la_misma_pregunta_no_se_avisa_dos_veces(service, clock):
+    # Un falso fin de turno (compactar, reconexión) no vuelve a avisar una pregunta que ya se avisó.
+    primero = service.observe(board("working"), board("idle", asks=True, pregunta_id="u1"))
+    assert [e["kind"] for e in primero] == ["asks"]
+    clock.now += 100
+    assert service.observe(board("working"), board("idle", asks=True, pregunta_id="u1")) == []
+    clock.now += 100
+    otra = service.observe(board("working"), board("idle", asks=True, pregunta_id="u2"))
+    assert [e["kind"] for e in otra] == ["asks"]
+
+
+# --- Respuesta a un aviso de Colmena: el fin de turno no suena si no pide nada ---
+
+def _fin_de_turno_con_aviso(tmp_path, sender, clock, final):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 30
+    svc.observe(board("working"), final)
+    flush_deferred_done(svc, timers)
+    return svc
+
+
+def test_respuesta_a_aviso_de_colmena_sin_pide_no_avisa(tmp_path, sender, clock):
+    svc = _fin_de_turno_con_aviso(tmp_path, sender, clock, board("idle"))
+    assert svc.avisos.items == []
+
+
+def test_la_marca_se_consume_y_el_siguiente_fin_de_turno_avisa(tmp_path, sender, clock):
+    svc = _fin_de_turno_con_aviso(tmp_path, sender, clock, board("idle"))
+    clock.now += 100
+    svc.observe(board("idle"), board("working"))
+    clock.now += 30
+    svc.observe(board("working"), board("idle"))
+    flush_deferred_done(svc, timers=svc.call_later)
+    assert svc.avisos.items[-1]["kind"] == "done"
+
+
+def test_respuesta_a_aviso_que_pide_avisa_normal(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 30
+    events = svc.observe(board("working"), board("idle", asks=True, pending="Pide: ¿mergeo?"))
+    assert [e["kind"] for e in events] == ["asks"]
+    assert "p1" not in svc._avisos_colmena
+
+
+def test_si_el_texto_llega_tarde_y_pide_avisa_normal(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 30
+    svc.observe(board("working"), board("idle"))
+    clock.now += 1
+    events = svc.observe(board("idle"), board("idle", asks=True, pending="Pide: ¿mergeo?"))
+    assert [e["kind"] for e in events] == ["asks"]
+
+
+def test_si_ando_escribio_despues_del_aviso_avisa_normal(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 2
+    svc.al_evento_estado("p1", "UserPromptSubmit")  # el del propio aviso: sigue marcado
+    assert "p1" in svc._avisos_colmena
+    clock.now += 60
+    svc.al_evento_estado("p1", "UserPromptSubmit")  # Ando escribió
+    assert "p1" not in svc._avisos_colmena
+    svc.observe(board("working"), board("idle"))
+    flush_deferred_done(svc, timers)
+    assert svc.avisos.items[-1]["kind"] == "done"
+
+
+def test_marca_vieja_no_silencia(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 4000
+    svc.observe(board("working"), board("idle"))
+    flush_deferred_done(svc, timers)
+    assert svc.avisos.items[-1]["kind"] == "done"
+
+
+def test_marca_se_consume_en_el_primer_fin_de_turno_aunque_haya_fondo(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    tarea = [{"id": "t1", "tipo": "cursor", "texto": "Tests", "desde": 1.0}]
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 30
+    svc.observe(board("working"), board("idle", fondo=tarea))
+    assert "p1" not in svc._avisos_colmena
+    clock.now += 6
+    svc.observe(board("idle", fondo=tarea), board("idle"))
+    flush_deferred_done(svc, timers)
+    assert svc.avisos.items[-1]["kind"] == "done"
+
+
+def test_marca_se_consume_aunque_la_sesion_este_silenciada(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.silenciada = lambda sid: True
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 30
+    svc.observe(board("working"), board("idle"))
+    assert "p1" not in svc._avisos_colmena
+
+
+def test_prompt_de_ando_que_no_es_aviso_borra_la_marca_sin_gracia(tmp_path, sender, clock):
+    svc, _ = service_with_defer(tmp_path, sender, clock)
+    svc.prompt_es_aviso = lambda pane: False
+    svc.marcar_aviso_colmena("p1")
+    svc.al_evento_estado("p1", "UserPromptSubmit")
+    assert "p1" not in svc._avisos_colmena
+
+
+def test_prompt_que_es_el_aviso_mantiene_la_marca(tmp_path, sender, clock):
+    svc, _ = service_with_defer(tmp_path, sender, clock)
+    svc.prompt_es_aviso = lambda pane: True
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 600
+    svc.al_evento_estado("p1", "UserPromptSubmit")
+    assert "p1" in svc._avisos_colmena
+
+
+def test_marca_de_mas_de_10_minutos_no_silencia(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    svc.marcar_aviso_colmena("p1")
+    clock.now += 700
+    svc.observe(board("working"), board("idle"))
+    flush_deferred_done(svc, timers)
+    assert svc.avisos.items[-1]["kind"] == "done"

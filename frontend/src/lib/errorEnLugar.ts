@@ -9,7 +9,7 @@ export function sacudir(el: Element | null | undefined, run: (fn: () => void) =>
       {
         x: 0,
         duration: 0.45,
-        ease: 'elastic.out(1, 0.55)',
+        ease: 'orq.spring',
         keyframes: [{ x: -9 }, { x: 8 }, { x: -5 }, { x: 3 }, { x: 0 }],
       },
     )

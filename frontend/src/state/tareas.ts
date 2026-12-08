@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive, ref } from 'vue'
 import {
   borrarPrograma,
@@ -68,7 +69,7 @@ export async function cargarTareas(): Promise<void> {
     tareas.data = d
     tareas.historial = h
   } catch (e) {
-    tareas.error = mensajeError(e, 'No pude leer las tareas programadas.')
+    tareas.error = mensajeError(e, tr('compartido.tareas.leer'))
   } finally {
     tareas.cargando = false
   }
@@ -90,7 +91,7 @@ async function accion(id: string, fn: () => Promise<unknown>, fallo: string): Pr
   }
 }
 
-export const alternarPausa = (p: Programa) => accion(p.id, () => api.pausar(p.id, !p.pausada), 'No pude cambiar la tarea.')
+export const alternarPausa = (p: Programa) => accion(p.id, () => api.pausar(p.id, !p.pausada), tr('compartido.tareas.cambiar'))
 /** Borrado diferido (aviso con Deshacer): el error se propaga al que avisa, sin mensaje propio. */
 export async function borrar(p: Programa): Promise<void> {
   if (tareas.ocupados[p.id]) return
@@ -106,7 +107,7 @@ export async function borrar(p: Programa): Promise<void> {
 function idCorrida(): string {
   return `c${crypto.randomUUID().replace(/-/g, '')}`.slice(0, 32)
 }
-export const correr = (p: Programa) => accion(p.id, () => api.correr(p.id, idCorrida()), 'No pude correr la tarea.')
+export const correr = (p: Programa) => accion(p.id, () => api.correr(p.id, idCorrida()), tr('compartido.tareas.correr'))
 
 export async function guardar(cuerpo: CuerpoPrograma, id?: string): Promise<boolean> {
   if (tareas.guardando) return false
@@ -116,7 +117,7 @@ export async function guardar(cuerpo: CuerpoPrograma, id?: string): Promise<bool
     if (id) await api.editar(id, cuerpo)
     else await api.crear(cuerpo)
   } catch (e) {
-    tareas.errorForm = e instanceof ApiError && e.detail ? e.detail : mensajeError(e, 'No pude guardar la tarea.')
+    tareas.errorForm = e instanceof ApiError && e.detail ? e.detail : mensajeError(e, tr('compartido.tareas.guardar'))
     tareas.guardando = false
     return false
   }
@@ -138,8 +139,8 @@ export async function interruptor(valor: boolean, pin?: string): Promise<boolean
     if (e instanceof ApiError && e.status === 429) {
       tareas.pinBloqueadoHasta = Date.now() + (e.retryAfter ?? 30) * 1000
       tareas.pinError = e.detail
-    } else if (valor) tareas.pinError = e instanceof ApiError && e.detail ? e.detail : mensajeError(e, 'No pude prender las tareas.')
-    else tareas.errorAccion = mensajeError(e, 'No pude apagar las tareas.')
+    } else if (valor) tareas.pinError = e instanceof ApiError && e.detail ? e.detail : mensajeError(e, tr('compartido.tareas.prender'))
+    else tareas.errorAccion = mensajeError(e, tr('compartido.tareas.apagar'))
     return false
   } finally {
     tareas.pinBusy = false

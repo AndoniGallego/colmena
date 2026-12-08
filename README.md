@@ -2,7 +2,9 @@ English · [Español](README.es.md)
 
 # Colmena
 
-An ADE (Agentic Development Environment) for running many Claude Code sessions from your phone or desktop — self-hosted, on your own Linux machine.
+**The self-hosted workstation for coding agents.** More than remote control: many sessions, delegation, schedules and a shared library, on your own Linux box.
+
+Colmena runs on your own Linux machine and gives you one place, on your desktop or your phone, to launch Claude Code sessions, give them work, watch what they do and answer what they ask. Nothing is exposed to the internet: you reach it through Tailscale and a PIN.
 
 **Live demo (sample data): https://andonigallego.github.io/colmena/**
 
@@ -10,53 +12,28 @@ An ADE (Agentic Development Environment) for running many Claude Code sessions f
 
 ![Dashboard on a phone](docs/capturas/celu.png)
 
-> **Note:** The interface is in Spanish (Rioplatense). An English UI is not available yet.
+> **Note:** The interface comes in English and Spanish (Rioplatense). It follows your browser's language; you can change it in Settings → Appearance → Language. Some server messages and the Windows app are still in Spanish.
+
+## At a glance
+
+- **Many sessions at once:** every Claude Code session in one dashboard, each with its state (working, waiting for you, done) and how much context it has used.
+- **Permissions and questions from your phone:** approve or reject a permission, or answer a session's question, with one tap and without opening a terminal.
+- **Delegate to Cursor:** a session can hand a mechanical change to a Cursor worker in a separate copy of the repo; you approve each request.
+- **Scheduled tasks:** requests that run on their own at a set time, with Claude or Cursor.
+- **Library:** what your sessions produce (HTML pages, files, diagrams, meeting notes) in one place.
+- **Meeting copilot:** listens to a video call through Windows Live Captions, spots the questions and answers them from your own repos, read-only.
+- **On-screen guide:** ask how to do something and a small bee points at each button, step by step.
+- **Windows app:** a notch at the top of the screen with your sessions' status, where notifications and questions land.
 
 ## Why
 
 When you run several Claude Code sessions at once, each one eventually stops to ask a question or request a permission. If you are away from your computer, everything stalls until you get back to a terminal.
 
-Colmena puts all your sessions in one dashboard that works on desktop and phone. You see the state of each one, answer questions, approve or reject permissions and give new work to agents without opening a terminal. Nothing is exposed to the internet: you reach it through Tailscale and a PIN.
+Colmena puts all your sessions in one dashboard that works on desktop and phone. You see the state of each one, answer questions, approve or reject permissions and give new work to agents without opening a terminal.
 
-## Features
+## Why not just Claude Code remote control?
 
-### Agents
-
-- **Claude Code sessions:** launch, resume and follow them from the dashboard, each with its state and the percentage of context used.
-- **Cursor workers:** a session can delegate a mechanical change to `cursor-agent`, in a separate copy of the repo. You approve every request and there are limits (2 at a time, 6 per hour, 45 minutes each).
-- **Scheduled tasks:** requests that run on their own at a set time, in a repo, with Claude or Cursor. Everything is off until you turn it on.
-- **Handoffs and requests between sessions:** pass context from one session to another; a session can also ask to open another tab or close a terminal, and you approve with one tap.
-
-### Giving them work
-
-- **New task from a ticket:** give a Jira key (for example `ABC-123`) and Colmena creates a worktree of the repo on its own branch and opens a session asking it to start that ticket.
-- **Comment on the diff:** mark lines in a session's changes, write what to fix and send them to that session in a single message.
-- **MRs to the session:** send a failed job or a comment thread from a GitLab MR to an open session.
-
-### Supervise and approve
-
-- **Session dashboard:** all live sessions. Arrange cards and tabs as you like; the order is saved and looks the same on desktop and phone.
-- **Questions and permissions:** answer questions and approve or reject permissions without opening the terminal.
-- **Notifications and notch:** alerts on your phone, in the bell (which keeps a history) and in the Windows app's notch when a session asks something, waits for approval or finishes.
-- **Claude plan usage:** the bar shows how much of the 5-hour and 7-day limits you have used.
-- **Live terminals:** see the terminals of each tab, close the ones you no longer use and, if you enable it, type into them with confirmation.
-
-### Context and memory
-
-- **Library:** what sessions generate (HTML pages, files, diagrams) in one place.
-- **Memory:** a local index of your sessions from the last 30 days, searchable from Settings > Memory (plus Engram, if you have it).
-- **Resume old sessions:** the clock button finds a session from the last 30 days and reopens it in the card you choose or a new one.
-- **Cleanup of old sessions:** proposes closing idle ones; it never closes anything without your confirmation.
-
-### Tools
-
-- **Voice dictation:** speak and the text lands in the chat, transcribed on your own machine.
-- **GitLab MRs (optional):** your GitLab merge requests, only if you configure it.
-- **Claude kit (optional):** rules, skills and hooks for the sessions, with a Kit view that shows whether it is up to date and fixes it with a button.
-- **Windows app (optional):** a notch at the top of the screen showing session status, where you answer notifications and questions, plus an Environments window to open the notebook's Docker stores through an SSH tunnel.
-- **Meeting copilot (Windows app):** listens to a video call through Windows Live Captions, spots the questions and requests, and answers them from your own repos, read-only, in a window that hides when you share your screen. Each line can be investigated, dismissed or turned into a note; the meeting is saved in the Library with a summary.
-- **Step-by-step guide (Windows app):** press Ctrl+Alt+V, ask how to do something on screen and a small bee walks you through it, pointing at each button.
-- **Export to share:** builds a clean copy of the project, without your data.
+Claude Code's remote control lets you pick up a session from your phone or the web, and if that is all you need, it is simpler: there is nothing to install or host. Colmena starts where that ends. It is built for running many sessions at the same time and keeping them all moving: one dashboard with the state of each, their questions and permissions in one place, sessions that hand work to each other or to Cursor, tasks that start on a schedule, a shared Library for what they produce, and new sessions started from a ticket in their own copy of the repo. It runs on your machine, under your control, and you reach it only through your own private network.
 
 ## Requirements
 
@@ -64,9 +41,15 @@ Colmena puts all your sessions in one dashboard that works on desktop and phone.
 - **Python 3.10 or newer** and **[uv](https://docs.astral.sh/uv/)** in the `PATH`.
 - **Node 20 or newer** and **npm** (the frontend is Vue 3 with Vite).
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** (`claude` in the `PATH`), on the same machine.
-- To reach it from your phone or another computer: [Tailscale](#access-from-your-phone-tailscale).
+- Optional: [Tailscale](#access-from-your-phone-tailscale) to reach it from your phone or another computer, **linger** (`loginctl enable-linger`) so the services keep running after you log out, **[Herdr](https://herdr.dev)** for Herdr terminals and **[glab](https://gitlab.com/gitlab-org/cli)** to see your GitLab merge requests.
 
-If something is missing, `./instalar.sh` tells you what to install.
+To see what you have and what is missing before installing anything:
+
+```bash
+./instalar.sh --chequear
+```
+
+It prints a table with each requirement: the version you have, or whether it is required or optional, what Colmena uses it for and how to get it. It only looks; it does not install anything. On anything other than Linux with user systemd it says so and stops.
 
 ## Install in 3 steps
 
@@ -76,7 +59,9 @@ If something is missing, `./instalar.sh` tells you what to install.
    ./instalar.sh
    ```
 
-   It asks for your name, a PIN (8 characters or more), which folders you work in and whether you will use it from your phone. It builds the app, saves the configuration in `data/config.toml`, installs the Claude notifications (if you say yes) and starts the `colmena-guardian` and `orquestador` services.
+   It starts with the same requirements check. If uv or Herdr are missing it offers to install them with their official installer, showing the exact command first and running it only if you say yes. Anything that needs sudo or touches the system (Tailscale, system packages, linger) is only shown, never run. If a required item is still missing, it stops before touching anything.
+
+   Then it asks for your name, a PIN (8 characters or more), which folders you work in and whether you will use it from your phone. It builds the app, saves the configuration in `data/config.toml`, installs the Claude notifications (if you say yes) and starts the `colmena-guardian` and `orquestador` services.
 
 2. So the services keep running after you log out (once per user):
 
@@ -88,6 +73,7 @@ If something is missing, `./instalar.sh` tells you what to install.
 
 Options:
 
+- `./instalar.sh --chequear` (or `uv run orquestador instalar --chequear`) only shows the requirements table.
 - `./instalar.sh --ensayo` shows what it would do, without touching anything.
 - `./instalar.sh --sin-servicios` leaves the units in `data/units/` and explains how to enable them by hand.
 - The installer asks whether to install the andokit (the Claude rules, skills and hooks the author uses, in `kit/`); Enter skips it. `--con-kit` or `--sin-kit` decide without asking.
@@ -126,6 +112,54 @@ Important:
 - Always enter through the `ORQ_APP_ORIGIN` address: the session cookie and the Library viewer only work with that origin.
 
 From Windows you can do the same with Edge or Chrome (install it as an app), or use the Windows app from the next section.
+
+## Features
+
+### Agents
+
+- **Claude Code sessions:** launch, resume and follow them from the dashboard, each with its state and the percentage of context used.
+- **Several AIs:** Claude, Codex, Gemini and Cursor, each with its status (ready, not signed in, not installed). In Settings > AIs you see your AIs, pick the main one and a helper, and choose which AI does each job: background worker, independent reviewer, meeting summaries (Buzz), MR text and memory cleanup. You can also set a model per AI and when each one warns and compacts its context.
+- **Workers (Claude, Cursor and Codex):** a session can delegate a task to a Claude worker (in the background), a Cursor worker (`cursor-agent` for mechanical changes) or a Codex worker, in a separate copy of the repo. You approve every request and there are limits (2 at a time, 6 per hour, 45 minutes each for Cursor).
+- **Wake-ups:** a session can schedule a message to itself for later, or to wake up when another session or an MR pipeline finishes. You see them on the card, change them and cancel them with one tap.
+- **Scheduled tasks:** requests that run on their own at a set time, in a repo, with Claude or Cursor. Everything is off until you turn it on.
+- **Handoffs and requests between sessions:** pass context from one session to another; a session can also ask to open another tab or close a terminal, and you approve with one tap.
+
+### Giving them work
+
+- **New task from a ticket:** give a Jira key (for example `ABC-123`) and Colmena creates a worktree of the repo on its own branch and opens a session asking it to start that ticket.
+- **Attach videos and files:** besides images, PDF and text, the chat takes videos (mp4, mov, webm; they are prepared on the phone before sending).
+- **`@file` and `!command`:** type `@` in the chat to search the session's files; a message that starts with `!` runs as a command in the session's terminal (it asks for the write PIN).
+- **Comment on the diff:** mark lines in a session's changes, write what to fix and send them to that session in a single message.
+- **Changes, stage and commit:** the Changes view shows the session's diff. Stage or unstage whole files or part by part, discard a part (with confirmation), commit, undo the last commit, and recover discarded work from the Trash.
+- **MRs to the session:** send a failed job or a comment thread from a GitLab MR to an open session.
+
+### Supervise and approve
+
+- **Session dashboard:** all live sessions. Arrange cards and tabs as you like; the order is saved and looks the same on desktop and phone.
+- **Questions and permissions:** answer questions and approve or reject permissions without opening the terminal. You can also switch a session to automatic mode (it stops asking for permission to run commands or edit files); it always asks for your PIN and lasts for that session.
+- **Notifications and notch:** alerts on your phone, in the bell (which keeps a history) and in the Windows app's notch when a session asks something, waits for approval or finishes.
+- **Claude plan usage:** the bar shows how much of the 5-hour and 7-day limits you have used.
+- **Live terminals:** see the terminals of each tab, close the ones you no longer use and, if you enable it, type into them with confirmation.
+
+### Context and memory
+
+- **Library:** what sessions generate (HTML pages, files, diagrams) in one place.
+- **Memory:** a local index of your sessions from the last 30 days, searchable from Settings > Memory (plus Engram, if you have it).
+- **Organize memories:** in Settings > Memory, review your Engram memories: pin the ones worth having at hand, mark which ones are still valid and merge old summaries into one (with a backup).
+- **Resume old sessions:** the clock button finds a session from the last 30 days and reopens it in the card you choose or a new one.
+- **Cleanup of old sessions:** proposes closing idle ones; it never closes anything without your confirmation.
+
+### Tools
+
+- **Boards, timelines and charts in the chat:** a session can answer with a kanban board, a timeline or a chart (bars, lines, pie), not just text.
+- **Shared browser:** Colmena's own browser on the PC has its own view, and a service or page from a terminal can be opened in it with one button.
+- **Voice dictation:** speak and the text lands in the chat, transcribed on your own machine.
+- **GitLab MRs (optional):** your GitLab merge requests, only if you configure it.
+- **Claude kit (optional):** rules, skills and hooks for the sessions, with a Kit view that shows whether it is up to date and fixes it with a button.
+- **Windows app (optional):** a notch at the top of the screen showing session status, where you answer notifications and questions, plus an Environments window to open the notebook's Docker stores through an SSH tunnel.
+- **Meeting copilot (Windows app):** listens to a video call through Windows Live Captions, spots the questions and requests, and answers them from your own repos, read-only, in a window that hides when you share your screen. Each line can be investigated, dismissed or turned into a note; the meeting is saved in the Library with a summary.
+- **Step-by-step guide (Windows app):** press Ctrl+Alt+V, ask how to do something on screen and a small bee walks you through it, pointing at each button.
+- **Export to share:** builds a clean copy of the project, without your data.
 
 ## Windows app (optional)
 

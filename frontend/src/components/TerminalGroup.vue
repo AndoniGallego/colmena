@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { Terminal } from '../api/types'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 import TerminalRow from './TerminalRow.vue'
 
@@ -12,7 +13,7 @@ const open = ref(!props.collapsible)
   <div class="tgroup">
     <button v-if="collapsible" type="button" class="thead mono" :aria-expanded="open" @click="open = !open">
       <Icon name="terminal" :size="12" />
-      <span>{{ terminals.length === 1 ? '1 terminal' : `${terminals.length} terminales` }}</span>
+      <span>{{ t('compartido.pedidos.conteo.terminales', terminals.length) }}</span>
       <Icon class="chev" :class="{ on: open }" name="chevron" :size="12" />
     </button>
     <div v-if="open" class="rows">
@@ -31,7 +32,7 @@ const open = ref(!props.collapsible)
   margin-left: 12px;
   padding: 0 10px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: var(--t-xs);
   letter-spacing: 0.04em;
   color: var(--text-3);
   box-shadow: var(--sombra-aro);

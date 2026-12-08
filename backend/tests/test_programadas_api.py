@@ -72,6 +72,7 @@ def test_repo_fuera_de_lo_permitido_400_y_cuerpo_invalido_422(authed, mundo):
     svc, repo = mundo
     assert authed.post("/api/programadas", json=body("/etc")).status_code == 400
     assert authed.post("/api/programadas", json=body(repo, agente="otro")).status_code == 422
+    assert authed.post("/api/programadas", json=body(repo, agente="gpt")).status_code == 422
     assert authed.post("/api/programadas", json=body(repo, modelo="a b;rm")).status_code == 422
     assert authed.post("/api/programadas", json={**body(repo), "extra": 1}).status_code == 422
     assert authed.put(f"/api/programadas/{PID_MALO}", json=body(repo)).status_code == 422
@@ -161,7 +162,7 @@ def test_programa_de_cursor_pasa_por_lanzar_con_base_defecto(authed, mundo):
     assert r.status_code == 200
     kw = falso.calls[0]
     assert kw["base"] == "defecto" and kw["modelo"] == "auto" and kw["origen"]["tipo"] == "programada"
-    assert set(kw) <= {"carpeta", "pedido", "nombre", "origen", "base", "modelo"}
+    assert set(kw) <= {"carpeta", "pedido", "nombre", "origen", "base", "modelo", "ia"}
 
 
 def test_modelo_con_caracter_invalido_o_guion_inicial_da_422(authed, mundo):
@@ -215,3 +216,19 @@ def test_m5_el_mensaje_se_pega_con_origen_programada(authed, mundo, monkeypatch)
     pid = authed.post("/api/programadas", json=body(repo)).json()["id"]
     assert authed.post(f"/api/programadas/{pid}/correr", json={"id": "corrida-mmmm5"}).json()["estado"] == "ok"
     assert vistos == ["programada"]
+
+
+def test_agentes_de_fondo_se_aceptan(authed, mundo):
+    svc, repo = mundo
+    for agente in ("claude_fondo", "codex", "fondo"):
+        assert authed.post("/api/programadas", json=body(repo, agente=agente)).status_code == 200, agente
+
+
+def test_ia_sin_aislamiento_400_al_crear_y_editar(authed, mundo):
+    svc, repo = mundo
+    r = authed.post("/api/programadas", json=body(repo, agente="gemini"))
+    assert r.status_code == 400 and r.json()["detail"] == "Gemini no tiene aislamiento en la notebook: no la uso para Obreras"
+    en = authed.post("/api/programadas", json=body(repo, agente="gemini"), headers={"X-Colmena-Idioma": "en"})
+    assert en.status_code == 400 and "Gemini" in en.json()["detail"] and "no tiene" not in en.json()["detail"]
+    pid = authed.post("/api/programadas", json=body(repo)).json()["id"]
+    assert authed.put(f"/api/programadas/{pid}", json=body(repo, agente="gemini")).status_code == 400

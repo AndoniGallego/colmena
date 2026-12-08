@@ -17,7 +17,7 @@ describe('subagentes', () => {
     expect(heading([mk('a', 'trabajando')])).toBe('1 agente trabajando')
     expect(heading([mk('c', 'termino')])).toBe('1 agente terminó')
     expect(heading([mk('c', 'termino'), mk('d', 'termino')])).toBe('2 agentes terminaron')
-    expect(heading([mk('c', 'termino'), mk('d', 'sin_actividad')])).toBe('2 agentes sin actividad')
+    expect(heading([mk('c', 'termino'), mk('d', 'sin_actividad')])).toBe('1 agente sin actividad')
   })
   it('elige el agente más reciente que trabaja', () => {
     const a = { ...mk('a', 'trabajando'), segundos: 90, paso: 'Leyendo' }

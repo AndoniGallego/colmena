@@ -257,7 +257,7 @@ describe('tokens CSS', () => {
     expect(ui).toMatch(/\.icon-swap-leave-active/)
     expect(ui).toMatch(/\.icon-swap-enter-from/)
     expect(ui).toMatch(/scale:\s*0\.25/)
-    for (const f of ['LoginScreen', 'DiagramaCard', 'MrDetail']) {
+    for (const f of ['LoginScreen', 'DiagramaCard', 'MrAcciones']) {
       const t = Object.entries(rawVue).find(([k]) => k.endsWith(`/${f}.vue`))![1]
       expect(t, f).toMatch(/<Transition name="icon-swap" mode="out-in"/)
     }
@@ -271,5 +271,122 @@ describe('tokens CSS', () => {
       const t = Object.entries(rawVue).find(([k]) => k.endsWith(`/${f}.vue`))![1]
       expect(t, f).toMatch(/outline:\s*1px solid var\(--img-outline\)/)
     }
+  })
+
+  it('escala: font-size sin literales 11-15px ni .5px, z-index sin literales >= 40', () => {
+    const files: Record<string, string> = { ...rawVue, '../styles/base.css': readStyle('base.css'), '../styles/ui.css': readStyle('ui.css') }
+    const malos: string[] = []
+    for (const [key, text] of Object.entries(files)) {
+      const reFont = /font-size:\s*(?:1[1-5]px|\d+\.5px)/g
+      const reZ = /z-index:\s*(\d+)\s*[;}'"]/g
+      let m: RegExpExecArray | null
+      while ((m = reFont.exec(text))) malos.push(`${key}:${lineOf(text, m.index)}: ${m[0]}`)
+      while ((m = reZ.exec(text))) if (Number(m[1]) >= 40) malos.push(`${key}:${lineOf(text, m.index)}: ${m[0]}`)
+    }
+    expect(malos, malos.join('\n')).toEqual([])
+  })
+
+  it('escala: existen --t-base, --z-* y se borró --r-99', () => {
+    const base = readStyle('base.css')
+    expect(base).toMatch(/--t-base:\s*15px/)
+    for (const z of ['barra', 'hoja', 'hoja-2', 'vista', 'modal', 'aviso', 'grano', 'flotante', 'top', 'paleta']) {
+      expect(base, `--z-${z}`).toMatch(new RegExp(`--z-${z}:\\s*\\d+`))
+    }
+    expect(base).not.toMatch(/--r-99\b/)
+    expect(base).toMatch(/--r-btn:\s*var\(--r-md\)/)
+    const todo = Object.values(rawVue).join('\n') + readStyle('ui.css')
+    expect(todo).not.toMatch(/--r-99\b/)
+  })
+})
+
+describe('acento de relleno', () => {
+  const base = readStyle('base.css')
+  const claro = themeVars(base, 'light')
+  const oscuro = themeVars(base, 'dark')
+
+  it('el relleno y su tinta son iguales en los dos temas y legibles', () => {
+    for (const [tema, v] of [['oscuro', oscuro], ['claro', claro]] as const) {
+      expect(v['--accent-fill'], `${tema} fill`).toBe('#c6f25e')
+      expect(v['--accent-fill-ink'], `${tema} ink`).toBe('#12160a')
+      expect(contrast(v['--accent-fill-ink'], v['--accent-fill']), `${tema} contraste`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('el tema claro define el borde del relleno y lo distingue del fondo', () => {
+    expect(claro['--accent-fill-line']).toBeTruthy()
+    expect(contrast(claro['--accent-fill-line'], claro['--bg'])).toBeGreaterThanOrEqual(3)
+  })
+
+  it('--accent sigue legible como texto e ícono sobre el fondo claro', () => {
+    expect(claro['--accent']).toBe('#4d6b00')
+    expect(contrast(claro['--accent'], claro['--bg'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('ningún background usa var(--accent) directo (rellenos van con --accent-fill)', () => {
+    const malos: string[] = []
+    const fuentes: Record<string, string> = { ...rawVue, 'src/styles/base.css': base, 'src/styles/ui.css': readStyle('ui.css') }
+    for (const [key, text] of Object.entries(fuentes)) {
+      for (const m of text.matchAll(/background(?:-color)?:\s*var\(--accent\)\s*(?=[;}\n'"]|$)/g)) {
+        malos.push(`${key.startsWith('src/') ? key : relPath(key)}:${lineOf(text, m.index!)}`)
+      }
+    }
+    expect(malos, malos.join('\n')).toEqual([])
+  })
+
+  it('el ícono estático usa el mismo verde que el token', async () => {
+    const { ICON_PALETTE } = await import('../lib/colmena')
+    expect(ICON_PALETTE.lit).toBe(oscuro['--accent-fill'])
+    expect(ICON_PALETTE.glow).toBe(oscuro['--accent-fill'])
+  })
+})
+
+describe('superficies de relleno de acento', () => {
+  const fuentes: Record<string, string> = {
+    ...rawVue,
+    'src/styles/base.css': readStyle('base.css'),
+    'src/styles/ui.css': readStyle('ui.css'),
+  }
+  const reglas = (text: string) => [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), cuerpo: m[2], idx: m.index! }))
+
+  it('la tinta sobre un background --accent-fill es --accent-fill-ink', () => {
+    const malos: string[] = []
+    for (const [key, text] of Object.entries(fuentes)) {
+      for (const r of reglas(text)) {
+        if (!/background(?:-color)?:\s*var\(--accent-fill\)/.test(r.cuerpo)) continue
+        for (const c of r.cuerpo.matchAll(/(?<![\w-])color:\s*([^;}]+)/g)) {
+          if (c[1].trim() !== 'var(--accent-fill-ink)') malos.push(`${key.startsWith('src/') ? key : relPath(key)}:${lineOf(text, r.idx + r.cuerpo.indexOf(c[0]))}: ${c[0]}`)
+        }
+      }
+    }
+    expect(malos, malos.join('\n')).toEqual([])
+  })
+
+  it('hover y active de superficies de relleno no se mezclan desde var(--accent)', () => {
+    const malos: string[] = []
+    for (const [key, text] of Object.entries(fuentes)) {
+      for (const m of text.matchAll(/background(?:-color)?:\s*color-mix\(in srgb,\s*var\(--accent\)\s*(\d+)%,\s*(?:white|#fff)/g)) {
+        if (Number(m[1]) >= 60) malos.push(`${key.startsWith('src/') ? key : relPath(key)}:${lineOf(text, m.index!)}`)
+      }
+    }
+    expect(malos, malos.join('\n')).toEqual([])
+  })
+
+  it('el botón primario y las perillas encendidas llevan el borde --accent-fill-line', () => {
+    const ui = readStyle('ui.css')
+    const borde = (text: string, sel: string) => /--accent-fill-line|--sombra-aro-fill/.test(reglas(text).find((r) => r.sel === sel)?.cuerpo ?? '')
+    expect(readStyle('base.css')).toMatch(/--sombra-aro-fill:[^;]*var\(--accent-fill-line\)/)
+    expect(borde(ui, '.btn-primary')).toBe(true)
+    expect(borde(ui, '.switch.on i')).toBe(true)
+    const tareas = Object.entries(rawVue).find(([k]) => k.endsWith('/TareasView.vue'))![1]
+    expect(borde(tareas, '.tv-switch.on i')).toBe(true)
+  })
+
+  it('el ícono hex es de la marca: solo lo usan logo/* y NavMark', () => {
+    const marca = /\/(components\/logo\/[^/]+|NavMark)\.vue$/
+    const malos = Object.entries(rawVue)
+      .filter(([k]) => !marca.test(k) && !k.includes('.test.'))
+      .filter(([, t]) => /name=(?:"hex"|"'hex'")/.test(t))
+      .map(([k]) => relPath(k))
+    expect(malos).toEqual([])
   })
 })

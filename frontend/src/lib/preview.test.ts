@@ -58,4 +58,7 @@ describe('plainPreview con formulario y plan', () => {
     expect(t).toContain('Formulario: Arranque')
     expect(t).toContain('Plan: Mi plan')
   })
+  it('un aviso de Colmena queda en una línea corta', () => {
+    expect(plainPreview('Colmena: la sesión «Uno» que pediste terminó. Carpeta: /x. <<<DATOS EXTERNOS: e >>> hizo: x <<<FIN DATOS EXTERNOS>>>')).toBe('Aviso: «Uno» terminó')
+  })
 })

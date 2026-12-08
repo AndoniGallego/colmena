@@ -40,7 +40,7 @@ UNIT_SVC = "[Service]\nExecStart=/x\n"
 def mundo(tmp_path, units_en_config):
     kit = tmp_path / "kit"
     for rel, txt in {
-        "reglas/colmena/estado-sesion.md": REGLA,
+        "reglas/trabajo/estado-sesion.md": REGLA,
         "skills/diagramas/SKILL.md": SKILL,
         "ganchos/andokit-stop-bloques.sh": HOOK,
         "ganchos/lib-bloques.sh": "#!/bin/bash\n# Extractor de bloques que cargan los hooks.\n",
@@ -50,7 +50,6 @@ def mundo(tmp_path, units_en_config):
         p = kit / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(txt, encoding="utf-8")
-    (kit / "reglas" / "trabajo").mkdir(parents=True)
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     for u, t in zip(UNITS_FALSAS, (UNIT_PATH, UNIT_SVC)):
@@ -97,7 +96,7 @@ def test_chequear_ajeno_sobra_y_distinta(mundo):
     _instalar(kit, deploy, d)
     (d.rules / "estado-sesion.md").unlink()
     (d.rules / "estado-sesion.md").write_text("mío", encoding="utf-8")
-    os.symlink(kit / "reglas" / "colmena" / "vieja.md", d.rules / "vieja.md")
+    os.symlink(kit / "reglas" / "trabajo" / "vieja.md", d.rules / "vieja.md")
     (d.systemd / UNITS_FALSAS[1]).write_text("otra cosa", encoding="utf-8")
     rep = ki.chequear_kit(kit, deploy, d)
     est = {(i["tipo"], i["nombre"]): i["estado"] for i in rep.items}
@@ -151,7 +150,7 @@ def test_kit_real_todas_con_proposito():
     c = kv.catalogo(ki.KIT_DIR)
     assert c["reglas"] and c["skills"] and c["hooks"]
     for r in c["reglas"]:
-        md = (ki.KIT_DIR / "reglas" / "colmena" / f"{r['id']}.md").read_text(encoding="utf-8")
+        md = kv._reglas(ki.KIT_DIR)[r["id"]].read_text(encoding="utf-8")
         assert "<!-- propósito:" in md, r["id"]
         assert r["proposito"].startswith(md.split("<!-- propósito:")[1].split("-->")[0].strip()[:20]), r
     for it in c["skills"] + c["hooks"]:
@@ -174,6 +173,15 @@ def test_estado_problemas_en_castellano(mundo):
     assert e["al_dia"] is False
     assert any("regla" in p and "estado-sesion" in p for p in e["problemas"])
     assert all(isinstance(p, str) and p for p in e["problemas"])
+
+
+def test_problemas_del_navegador_en_castellano():
+    assert kv._problema({"tipo": "unit", "nombre": "colmena-chrome.service", "estado": "falta", "detalle": ""}) \
+        == "Falta el servicio del navegador de Colmena."
+    assert "Claude in Chrome" in kv._problema(
+        {"tipo": "navegador", "nombre": "x.json", "estado": "distinta", "detalle": ""})
+    # Sin el host nativo de origen es aviso, no un problema que impida estar al día.
+    assert kv._problema({"tipo": "navegador", "nombre": "x.json", "estado": "info", "detalle": ""}) is None
 
 
 # --- endpoints ---

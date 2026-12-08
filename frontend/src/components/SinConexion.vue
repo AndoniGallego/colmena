@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { boardState } from '../state/app'
 import { mostrarFranja } from '../lib/sinConexion'
 
@@ -31,7 +32,7 @@ onBeforeUnmount(() => clearInterval(tick))
 <template>
   <div v-if="visible" class="sin-conn" role="status">
     <span class="dot" aria-hidden="true"><i /></span>
-    Sin conexión, reintentando…
+    {{ t('tablero.sinConexion') }}
   </div>
 </template>
 
@@ -50,7 +51,7 @@ onBeforeUnmount(() => clearInterval(tick))
     z-index: 4;
     width: 100%;
     padding: 6px 12px;
-    font-size: 13px;
+    font-size: var(--t-md);
     color: var(--st-blocked);
     background: var(--st-blocked-soft);
   }

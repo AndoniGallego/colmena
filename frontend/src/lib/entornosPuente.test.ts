@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SOLO_APP, crearPuenteEntornos } from './entornosPuente'
+import { soloApp, crearPuenteEntornos } from './entornosPuente'
 
 describe('entornosPuente', () => {
   it('en el programa usa los cuatro comandos', async () => {
@@ -16,6 +16,12 @@ describe('entornosPuente', () => {
       ['entorno_cerrar', { nombre: 'tienda' }],
       ['abrir_ajuste_notebook'],
     ])
+  })
+
+  it('abrir en el Navegador pasa el destino', async () => {
+    const invoke = vi.fn().mockResolvedValue({ estado: 'abierto', puertos: [8080], error: null })
+    await crearPuenteEntornos({ __TAURI__: { core: { invoke } } } as unknown as Window).abrir('tienda', [8080], 8080, 'navegador')
+    expect(invoke).toHaveBeenCalledWith('entorno_abrir', { nombre: 'tienda', puertos: [8080], principal: 8080, destino: 'navegador' })
   })
 
   it('no invoca con un nombre inválido y pasa los errores de Rust como Error', async () => {
@@ -48,6 +54,6 @@ describe('entornosPuente', () => {
     const p = crearPuenteEntornos({} as Window)
     expect(p.enPrograma).toBe(false)
     expect(await p.estado()).toEqual({ notebook: '', tuneles: {} })
-    await expect(p.abrir('tienda', [8080], 8080)).rejects.toThrow(SOLO_APP)
+    await expect(p.abrir('tienda', [8080], 8080)).rejects.toThrow(soloApp())
   })
 })

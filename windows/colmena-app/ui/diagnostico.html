@@ -147,16 +147,18 @@
     </style>
   </head>
   <body>
-    <h1>Diagnóstico</h1>
+    <h1 data-i18n="dg.titulo">Diagnóstico</h1>
     <p class="sub" id="sub">Revisando…</p>
     <ul id="lista" aria-live="polite"></ul>
     <div class="acciones">
-      <button type="button" class="principal" id="copiar" disabled>Copiar diagnóstico</button>
-      <button type="button" id="registro" disabled>Mandar al registro</button>
-      <button type="button" id="otra">Revisar de nuevo</button>
+      <button type="button" class="principal" id="copiar" disabled data-i18n="dg.copiar">Copiar diagnóstico</button>
+      <button type="button" id="registro" disabled data-i18n="dg.registro">Mandar al registro</button>
+      <button type="button" id="otra" data-i18n="dg.otra">Revisar de nuevo</button>
       <span id="aviso" role="status"></span>
     </div>
+    <script src="i18n.js"></script>
     <script>
+      const t = colmenaI18n.t
       const invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke
       const MARCAS = { ok: '✓', aviso: '!', falla: '✗' }
       const lista = document.getElementById('lista')
@@ -177,7 +179,7 @@
         const marca = document.createElement('span')
         marca.className = 'marca'
         marca.textContent = MARCAS[c.estado] || '?'
-        marca.setAttribute('aria-label', c.estado)
+        marca.setAttribute('aria-label', t('dg.e.' + c.estado))
         const cuerpo = document.createElement('div')
         const t = document.createElement('div')
         t.className = 'titulo'
@@ -199,16 +201,16 @@
       async function revisar() {
         copiar.disabled = registro.disabled = otra.disabled = true
         decir('')
-        sub.textContent = 'Revisando…'
+        sub.textContent = t('dg.revisando')
         try {
           const r = await invoke('diagnostico_correr')
           texto = r.texto
           lista.replaceChildren(...r.chequeos.map(fila))
           const mal = r.chequeos.filter((c) => c.estado !== 'ok').length
-          sub.textContent = mal === 0 ? 'Todo en orden.' : mal === 1 ? 'Hay 1 cosa para mirar.' : 'Hay ' + mal + ' cosas para mirar.'
+          sub.textContent = mal === 0 ? t('dg.orden') : mal === 1 ? t('dg.una') : t('dg.varias', mal)
           copiar.disabled = registro.disabled = false
         } catch (e) {
-          sub.textContent = 'No pude hacer el diagnóstico.'
+          sub.textContent = t('dg.error')
         }
         otra.disabled = false
       }
@@ -216,22 +218,27 @@
       copiar.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(texto)
-          decir('Copiado.')
+          decir(t('dg.copiado'))
         } catch (e) {
-          decir('No pude copiar.')
+          decir(t('dg.no_copio'))
         }
       })
       registro.addEventListener('click', async () => {
         try {
           await invoke('diagnostico_registrar')
-          decir('Mandado al registro.')
+          decir(t('dg.mandado'))
         } catch (e) {
-          decir('No pude mandarlo.')
+          decir(t('dg.no_mando'))
         }
       })
       otra.addEventListener('click', revisar)
-      if (invoke) revisar()
-      else sub.textContent = 'Esta página solo anda dentro de Colmena.'
+      window.addEventListener('colmena-idioma', () => {
+        if (invoke) revisar()
+      })
+      colmenaI18n.listo.then(() => {
+        if (invoke) revisar()
+        else sub.textContent = t('dg.solo_colmena')
+      })
     </script>
   </body>
 </html>

@@ -280,3 +280,18 @@ def test_mux_reenvia_modo_y_fake_lo_registra():
     run(m.arrancar_claude("g3:p1", "y"))
     assert g.calls_of("arrancar_claude") == [("arrancar_claude", "g3:p1", "x", None, "default"),
                                              ("arrancar_claude", "g3:p1", "y", None)]
+
+
+def test_subir_a_auto_va_al_guardian_con_la_capacidad():
+    g = guardian()
+    g.capacidades = frozenset({"renombrar", "subir_a_auto"})
+    run(Mux([FakeTerminales.desde_snapshot(make_snapshot(), nombre="herdr"), g]).subir_a_auto("g3:p1"))
+    assert g.calls_of("subir_a_auto") == [("subir_a_auto", "g3:p1")]
+
+
+def test_subir_a_auto_sin_capacidad_no_disponible():
+    g = guardian()
+    g.capacidades = frozenset({"renombrar"})
+    with pytest.raises(NoDisponible):
+        run(Mux([g]).subir_a_auto("g3:p1"))
+    assert g.calls_of("subir_a_auto") == []

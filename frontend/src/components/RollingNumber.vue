@@ -29,7 +29,7 @@ watch(
       t.fromTo(
         nowEl.value,
         { yPercent: 100 * dir, opacity: 0, filter: 'blur(2px)' },
-        { yPercent: 0, opacity: 1, filter: 'blur(0px)', duration: 0.6, ease: 'back.out(2.4)' },
+        { yPercent: 0, opacity: 1, filter: 'blur(0px)', duration: 0.6, ease: 'orq.spring' },
         0.12,
       )
       return t

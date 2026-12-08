@@ -49,12 +49,13 @@ class SesionRegistrada:
 
 def _modo_permisos(valor: object) -> str | None:
     """Modo por lanzamiento guardado; uno desconocido cae al más estricto, nunca al global."""
-    from .lanzador import MODOS_INTERNOS, MODOS_POR_LANZAMIENTO
+    from .lanzador import MODO_ELEVADO, MODOS_INTERNOS, MODOS_POR_LANZAMIENTO
 
     if valor is None:
         return None
     # `copiloto` se conserva solo acá: la reanudación; el núcleo lo revalida contra su carpeta.
-    return valor if valor in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS else "default"
+    # `auto` solo lo escribe la vía de elevación; se conserva para que sobreviva a un reinicio.
+    return valor if valor in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS | {MODO_ELEVADO} else "default"
 
 
 def _numero_espacio(espacio_id: str) -> int:
@@ -255,6 +256,10 @@ class Registro:
         while len(self.modos_claude) > MAX_MODOS_CLAUDE:
             del self.modos_claude[next(iter(self.modos_claude))]
         self.guardar()
+
+    def olvidar_modo_claude(self, claude_session_id: str) -> None:
+        if self.modos_claude.pop(claude_session_id, None) is not None:
+            self.guardar()
 
     def actualizar_sesion(self, id: str, **campos) -> None:
         if id not in self.sesiones:

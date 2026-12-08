@@ -12,12 +12,12 @@ const { default: TrabajadoresCursor } = await import('./TrabajadoresCursor.vue')
 const t = (over: Partial<TrabajadorCursor> = {}): TrabajadorCursor => ({
   id: 'a'.repeat(32), nombre: 'Renombrar helpers', estado: 'corriendo', ruta: '/home/u/repo-cursor-x', rama: 'cursor/renombrar-ab12',
   base: '0'.repeat(40), inicio: 1000, fin: null, codigo: null, archivos: [], resumen: '', pedido: 'Renombrá foo',
-  origen: { tipo: 'claude', nombre: 'Tienda plugins' }, log_recortado: false, ...over,
+  origen: { tipo: 'claude', nombre: 'Tienda plugins' }, log_recortado: false, ia: 'cursor', tipo: 'obrera', ...over,
 })
 
 function falsa(lista: TrabajadorCursor[], extra: Partial<CursorApi> = {}): CursorApi {
   return {
-    getCursorEstado: vi.fn(async () => ({ disponible: true, corriendo: 1, max_simultaneos: 2 })),
+    getCursorEstado: vi.fn(async () => ({ disponible: true, corriendo: 1, max_simultaneos: 2, disponibles: { cursor: true } })),
     getTrabajadores: vi.fn(async () => lista),
     getLog: vi.fn(async () => '{"type":"assistant"}\nlínea final'),
     postCancelar: vi.fn(async () => {}),
@@ -64,6 +64,31 @@ describe('TrabajadoresCursor', () => {
     expect(txt).toContain('1 de 2 trabajando')
   })
 
+  it('titula cada trabajador con su IA: Obrera, Obrera vieja sin ia y Revisor independiente', async () => {
+    const vieja = { ...t({ id: 'c'.repeat(32) }) } as Partial<TrabajadorCursor>
+    delete vieja.ia
+    montar(falsa([t({ ia: 'codex' }), vieja as TrabajadorCursor, t({ id: 'd'.repeat(32), tipo: 'revisor', ia: 'gemini' })]))
+    await flush()
+    const titulos = [...el.querySelectorAll('.tc-ia')].map((x) => x.textContent?.trim())
+    expect(titulos).toEqual(['Obrera Codex', 'Obrera Cursor', 'Revisor independiente (Gemini)'])
+  })
+
+  it('una IA desconocida no se hace pasar por Cursor', async () => {
+    montar(falsa([t({ ia: undefined, iaDesconocida: 'zzz' })]))
+    await flush()
+    expect(el.querySelector('.tc-ia')?.textContent?.trim()).toBe('Obrera zzz (desconocida)')
+  })
+
+  it('avisa que no hay ninguna IA de fondo solo cuando no hay ninguna disponible', async () => {
+    montar(falsa([], { getCursorEstado: vi.fn(async () => ({ disponible: false, corriendo: 0, max_simultaneos: 2, disponibles: { cursor: false, codex: false } })) }))
+    await flush()
+    expect(el.textContent).toContain('No hay ninguna IA de fondo disponible')
+    app?.unmount(); el.remove()
+    montar(falsa([], { getCursorEstado: vi.fn(async () => ({ disponible: false, corriendo: 0, max_simultaneos: 2, disponibles: { cursor: false, codex: true } })) }))
+    await flush()
+    expect(el.textContent).not.toContain('No hay ninguna IA de fondo')
+  })
+
   it('Cancelar solo aparece en el que corre y llama al api', async () => {
     const api = falsa([t(), t({ id: 'b'.repeat(32), estado: 'error', fin: 1100 })])
     montar(api)
@@ -91,7 +116,7 @@ describe('TrabajadoresCursor', () => {
     const api = falsa([])
     montar(api)
     await flush()
-    expect(el.textContent).toContain('No hay trabajadores Cursor')
+    expect(el.textContent).toContain('No hay Obreras de fondo')
     boton('Actualizar')!.click()
     await flush()
     expect(api.getTrabajadores).toHaveBeenCalledTimes(2)
@@ -118,7 +143,7 @@ describe('TrabajadoresCursor', () => {
   it('no pone su propio título: lo pone el contenedor', async () => {
     montar(falsa([t()]))
     await flush()
-    expect(el.textContent).not.toMatch(/Trabajadores (de )?Cursor/)
+    expect(el.textContent).not.toMatch(/Obreras de fondo/)
   })
 
   it('recarga cuando llega el evento de cursor y deja de escuchar al desmontar', async () => {

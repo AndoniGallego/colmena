@@ -166,10 +166,12 @@
     </style>
   </head>
   <body>
-    <h1>Atajos del teclado</h1>
-    <p class="hint">Valen en todo Windows. Usá al menos dos entre Ctrl, Alt y Shift, o F1 a F12 con una.</p>
+    <h1 data-i18n="at.titulo">Atajos del teclado</h1>
+    <p class="hint" data-i18n="at.hint">Valen en todo Windows. Usá al menos dos entre Ctrl, Alt y Shift, o F1 a F12 con una.</p>
     <ul id="filas"></ul>
+    <script src="i18n.js"></script>
     <script>
+      const t = colmenaI18n.t;
       const invoke = window.__TAURI__.core.invoke;
       const lista = document.getElementById('filas');
       const MODIFICADORES = new Set([
@@ -274,7 +276,7 @@
           const activa = edicion && edicion.accion === f.accion ? edicion : null;
           if (activa && activa.modo === 'grabando') {
             combo.className += ' grabando';
-            combo.textContent = 'Apretá la combinación…';
+            combo.textContent = t('at.grabando');
           } else if (activa) {
             const k = document.createElement('kbd');
             k.textContent = activa.candidato;
@@ -287,23 +289,23 @@
           linea.append(nombre, combo);
           if (activa && activa.modo === 'confirmar') {
             linea.append(
-              boton('Guardar', 'principal', guardar, { guardar: f.accion }),
-              boton('Cancelar', '', cancelar),
+              boton(t('at.guardar'), 'principal', guardar, { guardar: f.accion }),
+              boton(t('at.cancelar'), '', cancelar),
             );
           } else if (activa) {
-            linea.append(boton('Cancelar', '', cancelar));
+            linea.append(boton(t('at.cancelar'), '', cancelar));
           } else {
-            linea.append(boton('Cambiar', '', () => empezar(f.accion), { cambiar: f.accion }));
+            linea.append(boton(t('at.cambiar'), '', () => empezar(f.accion), { cambiar: f.accion }));
           }
           li.append(linea);
           if (!activa && (f.atajo !== f.defecto || f.ocupado)) {
-            li.append(boton('Volver al de fábrica', 'fabrica', () => fabrica(f.accion)));
+            li.append(boton(t('at.fabrica'), 'fabrica', () => fabrica(f.accion)));
           }
           const aviso = document.createElement('div');
           aviso.className = 'error';
           aviso.setAttribute('role', 'alert');
           let msg = errores[f.accion] || '';
-          if (!msg && f.ocupado && !activa) msg = 'Lo usa otro programa: no está activo';
+          if (!msg && f.ocupado && !activa) msg = t('at.ocupado');
           aviso.textContent = msg;
           li.append(aviso);
           lista.append(li);
@@ -325,7 +327,7 @@
         const ed = edicion;
         const accion = ed.accion;
         if (ev.metaKey) {
-          errores[accion] = 'La tecla Windows no se puede usar: probá con Ctrl, Alt o Shift';
+          errores[accion] = t('at.windows');
           pintar();
           return;
         }
@@ -361,11 +363,27 @@
         } catch (_) {}
       });
 
+      // Un cambio hecho desde Ajustes (o desde otra vía) llega como evento: la lista se pone al día sin pisar una grabación.
+      window.__TAURI__.event
+        .listen('atajos-cambiaron', async () => {
+          if (edicion) return;
+          try {
+            filas = await invoke('leer_atajos');
+            if (!edicion) pintar();
+          } catch (_) {}
+        })
+        .catch(() => {});
+
       window.addEventListener('pagehide', () => {
         invoke('reanudar_atajos').catch(() => {});
       });
 
+      window.addEventListener('colmena-idioma', () => {
+        if (!edicion) pintar();
+      });
+
       window.addEventListener('DOMContentLoaded', async () => {
+        await colmenaI18n.listo;
         try {
           filas = await invoke('leer_atajos');
         } catch (e) {

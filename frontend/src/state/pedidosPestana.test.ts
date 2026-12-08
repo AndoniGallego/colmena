@@ -40,6 +40,9 @@ const {
   aplicarPedidoPestanaSse,
   initPedidosPestana,
   pedidosDeSesion,
+  resueltosDeSesion,
+  refrescarResueltos,
+  descartarResuelto,
   pedidosPestana,
   rechazarPedidoPestana,
   refrescarPedidosPestana,
@@ -92,19 +95,6 @@ describe('state/pedidosPestana', () => {
     await abrirPedidoPestana('a')
     expect(pedidosPestana.porId.a?.error).toBe('Se abrió, pero no pude pegar el mensaje')
     expect(pedidosPestana.porId.a?.pane_id).toBe('g2:p3')
-  })
-
-  it('abrir un pipeline fallido con otra sesión le pasa el session_id', async () => {
-    const abrir = vi.fn(async () => ({ ok: true as const, pane_id: '' }))
-    await mockApi({ abrirPedidoPestana: abrir })
-    pedidosPestana.items = [{ ...pedido('a'), accion: 'mr_error' }]
-    const { openTerminal } = await import('./terminales')
-    vi.mocked(openTerminal).mockClear()
-    await abrirPedidoPestana('a', { session_id: 's2' })
-    expect(abrir).toHaveBeenCalledWith('a', { session_id: 's2' })
-    expect(pedidosPestana.items).toHaveLength(0)
-    expect(pedidosPestana.listoTxt).toBe('Mandado')
-    expect(openTerminal).not.toHaveBeenCalled()
   })
 
   it('pedido en el repo de Colmena: solo se aprueba con la confirmación de la tarjeta', async () => {
@@ -474,5 +464,84 @@ describe('state/pedidosPestana: cierre de sesiones y Cerrar igual', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('state/pedidosPestana resueltos (los guarda el servidor)', () => {
+  beforeEach(async () => {
+    const { auth } = await import('./app')
+    auth.value = 'ready'
+  })
+  const conSesion = (id: string) => pedido(id, { origen: { pane_id: 'w1:p1', nombre: 'A', session_id: 's1' }, nombre: 'Tarea X' })
+  const resuelto = (id: string, over: Record<string, unknown> = {}) => ({
+    id, accion: 'tarea', titulo: 'Tarea X', estado: 'lanzada', origen: { session_id: 's1', pane_id: 'w1:p1' }, ts: 1, ...over,
+  })
+
+  it('al aprobar relee la lista del servidor y la muestra por sesión de origen', async () => {
+    pedidosPestana.items = [conSesion('a')]
+    const lista = vi.fn(async () => [resuelto('a', { pane_id: 'w9:p2' }), resuelto('z', { origen: { session_id: 's2', pane_id: 'x' } })])
+    await mockApi({ abrirPedidoPestana: vi.fn(async () => ({ ok: true, pane_id: 'w9:p2' })) as never, getPedidosResueltos: lista as never })
+    await abrirPedidoPestana('a')
+    await vi.waitFor(() => expect(resueltosDeSesion('s1')).toMatchObject([{ id: 'a', estado: 'lanzada', pane_id: 'w9:p2' }]))
+    expect(lista).toHaveBeenCalled()
+    expect(resueltosDeSesion('otra')).toEqual([])
+  })
+
+  it('al rechazar también relee', async () => {
+    pedidosPestana.items = [conSesion('a')]
+    const lista = vi.fn(async () => [resuelto('a', { estado: 'rechazada' })])
+    await mockApi({ rechazarPedidoPestana: vi.fn(async () => undefined) as never, getPedidosResueltos: lista as never })
+    await rechazarPedidoPestana('a')
+    await vi.waitFor(() => expect(resueltosDeSesion('s1')).toMatchObject([{ id: 'a', estado: 'rechazada' }]))
+  })
+
+  it('un evento del servidor (otro dispositivo) también relee', async () => {
+    const lista = vi.fn(async () => [resuelto('q')])
+    await mockApi({ getPedidosResueltos: lista as never })
+    const { pedidosResueltosEvent } = await import('./app')
+    initPedidosPestana()
+    pedidosResueltosEvent.value += 1
+    await vi.waitFor(() => expect(resueltosDeSesion('s1')).toHaveLength(1))
+  })
+
+  it('si no se pudo pegar el mensaje queda el error de siempre', async () => {
+    pedidosPestana.items = [conSesion('a')]
+    await mockApi({ abrirPedidoPestana: vi.fn(async () => ({ ok: true, pane_id: 'w9:p2', pegado: false })) as never })
+    await abrirPedidoPestana('a')
+    expect(pedidosPestana.porId['a']?.error).toBeTruthy()
+  })
+
+  it('una respuesta vieja que llega tarde no pisa a la nueva', async () => {
+    let soltar: (v: never) => void = () => {}
+    const vieja = new Promise((res) => (soltar = res as never))
+    const nueva = [resuelto('n')]
+    const lista = vi.fn().mockReturnValueOnce(vieja).mockResolvedValueOnce(nueva)
+    await mockApi({ getPedidosResueltos: lista as never })
+    const p1 = refrescarResueltos()
+    await refrescarResueltos()
+    soltar([resuelto('viejo')] as never)
+    await p1
+    expect(pedidosPestana.resueltos.map((r) => r.id)).toEqual(['n'])
+  })
+
+  it('al reconectar el SSE relee los resueltos', async () => {
+    const lista = vi.fn(async () => [resuelto('r')])
+    await mockApi({ getPedidosResueltos: lista as never })
+    initPedidosPestana()
+    const { boardState } = await import('./app')
+    lista.mockClear()
+    boardState.value = { ...boardState.value, connection: 'reconnecting' }
+    await nextTick()
+    boardState.value = { ...boardState.value, connection: 'live' }
+    await vi.waitFor(() => expect(lista).toHaveBeenCalled())
+  })
+
+  it('descartar llama al servidor y saca la fila', async () => {
+    pedidosPestana.resueltos = [resuelto('a'), resuelto('b')] as never
+    const descartar = vi.fn(async () => undefined)
+    await mockApi({ descartarPedidoResuelto: descartar as never, getPedidosResueltos: vi.fn(async () => [resuelto('b')]) as never })
+    await descartarResuelto('a')
+    expect(descartar).toHaveBeenCalledWith('a')
+    expect(pedidosPestana.resueltos.map((r) => r.id)).toEqual(['b'])
   })
 })

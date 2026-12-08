@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { t } from '../i18n'
 import { fmtTokens } from '../lib/formato'
 import { barras, diaLabel } from '../lib/tokens'
 import type { DiosDia } from '../lib/usoClaude'
@@ -8,10 +9,10 @@ import SegControl from './SegControl.vue'
 const props = defineProps<{ dias: DiosDia[]; tope: number }>()
 
 const rango = ref<7 | 30>(7)
-const RANGOS = [
-  { value: 7 as const, label: '7 días' },
-  { value: 30 as const, label: '30 días' },
-]
+const RANGOS = computed(() => [
+  { value: 7 as const, label: t('secciones.uso.rango.d7') },
+  { value: 30 as const, label: t('secciones.uso.rango.d30') },
+])
 const data = computed(() => barras(props.dias, rango.value, props.tope))
 const sel = ref<string | null>(null)
 const current = computed(() => data.value.barras.find((b) => b.fecha === sel.value) ?? data.value.barras[data.value.barras.length - 1] ?? null)
@@ -32,19 +33,19 @@ const showLabel = (i: number, n: number) => (n <= 7 ? true : i % 5 === n % 5 || 
       <p class="cur" aria-live="polite">
         <template v-if="current">
           <b class="num">{{ fmtTokens(current.total) }}</b>
-          <span>{{ current.fecha === dias[dias.length - 1]?.fecha ? 'hoy' : diaLabel(current.fecha) }}</span>
+          <span>{{ current.fecha === dias[dias.length - 1]?.fecha ? t('secciones.uso.rango.hoy').toLowerCase() : diaLabel(current.fecha) }}</span>
         </template>
       </p>
-      <SegControl v-model="rango" :options="RANGOS" label="Rango del gráfico" class="rg" />
+      <SegControl v-model="rango" :options="RANGOS" :label="t('secciones.historial.rango')" class="rg" />
     </div>
     <div class="plot" :data-n="data.barras.length">
-      <div v-if="data.topeH !== null" class="tope" :style="{ bottom: `calc(22px + ${data.topeH} * var(--area))` }"><span class="num">tope {{ fmtTokens(tope) }}</span></div>
+      <div v-if="data.topeH !== null" class="tope" :style="{ bottom: `calc(22px + ${data.topeH} * var(--area))` }"><span class="num">{{ t('secciones.historial.tope', { n: fmtTokens(tope) }) }}</span></div>
       <button
         v-for="(b, i) in data.barras"
         :key="b.fecha"
         class="col"
         :class="{ on: current?.fecha === b.fecha, hot: b.tope, empty: !b.total }"
-        :aria-label="`${diaLabel(b.fecha)}: ${fmtTokens(b.total)} tokens`"
+        :aria-label="t('secciones.historial.barra', { dia: diaLabel(b.fecha), n: fmtTokens(b.total) })"
         :aria-pressed="current?.fecha === b.fecha"
         :style="{ '--h': `${Math.max(b.total ? 3 : 0, b.h * 100)}%`, '--d': `${i * (rango === 7 ? 0.06 : 0.02)}s` }"
         @click="sel = b.fecha"
@@ -53,7 +54,7 @@ const showLabel = (i: number, n: number) => (n <= 7 ? true : i % 5 === n % 5 || 
         <span v-if="showLabel(i, data.barras.length)" class="x">{{ rango === 7 ? b.label : b.label.split(' ')[1] }}</span>
       </button>
     </div>
-    <p class="foot">Promedio <b class="num">{{ fmtTokens(promedio) }}</b> por día · máximo <b class="num">{{ fmtTokens(max) }}</b></p>
+    <p class="foot">{{ t('secciones.historial.promedio') }} <b class="num">{{ fmtTokens(promedio) }}</b> {{ t('secciones.historial.porDia') }} · {{ t('secciones.historial.maximo') }} <b class="num">{{ fmtTokens(max) }}</b></p>
   </div>
 </template>
 
@@ -69,16 +70,16 @@ const showLabel = (i: number, n: number) => (n <= 7 ? true : i % 5 === n % 5 || 
 .col:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .fill { display: block; width: 100%; height: 0; min-height: 0; border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--accent) 38%, var(--bg-2)); transition: height 0.9s var(--ease-out) var(--d), background 0.3s; }
 .hb[data-ready='true'] .fill { height: var(--h); }
-.col.on .fill { background: var(--accent); box-shadow: 0 0 18px -4px var(--accent); }
+.col.on .fill { background: var(--accent-marca); box-shadow: 0 0 18px -4px var(--accent); }
 .col.hot .fill { background: color-mix(in srgb, var(--danger) 55%, var(--bg-2)); }
 .col.hot.on .fill { background: var(--danger); box-shadow: 0 0 18px -4px var(--danger); }
 .col.empty .fill { background: transparent; }
 .col.empty::before { content: ''; position: absolute; left: 20%; right: 20%; bottom: 0; height: 2px; border-radius: var(--r-2); background: var(--line-2); }
-.x { position: absolute; left: 50%; bottom: -22px; translate: -50% 0; font-size: 11px; color: var(--text-4); white-space: nowrap; }
+.x { position: absolute; left: 50%; bottom: -22px; translate: -50% 0; font-size: var(--t-xs); color: var(--text-4); white-space: nowrap; }
 .col.on .x { color: var(--text); }
 .tope { position: absolute; left: 0; right: 0; border-top: 1px dashed color-mix(in srgb, var(--danger) 60%, transparent); pointer-events: none; z-index: 2; }
 .tope span { position: absolute; right: 0; top: -17px; font-size: var(--t-xs); color: var(--danger); }
-.foot { margin: 0; font-size: 12px; color: var(--text-4); }
+.foot { margin: 0; font-size: var(--t-sm); color: var(--text-4); }
 .foot b { color: var(--text-2); font-weight: 600; }
 :root[data-motion='soft'] .fill { transition: height 0.2s linear; }
 </style>

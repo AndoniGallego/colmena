@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   altoMax,
@@ -385,7 +386,7 @@ function onEnter(e: KeyboardEvent) {
 function onHoverIn() {
   if (isSoft() || !caraInner.value) return
   hoverTween?.kill()
-  hoverTween = gsap.to(caraInner.value, { scale: 1.04, duration: 0.35, ease: 'back.out(2.2)' })
+  hoverTween = gsap.to(caraInner.value, { scale: 1.04, duration: 0.35, ease: 'orq.spring' })
 }
 
 function onHoverOut() {
@@ -413,7 +414,7 @@ function onHoverOut() {
           type="button"
           class="face"
           :aria-expanded="modo === 'panel'"
-          aria-label="Colmena"
+          :aria-label="t('notch.pill.colmena')"
           @click="onAlternar"
           @pointerdown="onFacePointerDown"
           @pointermove="onFacePointerMove"
@@ -424,8 +425,8 @@ function onHoverOut() {
           @mouseleave="onHoverOut"
         >
           <slot name="cara" />
-          <span v-if="escuchando && !ocultarEscucha" class="escucha loop" role="img" aria-label="Escuchando una reunión" />
-          <span v-if="(pendientes ?? 0) > 0" class="insignia" :aria-label="`${pendientes} para hacer`">{{ pendientes }}</span>
+          <span v-if="escuchando && !ocultarEscucha" class="escucha loop" role="img" :aria-label="t('notch.pill.escuchando')" />
+          <span v-if="(pendientes ?? 0) > 0" class="insignia" :aria-label="t('notch.pill.paraHacer', { n: pendientes })">{{ pendientes }}</span>
         </button>
         <Transition name="chip-reunion">
           <slot name="extra" />
@@ -443,7 +444,7 @@ function onHoverOut() {
   position: fixed;
   top: 0;
   left: 50%;
-  z-index: 50;
+  z-index: var(--z-hoja);
   isolation: isolate;
   color-scheme: dark;
   background: var(--bg-2);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { guia, mirando, pedir, preguntaGuia, puedeSiguiente, seguirViva, siguiente, terminar, textoCajita } from '../../state/guia'
 
@@ -22,7 +23,7 @@ const verSiguiente = computed(() => puedeSiguiente(guia.value))
 const verListo = computed(() => guia.value.estado === 'fin')
 const enGuia = computed(() => seguirViva(guia.value))
 const verSalir = computed(() => enGuia.value && guia.value.estado !== 'fin')
-const invitacion = computed(() => (enGuia.value ? '¿Otra cosa?' : '¿Qué querés hacer?'))
+const invitacion = computed(() => (enGuia.value ? t('notch.guia.otraCosa') : t('notch.guia.queQueres')))
 
 function enviar() {
   const limpia = pregunta.value.trim()
@@ -58,38 +59,38 @@ watch(mirando, (ahora) => {
 </script>
 
 <template>
-  <section class="guia" :class="{ saliendo }" :inert="saliendo || undefined" aria-label="Guía">
+  <section class="guia" :class="{ saliendo }" :inert="saliendo || undefined" :aria-label="t('notch.guia.titulo')">
     <div class="campo" :class="{ mirando }">
       <header class="cabeza">
         <span class="punto" :class="{ late: mirando, error: hayError }" aria-hidden="true" />
         <span v-if="mirando" class="titulo" aria-hidden="true">{{ etiquetaMirando }}</span>
         <span v-else class="titulo tipo" aria-hidden="true"
-          >Guía<template v-if="conPaso"> · Paso <span class="num">{{ guia.paso }}/{{ guia.total }}</span></template></span
+          >{{ t('notch.guia.titulo') }}<template v-if="conPaso"> · {{ t('notch.guia.paso') }} <span class="num">{{ guia.paso }}/{{ guia.total }}</span></template></span
         >
-        <span v-if="!verSalir" class="hint esc" aria-hidden="true">esc</span>
-        <button v-else type="button" class="ico salir" aria-label="Salir" title="Salir de la guía" @click="terminar()">
+        <span v-if="!verSalir" class="hint esc" aria-hidden="true">{{ t('notch.guia.esc') }}</span>
+        <button v-else type="button" class="ico salir" :aria-label="t('notch.guia.salir')" :title="t('notch.guia.salirTitulo')" @click="terminar()">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
           </svg>
         </button>
       </header>
-      <p v-if="preguntaGuia" class="pregunta"><span class="vh">Preguntaste: </span>{{ preguntaGuia }}</p>
+      <p v-if="preguntaGuia" class="pregunta"><span class="vh">{{ t('notch.guia.preguntaste') }}</span>{{ preguntaGuia }}</p>
       <p class="estado" :class="{ error: hayError, vacio: !hayCuerpo }" role="status">
         <span v-if="mirando" class="vh">{{ etiquetaMirando }}</span>
         <template v-else-if="conPaso"
-          ><span class="vh">Paso {{ guia.paso }} de {{ guia.total }}: </span><span class="cuerpo">{{ guia.texto }}</span></template
+          ><span class="vh">{{ t('notch.guia.pasoDe', { paso: guia.paso, total: guia.total }) }}</span><span class="cuerpo">{{ guia.texto }}</span></template
         >
         <template v-else>{{ texto }}</template>
       </p>
       <div class="fila">
         <button v-if="verSiguiente" type="button" class="ghost sig" @click="siguiente()">
-          Hecho, siguiente
+          {{ t('notch.guia.hechoSiguiente') }}
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3.5 8h8.5M8.75 4.5 12.25 8l-3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </button>
         <button v-if="verListo" type="button" class="ghost listo" @click="terminar()">
-          Listo
+          {{ t('notch.guia.listo') }}
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3.75 8.25 6.75 11.25 12.25 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
           </svg>

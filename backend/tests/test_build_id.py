@@ -1,6 +1,6 @@
 import os
 
-from orquestador.app import build_id
+from orquestador.montaje import build_id
 
 
 def test_reads_the_stamped_version_and_follows_changes(tmp_path):

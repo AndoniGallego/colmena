@@ -1,14 +1,5 @@
-import type { EstadoPedido, PedidoPermiso } from '../api/types'
-
-export const MENSAJE_ESTADO: Partial<Record<EstadoPedido, string>> = {
-  enviando: 'Mandando la respuesta…',
-  permitido: 'Permitido',
-  rechazado: 'Rechazado',
-  siempre: 'Permitido siempre',
-  terminal: 'Resuelto en la terminal',
-  vencido: 'Se contesta en el diálogo',
-  dialogo: 'Se contesta en el diálogo',
-}
+import type { PedidoPermiso } from '../api/types'
+import { t } from '../i18n'
 
 function asText(value: unknown): string {
   if (typeof value === 'string') return value
@@ -16,7 +7,7 @@ function asText(value: unknown): string {
 }
 
 function bloqueAntesDespues(antes: unknown, despues: unknown): string {
-  return `Antes\n${asText(antes)}\n\nDespués\n${asText(despues)}`
+  return `${t('tarjetas.pedido.antes')}\n${asText(antes)}\n\n${t('tarjetas.pedido.despues')}\n${asText(despues)}`
 }
 
 export function detalleEntrada(pedido: Pick<PedidoPermiso, 'herramienta' | 'entrada'>): string {
@@ -33,7 +24,7 @@ export function detalleEntrada(pedido: Pick<PedidoPermiso, 'herramienta' | 'entr
     const edits = Array.isArray(entrada.edits) ? entrada.edits : []
     const partes = edits.map((ed, i) => {
       const e = ed && typeof ed === 'object' ? (ed as Record<string, unknown>) : {}
-      const head = edits.length > 1 ? `Edición ${i + 1}\n` : ''
+      const head = edits.length > 1 ? `${t('tarjetas.pedido.edicion', { n: i + 1 })}\n` : ''
       return `${head}${bloqueAntesDespues(e.old_string, e.new_string)}`
     })
     return `${path}${partes.join('\n\n')}`.trimEnd()

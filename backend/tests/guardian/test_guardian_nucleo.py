@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import signal
 import uuid
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 
 from orquestador.guardian.lanzador import AjustesGuardian, escribir_hooks
 from orquestador.guardian.nucleo import Guardian
-from orquestador.guardian.protocolo import INVALIDO, NO_EXISTE, ErrorProtocolo
+from orquestador.guardian.protocolo import INVALIDO, NO_DISPONIBLE, NO_EXISTE, OCUPADA, ErrorProtocolo
 from orquestador.guardian.registro import Registro
 
 pytestmark = pytest.mark.pty
@@ -333,13 +334,14 @@ def test_arrancar_claude_con_modo_lo_persiste_y_lo_usa_al_retomar(tmp_path):
     asyncio.run(run())
 
 
-def test_arrancar_claude_modo_invalido_no_lanza(tmp_path):
+@pytest.mark.parametrize("modo", ["auto", "dontAsk", "bypassPermissions"])
+def test_arrancar_claude_modo_invalido_no_lanza(tmp_path, modo):
     async def run():
         g = _guardian(tmp_path)
         esp = await g.crear_espacio("e", str(tmp_path))
         sid = esp["sesion_id"]
         with pytest.raises(ErrorProtocolo) as exc:
-            await g.arrancar_claude(sid, "x", modo="auto")
+            await g.arrancar_claude(sid, "x", modo=modo)
         assert exc.value.codigo == INVALIDO
         assert g._registro.sesiones[sid].programa == "shell"
         await g.apagar_ordenado(espera=2)
@@ -585,3 +587,639 @@ def test_mandar_prompt_multilinea_no_deja_cerrar_el_pegado(tmp_path, monkeypatch
     g, proc = _guardian_con_proc(tmp_path, monkeypatch)
     asyncio.run(g.mandar_prompt("s", "a\nb\x1b[201~c"))
     assert proc.escrito[0] == b"\x1b[200~a\nb[201~c\x1b[201~"
+
+
+def _leer_argv(tmp_path: Path) -> list[str]:
+    return json.loads((tmp_path / ".falso_args.json").read_text())["argv"]
+
+
+async def _claude_default(g: Guardian, tmp_path: Path) -> str:
+    sid = (await g.crear_espacio("e", str(tmp_path)))["sesion_id"]
+    await g.arrancar_claude(sid, "c", modo="default")
+    return sid
+
+
+def test_subir_a_auto_termina_relanza_con_resume_y_persiste(tmp_path):
+    ruta = tmp_path / "registro.json"
+    reg = Registro(ruta)
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        uid = reg.sesiones[sid].claude_session_id
+        pid_antes = g._sesiones[sid].proceso.pid
+        res = await g.subir_a_auto(sid)
+        assert res["modo"] == "auto" and res["relanzado"] is True
+        argv = _leer_argv(tmp_path)
+        assert argv[argv.index("--resume") + 1] == uid and _modo_en(argv) == "auto"
+        assert g._sesiones[sid].proceso.pid != pid_antes
+        disco = Registro(ruta)
+        disco.cargar()
+        assert disco.sesiones[sid].modo_permisos == "auto" and disco.modo_de_claude(uid) == "auto"
+        assert disco.sesiones[sid].claude_session_id == uid
+        await g.apagar_ordenado(espera=2)
+        (tmp_path / ".falso_args.json").unlink()
+        g2 = _guardian(tmp_path, registro=disco)
+        await g2.retomar()
+        await asyncio.wait_for(g2._sesiones[sid].listo.wait(), 10.0)
+        assert _modo_en(_leer_argv(tmp_path)) == "auto"
+        await g2.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_idempotente_no_relanza(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        await g.subir_a_auto(sid)
+        pid = g._sesiones[sid].proceso.pid
+        res = await g.subir_a_auto(sid)
+        assert res == {"modo": "auto", "relanzado": False}
+        assert g._sesiones[sid].proceso.pid == pid
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("modo", ["bypassPermissions", "dontAsk", "default", "plan", "acceptEdits"])
+def test_subir_a_auto_rechaza_otro_modo(tmp_path, modo):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        pid = g._sesiones[sid].proceso.pid
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid, modo)
+        assert exc.value.codigo == INVALIDO
+        assert g._sesiones[sid].proceso.pid == pid and g._registro.sesiones[sid].modo_permisos == "default"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_ocupada_si_blocked(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        pid = g._sesiones[sid].proceso.pid
+        g._sesiones[sid].estado = "blocked"
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == OCUPADA
+        assert g._sesiones[sid].proceso.pid == pid and g._registro.sesiones[sid].modo_permisos == "default"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_ocupada_si_el_titulo_dice_trabajando(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        pid = g._sesiones[sid].proceso.pid
+        g._sesiones[sid].pantalla.alimentar("\x1b]0;⠋ Pensando\x07".encode())
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == OCUPADA and g._sesiones[sid].proceso.pid == pid
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_shell_o_interna_invalido(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        shell = (await g.crear_espacio("s", str(tmp_path)))["sesion_id"]
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(shell)
+        assert exc.value.codigo == INVALIDO
+        sid = await _claude_default(g, tmp_path)
+        g._registro.actualizar_sesion(sid, modo_permisos="copiloto")
+        g._sesiones[sid].registro = g._registro.sesiones[sid]
+        pid = g._sesiones[sid].proceso.pid
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == INVALIDO and g._sesiones[sid].proceso.pid == pid
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto("g99:p1")
+        assert exc.value.codigo == NO_EXISTE
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_oserror_conserva_estado(tmp_path, monkeypatch):
+    ruta = tmp_path / "registro.json"
+    reg = Registro(ruta)
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        uid = reg.sesiones[sid].claude_session_id
+
+        async def falla(*a, **k):
+            raise OSError("no hay pty")
+
+        monkeypatch.setattr("orquestador.guardian.nucleo.ProcesoPty.lanzar", falla)
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == NO_DISPONIBLE
+        assert reg.sesiones[sid].modo_permisos == "default" and reg.sesiones[sid].claude_session_id == uid
+        assert reg.modo_de_claude(uid) == "default"
+        disco = Registro(ruta)
+        disco.cargar()
+        assert disco.sesiones[sid].modo_permisos == "default" and disco.modo_de_claude(uid) == "default"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_conversacion_nueva_no_hereda_auto_de_la_sesion(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        await g.subir_a_auto(sid)
+        uid = g._registro.sesiones[sid].claude_session_id
+        await g._sesiones[sid].proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
+        await g.arrancar_claude(sid, "c")
+        assert g._registro.sesiones[sid].claude_session_id != uid
+        assert g._registro.sesiones[sid].modo_permisos != "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_retomar_la_misma_conversacion_conserva_auto(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        await g.subir_a_auto(sid)
+        uid = g._registro.sesiones[sid].claude_session_id
+        await g._sesiones[sid].proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
+        await g.arrancar_claude(sid, "c", resume=uid)
+        assert g._registro.sesiones[sid].modo_permisos == "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def _contar_lanzamientos(monkeypatch, fallos):
+    """Cuenta ProcesoPty.lanzar; las llamadas cuyo número (desde 1) está en `fallos` levantan RuntimeError."""
+    from orquestador.guardian.nucleo import ProcesoPty
+
+    original = ProcesoPty.lanzar
+    llamadas = []
+
+    async def lanzar(*a, **k):
+        llamadas.append(a[0])
+        if len(llamadas) in fallos:
+            raise RuntimeError("boom")
+        return await original(*a, **k)
+
+    monkeypatch.setattr("orquestador.guardian.nucleo.ProcesoPty.lanzar", lanzar)
+    return llamadas
+
+
+def test_dos_subir_a_auto_concurrentes_relanzan_una_sola_vez(tmp_path, monkeypatch):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        llamadas = _contar_lanzamientos(monkeypatch, set())
+        res = await asyncio.gather(g.subir_a_auto(sid), g.subir_a_auto(sid), return_exceptions=True)
+        assert len(llamadas) == 1
+        errores = [r for r in res if isinstance(r, ErrorProtocolo)]
+        assert len(errores) == 1 and errores[0].codigo == OCUPADA
+        assert not g._sesiones[sid].elevando
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_con_error_inesperado_vuelve_al_modo_anterior_y_relanza(tmp_path, monkeypatch):
+    reg = Registro(tmp_path / "registro.json")
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        uid = reg.sesiones[sid].claude_session_id
+        llamadas = _contar_lanzamientos(monkeypatch, {1})
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == NO_DISPONIBLE and "volvió al modo anterior" in exc.value.mensaje
+        assert len(llamadas) == 2
+        assert reg.sesiones[sid].modo_permisos == "default" and reg.modo_de_claude(uid) == "default"
+        argv = llamadas[1]
+        assert argv[argv.index("--resume") + 1] == uid and _modo_en(argv) == "default"
+        assert g._sesiones[sid].proceso is not None and g._sesiones[sid].proceso.vivo
+        assert not g._sesiones[sid].elevando
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_si_tampoco_relanza_dice_que_claude_quedo_cerrado(tmp_path, monkeypatch):
+    reg = Registro(tmp_path / "registro.json")
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        uid = reg.sesiones[sid].claude_session_id
+        _contar_lanzamientos(monkeypatch, {1, 2})
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == NO_DISPONIBLE and "quedó cerrado" in exc.value.mensaje
+        assert reg.sesiones[sid].modo_permisos == "default" and reg.modo_de_claude(uid) == "default"
+        assert not g._sesiones[sid].elevando
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_retomar_otra_conversacion_no_hereda_auto_de_la_sesion(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        await g.subir_a_auto(sid)
+        await g._sesiones[sid].proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
+        otra = str(uuid.uuid4())
+        await g.arrancar_claude(sid, "c", resume=otra)
+        assert g._registro.sesiones[sid].claude_session_id == otra
+        assert g._registro.sesiones[sid].modo_permisos != "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_retomar_otra_conversacion_que_fue_auto_no_arranca_en_auto(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        await g.subir_a_auto(sid)
+        otra = str(uuid.uuid4())
+        g._registro.recordar_modo_claude(otra, "auto")
+        await g._sesiones[sid].proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
+        await g.arrancar_claude(sid, "c", resume=otra)
+        assert g._registro.sesiones[sid].modo_permisos != "auto"
+        assert _modo_en(_leer_argv(tmp_path)) != "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def _morir_tras_lanzar(monkeypatch, g, numero):
+    """La llamada `numero` (desde 1) a _lanzar_claude lanza bien y el proceso muere enseguida."""
+    original = g._lanzar_claude
+    n = []
+
+    async def lanzar(rt, **k):
+        n.append(1)
+        await original(rt, **k)
+        if len(n) == numero:
+            await rt.proceso.terminar(((signal.SIGKILL, 1.0),))
+
+    monkeypatch.setattr(g, "_lanzar_claude", lanzar)
+    return n
+
+
+def test_subir_a_auto_si_el_relanzado_muere_enseguida_vuelve_al_modo_anterior(tmp_path, monkeypatch):
+    reg = Registro(tmp_path / "registro.json")
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        uid = reg.sesiones[sid].claude_session_id
+        n = _morir_tras_lanzar(monkeypatch, g, 1)
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == NO_DISPONIBLE and "volvió al modo anterior" in exc.value.mensaje
+        assert len(n) == 2
+        assert reg.sesiones[sid].modo_permisos == "default" and reg.modo_de_claude(uid) == "default"
+        assert g._sesiones[sid].proceso.vivo
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_si_muere_el_relanzado_y_el_rollback_dice_cerrado(tmp_path, monkeypatch):
+    reg = Registro(tmp_path / "registro.json")
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        original = g._lanzar_claude
+        n = []
+
+        async def lanzar(rt, **k):
+            n.append(1)
+            if len(n) == 2:
+                raise RuntimeError("boom")
+            await original(rt, **k)
+            await rt.proceso.terminar(((signal.SIGKILL, 1.0),))
+
+        monkeypatch.setattr(g, "_lanzar_claude", lanzar)
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == NO_DISPONIBLE and "quedó cerrado" in exc.value.mensaje
+        assert reg.sesiones[sid].modo_permisos == "default"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_subir_a_auto_cancelado_al_terminar_restaura_modo_y_relanza(tmp_path, monkeypatch):
+    from orquestador.guardian.nucleo import ProcesoPty
+
+    reg = Registro(tmp_path / "registro.json")
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        uid = reg.sesiones[sid].claude_session_id
+        original = ProcesoPty.terminar
+        n = []
+
+        async def terminar(self, *a, **k):
+            await original(self, *a, **k)
+            if not n:
+                n.append(1)
+                raise asyncio.CancelledError
+
+        monkeypatch.setattr(ProcesoPty, "terminar", terminar)
+        with pytest.raises(asyncio.CancelledError):
+            await g.subir_a_auto(sid)
+        assert reg.sesiones[sid].modo_permisos == "default" and reg.modo_de_claude(uid) == "default"
+        assert g._sesiones[sid].proceso is not None and g._sesiones[sid].proceso.vivo
+        assert not g._sesiones[sid].elevando
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_rollback_no_se_traga_una_cancelacion_del_relanzamiento(tmp_path, monkeypatch):
+    reg = Registro(tmp_path / "registro.json")
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        original = g._lanzar_claude
+        n = []
+
+        async def lanzar(rt, **k):
+            n.append(1)
+            if len(n) == 1:
+                raise RuntimeError("boom")
+            raise asyncio.CancelledError
+
+        monkeypatch.setattr(g, "_lanzar_claude", lanzar)
+        with pytest.raises(asyncio.CancelledError):
+            await g.subir_a_auto(sid)
+        assert not g._sesiones[sid].elevando
+        monkeypatch.setattr(g, "_lanzar_claude", original)
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_arrancar_claude_y_cerrar_durante_la_elevacion_son_ocupada(tmp_path, monkeypatch):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        original = g._lanzar_claude
+        dentro = asyncio.Event()
+        seguir = asyncio.Event()
+
+        async def lanzar(rt, **k):
+            dentro.set()
+            await seguir.wait()
+            await original(rt, **k)
+
+        monkeypatch.setattr(g, "_lanzar_claude", lanzar)
+        tarea = asyncio.create_task(g.subir_a_auto(sid))
+        await dentro.wait()
+        with pytest.raises(ErrorProtocolo) as e1:
+            await asyncio.wait_for(g.arrancar_claude(sid, "otro", resume=str(uuid.uuid4())), 5)
+        assert e1.value.codigo == OCUPADA
+        with pytest.raises(ErrorProtocolo) as e2:
+            await asyncio.wait_for(g.cerrar(sid), 5)
+        assert e2.value.codigo == OCUPADA
+        assert sid in g._registro.sesiones
+        seguir.set()
+        assert (await tarea)["modo"] == "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_crear_linea_claude_resume_de_conversacion_auto_no_arranca_en_auto(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        espacio = (await g.crear_espacio("e", str(tmp_path)))["espacio_id"]
+        uid = str(uuid.uuid4())
+        g._registro.recordar_modo_claude(uid, "auto")
+        res = await g.crear_linea(espacio, "l", str(tmp_path), programa="claude", resume=uid)
+        await asyncio.wait_for(g._sesiones[res["sesion_id"]].listo.wait(), 10)
+        assert g._registro.sesiones[res["sesion_id"]].modo_permisos != "auto"
+        assert _modo_en(_leer_argv(tmp_path)) != "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_shell_arrancar_claude_resume_de_conversacion_auto_no_arranca_en_auto(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = (await g.crear_espacio("e", str(tmp_path)))["sesion_id"]
+        uid = str(uuid.uuid4())
+        g._registro.recordar_modo_claude(uid, "auto")
+        await g.arrancar_claude(sid, "c", resume=uid)
+        assert g._registro.sesiones[sid].modo_permisos != "auto"
+        assert _modo_en(_leer_argv(tmp_path)) != "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cerrar_marca_cerrando_y_subir_a_auto_responde_ocupada(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        res = await asyncio.gather(g.cerrar(sid), g.subir_a_auto(sid), return_exceptions=True)
+        assert res[0] is None
+        assert isinstance(res[1], ErrorProtocolo) and res[1].codigo == OCUPADA
+        assert sid not in g._sesiones and sid not in g._registro.sesiones
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cerrar_marca_cerrando_y_arrancar_claude_responde_ocupada(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        res = await asyncio.gather(g.cerrar(sid), g.arrancar_claude(sid, "c"), return_exceptions=True)
+        assert isinstance(res[1], ErrorProtocolo) and res[1].codigo == OCUPADA
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cerrar_cancelado_a_mitad_no_deja_la_sesion_trabada(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        rt = g._sesiones[sid]
+        trabado = asyncio.Event()
+        terminar_real = rt.proceso.terminar
+
+        async def terminar_lento(*a, **k):
+            await trabado.wait()
+
+        rt.proceso.terminar = terminar_lento
+        tarea = asyncio.create_task(g.cerrar(sid))
+        await asyncio.sleep(0)
+        tarea.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await tarea
+        assert sid in g._sesiones
+        assert g._sesiones[sid].cerrando is False
+        rt.proceso.terminar = terminar_real
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cerrar_espacio_bloquea_la_elevacion_de_todas_sus_lineas(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        r = await g.crear_espacio("e", str(tmp_path))
+        sid1 = r["sesion_id"]
+        await g.arrancar_claude(sid1, "c", modo="default")
+        sid2 = (await g.crear_linea(r["espacio_id"], "l2", str(tmp_path), programa="claude"))["sesion_id"]
+        await asyncio.wait_for(g._sesiones[sid2].listo.wait(), 10)
+        res = await asyncio.gather(g.cerrar(r["espacio_id"]), g.subir_a_auto(sid2), return_exceptions=True)
+        assert res[0] is None
+        assert isinstance(res[1], ErrorProtocolo) and res[1].codigo == OCUPADA
+        assert not g._sesiones and r["espacio_id"] not in g._registro.espacios
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_elevar_aborta_sin_keyerror_si_la_sesion_se_borro_en_medio(tmp_path, monkeypatch):
+    from orquestador.guardian.nucleo import ProcesoPty
+
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        rt = g._sesiones[sid]
+        original = ProcesoPty.terminar
+
+        async def terminar(self, *a, **k):
+            await original(self, *a, **k)
+            g._registro.quitar_linea(rt.registro.linea_id)
+            del g._sesiones[sid]
+
+        monkeypatch.setattr(ProcesoPty, "terminar", terminar)
+        llamadas = _contar_lanzamientos(monkeypatch, set())
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == OCUPADA
+        assert not llamadas
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_rollback_cuyo_relanzado_tambien_muere_dice_que_claude_quedo_cerrado(tmp_path, monkeypatch):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        original = g._lanzar_claude
+
+        async def lanzar(rt, **k):
+            await original(rt, **k)
+            await rt.proceso.terminar(((signal.SIGKILL, 1.0),))
+
+        monkeypatch.setattr(g, "_lanzar_claude", lanzar)
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.subir_a_auto(sid)
+        assert exc.value.codigo == NO_DISPONIBLE and "quedó cerrado" in exc.value.mensaje
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_el_entorno_real_del_copiloto_lleva_colmena_ayudante_y_el_normal_no(tmp_path, monkeypatch):
+    from orquestador.guardian import lanzador as lz
+    from orquestador.guardian.nucleo import ProcesoPty
+
+    destino = tmp_path / "reunion-copiloto"
+    destino.mkdir()
+    monkeypatch.setattr(lz, "CARPETA_COPILOTO", destino)
+    original = ProcesoPty.lanzar
+    entornos = []
+
+    async def lanzar(*a, **k):
+        entornos.append(a[2])
+        return await original(*a, **k)
+
+    monkeypatch.setattr("orquestador.guardian.nucleo.ProcesoPty.lanzar", lanzar)
+    sids = []
+
+    async def run():
+        g = _guardian(tmp_path)
+        esp = await g.crear_espacio("e", str(destino))
+        sids.append(esp["sesion_id"])
+        await g.arrancar_claude(esp["sesion_id"], "copiloto", modo="copiloto")
+        otro = await g.crear_espacio("o", str(tmp_path))
+        await g.arrancar_claude(otro["sesion_id"], "hola")
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+    assert [e.get("COLMENA_AYUDANTE") for e in entornos if e["COLMENA_SESION"] == sids[0]][-1] == "copiloto"
+    assert not [e for e in entornos if e["COLMENA_SESION"] != sids[0] and "COLMENA_AYUDANTE" in e]
+
+
+def test_pestana_de_claude_lleva_el_contexto_de_ias_json_y_sin_umbral_nada(tmp_path):
+    async def run():
+        g = _guardian(tmp_path, contexto=lambda: {"avisa": 40, "compacta": 60})
+        esp = await g.crear_espacio("e", str(tmp_path))
+        res = await g.crear_linea(esp["espacio_id"], "c", str(tmp_path), programa="claude")
+        await asyncio.wait_for(g._sesiones[res["sesion_id"]].listo.wait(), 8.0)
+        args = json.loads((tmp_path / ".falso_args.json").read_text())
+        assert args["ctx_env"] == {"COLMENA_CTX_SAVE_PCT": "40", "COLMENA_CTX_WARN_PCT": "60"}
+        cfg = json.loads(args["argv"][args["argv"].index("--settings") + 1])
+        assert cfg["autoCompactWindow"] == 600_000 and "hooks" in cfg
+        assert cfg["env"] == {"COLMENA_CTX_SAVE_PCT": "40", "COLMENA_CTX_WARN_PCT": "60"}
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_pestana_de_claude_sin_umbral_no_cambia_el_lanzamiento(tmp_path):
+    async def run():
+        g = _guardian(tmp_path, contexto=lambda: {"avisa": None, "compacta": None})
+        esp = await g.crear_espacio("e", str(tmp_path))
+        res = await g.crear_linea(esp["espacio_id"], "c", str(tmp_path), programa="claude")
+        await asyncio.wait_for(g._sesiones[res["sesion_id"]].listo.wait(), 8.0)
+        args = json.loads((tmp_path / ".falso_args.json").read_text())
+        assert args["ctx_env"] == {} and not args["argv"][args["argv"].index("--settings") + 1].startswith("{")
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_si_leer_el_contexto_falla_la_pestana_abre_igual(tmp_path):
+    def roto():
+        raise OSError("ias.json ilegible")
+
+    async def run():
+        g = _guardian(tmp_path, contexto=roto)
+        esp = await g.crear_espacio("e", str(tmp_path))
+        res = await g.crear_linea(esp["espacio_id"], "c", str(tmp_path), programa="claude")
+        await asyncio.wait_for(g._sesiones[res["sesion_id"]].listo.wait(), 8.0)
+        args = json.loads((tmp_path / ".falso_args.json").read_text())
+        assert args["ctx_env"] == {} and not args["argv"][args["argv"].index("--settings") + 1].startswith("{")
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())

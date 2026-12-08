@@ -1,9 +1,11 @@
 use std::str::FromStr;
 
 use colmena_nucleo::atajo_cambio::{decidir_cambio, CambioAtajo};
+use colmena_nucleo::atajo_remoto::{informe, prevalidar, respuesta_cambio, FalloCambio, FilaInforme, RespuestaCambio};
 use colmena_nucleo::atajo_teclas::{armar_atajo, atajo_valido, duplicado_de};
 use colmena_nucleo::config::{escribir_config, Accion, Atajos};
 use colmena_nucleo::registro::{Nivel, Origen};
+use colmena_nucleo::textos::t_con;
 use colmena_nucleo::validar::es_url_local;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
@@ -14,6 +16,14 @@ use crate::{bandeja, leer_config_archivo, registro, ventanas, Estado};
 pub const EVENTO_NOTAS: &str = "notas-abrir";
 pub const EVENTO_GUIA: &str = "guia-abrir";
 pub const EVENTO_NOTCH_LISTO: &str = "notch-listo";
+pub const EVENTO_ATAJOS_CAMBIARON: &str = "atajos-cambiaron";
+
+/// Le avisa al notch (que habla con el servidor) y a la ventana «Atajos» de la bandeja, si está abierta,
+/// que los atajos cambiaron, venga de donde venga el cambio.
+fn avisar_cambio(app: &AppHandle) {
+    let _ = app.emit_to("notch", EVENTO_ATAJOS_CAMBIARON, ());
+    let _ = app.emit_to("atajos", EVENTO_ATAJOS_CAMBIARON, ());
+}
 
 /// Qué atajo tiene cada acción y si el sistema lo tiene registrado ahora.
 #[derive(Default)]
@@ -150,22 +160,18 @@ pub fn arrancar(app: &AppHandle, atajos: &Atajos) {
         e.ocupado[i] = !ok;
     }
     bandeja::refrescar_atajos(app);
+    avisar_cambio(app);
 }
 
 /// Cambia el atajo de una acción sin tocar los otros. Un atajo que no se pudo registrar no pisa al anterior.
-pub fn cambiar(app: &AppHandle, accion: Accion, nuevo: &str) -> Result<CambioAtajo, String> {
-    if !atajo_valido(nuevo) {
-        return Err("Esa combinación no sirve".into());
-    }
+pub fn cambiar(app: &AppHandle, accion: Accion, nuevo: &str) -> Result<CambioAtajo, FalloCambio> {
     let estado = app.state::<Estado>();
     let i = accion.indice();
     let (anterior, registrado, pausado, actuales) = {
         let e = estado.atajos.lock().unwrap();
         (e.activo[i].clone(), e.registrado[i], e.pausado, e.atajos())
     };
-    if let Some(otra) = duplicado_de(&actuales, accion, nuevo) {
-        return Err(format!("Ya lo usa {}", otra.nombre()));
-    }
+    prevalidar(&actuales, accion, nuevo)?;
     if nuevo == anterior && registrado {
         return Ok(decidir_cambio(&anterior, nuevo, true));
     }
@@ -187,6 +193,21 @@ pub fn cambiar(app: &AppHandle, accion: Accion, nuevo: &str) -> Result<CambioAta
         }
     }
     bandeja::refrescar_atajos(app);
+    avisar_cambio(app);
+    Ok(cambio)
+}
+
+/// Cambia un atajo y, si quedó registrado, lo guarda en `config.json`: lo usan la ventana de la bandeja y Ajustes.
+pub fn aplicar_y_guardar(app: &AppHandle, accion: Accion, atajo: &str) -> Result<CambioAtajo, FalloCambio> {
+    let estado = app.state::<Estado>();
+    let cambio = cambiar(app, accion, atajo)?;
+    anotar_atajo(accion, atajo, !cambio.ocupado);
+    if cambio.guardar {
+        let mut cfg = leer_config_archivo(&estado.ruta_config);
+        cfg.atajos.set(accion, &cambio.activo);
+        crate::escribir_config_archivo(&estado.ruta_config, &escribir_config(&cfg))
+            .map_err(|e| FalloCambio::Guardar(e.to_string()))?;
+    }
     Ok(cambio)
 }
 
@@ -233,6 +254,7 @@ pub fn reanudar(app: &AppHandle) {
         e.ocupado[a.indice()] = !ok;
     }
     bandeja::refrescar_atajos(app);
+    avisar_cambio(app);
 }
 
 #[derive(Serialize)]
@@ -309,7 +331,7 @@ pub fn probar_atajo(
     let atajo = armar_atajo(ctrl, alt, shift, &code)?;
     let actuales = estado.atajos.lock().unwrap().atajos();
     if let Some(otra) = duplicado_de(&actuales, accion, &atajo) {
-        return Err(format!("Ya lo usa {}", otra.nombre()));
+        return Err(t_con("atajo.duplicado", &[otra.nombre()]));
     }
     Ok(atajo)
 }
@@ -324,15 +346,38 @@ pub fn guardar_atajo(
 ) -> Result<Vec<Fila>, String> {
     exige_atajos(&window)?;
     let accion = accion_de(&accion)?;
-    let cambio = cambiar(&app, accion, &atajo)?;
-    anotar_atajo(accion, &atajo, !cambio.ocupado);
+    let cambio = aplicar_y_guardar(&app, accion, &atajo).map_err(|f| f.texto())?;
     if cambio.ocupado {
-        return Err(format!("Lo usa otro programa: queda {}", cambio.activo));
-    }
-    if cambio.guardar {
-        let mut cfg = leer_config_archivo(&estado.ruta_config);
-        cfg.atajos.set(accion, &cambio.activo);
-        crate::escribir_config_archivo(&estado.ruta_config, &escribir_config(&cfg)).map_err(|e| e.to_string())?;
+        return Err(t_con("atajo.otro_programa", &[&cambio.activo]));
     }
     Ok(filas(&estado))
+}
+
+fn informe_actual(estado: &Estado) -> Vec<FilaInforme> {
+    let e = estado.atajos.lock().unwrap();
+    informe(&e.activo, &e.ocupado)
+}
+
+/// Las 4 combinaciones de ahora, para que Ajustes las muestre. Solo el notch.
+#[tauri::command]
+pub fn atajos_pc_informe(window: WebviewWindow, estado: State<'_, Estado>) -> Result<Vec<FilaInforme>, String> {
+    crate::exige_notch(&window, &estado)?;
+    Ok(informe_actual(&estado))
+}
+
+/// Cambio pedido desde Ajustes: la PC valida de nuevo, registra, guarda y contesta con el informe nuevo.
+#[tauri::command]
+pub fn atajos_pc_cambiar(
+    app: AppHandle,
+    window: WebviewWindow,
+    estado: State<'_, Estado>,
+    accion: String,
+    atajo: String,
+) -> Result<RespuestaCambio, String> {
+    crate::exige_notch(&window, &estado)?;
+    let Some(accion) = Accion::desde_clave(&accion) else {
+        return Ok(respuesta_cambio(&Err(FalloCambio::Invalido), informe_actual(&estado)));
+    };
+    let r = aplicar_y_guardar(&app, accion, &atajo);
+    Ok(respuesta_cambio(&r, informe_actual(&estado)))
 }

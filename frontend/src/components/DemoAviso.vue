@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { URL_REPO } from '../lib/modoDemo'
+import { t } from '../i18n'
 import Icon from './Icon.vue'
 </script>
 
 <template>
-  <aside class="demo" aria-label="Aviso de demo">
+  <aside class="demo" :aria-label="t('tablero.demo.aviso')">
     <span class="demo-dot" aria-hidden="true" />
-    <span class="demo-txt">Demo con datos de ejemplo</span>
+    <span class="demo-txt">{{ t('tablero.demo.texto') }}</span>
     <a class="demo-link" :href="URL_REPO" target="_blank" rel="noopener noreferrer">
-      Repo <Icon name="external" :size="12" />
+      {{ t('tablero.demo.repo') }} <Icon name="external" :size="12" />
     </a>
   </aside>
 </template>
@@ -16,7 +17,7 @@ import Icon from './Icon.vue'
 <style scoped>
 .demo {
   position: fixed;
-  z-index: 40;
+  z-index: var(--z-barra);
   right: max(12px, env(safe-area-inset-right));
   bottom: max(12px, env(safe-area-inset-bottom));
   display: inline-flex;
@@ -36,7 +37,7 @@ import Icon from './Icon.vue'
   width: 6px;
   height: 6px;
   border-radius: var(--r-pill);
-  background: var(--accent);
+  background: var(--accent-marca);
 }
 .demo-txt {
   overflow: hidden;

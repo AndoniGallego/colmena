@@ -71,6 +71,6 @@ describe('mostrar', () => {
     expect(MENSAJE_MOSTRAR.sin_pregunta).toBe('Escribí qué querés que te muestre')
   })
   it('hay mensaje para cada error', () => {
-    expect(MENSAJE_MOSTRAR.apagado).toBe('Prendé el nudo en la bandeja')
+    expect(MENSAJE_MOSTRAR.apagado).toBe('Prendé la Danza en la bandeja')
   })
 })

@@ -1169,3 +1169,30 @@ def test_abrir_guia_o_copiloto_no_avisa_al_celu_y_una_pestana_comun_si(tmp_path,
     asyncio.run(ta.abrir_desde_pedido_pestana(tacc.Ctx(), _item_copiloto(str(tmp_path)), idempotencia="sil00003",
                                               grupo=None))
     assert len(avisos) == 1
+
+
+IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15"
+
+
+@pytest.mark.parametrize("device, esperado", [
+    (IPHONE_UA, "desde el iPhone"),
+    ("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)", "desde el iPad"),
+    ("Mozilla/5.0 (Linux; Android 14; Pixel 8)", "desde un Android"),
+    ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "desde la PC"),
+    ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "desde una Mac"),
+    ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36", "desde la notebook"),
+    ("tarea programada", "desde una tarea programada"),
+    ("copiloto", "desde el Zumbido"),
+    ("guia", "desde la Exploradora"),
+    ("", ""),
+    ("algo raro", "desde otro aparato"),
+])
+def test_aparato_legible(device, esperado):
+    assert tacc.desde_aparato(device) == esperado
+
+
+def test_bad_pin_push_says_the_device_not_the_user_agent(authed, on, tmp_path):
+    sent: list = []
+    _push_app(authed.app, tmp_path, sent)
+    authed.post("/api/terminales/ventana", json={"pin": "00000000"}, headers={"User-Agent": IPHONE_UA})
+    assert sent[0]["body"] == "Desde el iPhone"

@@ -150,6 +150,8 @@ _PROBLEMA = {
     ("bin", "sobra"): "Sobra el comando «{n}»: quedó de una versión vieja.",
     ("unit", "falta"): "Falta el servicio de actualización automática («{n}»).",
     ("unit", "distinta"): "El servicio de actualización («{n}») difiere del del kit.",
+    ("navegador", "falta"): "Falta el enlace de Claude in Chrome en el perfil del navegador de Colmena.",
+    ("navegador", "distinta"): "El enlace de Claude in Chrome del navegador de Colmena quedó viejo.",
     ("settings", "falta"): "Los hooks del kit no están registrados en la configuración de Claude.",
     ("settings", "distinta"): "Los hooks registrados en Claude no coinciden con los del kit.",
 }
@@ -163,6 +165,9 @@ def _problema(it: dict) -> str | None:
         return "Falta la barra de estado del kit en la configuración de Claude."
     if est == "error":
         return f"No pude revisar «{it['nombre']}»: {it['detalle']}"
+    if it["tipo"] == "unit" and it["nombre"] == "colmena-chrome.service" and est in ("falta", "distinta"):
+        return "Falta el servicio del navegador de Colmena." if est == "falta" else \
+            "El servicio del navegador de Colmena difiere del del kit."
     plantilla = _PROBLEMA.get((it["tipo"], est))
     return plantilla.format(n=it["nombre"]) if plantilla else f"«{it['nombre']}» no está como debería."
 

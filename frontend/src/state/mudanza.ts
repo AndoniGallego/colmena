@@ -1,5 +1,6 @@
+import { t as tr } from '../i18n'
 import { computed, reactive, watch } from 'vue'
-import { SE_CORTO, detalleApi, mensajeError } from '../lib/errores'
+import { seCorto, detalleApi, mensajeError } from '../lib/errores'
 import type { Candidata, Pendiente, ResultadoTodas } from '../api/mudanzaApi'
 import { listarMudanza, mudar, mudarTodas, retomarMudanza } from '../api/mudanzaApi'
 import { boardState } from './app'
@@ -66,7 +67,7 @@ export function iniciarMudanza() {
 export function abrirMudanza(paneId: string) {
   const c = mz.sesiones.find((s) => s.pane_id === paneId)
   if (!c || !c.puede) {
-    mz.bloqueoMsg = c?.motivo || mz.motivo || 'Ahora no se puede mudar esa sesión'
+    mz.bloqueoMsg = c?.motivo || mz.motivo || tr('compartido.mudanza.ahoraNo')
     return
   }
   mz.modo = 'una'
@@ -106,7 +107,7 @@ export async function confirmarMudanza(): Promise<void> {
       }
       await mudar(c.pane_id)
       haptic(10)
-      mz.listoTxt = `«${c.nombre}» en tu terminal`
+      mz.listoTxt = tr('compartido.mudanza.enTerminal', { nombre: c.nombre })
       mz.listo = true
       mz.ocupado = false
       setTimeout(() => {
@@ -130,11 +131,11 @@ export async function retomar(p: Pendiente): Promise<void> {
   mz.ocupado = true
   try {
     await retomarMudanza(p.id)
-    mz.listoTxt = `«${p.nombre}» en tu terminal`
+    mz.listoTxt = tr('compartido.mudanza.enTerminal', { nombre: p.nombre })
     mz.listo = true
     setTimeout(() => (mz.listo = false), 1100)
   } catch (e) {
-    mz.error = mensajeError(e, SE_CORTO)
+    mz.error = mensajeError(e, seCorto())
   } finally {
     mz.ocupado = false
     void refreshMudanza()

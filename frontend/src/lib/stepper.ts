@@ -2,6 +2,7 @@ import { groupReply, replyText, type Opciones } from './opciones'
 import { parseSegments } from './segments'
 import { coincide } from './teclas'
 import { CLAVES, guardarJson, leerJson } from './storage'
+import { t } from '../i18n'
 
 export type Respuesta = { kind: 'opcion'; i: number } | { kind: 'texto'; text: string }
 
@@ -145,9 +146,9 @@ export function restore(qs: Opciones[], sig: string, saved: Progreso | null | un
 /** Text of the thin bar left when the stepper is minimized: how many questions and where you are. */
 export function minLabel(qs: Opciones[], s: StepperState): string {
   const n = qs.length
-  if (n <= 1) return 'Pregunta pendiente · tocá para responder'
-  if (isSummary(n, s)) return `Preguntas · ${n} de ${n} · tocá para enviar`
-  return `Preguntas · ${Math.min(n, s.step + 1)} de ${n} · tocá para seguir`
+  if (n <= 1) return t('chat.dock.pendiente')
+  if (isSummary(n, s)) return t('chat.dock.resumen', { n })
+  return t('chat.dock.paso', { i: Math.min(n, s.step + 1), n })
 }
 
 // ---------- keyboard ----------
@@ -213,7 +214,7 @@ export function clearProgreso(chat: string) {
   writeAll(all)
 }
 
-export const pendingLabel = (n: number) => (n === 1 ? '1 pregunta pendiente' : `${n} preguntas pendientes`)
+export const pendingLabel = (n: number) => t('chat.dock.pendientes', { n }, n)
 
 /**
  * Whether the dock keeps the plain input instead of the stepper. Only a blocking dialog does: the session

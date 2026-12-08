@@ -5,7 +5,7 @@ import type { Mr } from '../api/mrsApi'
 
 vi.mock('../motion', () => ({ gsap: {}, haptic: () => {}, isSoft: () => true, useGsap: () => ({ run: (fn: () => void) => fn() }) }))
 vi.mock('./Icon.vue', () => ({ default: { template: '<i />' } }))
-vi.mock('./MrCard.vue', () => ({ default: { props: ['m'], template: '<div class="mock-card">{{ m.ref }}</div>' } }))
+vi.mock('./MrFila.vue', () => ({ default: { props: ['m'], template: '<div class="mock-card">{{ m.ref }}</div>' } }))
 
 const { default: MrPausados } = await import('./MrPausados.vue')
 
@@ -34,6 +34,8 @@ const m: Mr = {
   actualizado: '',
   creado: '',
   pausado: true,
+  firma: '',
+  necesita: [],
 }
 
 async function render(open: boolean) {

@@ -1,3 +1,4 @@
+import { t as tr } from '../i18n'
 import { reactive, shallowRef } from 'vue'
 import { ApiError, type RepetirPrep, type TerminalAuditoria, type TerminalConfig, type TerminalPreview } from '../api/types'
 import { terminalError, type AccionKind } from '../lib/terminales'
@@ -73,16 +74,16 @@ export async function openAccion(kind: AccionKind, paneId: string, comando = '',
     const preview = await previewTerminal(paneId)
     if (mine !== token) return
     act.preview = preview
-    if (preview.protegida) throw Object.assign(new Error('protegida'), { local: 'Ese workspace está protegido' })
+    if (preview.protegida) throw Object.assign(new Error('protegida'), { local: tr('compartido.acciones.protegido') })
     if (kind === 'repetir' || kind === 'comando') {
-      if (preview.estado !== 'prompt') throw Object.assign(new Error('corriendo'), { local: `Hay un programa corriendo${preview.proceso ? ` (${preview.proceso})` : ''}: frenalo primero` })
+      if (preview.estado !== 'prompt') throw Object.assign(new Error('corriendo'), { local: tr('compartido.acciones.corriendo', { proceso: preview.proceso ? ` (${preview.proceso})` : '' }) })
       if (kind === 'comando') {
         act.phase = 'ready'
         return
       }
       act.prep = await repetirPreparar({ id: newId(), pane_id: paneId, huella: preview.huella })
       if (mine !== token) return
-      if (!act.prep.linea) throw Object.assign(new Error('vacio'), { local: 'No hay un comando anterior para repetir' })
+      if (!act.prep.linea) throw Object.assign(new Error('vacio'), { local: tr('compartido.acciones.sinAnterior') })
     }
     act.phase = 'ready'
     // Una terminal en el prompt se cierra sin preguntar; con algo corriendo, o si se lleva su pestaña o el
@@ -115,7 +116,7 @@ export async function confirmAccion(): Promise<void> {
     } else await repetirConfirmar({ id: newId(), pane_id: act.paneId, huella2: prep!.huella2, ejecutar: true })
     if (mine !== token) return
     haptic(12)
-    act.listoTxt = ({ 'ctrl-c': 'Ctrl+C enviado', comando: 'Comando enviado', cerrar: 'Terminal cerrada', repetir: 'Comando ejecutado' } as const)[kind]
+    act.listoTxt = tr(`compartido.acciones.listo.${kind}`)
     act.listo = true
     setTimeout(() => {
       act.listo = false

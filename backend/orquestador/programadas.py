@@ -1,4 +1,4 @@
-"""Tareas programadas: pedidos que corren solos en un repo con Claude o Cursor.
+"""Tareas programadas: pedidos que corren solos en un repo con Claude (en pestaña) o con una Obrera de fondo.
 
 Un solo bucle asyncio duerme hasta la próxima corrida (siesta máxima de 15 min y chequeo contra el reloj de pared
 al despertar, por si la notebook se suspendió). Las corridas perdidas no se recuperan: se anotan como salteadas.
@@ -25,6 +25,7 @@ from .nueva_tarea import es_raiz_repo
 from .claude_cli import modelo_valido
 from .nueva_terminal import es_repo_colmena, validar_carpeta
 from .dominio import CONTROL_RE, TraspasoError
+from .motores import IAS, motor, nombre_obrera
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,13 @@ MAX_ATRAS = 60
 DIAS_CORTOS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 DIAS_PLURAL = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábados", "domingos"]
 MOTIVO_APAGADA = "la notebook estaba apagada o suspendida"
+
+
+def ia_de_agente(agente: str, por_defecto: str) -> str:
+    """La IA de una Obrera de fondo: `fondo` sigue a Ajustes y `claude_fondo` es Claude sin pestaña."""
+    if agente == "fondo":
+        return por_defecto
+    return "claude" if agente == "claude_fondo" else agente
 
 
 class Cuando(BaseModel):
@@ -70,7 +78,7 @@ class ProgramaBody(BaseModel):
     nombre: str = Field(..., min_length=1, max_length=60)
     repo: str = Field(..., max_length=1024)
     pedido: str = Field(..., min_length=1, max_length=MAX_PEDIDO)
-    agente: Literal["claude", "cursor"]
+    agente: Literal["claude", "cursor", "codex", "gemini", "claude_fondo", "fondo"]
     modelo: str = Field("", max_length=80)
     cuando: Cuando
 
@@ -136,7 +144,7 @@ def ocurrencias(cuando: Cuando, desde: datetime, hasta: datetime, maximo: int) -
 
 class Programadas:
     def __init__(self, directorio, *, lanzar_claude: Callable[..., Awaitable[dict]],
-                 cursor_runner: Callable[[], Optional[object]], plan_cwds: Callable[[], list],
+                 cursor_runner: Callable[[], Optional[object]], ias: Optional[object] = None, plan_cwds: Callable[[], list],
                  sesion_abierta: Callable[[str], bool], emit: Callable[[str, dict], None],
                  avisar: Optional[Callable[..., Awaitable[None]]] = None,
                  reloj: Callable[[], float] = time.time,
@@ -144,6 +152,7 @@ class Programadas:
         self.dir = Path(directorio)
         self.lanzar_claude = lanzar_claude
         self.cursor_runner = cursor_runner
+        self.ias = ias
         self.plan_cwds = plan_cwds
         self.sesion_abierta = sesion_abierta
         self.emit = emit
@@ -236,7 +245,8 @@ class Programadas:
         runner = self.cursor_runner()
         return {"habilitado": self.habilitado,
                 "programas": [self._con_proxima(p) for p in self._estado["programas"]],
-                "cursor_disponible": bool(runner is not None and runner.disponible())}
+                "cursor_disponible": bool(runner is not None and runner.disponible()),
+                "obreras_disponibles": runner.disponibles() if runner is not None else {}}
 
     def historial(self, programa_id: Optional[str] = None, limite: int = 100) -> list[dict]:
         limite = max(1, min(int(limite), 200))
@@ -254,12 +264,19 @@ class Programadas:
         return real
 
     @staticmethod
+    def _validar_agente(agente: str) -> None:
+        """Al crear o editar: una IA sin aislamiento no hace Obreras. Las tareas viejas guardadas se saltean al correr."""
+        if agente in IAS and not motor(agente).aislamiento:
+            raise TraspasoError(400, f"{motor(agente).nombre} no tiene aislamiento en la notebook: no la uso para Obreras")
+
+    @staticmethod
     def _limpio(texto: str) -> str:
         return " ".join(CONTROL_RE.sub(" ", texto).split())
 
     def crear(self, body: ProgramaBody) -> dict:
         if len(self._estado["programas"]) >= MAX_PROGRAMAS:
             raise TraspasoError(409, f"Hay demasiadas tareas programadas (máximo {MAX_PROGRAMAS})")
+        self._validar_agente(body.agente)
         repo = self._validar_repo(body.repo)
         ahora = self.reloj()
         p = {**body.model_dump(), "repo": repo, "nombre": self._limpio(body.nombre) or "Tarea",
@@ -271,6 +288,7 @@ class Programadas:
 
     def editar(self, pid: str, body: ProgramaBody) -> dict:
         p = self._programa(pid)
+        self._validar_agente(body.agente)
         repo = self._validar_repo(body.repo)
         p.update({**body.model_dump(), "repo": repo, "nombre": self._limpio(body.nombre) or "Tarea",
                   "actualizada": self.reloj()})
@@ -355,7 +373,7 @@ class Programadas:
                 if p["agente"] == "claude":
                     await self._correr_claude(p, corrida)
                 else:
-                    await self._correr_cursor(p, corrida)
+                    await self._correr_obrera(p, corrida)
             except TraspasoError as exc:
                 corrida.update(estado="fallo", motivo=exc.detail)
             except ValidationError:
@@ -383,15 +401,18 @@ class Programadas:
         if creado.get("pegado") is False:
             corrida["motivo"] = "No pude pegar el mensaje: pegalo a mano"
 
-    async def _correr_cursor(self, p: dict, corrida: dict) -> None:
+    async def _correr_obrera(self, p: dict, corrida: dict) -> None:
+        ia_ajustes, modelo_ajustes = self.ias.de("obrera") if self.ias is not None else ("cursor", "")
+        ia = ia_de_agente(p["agente"], ia_ajustes)
         runner = self.cursor_runner()
-        if runner is None or not runner.disponible():
-            corrida.update(estado="fallo", motivo="Cursor no está disponible")
+        if runner is None or not runner.disponible(ia):
+            corrida.update(estado="fallo", motivo=f"La {nombre_obrera(ia)} no está disponible")
             return
         self._enganchar(runner)
         origen = {"tipo": "programada", "programa_id": p["id"], "corrida_id": corrida["id"]}
+        modelo = p.get("modelo") or (modelo_ajustes if ia == ia_ajustes else "")
         t = await runner.lanzar(carpeta=p["repo"], pedido=p["pedido"], nombre=p["nombre"], origen=origen,
-                                base="defecto", modelo=p.get("modelo", ""))
+                                base="defecto", modelo=modelo, ia=ia)
         corrida.update(estado="en_curso", trabajador_id=t.get("id"), ruta=t.get("ruta"), rama=t.get("rama"))
         actual = runner.get(t["id"]) if t.get("id") else None
         if actual and actual.get("estado") not in (None, "corriendo"):
@@ -404,12 +425,13 @@ class Programadas:
 
     @staticmethod
     def _cerrar_por_trabajador(corrida: dict, t: dict) -> None:
-        textos = {"vencido": "Cursor tardó demasiado", "cancelado": "Cancelaron el trabajador",
+        nombre = nombre_obrera(t.get("ia") if t.get("ia") in IAS else "cursor")
+        textos = {"vencido": f"La {nombre} tardó demasiado", "cancelado": "Cancelaron la Obrera",
                   "interrumpido": "Se interrumpió"}
         if t.get("estado") == "ok":
             corrida.update(estado="ok", motivo="")
         else:
-            corrida.update(estado="error", motivo=textos.get(t.get("estado"), "Cursor terminó con error"))
+            corrida.update(estado="error", motivo=textos.get(t.get("estado"), f"La {nombre} terminó con error"))
 
     def _al_terminar(self, t: dict) -> None:
         for c in self._hist:
@@ -445,7 +467,7 @@ class Programadas:
             tid = c.get("trabajador_id")
             t = runner.get(tid) if runner is not None and tid else None
             if t is None:
-                self._actualizar(c, estado="error", motivo="Se perdió el rastro del trabajador")
+                self._actualizar(c, estado="error", motivo="Se perdió el rastro de la Obrera")
             elif t.get("estado") != "corriendo":
                 self._cerrar_por_trabajador(c, t)
                 self._actualizar(c)

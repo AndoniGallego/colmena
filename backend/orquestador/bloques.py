@@ -23,12 +23,18 @@ LIMITES = {
     "comando": {"por_mensaje": 20, "largo": 500},
     "formulario": {"campos": 8, "opciones": 6, "titulo": 100, "pregunta": 300},
     "plan": {"pasos": 12, "texto": 100, "titulo": 100},
+    "kanban": {"columnas": 6, "tarjetas": 20, "titulo": 100, "nombre": 40, "texto": 120, "detalle": 200},
+    "timeline": {"hitos": 20, "titulo": 100, "texto": 120, "fecha": 40, "detalle": 200,
+                 "estados": ["hecho", "en_curso", "pendiente"]},
+    "grafico": {"etiquetas": 12, "series": 4, "porciones": 6, "titulo": 100, "etiqueta": 30, "nombre": 40, "unidad": 12, "valor": 10**15,
+                "tipos": ["barras", "lineas", "torta"]},
     "guia": {"texto_paso": 120},
     "copiloto": {"texto": 1200, "archivos": 8, "archivo": 200},
 }
 
 # Los tipos de tarjeta que reconoce el front: un bloque de otro tipo no es una tarjeta.
-TIPOS_TARJETA = ("opciones", "diagrama", "pregunta", "aviso", "estado", "pruebas", "comando", "formulario", "plan")
+TIPOS_TARJETA = ("opciones", "diagrama", "pregunta", "aviso", "estado", "pruebas", "comando", "formulario", "plan",
+                 "kanban", "timeline", "grafico")
 
 _FENCE_ABRE = re.compile(r"(^|\n)[ \t]*(`{3,}|~{3,})[ \t]*([^\n]*)\n")
 

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 const RUTAS = /\/api\/(centinela|planes?|cadenas|bandeja|engram\/(guardar|gate)|dios|chat)\b|permisos\/(interruptor|observacion|objecion)/
 // «bandeja» ya no va acá: hoy es la bandeja de Windows (ícono, contador); la ruta vieja /api/bandeja la sigue vigilando RUTAS.
 const PALABRAS = /centinela|\bdios\b|planes|cadenas|engram\/guardar/i
-const TOLERADOS = new Set(['api/types.ts', 'api/http.ts', 'lib/permisosHistorial.ts'])
+// Los catálogos de secciones traen el rótulo de las decisiones viejas de Centinela que muestra lib/permisosHistorial.ts.
+const TOLERADOS = new Set(['api/types.ts', 'api/http.ts', 'lib/permisosHistorial.ts', 'i18n/es/secciones.ts', 'i18n/en/secciones.ts'])
 
 function fuentes(): [string, string][] {
   const mods = import.meta.glob(['./**/*.{ts,vue}', '!./**/*.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>

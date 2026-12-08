@@ -100,6 +100,14 @@ describe('subscribeBoard centinela_aprueba', () => {
     })
   })
 
+  it('el evento desplegadas llama onDesplegadas solo con strings', () => {
+    const onDesplegadas = vi.fn()
+    const off = createHttpApi(() => {}).subscribeBoard({ onBoard: vi.fn(), onState: vi.fn(), onDesplegadas })
+    MockEventSource.last!.emit('desplegadas', JSON.stringify({ desplegadas: ['a', 1] }))
+    expect(onDesplegadas).toHaveBeenCalledWith(['a'])
+    off()
+  })
+
   it('abrir_terminal invoca callback con pane_id y titulo', () => {
     const onAbrirTerminal = vi.fn()
     const api = createHttpApi(() => {})

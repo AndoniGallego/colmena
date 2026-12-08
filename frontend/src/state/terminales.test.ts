@@ -88,6 +88,17 @@ describe('sondeo del visor', () => {
     expect(fn).toHaveBeenCalledTimes(5)
   })
 
+  it('403 de sesión de Claude: estado propio en castellano, no el detalle crudo', async () => {
+    const fn = vi.fn().mockRejectedValue(new ApiError(403, "it's an agent session", null, [], false, undefined, undefined, 'es una sesión de agente'))
+    init({ getTerminalSalida: fn } as unknown as Api)
+    watchTerminal('w1:p5')
+    await tick(0)
+    expect(view.esSesion).toBe(true)
+    expect(view.gone).toBe('Es una sesión de Claude: abrila desde su fila en el tablero')
+    await tick(POLL_MS * 10)
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
   it('404 detiene el sondeo y marca la terminal como ausente', async () => {
     const fn = vi.fn().mockRejectedValue(new ApiError(404, 'la terminal ya no está'))
     init({ getTerminalSalida: fn } as unknown as Api)

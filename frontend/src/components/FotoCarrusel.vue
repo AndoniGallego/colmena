@@ -6,6 +6,7 @@ import { stepIndex } from '../lib/chatFotos'
 import { actVerEnBiblioteca } from '../lib/fotoCarruselLibrary'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
 import { cachedLibItem, fresh, openInLibrary } from '../state/biblioteca'
+import { t } from '../i18n'
 import BibImage from './BibImage.vue'
 import Icon from './Icon.vue'
 
@@ -28,12 +29,12 @@ async function loadAt(i: number) {
   const item = await cachedLibItem(id)
   if (!item) {
     src.value = ''
-    title.value = 'Captura'
+    title.value = t('chat.fotos.captura')
     return
   }
   const ready = await fresh(item)
   src.value = ready.src
-  title.value = ready.title || 'Captura'
+  title.value = ready.title || t('chat.fotos.captura')
 }
 
 watch(index, (i) => loadAt(i), { immediate: true })
@@ -214,20 +215,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKey))
       <div class="fc-root" role="dialog" aria-modal="true" :aria-label="title" @click.self="emit('close')" @keydown="onRootKeydown">
         <div ref="sheet" class="fc-sheet" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerEnd" @pointercancel="onPointerEnd">
           <header class="fc-bar">
-            <button type="button" class="fc-icon" aria-label="Cerrar" @click="emit('close')"><Icon name="close" :size="20" /></button>
+            <button type="button" class="fc-icon" :aria-label="t('comun.cerrar')" @click="emit('close')"><Icon name="close" :size="20" /></button>
             <span class="fc-count mono">{{ counter }}</span>
-            <button type="button" class="fc-lib" @click="openLibrary">Ver en Biblioteca</button>
+            <button type="button" class="fc-lib" @click="openLibrary">{{ t('chat.fotos.verBiblioteca') }}</button>
           </header>
           <div class="fc-stage">
             <div class="fc-slot fc-start">
-              <button v-if="total > 1" type="button" class="fc-nav prev" aria-label="Anterior" @click="go(-1)"><Icon name="back" :size="22" /></button>
+              <button v-if="total > 1" type="button" class="fc-nav prev" :aria-label="t('chat.fotos.anterior')" @click="go(-1)"><Icon name="back" :size="22" /></button>
             </div>
             <div ref="pic" class="fc-pic">
               <BibImage v-if="src" :src="src" :alt="title" />
-              <p v-else class="fc-miss">No pude cargar la captura</p>
+              <p v-else class="fc-miss">{{ t('chat.fotos.noPudeCargar') }}</p>
             </div>
             <div class="fc-slot fc-end">
-              <button v-if="total > 1" type="button" class="fc-nav next" aria-label="Siguiente" @click="go(1)"><Icon name="next" :size="22" /></button>
+              <button v-if="total > 1" type="button" class="fc-nav next" :aria-label="t('chat.fotos.siguiente')" @click="go(1)"><Icon name="next" :size="22" /></button>
             </div>
           </div>
         </div>
@@ -240,7 +241,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKey))
 .fc-root {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-modal);
   background: color-mix(in srgb, var(--bg) 12%, #000 88%);
   display: flex;
   align-items: stretch;

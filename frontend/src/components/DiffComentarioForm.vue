@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { t } from '../i18n'
 import { MAX_TEXTO } from '../lib/diffComentarios'
 import { coincideCtrlOCmd } from '../lib/teclas'
 import { capturandoAtajo, comboDe } from '../state/atajosEstado'
@@ -37,22 +38,22 @@ onMounted(() => {
       rows="3"
       :maxlength="MAX_TEXTO"
       :value="modelValue"
-      placeholder="Qué querés que cambie"
-      aria-label="Comentario"
+      :placeholder="t('cambios.form.placeholder')"
+      :aria-label="t('cambios.form.comentario')"
       @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
       @keydown="onKey"
     />
     <div class="acciones">
-      <button type="button" class="btn btn-ghost" data-test="comentario-cancelar" @click="emit('cancelar')">Cancelar</button>
-      <button type="submit" class="btn btn-primary" data-test="comentario-agregar" :disabled="!valido()">{{ editando ? 'Guardar' : 'Agregar' }}</button>
+      <button type="button" class="btn btn-ghost" data-test="comentario-cancelar" @click="emit('cancelar')">{{ t('comun.cancelar') }}</button>
+      <button type="submit" class="btn btn-primary" data-test="comentario-agregar" :disabled="!valido()">{{ editando ? t('comun.guardar') : t('cambios.form.agregar') }}</button>
     </div>
   </form>
 </template>
 
 <style scoped>
 .dcf { display: grid; gap: 8px; min-width: 0; padding: 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line-2); text-align: left; white-space: normal; font-family: var(--font-body, inherit); }
-.rango { margin: 0; font-size: 12px; font-weight: 600; color: var(--accent); }
-.frag { margin: 0; max-height: calc(4 * 1.45em + 12px); overflow: auto; padding: 6px 8px; border-radius: var(--r-sm, 8px); background: var(--bg-2); font-size: 12px; line-height: 1.45; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rango { margin: 0; font-size: var(--t-sm); font-weight: 600; color: var(--accent); }
+.frag { margin: 0; max-height: calc(4 * 1.45em + 12px); overflow: auto; padding: 6px 8px; border-radius: var(--r-sm, 8px); background: var(--bg-2); font-size: var(--t-sm); line-height: 1.45; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .texto { box-sizing: border-box; width: 100%; min-height: 76px; padding: 10px 12px; border-radius: var(--r-md); font: inherit; font-size: 16px; line-height: 1.4; color: var(--text); background: var(--bg-2); border: 1px solid var(--line-2); outline: none; resize: vertical; }
 .texto:focus { border-color: var(--accent); box-shadow: var(--sombra-foco); }
 .acciones { display: flex; flex-direction: row-reverse; gap: 8px; }
