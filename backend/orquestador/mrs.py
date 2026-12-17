@@ -510,7 +510,7 @@ class MrsService:
         base = {"sembrado": False, "fallados": [], "aprobadores": {}, "avisado_nota": {}, "visto": {}, "revisiones": [],
                 "pausas": {}, "creados": {}, "creados_v": CREADOS_V, "vigilar": True,
                 "mandados": {}, "conflictos": [], "conflictos_sembrado": False, "hilos_mandados": {},
-                "auto_envios": {}, "descartes": {}}
+                "auto_envios": {}, "descartes": {}, "vistos": {}}
         raw = leer_json(self.path, dict, tragar_oserror=True)
         if raw is None:
             return base
@@ -531,6 +531,10 @@ class MrsService:
         src = raw.get("descartes")
         out["descartes"] = {k: [c for c in v if isinstance(c, str) and 0 < len(c) <= 120][-MAX_DESCARTES:]
                             for k, v in src.items() if parse_ref(k) and isinstance(v, list)} \
+            if isinstance(src, dict) else {}
+        src = raw.get("vistos")
+        out["vistos"] = {k: [c for c in v if isinstance(c, str) and 0 < len(c) <= 120][-MAX_DESCARTES:]
+                         for k, v in src.items() if parse_ref(k) and isinstance(v, list)} \
             if isinstance(src, dict) else {}
         for key in ("avisado_nota", "visto"):
             src = raw.get(key)
@@ -813,7 +817,7 @@ class MrsService:
         est["revisiones"] = sorted(r for r in revisiones if r in listados)[-200:]
         est["conflictos"] = sorted(r for r in conflictos if r in listados)[-200:]
         est["conflictos_sembrado"] = True
-        for bucket in ("aprobadores", "avisado_nota", "visto", "pausas", "creados", "hilos_mandados", "descartes"):
+        for bucket in ("aprobadores", "avisado_nota", "visto", "pausas", "creados", "hilos_mandados", "descartes", "vistos"):
             est[bucket] = {k: v for k, v in est[bucket].items() if k in listados}
         est["sembrado"] = True
         self._save()
@@ -875,7 +879,11 @@ class MrsService:
 
     async def listado(self) -> dict:
         sesiones = await self._sesiones_cacheadas()
-        items = [{**i, "necesita": self._pendientes(i)} for i in self.items]
+        items = []
+        for i in self.items:
+            pend = self._pendientes(i)
+            vistas = set(self.estado["vistos"].get(i["ref"], []))
+            items.append({**i, "necesita": pend, "sin_ver": sum(1 for n in pend if n["clave"] not in vistas)})
         return {"items": items, "error": self.error, "actualizado": self.actualizado_wall,
                 "refrescando": self.refrescando, "disponible": self.disponible(), "habilitado": self.habilitado,
                 "sesiones": sesiones, "version": self.version,
@@ -899,6 +907,26 @@ class MrsService:
             item["comentarios_nuevos"] = 0
         self._save()
         self._notificar()
+
+    def marcar_vistos(self, vistos: dict) -> int:
+        """Ando vio estas necesidades (ref -> claves): dejan de avisar, pero siguen en la lista. Solo las mandadas."""
+        self._exigir_habilitado()
+        cambio = 0
+        for item in self.items:
+            mandadas = vistos.get(item["ref"]) if isinstance(vistos, dict) else None
+            if not isinstance(mandadas, list):
+                continue
+            vivas = {n["clave"] for n in self._pendientes(item)}
+            previas = self.estado["vistos"].get(item["ref"], [])
+            nuevas = [c for c in dict.fromkeys(mandadas) if isinstance(c, str) and c in vivas and c not in previas]
+            lista = [c for c in previas if c in vivas] + nuevas
+            if lista != previas:
+                self.estado["vistos"][item["ref"]] = lista
+                cambio += len(nuevas)
+        if cambio:
+            self._save()
+            self._notificar()
+        return cambio
 
     async def _exigir(self, pid: int, iid: int) -> dict:
         self._exigir_habilitado()

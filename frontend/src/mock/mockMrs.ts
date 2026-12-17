@@ -44,6 +44,7 @@ function mk(o: Partial<Mr> & { pid: number; iid: number; repo: string }): Mr {
     creado: hace(60 * 24 * 3),
     pausado: false,
     firma: '',
+    sin_ver: 0,
     necesita: [],
     ...rest,
   }
@@ -82,11 +83,12 @@ export function createMockMrs(): MrsApi {
   let failsPin = 0
   let vigilar = true
   const descartes = new Set<string>()
+  const vistosDemo = new Set<string>()
   const topes = new Set<string>(['150:218'])
   /** Repos con copia local: en el resto, «Abrir sesión» responde como el servidor sin clon. */
   const conCopia = new Set(['tienda-demo', 'api-pagos-demo', 'app-recetas'])
   const conFirma = (m: Mr): Mr => ({ ...m, firma: m.firma || `${m.sha}|${m.comentarios_nuevos}|` })
-  const listado = (): MrsListado => ({ items: items.map((m) => structuredClone(conFirma(m))).map((m) => ({ ...m, necesita: necesita(m, descartes, topes) })), error: '', actualizado: Math.floor(Date.now() / 1000), refrescando: false, disponible: true, habilitado: true, sesiones: { ...sesiones }, vigilar, vigilados: [] })
+  const listado = (): MrsListado => ({ items: items.map((m) => structuredClone(conFirma(m))).map((m) => { const n = necesita(m, descartes, topes); return { ...m, necesita: n, sin_ver: n.filter((x) => !vistosDemo.has(`${m.ref}|${x.clave}`)).length } }), error: '', actualizado: Math.floor(Date.now() / 1000), refrescando: false, disponible: true, habilitado: true, sesiones: { ...sesiones }, vigilar, vigilados: [] })
   const find = (ref: string) => {
     const m = items.find((x) => x.ref === ref)
     if (!m) throw new ApiError(404, tx('Ese MR no está en tu lista', 'That MR is not in your list'))
@@ -150,6 +152,10 @@ export function createMockMrs(): MrsApi {
       const m = find(ref)
       if (!necesita(conFirma(m), descartes, topes).some((n) => n.clave === clave)) throw new ApiError(400, tx('Eso ya no está pendiente', 'That is no longer pending'))
       descartes.add(`${ref}|${clave}`)
+    },
+    async vistos(vistos) {
+      await sleep(120)
+      for (const [ref, claves] of Object.entries(vistos)) for (const c of claves) vistosDemo.add(`${ref}|${c}`)
     },
     async abrirSesion(ref) {
       await sleep(500)

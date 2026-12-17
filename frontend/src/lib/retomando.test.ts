@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { pillConRetomando } from './retomando'
 
 describe('pillConRetomando', () => {
-  it('bloqueada y recién aprobada: estado intermedio Retomando…, no Bloqueado', () => {
-    expect(pillConRetomando({ status: 'necesita' }, true)).toEqual({ status: 'trabajando', label: 'Retomando…' })
+  it('bloqueada y recién aprobada: ya dice Trabajando, sin píldora intermedia', () => {
+    expect(pillConRetomando({ status: 'necesita' }, true)).toEqual({ status: 'trabajando' })
   })
   it('sin aprobar queda como está', () => {
     expect(pillConRetomando({ status: 'necesita' }, false)).toEqual({ status: 'necesita' })

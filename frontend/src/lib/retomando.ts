@@ -1,4 +1,3 @@
-import { t } from '../i18n'
 import type { EstadoVisual } from './estadoVisual'
 
 /** Cuánto dura como mucho el estado intermedio si el tablero no llega a mostrar que siguió. */
@@ -15,5 +14,5 @@ export interface PillEstado {
 
 export function pillConRetomando(p: PillEstado, retomando: boolean): PillEstado {
   if (!retomando || p.status !== 'necesita') return p
-  return { status: 'trabajando', label: t('compartido.estadoVisual.retomando') }
+  return { status: 'trabajando' }
 }

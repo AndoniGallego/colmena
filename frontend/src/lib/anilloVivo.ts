@@ -72,7 +72,7 @@ export interface OpcionesVivo {
   alEvento?: (tipo: TipoEvento, t: number) => void
 }
 
-/** Terminó: se asienta y después se apaga hacia el mono. */
+/** Terminó: se asienta y se aquieta, verde. */
 const TERMINO_ESPERA_S = 2
 const TERMINO_APAGA_S = 7
 const PASO_MAX = 1 / 20
@@ -157,7 +157,8 @@ function objetivos(a: AnilloVivo) {
   if (urg) T = { ...o, w: 0.06, glow: 1, vel: 0.9 }
   if (e === 'termino') {
     const f = 1 - faseTermino(a)
-    T = { c: f, w: o.w * f, abre: o.abre * f, glow: o.glow * f, lean: 0, vel: o.vel * f + 0.05 }
+    // Se asienta y queda verde: el color es el aviso de «Terminó» (sin pastilla).
+    T = { c: o.c, w: o.w * f, abre: o.abre * f, glow: o.glow * f, lean: 0, vel: o.vel * f + 0.05 }
   }
   a.c.target = T.c
   a.w.target = T.w

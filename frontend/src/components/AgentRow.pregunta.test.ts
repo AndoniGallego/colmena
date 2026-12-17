@@ -75,12 +75,12 @@ describe('AgentRow: Te necesita', () => {
     expect(openSessionChat).toHaveBeenCalledWith('s7')
   })
 
-  it('recién aprobado: la píldora pasa a "Retomando…" y ya no ofrece revisar el permiso', () => {
+  it('recién aprobado: la píldora pasa a Trabajando y ya no ofrece revisar el permiso', () => {
     marcarRetomado('s8')
     const w = montar({ session_id: 's8', status: 'blocked', asks_user: true })
     const pill = w.get('.pill-mock')
     expect(pill.attributes('data-status')).toBe('trabajando')
-    expect(pill.attributes('data-label')).toBe('Retomando…')
+    expect(pill.attributes('data-label')).toBeUndefined()
     expect(w.find('button.respond').exists()).toBe(false)
     soltarRetomado('s8')
   })
@@ -102,8 +102,8 @@ describe('AgentRow: cuatro estados, sin «Marcar leído» ni «Pendiente»', () 
     expect(w.text()).not.toMatch(/Marcar leído|Pendiente|Nueva respuesta/)
   })
 
-  it('terminó con un estado limpio: píldora Terminó; quieta: sin píldora', () => {
-    expect(montar({ status: 'idle', termino: true, estado: { hizo: 'Listo' } }).get('.pill-mock').attributes('data-status')).toBe('termino')
+  it('terminó con un estado limpio: sin píldora (lo dice el hexágono verde); quieta: sin píldora', () => {
+    expect(montar({ status: 'idle', termino: true, estado: { hizo: 'Listo' } }).find('.pill-mock').exists()).toBe(false)
     expect(montar({ status: 'idle' }).find('.pill-mock').exists()).toBe(false)
     expect(montar({ status: 'done' }).find('.pill-mock').exists()).toBe(false)
   })
@@ -114,9 +114,9 @@ describe('AgentRow: cuatro estados, sin «Marcar leído» ni «Pendiente»', () 
     expect(w.text()).not.toMatch(/segundo plano|subagentes/i)
   })
 
-  it('la reina lleva la palabra «Reina» y ningún ícono propio', () => {
+  it('la reina no lleva rótulo ni ícono propio', () => {
     const w = mount(AgentRow, { props: { agent: agente, wsLabel: 'W', now: Date.now(), reina: true } })
-    expect(w.get('.rol-reina').text()).toBe('Reina')
+    expect(w.text()).not.toContain('Reina')
     expect(w.classes()).toContain('reina')
   })
 })

@@ -32,7 +32,8 @@ vi.mock('../lib/notificaciones', async (importOriginal) => {
 })
 
 const { av, initAvisos } = await import('./avisos')
-const { auth, init } = await import('./app')
+const { auth, avisoEvent, init } = await import('./app')
+const { mrsVisible } = await import('./mrs')
 const { openSessionId, sesionAtendida } = await import('./session')
 const { desktop } = await import('../lib/viewport')
 import * as aLaVista from '../lib/aLaVista'
@@ -102,6 +103,23 @@ describe('avisos y sesión atendida', () => {
     await nextTick()
     await Promise.resolve()
     expect(marcarDe).toHaveBeenCalledWith({ session_id: sid }, undefined)
+  })
+
+  it('un aviso de MR que llega con la vista de MRs abierta queda leído', async () => {
+    const marcarDe = vi.fn(async () => 0)
+    const get = vi.fn(async () => page([aviso(5, { kind: 'mr', mr: '7:1' })], { noLeidos: 1 }))
+    init({ getAvisos: get, marcarAvisosDe: marcarDe, marcarAvisosLeidos: vi.fn(async () => 0) } as unknown as Api)
+    initAvisos()
+    auth.value = 'ready'
+    mrsVisible.value = true
+    await nextTick()
+    await Promise.resolve()
+    marcarDe.mockClear()
+    avisoEvent.value = { id: 5, n: 99 }
+    await nextTick()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(marcarDe).toHaveBeenCalledWith({ kind: 'mr' }, undefined)
+    mrsVisible.value = false
   })
 
   it('focus no marca todos los avisos (no refrescarAlEntrar)', async () => {

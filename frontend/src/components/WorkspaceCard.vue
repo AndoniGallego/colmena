@@ -1,6 +1,4 @@
 <script lang="ts">
-import AvatarAnillo from './AvatarAnillo.vue'
-import { estadoAnilloDe } from '../lib/anilloVivo'
 import { superaUmbral } from '../lib/geometria'
 import { observarFueraDeVista } from '../lib/fueraDeVista'
 
@@ -117,9 +115,11 @@ const emit = defineEmits<{
 const transitions = computed(() => boardState.value.transitions)
 const estado = computed(() => estadoDeGrupo(estadosDelEspacio(props.ws)))
 /** Si todas las que esperaban se aprobaron o contestaron desde acá, la cabecera dice «Retomando…» y no «Te necesita». */
+/** «Terminó» no lleva pastilla: el hexágono de la sesión queda verde y la cabecera lo cuenta en texto chico. */
+const terminadas = computed(() => (estado.value === 'termino' ? estadosDelEspacio(props.ws).filter((e) => e === 'termino').length : 0))
 const pillWs = computed(() => {
   const e = estado.value
-  if (!e) return null
+  if (!e || e === 'termino') return null
   const esperan = [...props.ws.tabs.flatMap((t) => t.agents), ...(props.ws.ayudantes ?? [])].filter(
     (a) => a.status === 'blocked' || a.asks_user,
   )
@@ -127,8 +127,6 @@ const pillWs = computed(() => {
 })
 const soloAgent = computed(() => props.ws.tabs.reduce((n, t) => n + t.agents.length, 0) === 1)
 /** Con una sola sesión, su avatar-anillo va en la cabecera de la tarjeta (la fila no lo repite). */
-const unica = computed(() => (soloAgent.value ? props.ws.tabs.flatMap((t) => t.agents)[0] ?? null : null))
-const anilloUnica = computed(() => (unica.value ? estadoAnilloDe(unica.value) : null))
 const { run } = useGsap()
 const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : tr('tablero.card.tabN', { n: label || i + 1 }))
 const tituloAgente = (ag: Tab['agents'][number], tab: Tab, i: number) =>
@@ -660,18 +658,6 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
         >
           <Icon name="chevron" :size="16" class="fold-ico" />
         </button>
-        <!-- Lugar fijo para la marca (el hexágono de la sesión única y el de respuesta nueva): todos los títulos
-             arrancan en el mismo x, haya marca o no. -->
-        <span class="ws-marca">
-          <AvatarAnillo
-            v-if="unica && anilloUnica"
-            class="ws-anillo"
-            :id="unica.pane_id"
-            :estado="anilloUnica.estado"
-            :urgente="anilloUnica.urgente"
-            :size="12"
-          />
-        </span>
         <input
           v-if="editando?.tipo === 'grupo'"
           :ref="setInput"
@@ -688,6 +674,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
           {{ wsView.label || tr('tablero.card.workspaceN', { n: wsView.number }) }}
         </button>
         <StatusPill v-if="pillWs" class="ws-pill" :status="pillWs.status" :label="pillWs.label" />
+        <span v-else-if="terminadas" class="ws-termino" role="status"><span class="ws-termino-punto" aria-hidden="true" />{{ tr('tablero.card.terminaron', { n: terminadas }, terminadas) }}</span>
         <Transition name="tab-count-fade">
           <span v-if="plegada" key="count" class="tab-count">
             <span class="tab-count-full">{{ pestCountLabel }}</span>
@@ -1275,14 +1262,6 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
 .body {
   min-width: 0;
 }
-.ws-marca {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 12px;
-  margin-right: -2px;
-}
 .ws-head {
   position: relative;
   display: flex;
@@ -1440,6 +1419,23 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
   font-size: var(--t-md);
   color: var(--text-4);
   font-style: italic;
+}
+
+.ws-termino {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-xs);
+  font-weight: 560;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.ws-termino-punto {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-circulo);
+  background: var(--st-done);
 }
 
 @media (max-width: 640px) {

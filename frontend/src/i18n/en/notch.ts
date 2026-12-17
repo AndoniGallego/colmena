@@ -67,7 +67,6 @@ export default {
         pestana: 'Tab request',
         mr: 'MR',
       },
-      ahora: 'Now',
       abrirSesion: 'Open session',
       cerrar: 'Close alert',
     },

@@ -15,7 +15,7 @@ vi.mock('../lib/historyEntry', () => ({ historyEntry: () => ({ push: vi.fn(), ba
 
 import type { Mr } from '../api/mrsApi'
 const { httpMrsApi, normalizeMr } = await import('../api/mrsApi')
-const { abrirSesion, cargarMrs, confirmarPin, descartar, enCamino, enPausa, irAMr, mrs, mrsPin, mrsRequest, mrsVisible, necesitan, pausar, pedirActualizacion, pedirPin, pendientesMrs, ponerVigilar, sesionDeMr, setMrsApi, visibles } = await import('./mrs')
+const { abrirSesion, cargarMrs, confirmarPin, descartar, enCamino, enPausa, irAMr, mrs, mrsPin, mrsRequest, mrsVisible, necesitan, pausar, pedirActualizacion, pedirPin, pendientesMrs, ponerVigilar, reintentarVistos, sesionDeMr, setMrsApi, visibles } = await import('./mrs')
 
 function mk(partial: Partial<Mr> & { ref: string; rol?: 'autor' | 'revisor'; pausado?: boolean }): Mr {
   const { ref, rol, pausado, ...rest } = partial
@@ -125,6 +125,66 @@ describe('volver a la vista', () => {
     mrsVisible.value = true
     await nextTick()
     expect(listar).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('novedades vistas', () => {
+  const sinVer = (ref: string, n: number) => mk({ ref, rol: 'autor', necesita: [nec('pipeline', `pipeline:${ref}`)], sin_ver: n } as any)
+
+  beforeEach(() => {
+    mrsVisible.value = false
+    mrs.habilitado = true
+  })
+
+  it('el punto cuenta solo los MRs con algo sin ver', () => {
+    mrs.items = [sinVer('7:1', 1), sinVer('7:2', 0)]
+    expect(pendientesMrs.value).toBe(1)
+  })
+
+  it('al entrar a la vista queda visto en el servidor y el punto se apaga; al salir no vuelve', async () => {
+    const vistos = vi.fn().mockResolvedValue(undefined)
+    setMrsApi({ vistos } as any)
+    mrs.items = [sinVer('7:1', 1)]
+    mrsVisible.value = true
+    await nextTick()
+    expect(vistos).toHaveBeenCalledWith({ '7:1': ['pipeline:7:1'] })
+    expect(mrs.items[0].sin_ver).toBe(0)
+    mrsVisible.value = false
+    await nextTick()
+    expect(pendientesMrs.value).toBe(0)
+    expect(mrs.items[0].necesita).toHaveLength(1)
+  })
+
+  it('una novedad que llega con la vista abierta también queda vista', async () => {
+    const vistos = vi.fn().mockResolvedValue(undefined)
+    const listar = vi.fn().mockResolvedValue({ items: [{ ...sinVer('7:1', 1) }], error: '', actualizado: 1, refrescando: false, disponible: true, habilitado: true, sesiones: {}, vigilar: true, vigilados: [] })
+    setMrsApi({ vistos, listar } as any)
+    mrs.items = []
+    mrsVisible.value = true
+    await nextTick()
+    vistos.mockClear()
+    await cargarMrs(true)
+    expect(vistos).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('novedades con la app oculta', () => {
+  it('oculta no marca; al volver a la vista sí', async () => {
+    const vistos = vi.fn().mockResolvedValue(undefined)
+    setMrsApi({ vistos } as any)
+    mrs.habilitado = true
+    mrs.items = [mk({ ref: '7:1', rol: 'autor', necesita: [nec('pipeline', 'pipeline:7:1')], sin_ver: 1 } as any)]
+    vi.stubGlobal('document', { visibilityState: 'hidden', hasFocus: () => false })
+    mrsVisible.value = true
+    await nextTick()
+    expect(vistos).not.toHaveBeenCalled()
+    expect(mrs.items[0].sin_ver).toBe(1)
+    vi.stubGlobal('document', { visibilityState: 'visible', hasFocus: () => true })
+    await reintentarVistos()
+    expect(vistos).toHaveBeenCalledWith({ '7:1': ['pipeline:7:1'] })
+    expect(mrs.items[0].sin_ver).toBe(0)
+    vi.unstubAllGlobals()
+    mrsVisible.value = false
   })
 })
 

@@ -220,23 +220,6 @@ function onAbrir(sid: string) {
       >
         <div class="l1">
           <strong class="nombre">{{ nombre }}</strong>
-          <svg
-            class="flecha"
-            width="11"
-            height="11"
-            viewBox="0 0 11 11"
-            aria-hidden="true"
-          >
-            <path
-              d="M4.5 1.5h5v5M9.5 1.5L2 9"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span class="when">{{ t('notch.aviso.ahora') }}</span>
         </div>
         <p>{{ aviso.cuerpo }}</p>
       </div>
@@ -363,28 +346,11 @@ function onAbrir(sid: string) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.flecha {
-  flex: none;
-  align-self: center;
-  color: var(--text-3);
-  opacity: 0;
-  transform: translateX(-2px);
-  transition:
-    opacity 0.15s,
-    transform 0.15s var(--ease-out);
-}
-.main:hover .flecha,
-.main:focus-visible .flecha {
-  opacity: 1;
-  transform: none;
-}
-.when {
-  margin-left: auto;
-  flex: none;
-  font-size: 0.71875rem;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+/* Toda la tarjeta abre la sesión: al pasar el puntero se subraya el nombre, como en la tarjeta de sesión. */
+.main:hover .nombre,
+.main:focus-visible .nombre {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .main p {
   margin: 3px 0 0;
@@ -395,7 +361,7 @@ function onAbrir(sid: string) {
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   overflow: hidden;
 }
 .x {

@@ -1300,3 +1300,111 @@ def test_pedido_del_piso_trae_el_motivo(svc, cmd, piso):
         assert p.publico()["piso"] == piso
 
     asyncio.run(esc())
+
+
+def _pre(tool_use_id, agente=None, cmd="ls", sid="s1", evento="PreToolUse"):
+    datos = {"tool_name": "Bash", "tool_use_id": tool_use_id, "tool_input": {"command": cmd}}
+    if agente:
+        datos["agent_id"] = agente
+    return MensajeGancho(evento, "global", Ids(None, "w1:p1", None, None, sid), datos)
+
+
+def test_ancla_recortado_es_el_unico_tool_use_del_hilo_principal(svc):
+    async def esc():
+        assert svc.ancla_recortado("s1") is None
+        p = await svc.atender(pr(tool_use_id="t1"), "w1:p1", FakeConexion())
+        # Recién arrancado no sabe qué pasó antes (otro subagente pudo pedir): hace falta ver un PreToolUse.
+        assert svc.ancla_recortado("s1") is None
+        await svc.senal("s1", "PreToolUse", "t1", _pre("t1", cmd="touch foo"))
+        assert svc.ancla_recortado("s1") == "t1"
+        await svc.decidir(p.id, "permitir")
+        assert svc.ancla_recortado("s1") == "t1"  # el diálogo puede seguir en la terminal
+        assert svc.ancla_recortado("otra") is None
+        await svc.senal("s1", "PostToolUse", "t1", _pre("t1", evento="PostToolUse", cmd="touch foo"))
+        assert svc.ancla_recortado("s1") is None
+
+    asyncio.run(esc())
+
+
+def test_ancla_recortado_falla_cerrado_con_subagente_o_dos_vivos(svc):
+    async def esc():
+        await svc.atender(pr(tool_use_id="t1"), "w1:p1", FakeConexion())
+        await svc.senal("s1", "PreToolUse", "t2", _pre("t2"))
+        assert svc.ancla_recortado("s1") is None  # dos del hilo principal
+        await svc.senal("s1", "PostToolUse", "t2", _pre("t2", evento="PostToolUse"))
+        assert svc.ancla_recortado("s1") == "t1"
+        await svc.senal("s1", "PreToolUse", "t3", _pre("t3", agente="ag1"))
+        assert svc.ancla_recortado("s1") is None  # un subagente también espera
+        await svc.senal("s1", "SubagentStop", None, _pre("t3", agente="ag1", evento="SubagentStop"))
+        assert svc.ancla_recortado("s1") == "t1"
+
+    asyncio.run(esc())
+
+
+def test_ancla_recortado_con_pedido_de_subagente_o_rechazado(svc):
+    async def esc():
+        await svc.senal("s1", "PreToolUse", "t0", _pre("t0"))
+        await svc.senal("s1", "PostToolUse", "t0", _pre("t0", evento="PostToolUse"))
+        msg = pr(tool_use_id="t1")
+        sub = MensajeGancho(msg.evento, msg.origen, msg.ids, {**msg.datos, "agent_id": "ag1"})
+        ps = await svc.atender(sub, "w1:p1", FakeConexion())
+        assert svc.ancla_recortado("s1") is None
+        await svc.decidir(ps.id, "rechazar")
+        p = await svc.atender(pr(tool_use_id="t2", cmd="touch bar"), "w1:p1", FakeConexion())
+        assert svc.ancla_recortado("s1") == "t2"
+        await svc.senal("s1", "Stop", None)
+        assert p.estado == "terminal" and svc.ancla_recortado("s1") is None
+
+    asyncio.run(esc())
+
+
+def test_ancla_recortado_pre_de_subagente_viejo_sigue_bloqueando(svc):
+    async def esc():
+        ahora = [1000.0]
+        svc._wall = lambda: ahora[0]
+        await svc.senal("s1", "PreToolUse", "t1", _pre("t1"))
+        await svc.senal("s1", "PreToolUse", "t9", _pre("t9", agente="ag1"))
+        ahora[0] += 3600
+        await svc.senal("s1", "PreToolUse", "t2", _pre("t2"))
+        assert svc.ancla_recortado("s1") is None  # el del subagente bloquea hasta su Post o su SubagentStop
+        await svc.senal("s1", "PostToolUse", "t9", _pre("t9", agente="ag1", evento="PostToolUse"))
+        assert svc.ancla_recortado("s1") == "t2"  # el del hilo principal viejo ya no cuenta
+
+    asyncio.run(esc())
+
+
+def test_ancla_recortado_falla_cerrado_si_se_desalojo_un_pedido_vivo(svc):
+    async def esc():
+        await svc.senal("s1", "PreToolUse", "t1", _pre("t1", cmd="touch foo"))
+        p = await svc.atender(pr(tool_use_id="t1"), "w1:p1", FakeConexion())
+        await svc.decidir(p.id, "permitir")
+        assert svc.ancla_recortado("s1") == "t1"
+        for i in range(svc._cerrados.maxlen):
+            q = await svc.atender(pr(tool_use_id=f"o{i}", sid="s2"), "w1:p1", FakeConexion())
+            await svc.decidir(q.id, "rechazar")
+        assert svc.ver(p.id) is None
+        assert svc.ancla_recortado("s1") is None
+        await svc.senal("s1", "PreToolUse", "t5", _pre("t5"))
+        assert svc.ancla_recortado("s1") is None  # lo perdido no vuelve con otro PreToolUse
+
+    asyncio.run(esc())
+
+
+def test_ancla_recortado_falla_cerrado_si_se_pierden_pre_abiertos(svc):
+    async def esc():
+        from orquestador import permisos as mod
+        for i in range(mod._MAX_PRE_POR_SESION + 1):
+            await svc.senal("s1", "PreToolUse", f"t{i}", _pre(f"t{i}", cmd=f"echo {i}"))
+        for i in range(mod._MAX_PRE_POR_SESION + 1):
+            await svc.senal("s1", "PostToolUse", f"t{i}", _pre(f"t{i}", cmd=f"echo {i}", evento="PostToolUse"))
+        await svc.senal("s1", "PreToolUse", "tz", _pre("tz"))
+        assert svc.ancla_recortado("s1") is None
+        await svc.senal("s3", "PreToolUse", "t1", _pre("t1", sid="s3"))
+        for i in range(mod._MAX_SESIONES_PRE):
+            await svc.senal(f"x{i}", "PreToolUse", "t1", _pre("t1", sid=f"x{i}"))
+        await svc.senal("s3", "PreToolUse", "t2", _pre("t2", sid="s3"))
+        assert svc.ancla_recortado("s3") is None
+        await svc.senal("s4", "PreToolUse", None, None)  # un PreToolUse que no se pudo anotar
+        assert svc.ancla_recortado("s4") is None
+
+    asyncio.run(esc())

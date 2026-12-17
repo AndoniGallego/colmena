@@ -122,7 +122,7 @@ describe('NotchAviso', () => {
     expect(closeIdx).toBeLessThan(progIdx)
   })
 
-  it('terminó pone el tiempo en .l1 y la barra en columna de texto', async () => {
+  it('terminó: sin «Ahora» ni flecha en .l1 y la barra en columna de texto', async () => {
     const html = await render({
       aviso: {
         id: 3,
@@ -137,8 +137,8 @@ describe('NotchAviso', () => {
     const l1Start = html.indexOf('class="l1"')
     expect(l1Start).toBeGreaterThan(-1)
     const l1End = html.indexOf('</div>', l1Start)
-    expect(html.slice(l1Start, l1End)).toContain('class="when"')
-    expect(html.slice(l1Start, l1End)).toContain('Ahora')
+    expect(html.slice(l1Start, l1End)).not.toContain('class="when"')
+    expect(html.slice(l1Start, l1End)).not.toContain('class="flecha"')
     expect(html).not.toContain('class="t"')
     expect(html).toContain('class="prog"')
   })

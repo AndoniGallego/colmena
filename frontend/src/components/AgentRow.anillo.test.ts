@@ -39,7 +39,7 @@ describe('AgentRow: avatar-anillo de 16 px', () => {
     expect(html.indexOf('avatar-anillo')).toBeLessThan(html.indexOf('class="title"'))
   })
 
-  it('con la tarjeta de una sola sesión (hideStatus) no se repite: va en la cabecera de la tarjeta', async () => {
-    expect(await render(agente(), true)).not.toContain('avatar-anillo')
+  it('con la tarjeta de una sola sesión (hideStatus) la fila igual lleva su hexágono', async () => {
+    expect(await render(agente(), true)).toContain('avatar-anillo')
   })
 })

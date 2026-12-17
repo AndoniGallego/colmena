@@ -152,3 +152,46 @@ def test_aprobar_justo_cuando_vence_no_traba_la_tarjeta(cliente, herd, pedido, a
     assert r.status_code == 409
     vista = cliente.get(f"/api/sessions/{SID}/dialog").json()
     assert vista["tipo"] == "permiso" and vista["permiso"]["aviso"].startswith("Colmena siempre te pregunta esto")
+
+
+def test_pedido_vencido_con_el_dialogo_recortado_se_contesta_desde_la_app(cliente, herd, pedido, app):
+    """Comando largo: la terminal recorta el diálogo del gancho (`↑ N more lines`) y la app lo sigue contestando."""
+    herd.set_dialog("v351-bash-hook-recortado", "v351-bash-hook-recortado", 31)
+    app.state.permisos.espera = lambda: 0.3
+    p, _ = pedido(pr(tool_use_id="toolu_01Fixture35101recortado"))
+    pre(cliente, app, "toolu_01Fixture35101recortado")
+
+    async def vencer():
+        await asyncio.gather(*list(app.state.permisos._vigilancias))
+
+    cliente.portal.call(vencer)
+    assert p.estado == "vencido"
+    vista = cliente.get(f"/api/sessions/{SID}/dialog").json()
+    assert vista["tipo"] == "permiso" and vista["permiso"]["opciones"] == ["si", "no"], vista
+    herd.script = [{"status": "working", "seq": 32, "resolve": True}]
+    res = post(cliente, vista["huella"])
+    assert res.status_code == 200, res.text
+    assert [tuple(c[2]) for c in herd.calls_of("teclas")] == [("1",)]
+
+
+def test_dialogo_recortado_sin_pedido_del_piso_que_lo_respalde_no_se_contesta(cliente, herd, pedido, app):
+    """El pedido vencido es de otro tool_use: lo oculto no se puede atar al comando del transcript."""
+    herd.set_dialog("v351-bash-hook-recortado", "v351-bash-hook-recortado", 31)
+    app.state.permisos.espera = lambda: 0.3
+    p, _ = pedido(pr(tool_use_id="toolu_otro"))
+    pre(cliente, app, "toolu_otro")
+
+    async def vencer():
+        await asyncio.gather(*list(app.state.permisos._vigilancias))
+
+    cliente.portal.call(vencer)
+    assert p.estado == "vencido"
+    assert cliente.get(f"/api/sessions/{SID}/dialog").json()["tipo"] == "desconocido"
+
+
+def pre(cliente, app, tool_use_id):
+    """El PreToolUse que el piso ve antes de pedir confirmación (sin él, recién arrancado, no hay ancla)."""
+    from orquestador.ganchos.mensaje import Ids, MensajeGancho
+    msg = MensajeGancho("PreToolUse", "global", Ids(None, PANE, None, None, SID),
+                        {"tool_name": "Bash", "tool_use_id": tool_use_id, "tool_input": {"command": "x"}})
+    cliente.portal.call(app.state.permisos.senal, SID, "PreToolUse", tool_use_id, msg)

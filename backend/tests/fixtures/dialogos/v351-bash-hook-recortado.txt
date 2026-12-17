@@ -1,0 +1,40 @@
+ │ t = t.replace('valor_06', 'nuevo_06', 1)
+ │ t = t.replace('valor_07', 'nuevo_07', 1)
+ │ t = t.replace('valor_08', 'nuevo_08', 1)
+ │ t = t.replace('valor_09', 'nuevo_09', 1)
+ │ t = t.replace('valor_10', 'nuevo_10', 1)
+ │ t = t.replace('valor_11', 'nuevo_11', 1)
+ │ t = t.replace('valor_12', 'nuevo_12', 1)
+ │ t = t.replace('valor_13', 'nuevo_13', 1)
+ │ t = t.replace('valor_14', 'nuevo_14', 1)
+ │ # comentario largo para que la caja corte la línea: se reemplazan los valores viejos por los nuevos en el archivo de
+ │  ejemplo
+ │ t = t.replace('valor_15', 'nuevo_15', 1)
+ │ t = t.replace('valor_16', 'nuevo_16', 1)
+ │ t = t.replace('valor_17', 'nuevo_17', 1)
+ │ t = t.replace('valor_18', 'nuevo_18', 1)
+ │ t = t.replace('valor_19', 'nuevo_19', 1)
+ │ t = t.replace('valor_20', 'nuevo_20', 1)
+ │ t = t.replace('valor_21', 'nuevo_21', 1)
+ │ t = t.replace('valor_22', 'nuevo_22', 1)
+ │ t = t.replace('valor_23', 'nuevo_23', 1)
+ │ t = t.replace('valor_24', 'nuevo_24', 1)
+ │ t = t.replace('valor_25', 'nuevo_25', 1)
+ │ t = t.replace('valor_26', 'nuevo_26', 1)
+ │ t = t.replace('valor_27', 'nuevo_27', 1)
+ │ t = t.replace('valor_28', 'nuevo_28', 1)
+ │ t = t.replace('valor_29', 'nuevo_29', 1)
+ │ p.write_text(t)
+ │ EOF
+ │ cd .. && uv run pytest -q tests/test_ejemplo.py 2>&1 | tail -3
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Hook PreToolUse:Bash requires confirmation for this command:
+ │ Colmena siempre te pregunta esto: comando que no se puede revisar [settings]
+ settings.json to update hooks
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+ ↑ 14 more lines
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

@@ -51,6 +51,8 @@ export interface Mr {
   pausado: boolean
   /** Cambia cuando hay actividad nueva (sha, notas de otros, reviewers). */
   firma: string
+  /** Cuántas de las necesidades todavía no se vieron: es lo que enciende el punto y la campana. */
+  sin_ver?: number
   necesita: Necesidad[]
 }
 
@@ -110,6 +112,8 @@ export interface MrsApi {
   vigilar(activo: boolean): Promise<void>
   pedirActualizar(ref: string): Promise<void>
   descartar(ref: string, clave: string): Promise<void>
+  /** Ando abrió la vista: lo que hoy piden los MRs queda visto en el servidor. */
+  vistos(vistos: Record<string, string[]>): Promise<void>
   abrirSesion(ref: string): Promise<{ pedido: string }>
   mergear(ref: string, pin: string, sha: string): Promise<void>
   cerrar(ref: string, pin: string): Promise<void>
@@ -141,6 +145,7 @@ export function normalizeMr(raw: any): Mr | null {
   const ref = str(raw?.ref, 30)
   if (!REF_RE.test(ref)) return null
   const ap = raw?.aprobaciones ?? {}
+  const necesita = lista(raw.necesita).map(necesidad).filter((n): n is Necesidad => !!n)
   return {
     ref,
     project_id: int(raw.project_id),
@@ -174,7 +179,8 @@ export function normalizeMr(raw: any): Mr | null {
     creado: str(raw.creado, 40),
     pausado: bool(raw.pausado),
     firma: str(raw.firma, 400),
-    necesita: lista(raw.necesita).map(necesidad).filter((n): n is Necesidad => !!n),
+    necesita,
+    sin_ver: raw.sin_ver === undefined ? necesita.length : Math.min(int(raw.sin_ver), necesita.length),
   }
 }
 
@@ -222,6 +228,7 @@ export const httpMrsApi: MrsApi = {
   pausar: async (ref, pausar) => void (await call(`/api/mrs/${refPath(ref)}/pausa`, { pausar })),
   vigilar: async (activo) => void (await call('/api/mrs/vigilar', { activo })),
   pedirActualizar: async (ref) => void (await call(`/api/mrs/${refPath(ref)}/pedir-actualizar`, {})),
+  vistos: async (vistos) => void (await call('/api/mrs/vistos', { vistos })),
   descartar: async (ref, clave) => void (await call(`/api/mrs/${refPath(ref)}/descartar`, { clave })),
   async abrirSesion(ref) {
     const raw = await call(`/api/mrs/${refPath(ref)}/abrir-sesion`, {})

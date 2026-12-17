@@ -159,6 +159,8 @@ class Pedido:
     recortada: bool = False
     cerrado: float | None = None
     piso: str | None = None
+    # La herramienta ya corrió, se rechazó o su hilo terminó: ya no hay diálogo suyo en la terminal.
+    terminado: bool = False
 
     def es_de(self, tool_use_id: str | None) -> bool:
         return tool_use_id is not None and tool_use_id in (self.tool_use_id, self.tool_use_id_real)
@@ -424,6 +426,12 @@ class PermisosService:
         self._vigilancias: set[asyncio.Task] = set()
         # PreToolUse sin su PostToolUse, por sesión: (tool_use_id, huella, agente, hora).
         self._pre_abiertos: OrderedDict[str, deque[tuple[str, str, str | None, float]]] = OrderedDict()
+        # Para el ancla del diálogo recortado: sesiones con un PreToolUse visto desde el arranque (antes de eso no se
+        # sabe qué quedó esperando) y sesiones donde se perdió algo vivo (un PreToolUse que no se pudo anotar o que
+        # se desalojó, un pedido sin terminar desalojado). Lo perdido no vuelve: esas sesiones se contestan en la
+        # terminal. Crecen con las sesiones del proceso; son ids cortos.
+        self._pre_vistos: set[str] = set()
+        self._perdidas: set[str] = set()
 
     def _programar_vigilancia(self, p: Pedido) -> None:
         tarea = asyncio.create_task(self._vigilar(p))
@@ -491,10 +499,14 @@ class PermisosService:
             p.tool_use_id_real = tool_use_id
             return
         cola = self._pre_abiertos.pop(session_id, None) or deque(maxlen=_MAX_PRE_POR_SESION)
+        if len(cola) == cola.maxlen:
+            self._perdidas.add(session_id)
         cola.append((tool_use_id, huella, agente, self._wall()))
         self._pre_abiertos[session_id] = cola
         while len(self._pre_abiertos) > _MAX_SESIONES_PRE:
-            self._pre_abiertos.popitem(last=False)
+            vieja, resto = self._pre_abiertos.popitem(last=False)
+            if resto:
+                self._perdidas.add(vieja)
 
     def _soltar_pre(self, session_id: str, tool_use_id: str | None) -> None:
         cola = self._pre_abiertos.get(session_id)
@@ -555,6 +567,9 @@ class PermisosService:
         agente_msg = mensaje.agent_id if mensaje is not None else None
         if evento == "PreToolUse" and tool_use_id and huella is not None:
             self._anotar_pre(session_id, tool_use_id, huella, agente_msg)
+            self._pre_vistos.add(session_id)
+        elif evento == "PreToolUse":
+            self._perdidas.add(session_id)
         elif evento in ("PostToolUse", "PostToolUseFailure"):
             self._soltar_pre(session_id, tool_use_id)
         elif evento in ("Stop", "UserPromptSubmit"):
@@ -579,11 +594,49 @@ class PermisosService:
             if viejo is not None:
                 viejo.tool_use_id_real = tool_use_id
                 a_resolver = [viejo]
+        self._marcar_terminados(session_id, evento, tool_use_id, agente_msg)
         for p in a_resolver:
             await self.resolver_en_terminal(
                 p, motivo=f"señal {evento}",
                 avisar=evento not in ("Stop", "UserPromptSubmit"),
             )
+
+    def _marcar_terminados(self, session_id: str, evento: str, tool_use_id: str | None, agente: str | None) -> None:
+        for p in self._por_id.values():
+            if p.session_id != session_id:
+                continue
+            if evento in ("PostToolUse", "PostToolUseFailure") and p.es_de(tool_use_id):
+                p.terminado = True
+            elif evento in ("Stop", "UserPromptSubmit") and p.agente is None:
+                p.terminado = True
+            elif evento == "SubagentStop" and agente is not None and p.agente == agente:
+                p.terminado = True
+
+    def ancla_recortado(self, session_id: str) -> str | None:
+        """El único tool_use que el piso sabe esperando en la sesión, para atarle un diálogo recortado.
+
+        Cuenta los PreToolUse sin Post y los pedidos (abiertos o ya cerrados: vencido o permitido pueden dejar el
+        diálogo en la terminal) que no terminaron. None si no hay uno solo, si alguno no tiene id real o si alguno
+        es de un subagente: su diálogo podría ser el que se ve y no figura entre los pendientes del transcript.
+        También None si desde el arranque no se vio un PreToolUse de la sesión o si se perdió algo vivo de ella.
+        """
+        if session_id not in self._pre_vistos or session_id in self._perdidas:
+            return None
+        limite = self._wall() - _MAX_EDAD_PRE
+        vivos: set[str] = set()
+        for tool_use_id, _huella, agente, hora in self._pre_abiertos.get(session_id, ()):
+            if agente is not None:  # un subagente bloquea hasta su Post o su SubagentStop, sin importar la edad
+                return None
+            if hora >= limite:
+                vivos.add(tool_use_id)
+        for p in self._por_id.values():
+            if p.session_id != session_id or p.terminado:
+                continue
+            real = p.tool_use_id_real or (None if p.id_sintetico else p.tool_use_id)
+            if p.agente is not None or real is None:
+                return None
+            vivos.add(real)
+        return next(iter(vivos)) if len(vivos) == 1 else None
 
     async def observar_herdr(
         self, pane_id: str, status_herdr: str | None
@@ -673,6 +726,8 @@ class PermisosService:
             if len(self._cerrados) == self._cerrados.maxlen:
                 desalojado = self._cerrados[0]
                 self._por_id.pop(desalojado.id, None)
+                if not desalojado.terminado:
+                    self._perdidas.add(desalojado.session_id)
             self._cerrados.append(p)
         try:
             self.al_cerrar(p)
@@ -910,6 +965,7 @@ class PermisosService:
                 p.estado = {"permitir": "permitido", "rechazar": "rechazado", "siempre": "siempre"}[
                     accion
                 ]
+                p.terminado = accion == "rechazar"
                 self._cerrar_pedido(p)
                 self.al_cambiar()
                 self._avisar_decidido(p.session_id)

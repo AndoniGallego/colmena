@@ -2,6 +2,8 @@ import { t as tr } from '../i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import { ApiError } from '../api/types'
 import { httpMrsApi, REF_RE, type Mr, type MrsApi } from '../api/mrsApi'
+import { estaALaVista } from '../lib/aLaVista'
+import { desktop } from '../lib/viewport'
 import { auth, mrsEvent } from './app'
 
 let api: MrsApi = httpMrsApi
@@ -65,8 +67,8 @@ export const cuenta = computed(() => ({
   revisor: mrs.items.filter((m) => m.rol === 'revisor' && !m.pausado).length,
   pausa: mrs.items.filter((m) => m.pausado).length,
 }))
-/** Cuántos MRs están en «Necesita algo», sin importar el filtro: es el punto de la pestaña. */
-export const pendientesMrs = computed(() => mrs.items.filter((m) => !m.pausado && m.necesita.length > 0).length)
+/** Cuántos MRs tienen algo que Ando todavía no vio, sin importar el filtro: es el punto de la pestaña y de la campana. */
+export const pendientesMrs = computed(() => mrs.items.filter((m) => !m.pausado && m.necesita.length > 0 && (m.sin_ver ?? 1) > 0).length)
 
 /** Sesión abierta asociada al MR (la que lo creó o trabaja en su rama), si hay. */
 export function sesionDeMr(ref: string): string | null {
@@ -115,6 +117,7 @@ export async function cargarMrs(silencioso = false, manual = false) {
     mrs.actualizado = out.actualizado
     ultimaCarga = Date.now()
     if (mrs.resaltado && !mrDeRef(mrs.resaltado)) mrs.resaltado = null
+    if (mrsVisible.value) void verNovedades()
   } catch (e) {
     if (mine !== seq) return
     mrs.error = mensaje(e, tr('compartido.mrs.leer'))
@@ -126,6 +129,33 @@ export async function cargarMrs(silencioso = false, manual = false) {
     }
   }
 }
+
+const aLaVista = () => estaALaVista(typeof document === 'undefined' ? undefined : document, desktop.value)
+const sinVer = (m: Mr) => !m.pausado && m.necesita.length > 0 && (m.sin_ver ?? 1) > 0
+
+/** Con la vista abierta y a la vista, lo que piden los MRs queda visto en el servidor (solo las claves mostradas). Oculta, no marca nada. */
+export async function verNovedades(): Promise<void> {
+  if (!mrs.habilitado || !aLaVista()) return
+  const mios = mrs.items.filter(sinVer)
+  if (!mios.length) return
+  const vistos: Record<string, string[]> = {}
+  for (const m of mios) {
+    vistos[m.ref] = m.necesita.map((n) => n.clave)
+    m.sin_ver = 0
+  }
+  try {
+    await api.vistos(vistos)
+  } catch {
+    /* el punto se corrige en la próxima carga */
+  }
+}
+
+/** Al volver la app a primer plano con la vista abierta, se marca lo que se acumuló oculta. Sin polling. */
+export async function reintentarVistos(): Promise<void> {
+  if (mrsVisible.value) await verNovedades()
+}
+if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => void reintentarVistos())
+if (typeof window !== 'undefined') window.addEventListener?.('focus', () => void reintentarVistos())
 
 let alAbrir: ((ref: string) => void) | null = null
 /** Lo registra avisos.ts: llegar a un MR da por leídos sus avisos. Así mrs.ts no importa a avisos.ts (ciclo). */
@@ -306,5 +336,6 @@ watch(mrsEvent, () => {
 
 watch(mrsVisible, (on) => {
   if (!on) mrs.resaltado = null
+  else void verNovedades()
   if (on && !mrs.loading && !(mrs.loaded && Date.now() - ultimaCarga < RECIEN)) void cargarMrs(mrs.loaded)
 })

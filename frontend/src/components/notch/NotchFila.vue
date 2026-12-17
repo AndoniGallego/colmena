@@ -122,16 +122,6 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
                 @click.stop="emit('abrir', sesion.session_id)"
               >
                 <span class="titulo-text">{{ sesion.titulo }}</span>
-                <svg class="titulo-flecha" width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
-                  <path
-                    d="M4.5 1.5h5v5M9.5 1.5L2 9"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
               </button>
               <span v-if="etiquetaChipModo(sesion.modo)" class="nivel">{{ etiquetaChipModo(sesion.modo) }}</span>
               <span class="when">{{ ago(sesion.last_activity, now) }}</span>
@@ -191,7 +181,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
               <p v-if="forma.pregunta && forma.mas" class="det">{{ t('notch.tarjeta.masPreguntas', { n: forma.mas }) }}</p>
             </template>
             <p v-else>{{ preguntaDe(forma) }}</p>
-            <p v-if="forma.tipo === 'permiso' && forma.detalle" class="det">{{ forma.detalle }}</p>
+            <p v-if="forma.tipo === 'permiso' && forma.detalle" class="det det-permiso">{{ forma.detalle }}</p>
 
             <div
               v-if="forma.tipo === 'opciones' && !soloTexto"
@@ -428,22 +418,11 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
   overflow: hidden;
   white-space: normal;
 }
-.row.need .need-title-row .titulo-flecha {
-  flex: none;
-  margin-top: 2px;
-  color: var(--text-3);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
 .row.need .need-title-row .titulo:hover .titulo-text,
 .row.need .need-title-row .titulo:focus-visible .titulo-text {
   text-decoration: underline;
   text-underline-offset: 3px;
   color: var(--text);
-}
-.row.need .need-title-row .titulo:hover .titulo-flecha,
-.row.need .need-title-row .titulo:focus-visible .titulo-flecha {
-  opacity: 1;
 }
 .row.need .need-title-row .titulo:focus-visible {
   outline: 2px solid var(--accent);
@@ -754,6 +733,18 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
   margin-top: 8px;
   font-weight: 600;
   color: var(--text);
+}
+/* El comando tal cual, con sus saltos de línea: corto se lee entero; largo, con scroll. */
+.row.need p.det-permiso {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 10.5em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .row.need p.pedido-detalle {
   margin-top: 2px;

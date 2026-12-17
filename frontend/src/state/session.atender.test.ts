@@ -2,9 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Api } from '../api/types'
 import * as aLaVista from '../lib/aLaVista'
 
-const { markSeenMock } = vi.hoisted(() => ({ markSeenMock: vi.fn() }))
+const { markSeenMock, docListeners } = vi.hoisted(() => ({
+  markSeenMock: vi.fn(),
+  docListeners: {} as Record<string, () => void>,
+}))
 
 vi.hoisted(() => {
+  vi.stubGlobal('document', {
+    visibilityState: 'visible',
+    addEventListener: (ev: string, fn: () => void) => {
+      docListeners[ev] = fn
+    },
+  })
   vi.stubGlobal('window', {
     matchMedia: () => ({ matches: true, addEventListener() {} }),
     addEventListener: vi.fn(),
@@ -100,5 +109,27 @@ describe('atender sesión', () => {
     atenderSesion()
     expect(markSeenMock).toHaveBeenCalledWith(sid)
     expect(sesionAtendida.value?.id).toBe(sid)
+  })
+
+  it('sesión abierta a la vista que pasa a Terminó se marca vista sin salir y volver', async () => {
+    openSessionChat(sid)
+    await flush()
+    markSeenMock.mockClear()
+    boardState.value = { ...boardState.value, board: board({ termino: true, status: 'idle' }) as never }
+    await flush()
+    expect(markSeenMock).toHaveBeenCalledWith(sid)
+  })
+
+  it('sesión abierta oculta que pasa a Terminó se marca al volver a estar visible', async () => {
+    openSessionChat(sid)
+    await flush()
+    markSeenMock.mockClear()
+    vi.mocked(aLaVista.estaALaVista).mockReturnValue(false)
+    boardState.value = { ...boardState.value, board: board({ termino: true, status: 'idle' }) as never }
+    await flush()
+    expect(markSeenMock).not.toHaveBeenCalled()
+    vi.mocked(aLaVista.estaALaVista).mockReturnValue(true)
+    docListeners.visibilitychange()
+    expect(markSeenMock).toHaveBeenCalledWith(sid)
   })
 })

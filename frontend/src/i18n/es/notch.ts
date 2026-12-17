@@ -67,7 +67,6 @@ export default {
         pestana: 'Pedido de pestaña',
         mr: 'MR',
       },
-      ahora: 'Ahora',
       abrirSesion: 'Abrir sesión',
       cerrar: 'Cerrar aviso',
     },

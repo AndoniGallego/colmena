@@ -1,0 +1,22 @@
+{
+ "type": "assistant",
+ "timestamp": "2026-12-17T15:00:00.000Z",
+ "sessionId": "2553341c-fd0e-4e50-ae59-1fa494a6ad9b",
+ "message": {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "tool_use",
+    "id": "toolu_01Fixture35101recortado",
+    "name": "Bash",
+    "input": {
+     "command": "python3 -I - <<'EOF'\nfrom pathlib import Path\np = Path(\"src/ejemplo.py\")\nt = p.read_text()\nt = t.replace('valor_01', 'nuevo_01', 1)\nt = t.replace('valor_02', 'nuevo_02', 1)\nt = t.replace('valor_03', 'nuevo_03', 1)\nt = t.replace('valor_04', 'nuevo_04', 1)\nt = t.replace('valor_05', 'nuevo_05', 1)\nt = t.replace('valor_06', 'nuevo_06', 1)\nt = t.replace('valor_07', 'nuevo_07', 1)\nt = t.replace('valor_08', 'nuevo_08', 1)\nt = t.replace('valor_09', 'nuevo_09', 1)\nt = t.replace('valor_10', 'nuevo_10', 1)\nt = t.replace('valor_11', 'nuevo_11', 1)\nt = t.replace('valor_12', 'nuevo_12', 1)\nt = t.replace('valor_13', 'nuevo_13', 1)\nt = t.replace('valor_14', 'nuevo_14', 1)\n# comentario largo para que la caja corte la línea: se reemplazan los valores viejos por los nuevos en el archivo de ejemplo\nt = t.replace('valor_15', 'nuevo_15', 1)\nt = t.replace('valor_16', 'nuevo_16', 1)\nt = t.replace('valor_17', 'nuevo_17', 1)\nt = t.replace('valor_18', 'nuevo_18', 1)\nt = t.replace('valor_19', 'nuevo_19', 1)\nt = t.replace('valor_20', 'nuevo_20', 1)\nt = t.replace('valor_21', 'nuevo_21', 1)\nt = t.replace('valor_22', 'nuevo_22', 1)\nt = t.replace('valor_23', 'nuevo_23', 1)\nt = t.replace('valor_24', 'nuevo_24', 1)\nt = t.replace('valor_25', 'nuevo_25', 1)\nt = t.replace('valor_26', 'nuevo_26', 1)\nt = t.replace('valor_27', 'nuevo_27', 1)\nt = t.replace('valor_28', 'nuevo_28', 1)\nt = t.replace('valor_29', 'nuevo_29', 1)\np.write_text(t)\nEOF\ncd .. && uv run pytest -q tests/test_ejemplo.py 2>&1 | tail -3",
+     "description": "Reemplazar valores de ejemplo y correr tests"
+    },
+    "caller": {
+     "type": "direct"
+    }
+   }
+  ]
+ }
+}

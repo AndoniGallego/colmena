@@ -394,6 +394,12 @@ def _revisar_segmento(previo: str, seg: list[str], ctx: _Ctx, profundidad: int, 
             limpio = re.sub(r"[\[\](){},'\"]", " ", tok).strip()
             if limpio != tok and any(c.isspace() for c in limpio):
                 _revisar(limpio, ctx, profundidad + 1, codigo=True)
+    if codigo:
+        # ['git', 'push'] con comillas simples llega partido en tokens: se lee el segmento entero sin corchetes ni comas.
+        junto = " ".join(seg)
+        limpio = re.sub(r"[\[\](){},'\"]", " ", junto).strip()
+        if limpio != junto and any(c.isspace() for c in limpio):
+            _revisar(limpio, ctx, profundidad + 1, codigo=True)
 
 
 def _es_interprete(tok: str) -> bool:
@@ -456,6 +462,9 @@ def _glab(args: list[str], lanzador: bool) -> None:
     if any(_dinamico(p) for p in palabras[:2]):
         raise _Pregunta(MOTIVO_OPACO)
     grupo = palabras[0]
+    if not re.fullmatch(r"[A-Za-z][\w-]*", grupo):
+        # `glab :` o `glab =` es un nombre en código (`def f(svc, glab):`), no un comando.
+        return
     if grupo == "api":
         metodo = _metodo_api(args)
         if metodo is not None:

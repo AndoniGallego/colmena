@@ -5,7 +5,7 @@ import { permisoRiesgoso } from '../lib/pedidoCard'
 import { boardState } from './app'
 import { cargarDespertadores, dz } from './despertadores'
 import { decidirPedido } from './dialogo'
-import { cargarMrs, irAMr, mrs } from './mrs'
+import { cargarMrs, irAMr, mrDeRef, mrs } from './mrs'
 import { pedidosAbiertos } from './permisos'
 import { pedidosPestana } from './pedidosPestana'
 import { openSessionChat } from './session'
@@ -36,7 +36,7 @@ export const itemsDelCentro = computed<ItemCentro[]>(() => {
 
 export const necesitanAndo = computed(() => itemsDelCentro.value.filter((i) => i.nivel === 'necesita'))
 /** Lo que cuenta la campana: lo que espera a Ando, sin los despertadores (esos los recibe una sesión). */
-export const cuentaCampana = computed(() => necesitanAndo.value.filter((i) => i.tipo !== 'despertador').length)
+export const cuentaCampana = computed(() => necesitanAndo.value.filter((i) => i.tipo !== 'despertador' && !(i.tipo === 'mr' && i.ref && mrDeRef(i.ref)?.sin_ver === 0)).length)
 export const informativos = computed(() => itemsDelCentro.value.filter((i) => i.nivel === 'info'))
 
 let cargadoAlMontar = false

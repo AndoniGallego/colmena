@@ -43,13 +43,8 @@ const ws = (agents: Agent[]): Workspace => ({
 const montar = (agents: Agent[]) => mount(WorkspaceCard, { props: { ws: ws(agents), now: Date.now() } })
 
 describe('WorkspaceCard: avatar-anillo de 12 px', () => {
-  it('con una sola sesión va en la cabecera, con su pane y su estado', () => {
-    const w = montar([ag({ pane_id: 'terminal_5', status: 'working' })])
-    const a = w.get('.ws-head .anillo-mock')
-    expect(a.attributes()).toMatchObject({ 'data-id': 'terminal_5', 'data-estado': 'trabajando', 'data-size': '12' })
-  })
-
-  it('con varias sesiones no: cada fila lleva el suyo', () => {
+  it('la cabecera nunca lleva hexágono: cada fila lleva el suyo, también con una sola sesión', () => {
+    expect(montar([ag({ pane_id: 'terminal_5', status: 'working' })]).find('.ws-head .anillo-mock').exists()).toBe(false)
     const w = montar([ag({ pane_id: 'a' }), ag({ pane_id: 'b', session_id: 's2' })])
     expect(w.find('.ws-head .anillo-mock').exists()).toBe(false)
   })

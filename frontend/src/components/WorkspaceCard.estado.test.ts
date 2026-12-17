@@ -52,15 +52,17 @@ describe('WorkspaceCard: estado de la cabecera', () => {
 
   it('trabajando gana a Terminó; Terminó solo con estado limpio sin mirar; quieta no muestra nada', () => {
     expect(montar([ag({ status: 'working' }), ag({ pane_id: 'p2', session_id: 's2', termino: true, estado: { hizo: 'x' } })]).get('.pill-mock').attributes('data-status')).toBe('trabajando')
-    expect(montar([ag({ termino: true, estado: { hizo: 'x' } })]).get('.pill-mock').attributes('data-status')).toBe('termino')
+    const t = montar([ag({ termino: true, estado: { hizo: 'x' } })])
+    expect(t.find('.pill-mock').exists()).toBe(false)
+    expect(t.get('.ws-termino').text()).toBe('1 terminó')
     expect(montar([ag({ status: 'done' })]).find('.pill-mock').exists()).toBe(false)
   })
 
-  it('recién aprobada la única que esperaba: la cabecera dice "Retomando…", no "Te necesita"', () => {
+  it('recién aprobada la única que esperaba: la cabecera dice Trabajando, no "Te necesita"', () => {
     marcarRetomado('s1')
     const w = montar([ag({ status: 'blocked' })])
     expect(w.get('.pill-mock').attributes('data-status')).toBe('trabajando')
-    expect(w.get('.pill-mock').attributes('data-label')).toBe('Retomando…')
+    expect(w.get('.pill-mock').attributes('data-label')).toBe('')
     soltarRetomado('s1')
   })
 

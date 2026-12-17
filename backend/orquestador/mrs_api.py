@@ -85,6 +85,11 @@ class ActivoBody(BaseModel):
     activo: StrictBool
 
 
+class VistosBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    vistos: dict = Field(default_factory=dict, max_length=200)
+
+
 class DescartarBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     clave: str = Field(min_length=1, max_length=120)
@@ -303,6 +308,15 @@ def build_router(mrs: MrsService, redactor: Redactor, limiter, verify: Callable,
                                    list(dict.fromkeys(body.reviewers)), session_id=body.session_id)
         except GitlabError as exc:
             _fail(exc)
+
+    @router.post("/mrs/vistos")
+    async def vistos(body: VistosBody):
+        _exigir_mrs()
+        try:
+            mrs.marcar_vistos(body.vistos)
+        except GitlabError as exc:
+            _fail(exc)
+        return {"ok": True}
 
     @router.post("/mrs/{pid}/{iid}/descartar")
     async def descartar(pid: int, iid: int, body: DescartarBody):

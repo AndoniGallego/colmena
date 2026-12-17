@@ -123,6 +123,7 @@ function destinosAbiertos(): FiltroAvisos[] {
   const out: FiltroAvisos[] = []
   if (openTerminalId.value) out.push({ pane_id: openTerminalId.value })
   for (const p of avisosDePiezas()) if (p.abierto()) out.push({ kind: p.kind })
+  if (mrsVisible.value) out.push({ kind: 'mr' })
   if (mrsVisible.value && mrs.resaltado) out.push({ mr: mrs.resaltado })
   return out
 }
@@ -195,7 +196,7 @@ export function initAvisos(): void {
     if (e.tags.length) void cerrarNotificaciones({ tags: e.tags })
     void refrescarAvisos()
   })
-  watch([() => auth.value, openTerminalId, () => avisosDePiezas().map((p) => p.abierto()), () => mrs.resaltado], () => void marcarAbiertos(), { immediate: true })
+  watch([() => auth.value, openTerminalId, () => avisosDePiezas().map((p) => p.abierto()), () => mrs.resaltado, mrsVisible], () => void marcarAbiertos(), { immediate: true })
   watch(sesionAtendida, (v) => v?.id && void marcarDestino({ session_id: v.id }))
   watch(() => av.noLeidos, (n) => void actualizarBadge(n), { immediate: true })
   const alVolverVisible = () => {

@@ -78,7 +78,10 @@ const pillFila = computed(() => pillConRetomando({ status: estadoFila.value }, r
 const teNecesita = computed(() => !retomandoFila.value && estadoFila.value === 'necesita')
 /** Bloqueada espera un permiso, no una respuesta: el botón lo dice. */
 const esPermiso = computed(() => props.agent.status === 'blocked')
-const showPill = computed(() => !props.hideStatus && estadoFila.value !== 'quieta' && estadoFila.value !== 'unknown')
+/** «Terminó» sin pastilla: lo dice el hexágono verde. */
+const showPill = computed(
+  () => !props.hideStatus && estadoFila.value !== 'quieta' && estadoFila.value !== 'unknown' && estadoFila.value !== 'termino',
+)
 /** Por qué te necesita, en texto chico al lado de la píldora (la traba ya tiene su chip). */
 const motivo = computed(() => (teNecesita.value ? motivoNecesita(props.agent) : ''))
 const trabaRotulo = computed(() => (props.agent.traba ? rotuloTraba(props.agent.traba, props.now) : ''))
@@ -226,7 +229,7 @@ function contestar() {
       @keydown.space.prevent="toggle"
     >
       <div class="line1">
-        <AvatarAnillo v-if="!hideStatus" class="anillo" :id="agent.pane_id" :estado="anillo.estado" :urgente="anillo.urgente" :size="12" />
+        <AvatarAnillo class="anillo" :id="agent.pane_id" :estado="anillo.estado" :urgente="anillo.urgente" :size="12" />
         <span
           v-if="canOpen"
           class="tlink"
@@ -266,7 +269,6 @@ function contestar() {
         <CtxRing v-if="agent.ctx" class="ctx-ring" :ctx="agent.ctx" :title="ctxText" />
       </div>
       <div v-if="meta" class="meta">
-        <span v-if="reina" class="rol-reina">{{ tr('tablero.abejas.reina') }}</span>
         <span v-if="agent.traba" class="traba-chip" role="status" :title="agent.traba.detalle"><Icon name="warn" :size="12" />{{ trabaRotulo }}</span>
         <button v-if="agent.traba" type="button" class="traba-regla hit" :aria-label="tr('hojas.reglaError.ariaBoton', { nombre: title })" @click.stop="proponerRegla({ origen: 'traba', sesion_id: agent.pane_id, nombre: title, tipo: agent.traba.tipo, detalle: `${trabaRotulo}. ${agent.traba.detalle}` })">{{ tr('hojas.reglaError.boton') }}</button>
         <StatusPill v-if="showPill" :status="pillFila.status" :label="pillFila.label" small />
@@ -382,13 +384,6 @@ function contestar() {
   background: var(--st-blocked-soft);
   box-shadow: var(--sombra-aro-bloqueado);
   transition: scale 0.3s var(--spring), background 0.2s;
-}
-.rol-reina {
-  flex: none;
-  font-size: var(--t-xs);
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  color: var(--text-2);
 }
 .agent.reina .title {
   font-weight: 680;

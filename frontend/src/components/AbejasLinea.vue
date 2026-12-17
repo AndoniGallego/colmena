@@ -81,7 +81,7 @@ const abierto = computed(() => desplegadasGuardado.value.includes(props.clave))
 }
 @media (hover: hover) and (pointer: fine) {
   .linea:hover {
-    background-color: var(--surface-hover);
+    color: var(--text);
   }
 }
 .txt {

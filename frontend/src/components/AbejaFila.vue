@@ -124,8 +124,8 @@ button.reng-cuerpo:active {
 .nom {
   flex: 1;
   min-width: 0;
-  font-size: var(--t-md);
-  color: var(--text);
+  font-size: var(--t-sm);
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

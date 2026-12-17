@@ -133,7 +133,8 @@ class DialogService:
         if version and version != TESTED_VERSION and version not in self._versiones_avisadas:
             self._versiones_avisadas.add(version)
             log.warning("Claude Code %s: las fixtures son de %s", version, TESTED_VERSION)
-        dialogo = parse_dialog(screen, info["pendientes"], agent.get("cwd") or "")
+        ancla = self.permisos.ancla_recortado(session) if self.permisos is not None else None
+        dialogo = parse_dialog(screen, info["pendientes"], agent.get("cwd") or "", ancla=ancla)
         if dialogo.tipo == "desconocido":
             if dialogo.razon == SIN_DIALOGO:
                 log.debug("sin diálogo en pantalla en %s (Claude Code %s)", pane, version)

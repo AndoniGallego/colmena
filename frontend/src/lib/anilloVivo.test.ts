@@ -57,26 +57,27 @@ describe('anilloVivo', () => {
     expect(p.col[0]).toBeGreaterThan(200)
   })
 
-  it('terminó se asienta en verde y se apaga hacia el mono en ~9 s', () => {
+  it('terminó se asienta en verde, se aquieta en ~9 s y sigue verde', () => {
     const a = crearAnillo('p1', 'trabajando', { rnd: azar(), montaje: true })
     fijarEstado(a, 'termino', false)
     correr(a, 2)
     expect(poseAnillo(a).c).toBeGreaterThan(0.8)
     expect(poseAnillo(a).col[1]).toBeGreaterThan(200)
     correr(a, 9)
-    expect(poseAnillo(a).c).toBeLessThan(0.05)
+    expect(poseAnillo(a).c).toBeGreaterThan(0.8)
     let t = 0
     while (!enReposoAnillo(a) && t < 20) {
       pasoAnillo(a, 1 / 30)
       t += 1 / 30
     }
     expect(enReposoAnillo(a)).toBe(true)
-    expect(poseAnillo(a).c).toBeLessThan(0.05)
+    expect(poseAnillo(a).c).toBeGreaterThan(0.8)
+    expect(poseAnillo(a).col[1]).toBeGreaterThan(200)
   })
 
-  it('montado ya en terminó arranca apagado (no festeja de nuevo al re-renderizar)', () => {
+  it('montado ya en terminó arranca verde y quieto (no festeja de nuevo al re-renderizar)', () => {
     const a = crearAnillo('p1', 'termino', { rnd: azar(), montaje: true })
-    expect(poseAnillo(a).c).toBeLessThan(0.01)
+    expect(poseAnillo(a).c).toBeGreaterThan(0.8)
     expect(enReposoAnillo(a)).toBe(true)
   })
 

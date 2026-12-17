@@ -29,3 +29,16 @@ def test_heredoc_python_comun_no_pregunta(cuerpo: str) -> None:
 )
 def test_heredoc_python_con_push_o_red_sigue_preguntando(cuerpo: str) -> None:
     assert evaluar_bash(HEREDOC.format(cuerpo=cuerpo)) is not None
+
+
+def test_glab_como_nombre_de_parametro_no_pregunta():
+    comando = "python3 - <<'EOF'\nb='''def test_x(svc, glab):\n    glab.mine[0] = mr(7, 1)\n'''\nprint(b)\nEOF"
+    assert evaluar_bash(comando) is None
+
+
+def test_git_como_nombre_de_parametro_no_pregunta():
+    assert evaluar_bash("python3 - <<'EOF'\nb='def f(repo, git): pass'\nEOF") is None
+
+
+def test_glab_mr_merge_en_lista_de_codigo_sigue_preguntando():
+    assert evaluar_bash("python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['glab', 'mr', 'merge', '7'])\nEOF") is not None

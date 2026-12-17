@@ -407,7 +407,7 @@ watch(
         class="lbl lbl-aviso"
         :class="`k-${avisoActual!.kind}`"
       >
-        <span class="k-dot" aria-hidden="true" />{{ etiquetaAviso }}
+        {{ etiquetaAviso }}
       </span>
       <span v-else-if="!circular" ref="lbl" class="lbl">
         <template v-if="modo === 'panel' && buenDia">{{ t('notch.panel.buenDia') }}</template>
@@ -532,23 +532,5 @@ html.notch .fx-layer {
   color: var(--text);
   font-weight: 600;
   letter-spacing: 0.01em;
-}
-.lbl-aviso.k-done {
-  --k: var(--st-done);
-}
-.lbl-aviso.k-asks {
-  --k: var(--st-working);
-}
-.lbl-aviso.k-blocked {
-  --k: var(--st-blocked);
-}
-.k-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--r-circulo);
-  background: var(--k);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--k) 18%, transparent),
-    0 0 10px var(--k);
 }
 </style>

@@ -228,3 +228,64 @@ def test_descartar_comentario_adelanta_visto_al_id_de_la_clave(svc, glab):
     svc._notas["7:1"][1]["otros"].append({"id": 99, "autor": MATI, "cuerpo": "x"})
     run(svc.descartar(7, 1, clave))
     assert svc.estado["visto"]["7:1"] == 70
+
+
+def test_vistos_apaga_el_punto_sin_sacar_la_necesidad(mclient, glab):
+    glab.mine[0] = mr(7, 1, pipe_status="failed", pipe_id=501)
+    data = mclient.post("/api/mrs/refrescar").json()
+    assert next(i for i in data["items"] if i["ref"] == "7:1")["sin_ver"] == 1
+    vers = data["version"]
+    r = mclient.post("/api/mrs/vistos", json={"vistos": {"7:1": ["pipeline:501"]}})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    data = mclient.get("/api/mrs").json()
+    item = next(i for i in data["items"] if i["ref"] == "7:1")
+    assert item["sin_ver"] == 0 and [n["clave"] for n in item["necesita"]] == ["pipeline:501"]
+    assert data["version"] > vers
+
+
+def test_vistos_no_tapa_una_novedad_posterior(mclient, glab):
+    glab.mine[0] = mr(7, 1, pipe_status="failed", pipe_id=501)
+    mclient.post("/api/mrs/refrescar")
+    mclient.post("/api/mrs/vistos", json={"vistos": {"7:1": ["pipeline:501"]}})
+    glab.mine[0] = mr(7, 1, pipe_status="failed", pipe_id=502)
+    data = mclient.post("/api/mrs/refrescar").json()
+    item = next(i for i in data["items"] if i["ref"] == "7:1")
+    assert item["sin_ver"] == 1
+
+
+def test_vistos_sobreviven_al_reinicio(svc, glab, tmp_path):
+    glab.mine[0] = mr(7, 1, pipe_status="failed", pipe_id=501)
+    run(svc.refresh())
+    svc.marcar_vistos({"7:1": ["pipeline:501"]})
+    otro = MrsService(tmp_path, gitlab=Gitlab(runner=glab), local=svc.local, ajustes=_ajustes_mrs())
+    assert otro.estado["vistos"]["7:1"] == ["pipeline:501"]
+
+
+def test_vistos_marca_solo_las_claves_mandadas(mclient, glab):
+    glab.mine[0] = mr(7, 1, pipe_status="failed", pipe_id=501)
+    mclient.post("/api/mrs/refrescar")
+    mclient.post("/api/mrs/vistos", json={"vistos": {"7:1": ["pipeline:999"]}})
+    data = mclient.get("/api/mrs").json()
+    assert _item(data, "7:1")["sin_ver"] == 1
+    assert _item(data, "8:2")["sin_ver"] == 1
+
+
+def test_vistos_veinte_claves_nuevas_no_reviven_una_vista(svc, glab):
+    glab.mine[0] = mr(7, 1, pipe_status="failed", pipe_id=501)
+    run(svc.refresh())
+    svc.marcar_vistos({"7:1": ["pipeline:501"]})
+    svc.estado["vistos"]["7:1"] += [f"x:{n}" for n in range(25)]
+    svc.marcar_vistos({"7:1": ["pipeline:501"]})
+    assert "pipeline:501" in svc.estado["vistos"]["7:1"]
+    assert all(not c.startswith("x:") for c in svc.estado["vistos"]["7:1"])
+
+
+def test_vistos_clave_repetida_cuenta_una_vez(svc, glab):
+    glab.mine[0] = mr(7, 1, pipe_status="failed", pipe_id=501)
+    run(svc.refresh())
+    assert svc.marcar_vistos({"7:1": ["pipeline:501", "pipeline:501"]}) == 1
+    assert svc.estado["vistos"]["7:1"] == ["pipeline:501"]
+
+
+def _item(data, ref):
+    return next(i for i in data["items"] if i["ref"] == ref)

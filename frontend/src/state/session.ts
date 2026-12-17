@@ -440,6 +440,18 @@ export function atenderSesion(): void {
   sesionAtendida.value = { id, n: prev?.id === id ? prev.n + 1 : 1 }
 }
 
+function marcarVistaSiTermino(): void {
+  const id = openSessionId.value
+  if (!id || !currentSession()?.agent.termino) return
+  if (!estaALaVista(typeof document === 'undefined' ? undefined : document, desktop.value)) return
+  markSeen(id)
+}
+
+watch(() => currentSession()?.agent.termino, (t) => {
+  if (t) marcarVistaSiTermino()
+})
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', marcarVistaSiTermino)
+
 watch(openSessionId, (id) => {
   informarMirando(id)
   if (id) atenderSesion()

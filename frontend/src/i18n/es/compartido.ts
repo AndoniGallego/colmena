@@ -343,7 +343,6 @@ export default {
     estadoVisual: {
       necesita: 'Te necesita',
       quieta: 'Quieta',
-      retomando: 'Retomando…',
       termino: 'Terminó',
       trabajando: 'Trabajando',
       unknown: 'Sin agente',

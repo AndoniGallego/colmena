@@ -133,6 +133,7 @@ export default {
     card: {
       tabN: 'Tab {n}',
       workspaceN: 'Workspace {n}',
+      terminaron: '{n} finished | {n} finished',
       errorNombre: "Couldn't change the name",
       moverTarjeta: 'Move card',
       desplegar: 'Expand card',
