@@ -64,7 +64,7 @@ def test_texto_apagado_sale_generico_y_traducido(tmp_path, sender, clock):
 
 @pytest.mark.parametrize("es,en", [
     ("Pedido de pestaña", "Tab request"),
-    ("⚠ Toca Colmena: Pedido de Obrera Claude", "⚠ Touches Colmena: Claude worker request"),
+    ("⚠ Toca Colmena: Pedido de abeja Claude", "⚠ Touches Colmena: Claude bee request"),
     ("Prueba: Cierre del día", "Test: End of day"),
     ("Prueba: Sesión de prueba te pregunta", "Test: Test session is asking you something"),
     ("Ana quiere abrir una pestaña en /repo", "Ana wants to open a tab in /repo"),

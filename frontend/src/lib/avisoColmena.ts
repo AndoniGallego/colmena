@@ -13,7 +13,7 @@ const POR_TIPO: [RegExp, string][] = [
   [/^Colmena: seguí con el MR !(\d+): revisá su estado en GitLab/, 'chat.msg.avisoSeguirMr'],
   [/^Actualizá el MR !(\d+) con los últimos cambios de la rama: push y descripción si hace falta\./, 'chat.msg.avisoActualizarMr'],
   [/^Colmena: la copia aparte (\S+)/, 'chat.msg.avisoCopia'],
-  [new RegExp('^Colmena: (?:tu pedido (?:de pestaña|de tarea|de Obrera|para cerrar) |no se puede cerrar Colmena |'
+  [new RegExp('^Colmena: (?:tu pedido (?:de pestaña|de tarea|de abeja|de Obrera|para cerrar) |no se puede cerrar Colmena |'
     + 'esa sesión comparte la pestaña |eso no se puede cerrar desde un pedido|no cerré lo que pediste |'
     + 'no se cerró lo que pediste |es el repo de Colmena y ahí no acepta |esa carpeta no está entre las que permite)'),
   'chat.msg.avisoPedido'],

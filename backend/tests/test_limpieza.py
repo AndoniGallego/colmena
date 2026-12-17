@@ -20,10 +20,10 @@ def ago(days):
     return (NOW - timedelta(days=days)).isoformat()
 
 
-def agent(n, status="idle", days=9, cwd="/nonexistent", unread=False):
+def agent(n, status="idle", days=9, cwd="/nonexistent", termino=False):
     return {"pane_id": f"p{n}", "kind": "claude", "status": status, "session_id": f"aaaaaaaa-2222-3333-4444-5555555555{n:02d}",
             "cwd": cwd, "title": f"t{n}", "doing": f"Haciendo {n}", "pending": "pendiente", "asks_user": False,
-            "last_activity": ago(days), "unread": unread}
+            "last_activity": ago(days), "termino": termino}
 
 
 def term(n, estado="prompt"):
@@ -142,7 +142,7 @@ def test_protected_workspace_pinned_and_own_pane_are_excluded(tmp_path):
 
 
 def test_unread_and_running_process_are_listed_but_blocked(tmp_path):
-    board = board_two(tab("w1:t1", [agent(1, unread=True)]), tab("w1:t2", [agent(2)], [term(3, "corriendo")]))
+    board = board_two(tab("w1:t1", [agent(1, termino=True)]), tab("w1:t2", [agent(2)], [term(3, "corriendo")]))
     result = run(service(tmp_path, board).candidatos())
     assert [(i["target_id"], i["bloqueado"], i["marcado"]) for i in result["items"]] == [
         ("w1:t1", "sin_leer", False), ("w1:t2", "corriendo", False)]
@@ -178,7 +178,7 @@ def test_only_open_workspace_is_never_proposed_whole(tmp_path):
 
 
 def test_workspace_with_blocked_tab_lists_tabs_separately(tmp_path):
-    board = {"workspaces": [ws("w1", "Uno", [tab("w1:t1", [agent(1)]), tab("w1:t2", [agent(2, unread=True)])]),
+    board = {"workspaces": [ws("w1", "Uno", [tab("w1:t1", [agent(1)]), tab("w1:t2", [agent(2, termino=True)])]),
                             ws("w2", "Dos", [tab("w2:t1", [agent(3, "working")])])]}
     result = run(service(tmp_path, board).candidatos())
     assert ids(result) == [("tab", "w1:t1"), ("tab", "w1:t2")] and result["items"][1]["bloqueado"] == "sin_leer"

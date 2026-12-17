@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit
 
-from . import mostrar
-from .nudo import SESION_RE, _con_control, _limpio, _respaldo, _texto_pc, nombre_sesion
+from . import imagen_pc
+from .canal_cli import SESION_RE, _con_control, _limpio, _respaldo, _texto_pc, nombre_sesion
 
 log = logging.getLogger(__name__)
 
@@ -213,13 +213,13 @@ def validar_respuesta(op: str, resultado: object) -> dict:
         datos.update(lectura=resultado["lectura"], texto=_texto_largo(resultado["texto"], TEXTO_LECTURA_MAX),
                      elementos=_elementos(resultado["elementos"]))
     elif op == "captura":
-        datos["imagen"] = mostrar.decodificar_imagen(resultado["imagen"])
+        datos["imagen"] = imagen_pc.decodificar_imagen(resultado["imagen"])
     elif op == "consola":
         datos["mensajes"] = _mensajes(resultado["mensajes"])
     return datos
 
 
-def guardar_captura(base: Path, imagen: mostrar.Imagen) -> Path:
+def guardar_captura(base: Path, imagen: imagen_pc.Imagen) -> Path:
     """Guarda la captura en `<base>/navegador-capturas` (solo el usuario) y deja las últimas CAPTURAS_MAX."""
     carpeta = Path(base) / "navegador-capturas"
     carpeta.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -253,7 +253,7 @@ class NavegadorStore:
     """Un pedido de mirar y uno de manejo a la vez; el manejo tiene dueño (la última sesión que manejó)."""
 
     def __init__(self, ofrecer: Callable[[object, tuple], None], auditar: Callable[[dict], None],
-                 guardar_captura: Callable[[mostrar.Imagen], Path], clock: Callable[[], float] = time.monotonic,
+                 guardar_captura: Callable[[imagen_pc.Imagen], Path], clock: Callable[[], float] = time.monotonic,
                  token: Callable[[], str] = lambda: secrets.token_urlsafe(24)):
         self._ofrecer = ofrecer
         self._auditar = auditar

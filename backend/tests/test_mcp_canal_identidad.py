@@ -95,8 +95,8 @@ def test_sesion_terminada_no_resuelve(tmp_path):
     assert ident is None and err == "sesion_no_identificada"
 
 
-@pytest.mark.parametrize("modo", ["copiloto", "guia"])
-def test_copiloto_y_guia_no_estan_permitidos(tmp_path, modo):
+@pytest.mark.parametrize("modo", ["copiloto"])
+def test_copiloto_no_esta_permitido(tmp_path, modo):
     proc = _proc(tmp_path, {500: 400, 400: 1})
     ident, err = mcp_canal.resolver_identidad(500, [_ses("g1:p1", 400, modo=modo)], proc=proc, uid=UID)
     assert ident is None and err == "sesion_no_permitida"

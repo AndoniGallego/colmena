@@ -1,5 +1,4 @@
 import type { Drafts } from './drafts'
-import { DEFAULT_LOGO, isLogoVariant, type LogoVariant } from './colmena'
 
 /**
  * Registro único de las claves de localStorage. Agregar una clave nueva es agregar una fila acá;
@@ -13,12 +12,11 @@ export const CLAVES = {
   biblioteca: 'orq.biblioteca',
   limpiezaDias: 'orq.limpieza.dias',
   buscadorRecientes: 'orq.buscador.recientes',
-  logo: 'orq.logo',
-  notasCola: 'colmena.notas.cola',
   preguntas: 'orq.preguntas',
   horasProyecto: 'orq.horas.proyecto',
   terminalesHistorial: 'orq.terminales.historial',
   pushPrefs: 'orq.push.prefs',
+  pushPolitica: 'orq.push.politica',
   comentariosDiff: 'orq.comentariosDiff',
   nuevaModo: 'orq.nuevaModo',
   nuevaRepo: 'orq.nuevaRepo',
@@ -27,6 +25,8 @@ export const CLAVES = {
   terminalWrap: 'orq.terminal.wrap',
   anchoTablero: 'orq.anchoTablero',
   idioma: 'colmena.idioma',
+  /** Último idioma que dijo la app de Windows (el notch arranca con ese, sin esperar). */
+  idiomaApp: 'colmena.idioma.app',
 } as const
 
 /** Texto crudo guardado, o null si no hay nada o el almacenamiento no anda. */
@@ -122,8 +122,3 @@ export const loadRecientes = (): string[] => {
 }
 export const saveRecientes = (ids: string[]) => write(CLAVES.buscadorRecientes, ids)
 
-export const loadLogo = (): LogoVariant => {
-  const v = read<unknown>(CLAVES.logo, DEFAULT_LOGO)
-  return isLogoVariant(v) ? v : DEFAULT_LOGO
-}
-export const saveLogo = (v: LogoVariant) => write(CLAVES.logo, v)

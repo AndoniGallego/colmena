@@ -7,17 +7,16 @@ beforeEach(() => {
 
 describe('ocultos por tipo', () => {
   it('el mismo id en otro tipo no se esconde', () => {
-    ocultar('nota', 'x')
-    expect(estaOculto('nota', 'x')).toBe(true)
+    ocultar('biblioteca', 'x')
+    expect(estaOculto('biblioteca', 'x')).toBe(true)
     expect(estaOculto('tarea', 'x')).toBe(false)
-    expect(estaOculto('biblioteca', 'x')).toBe(false)
   })
 
   it('mostrar solo suelta el de ese tipo', () => {
-    ocultar('nota', 'x')
+    ocultar('biblioteca', 'x')
     ocultar('tarea', 'x')
-    mostrar('nota', 'x')
-    expect(estaOculto('nota', 'x')).toBe(false)
+    mostrar('biblioteca', 'x')
+    expect(estaOculto('biblioteca', 'x')).toBe(false)
     expect(estaOculto('tarea', 'x')).toBe(true)
   })
 })

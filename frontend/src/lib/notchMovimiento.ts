@@ -1,4 +1,4 @@
-export type ModoNotch = 'cerrado' | 'panel' | 'aviso' | 'notas' | 'reunion' | 'guia'
+export type ModoNotch = 'cerrado' | 'panel' | 'aviso' | 'reunion'
 
 export const UMBRAL_ARRASTRE = 5
 
@@ -8,27 +8,35 @@ export function superaUmbral(dx: number, dy: number): boolean {
 
 export const ANCHO_PANEL = 440
 export const ANCHO_AVISO = 390
-/** Modo notas: cabecera, campo y lista de notas. */
-export const ANCHO_NOTAS = 420
+/** Mitad del alto cerrado (cara de 42 + 1 px de borde por lado): el notch cerrado es un círculo exacto. */
 export const RADIO_CERRADO = 22
-export const RADIO_ABIERTO = 26
+export const RADIO_ABIERTO = 29
 export const CASCADA_S = 0.05
+/** Tope del delay total de la cascada al abrir (retardo inicial + escalonado): que no se sienta lenta. */
+export const TOPE_CASCADA_S = 0.35
 
 export function morph(soft: boolean): { duration: number; ease: string } {
   return soft ? { duration: 0, ease: 'none' } : { duration: 0.6, ease: 'expo.out' }
 }
 
+/** Borde de la pastilla (1 px por lado): con border-box, entra en el ancho y en el alto. */
+const BORDE = 2
+
+/** Alto de la pastilla cerrada para una cara de `caraH`: suma el borde igual que el ancho. */
+export function altoCerrado(caraH: number): number {
+  return caraH + BORDE
+}
+
 export function anchoPara(modo: ModoNotch, cara: number, pantalla: number): number {
-  if (modo === 'cerrado') return cara + 2
+  if (modo === 'cerrado') return cara + BORDE
   const max = pantalla - 24
   if (modo === 'panel' || modo === 'reunion') return Math.min(ANCHO_PANEL, max)
-  if (modo === 'notas' || modo === 'guia') return Math.min(ANCHO_NOTAS, max)
   return Math.min(ANCHO_AVISO, max)
 }
 
 /** Ancho de pastilla para el tamaño de ventana (siempre el modo abierto más ancho). */
 export function anchoVentanaFijo(pantalla: number): number {
-  return Math.max(anchoPara('panel', 0, pantalla), anchoPara('aviso', 0, pantalla), anchoPara('notas', 0, pantalla))
+  return Math.max(anchoPara('panel', 0, pantalla), anchoPara('aviso', 0, pantalla))
 }
 
 export function altoMax(pantallaAlto: number): number {

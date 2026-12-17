@@ -89,9 +89,19 @@ const VERBS: Record<string, [string, ToolIcon, boolean]> = {
   todowrite: ['actualizoTareas', 'dots', false],
 }
 
+/** Los «cd carpeta &&» del principio no dicen nada del comando: se saltean, salvo que el comando sea solo eso. */
+const CD_INICIAL = /^(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*&&\s*)+/
+export function sinCdInicial(cmd: string): string {
+  const resto = cmd.replace(CD_INICIAL, '')
+  return resto.trim() ? resto : cmd
+}
+
 export function toolLine(name: string, summary: string): { verb: string; target: string; icon: ToolIcon } {
   const known = VERBS[name.toLowerCase()]
-  if (known) return { verb: t(`chat.tools.${known[0]}`), icon: known[1], target: known[2] ? shortPath(summary) : summary }
+  if (known) {
+    const target = known[2] ? shortPath(summary) : name.toLowerCase() === 'bash' ? sinCdInicial(summary) : summary
+    return { verb: t(`chat.tools.${known[0]}`), icon: known[1], target }
+  }
   const mcp = /^mcp__[^_]+(?:_[^_]+)*__(.+)$/.exec(name)
   return { verb: t('chat.tools.uso', { que: (mcp?.[1] ?? name).replace(/_/g, ' ') }), icon: 'dots', target: summary }
 }

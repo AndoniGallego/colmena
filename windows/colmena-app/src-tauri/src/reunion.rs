@@ -72,7 +72,7 @@ impl LectorReunion {
     }
 }
 
-/// Hilo `reunion-uia`: dueño de su propio `IUIAutomation` (MTA), aparte del hilo del nudo.
+/// Hilo `reunion-uia`: dueño de su propio `IUIAutomation` (MTA), 
 #[cfg_attr(not(windows), allow(unused_variables))]
 pub fn arrancar_hilo(app: AppHandle) -> LectorReunion {
     let (tx, rx) = channel();
@@ -128,8 +128,7 @@ fn se_ve_al_compartir(estado: &Estado) -> bool {
 }
 
 /// Cambia `escuchando` y deja ocultas o visibles las ventanas; si falla, revierte el valor.
-/// Con el candado de la visibilidad (un "Mostrame" en curso restaura después, ya con este valor): nunca
-/// desde el hilo principal.
+/// Con el candado de la visibilidad : nunca desde el hilo principal.
 fn poner_escuchando(app: &AppHandle, estado: &Estado, valor: bool) -> Result<(), String> {
     let r = {
         let _candado = ventanas::candado_visibilidad(estado);

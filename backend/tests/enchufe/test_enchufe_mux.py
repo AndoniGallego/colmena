@@ -4,7 +4,6 @@ from conftest import make_snapshot
 from orquestador.config import Config
 from orquestador.enchufe import Evento, FakeTerminales, Mux, NoDisponible, crear_terminales, sesion_propia, VARIABLES_PROPIAS
 from orquestador.enchufe.mux import _SuscripcionMux
-from orquestador.enchufe.herdr import AdaptadorHerdr
 from orquestador.enchufe.modelo import Espacio, Linea, Sesion, Tablero
 
 def guardian():
@@ -49,11 +48,6 @@ def test_enfocar_sin_foco_es_no_op():
     g.capacidades = frozenset({"renombrar"})
     run(Mux([g]).enfocar("g3:t1"))
     assert g.calls == []
-
-def test_fabrica_arma_mux_con_herdr(herdr):
-    m = crear_terminales(Config(), cliente=herdr)
-    assert isinstance(m, Mux) and [type(b) for b in m.backends] == [AdaptadorHerdr]
-    assert m.backends[0].cliente is herdr
 
 def test_sesion_propia(monkeypatch):
     monkeypatch.setenv("HERDR_PANE_ID", "w4:p2")
@@ -212,13 +206,6 @@ def test_mux_suscribir_error_luego_aclose_anext_no_cuelga():
     asyncio.run(escenario())
 
 
-def test_backend_nombre_sin_backend_mensaje_claro():
-    h = FakeTerminales.desde_snapshot(make_snapshot(), nombre="herdr")
-    m = Mux([h], nuevas_en="guardian")
-    run(m.crear_espacio("N", "/tmp"))
-    assert h.calls_of("crear_espacio")
-
-
 def test_tablero_guardian_caido_usa_ultimo_y_marca_caidos():
     h = FakeTerminales.desde_snapshot(make_snapshot(), nombre="herdr")
     g = guardian()
@@ -228,15 +215,6 @@ def test_tablero_guardian_caido_usa_ultimo_y_marca_caidos():
     t = run(m.tablero())
     assert {s.id for s in t.sesiones} >= {"w1:p1", "g3:p1"}
     assert t.caidos == ("guardian",)
-
-
-def test_crear_espacio_guardian_caido_cae_en_herdr():
-    h = FakeTerminales.desde_snapshot(make_snapshot(), nombre="herdr")
-    g = guardian()
-    g.caer()
-    m = Mux([h, g], nuevas_en="guardian")
-    run(m.crear_espacio("N", "/tmp"))
-    assert h.calls_of("crear_espacio") and not g.calls_of("crear_espacio")
 
 
 def test_caido_guardian_llega_como_tablero_seguridad():
@@ -253,17 +231,10 @@ def test_caido_guardian_llega_como_tablero_seguridad():
     asyncio.run(escenario())
 
 
-def test_crear_terminales_default_solo_herdr(herdr):
-    m = crear_terminales(Config(), cliente=herdr)
-    assert len(m.backends) == 1 and m.backends[0].nombre == "herdr"
-
-
-def test_crear_terminales_con_guardian(herdr):
+def test_crear_terminales_solo_guardian():
     g = guardian()
-    cfg = Config(terminales={"nuevas_en": "guardian"})
-    m = crear_terminales(cfg, cliente=herdr, guardian=g)
-    assert len(m.backends) == 2
-    assert {b.nombre for b in m.backends} == {"herdr", "guardian"}
+    m = crear_terminales(Config(), guardian=g)
+    assert [b.nombre for b in m.backends] == ["guardian"]
     assert m.nuevas_en == "guardian"
 
 def test_esperar_listo_va_al_dueno_y_el_fake_responde_al_instante():
@@ -295,3 +266,19 @@ def test_subir_a_auto_sin_capacidad_no_disponible():
     with pytest.raises(NoDisponible):
         run(Mux([g]).subir_a_auto("g3:p1"))
     assert g.calls_of("subir_a_auto") == []
+
+
+def test_cambiar_modo_va_al_guardian_con_la_capacidad():
+    g = guardian()
+    g.capacidades = frozenset({"renombrar", "cambiar_modo"})
+    run(Mux([FakeTerminales.desde_snapshot(make_snapshot(), nombre="herdr"), g]).cambiar_modo("g3:p1", "acceptEdits"))
+    assert g.calls_of("cambiar_modo") == [("cambiar_modo", "g3:p1", "acceptEdits")]
+
+
+def test_cambiar_modo_sin_capacidad_no_disponible():
+    from orquestador.enchufe import NoDisponible
+
+    g = guardian()
+    g.capacidades = frozenset({"renombrar"})
+    with pytest.raises(NoDisponible):
+        run(Mux([FakeTerminales.desde_snapshot(make_snapshot(), nombre="herdr"), g]).cambiar_modo("g3:p1", "default"))

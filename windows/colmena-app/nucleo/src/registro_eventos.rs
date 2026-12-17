@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::collections::VecDeque;
 
-pub const ORIGENES: [&str; 9] = ["app", "nudo", "atajos", "guia", "mostrar", "reunion", "tuneles", "notch", "navegador"];
+pub const ORIGENES: [&str; 6] = ["app", "atajos", "reunion", "tuneles", "notch", "navegador"];
 pub const COLA_EVENTOS_MAX: usize = 500;
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

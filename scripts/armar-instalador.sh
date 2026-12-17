@@ -9,10 +9,11 @@
 #   COLMENA_AHORA                AAAAMMDDHHMM (default la hora local; los tests la fijan)
 #   COLMENA_ARMAR_CMD            reemplaza el armado de Tauri (tests): recibe <app> <versión> <carpeta del .exe>
 #   COLMENA_HERRAMIENTAS         herramientas que tienen que estar (tests)
+#   COLMENA_HOSTS_TICKETS        hosts de tickets que la app abre (coma); default el jira_host de data/config.toml
 #
 # Arma desde lo commiteado (git archive HEAD), con versión 0.<AAAAMMDD>.<HHMM como entero>. Escribe el
 # instalador y ultima.json de forma atómica, guarda la versión anterior (anterior.json) y borra las más viejas.
-# Ver docs/superpowers/specs/2026-11-25-actualizador-design.md y docs/interno/armar-zips.md.
+# Ver docs/interno/armar-zips.md (diseño original: git show eef491b6:docs/superpowers/specs/2026-11-25-actualizador-design.md).
 set -euo pipefail
 
 RAIZ="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
@@ -22,6 +23,10 @@ TARGET="${COLMENA_TARGET_DIR:-$RAIZ/windows/colmena-app/src-tauri/target}"
 AHORA="${COLMENA_AHORA:-$(date +%Y%m%d%H%M)}"
 HERRAMIENTAS="${COLMENA_HERRAMIENTAS:-clang lld-link llvm-lib llvm-rc makensis cargo-xwin npx git python3}"
 TRIPLE="x86_64-pc-windows-msvc"
+if [[ -z "${COLMENA_HOSTS_TICKETS:-}" && -f "$RAIZ/data/config.toml" ]]; then
+  COLMENA_HOSTS_TICKETS="$(sed -n 's/^jira_host *= *"\([A-Za-z0-9.-]*\)".*/\1/p' "$RAIZ/data/config.toml" | head -1)"
+fi
+export COLMENA_HOSTS_TICKETS="${COLMENA_HOSTS_TICKETS:-}"
 export PATH="$HOME/.cargo/bin:$PATH"
 
 fallar() { echo "Error: $*" >&2; exit 1; }

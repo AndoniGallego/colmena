@@ -44,7 +44,6 @@ pub struct Datos {
     pub arranque: bool,
     pub webview2: Option<String>,
     pub config_escribible: bool,
-    pub uia: bool,
     pub consumo: Option<String>,
 }
 
@@ -184,18 +183,6 @@ pub fn chequear_en(d: &Datos, i: Idioma) -> Vec<Chequeo> {
         )
     });
 
-    v.push(if d.uia {
-        ch("uia", x("diag.t.uia"), Estado::Ok, x("diag.uia.ok").into(), None)
-    } else {
-        ch(
-            "uia",
-            x("diag.t.uia"),
-            Estado::Aviso,
-            x("diag.uia.falla").into(),
-            Some(x("diag.uia.consejo")),
-        )
-    });
-
     v.push(ch(
         "consumo",
         x("diag.t.consumo"),
@@ -282,11 +269,10 @@ mod tests {
             version_ficha: Some("0.20261128.1430".into()),
             tuneles_abiertos: 2,
             tuneles_caidos: 0,
-            atajos: vec![("Notas".into(), true), ("Piquera".into(), true)],
+            atajos: vec![("Piquera".into(), true), ("Colmena".into(), true)],
             arranque: true,
             webview2: Some("131.0.2903.86".into()),
             config_escribible: true,
-            uia: true,
             consumo: Some("consumo cpu=0.8% ram=92MB webviews=4/310MB".into()),
         }
     }
@@ -318,7 +304,7 @@ mod tests {
         let claves: Vec<_> = c.iter().map(|x| x.clave).collect();
         assert_eq!(
             claves,
-            ["direccion", "notebook", "version", "tuneles", "atajos", "arranque", "webview2", "config", "uia", "consumo"]
+            ["direccion", "notebook", "version", "tuneles", "atajos", "arranque", "webview2", "config", "consumo"]
         );
         assert!(c.iter().all(|x| x.estado == Estado::Ok), "{c:?}");
         assert!(c.iter().all(|x| x.consejo.is_none() || x.estado != Estado::Ok));
@@ -359,17 +345,16 @@ mod tests {
     fn tuneles_caidos_y_atajos_ocupados_avisan() {
         let c = chequear(&Datos { tuneles_caidos: 1, ..sano() });
         assert_eq!(de(&c, "tuneles").estado, Estado::Aviso);
-        let c = chequear(&Datos { atajos: vec![("Notas".into(), true), ("Exploradora".into(), false)], ..sano() });
+        let c = chequear(&Datos { atajos: vec![("Piquera".into(), true), ("Escribir".into(), false)], ..sano() });
         assert_eq!(de(&c, "atajos").estado, Estado::Aviso);
-        assert!(de(&c, "atajos").detalle.contains("Exploradora"));
-        assert!(!de(&c, "atajos").detalle.contains("Notas"));
+        assert!(de(&c, "atajos").detalle.contains("Escribir"));
+        assert!(!de(&c, "atajos").detalle.contains("Piquera"));
     }
 
     #[test]
-    fn arranque_webview_config_y_uia() {
-        let c = chequear(&Datos { arranque: false, uia: false, ..sano() });
+    fn arranque_webview_y_config() {
+        let c = chequear(&Datos { arranque: false, ..sano() });
         assert_eq!(de(&c, "arranque").estado, Estado::Aviso);
-        assert_eq!(de(&c, "uia").estado, Estado::Aviso);
         let c = chequear(&Datos { webview2: None, config_escribible: false, ..sano() });
         assert_eq!(de(&c, "webview2").estado, Estado::Falla);
         assert_eq!(de(&c, "config").estado, Estado::Falla);

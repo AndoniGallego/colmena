@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from .cierre_dia import nombres
 from .digest import quitar_estado
 from .mensaje import MensajeBody
-from .opciones import preguntas_de, signature
+from .opciones import bloques_de, signature
 from .redaccion import redactar
 from .enchufe import TerminalesError
 from .dominio import TraspasoError
@@ -36,10 +36,21 @@ def _ubicar(board: Optional[dict], sid: str) -> tuple:
     return agent, ws, nombre
 
 
+def _opciones_redactadas(opciones: list) -> list:
+    return [{"label": redactar(o["label"]), "detalle": redactar(o["detalle"]),
+             "recomendada": o["recomendada"]} for o in opciones]
+
+
 def _redactada(preguntas: list) -> list:
-    return [{"pregunta": redactar(q["pregunta"]),
-             "opciones": [{"label": redactar(o["label"]), "detalle": redactar(o["detalle"]),
-                           "recomendada": o["recomendada"]} for o in q["opciones"]]} for q in preguntas]
+    return [{"pregunta": redactar(q["pregunta"]), "opciones": _opciones_redactadas(q["opciones"])} for q in preguntas]
+
+
+def _bloque_redactado(b: dict) -> dict:
+    if b["tipo"] == "opciones":
+        return {"tipo": "opciones", "pregunta": redactar(b["pregunta"]), "opciones": _opciones_redactadas(b["opciones"])}
+    return {"tipo": "formulario", "titulo": redactar(b["titulo"]),
+            "campos": [{**c, "pregunta": redactar(c["pregunta"]), "opciones": _opciones_redactadas(c["opciones"])}
+                       for c in b["campos"]]}
 
 
 class PreguntaSesionService:
@@ -63,14 +74,15 @@ class PreguntaSesionService:
         if agent.get("status") not in ("idle", "done") or self._excluida(agent, ws):
             return None
         digest = self.digests.get(sid)
-        preguntas = preguntas_de(quitar_estado(digest.last_claude_text().strip())) if digest else []
-        if not preguntas:
+        bloques = bloques_de(quitar_estado(digest.last_claude_text().strip())) if digest else []
+        if not bloques:
             return None
-        sig = signature(sid, preguntas)
+        preguntas = [{k: v for k, v in b.items() if k != "tipo"} for b in bloques if b["tipo"] == "opciones"]
+        sig = signature(sid, preguntas, [b for b in bloques if b["tipo"] == "formulario"])
         if self._contestada(sid, sig):
             return None
         return {"sig": sig, "session_id": sid, "pane_id": agent.get("pane_id"),
-                "nombre": nombre, "preguntas": preguntas}
+                "nombre": nombre, "preguntas": preguntas, "bloques": bloques}
 
     def _contestada(self, sid: str, sig: str) -> bool:
         ts = self._contestadas.get((sid, sig))
@@ -98,7 +110,8 @@ class PreguntaSesionService:
         pregunta = self._vigente(await self.board(), sid)
         if pregunta is None:
             raise TraspasoError(404, SIN_PREGUNTA)
-        return {**pregunta, "preguntas": _redactada(pregunta["preguntas"])}
+        return {**pregunta, "preguntas": _redactada(pregunta["preguntas"]),
+                "bloques": [_bloque_redactado(b) for b in pregunta["bloques"]]}
 
     async def responder(self, sid: str, body: PreguntaBody) -> dict:
         board = await self._board_fresco()

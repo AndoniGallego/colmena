@@ -1,9 +1,9 @@
 import { normalizeDialog, PIN_WRONG } from '../lib/dialogo'
 import type { DialogView, PedidoPermiso, PreguntaSesion } from './types'
 import { createSSEParser } from '../lib/sse'
-import { AVISO_TAG_RE, normalizeAvisos, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVideoEstado, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeConsumo, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizePedidosResueltos, normalizeVistaCierrePedido, normalizePermisosAjustes } from './normalize'
+import { AVISO_TAG_RE, normalizeAvisos, normalizeBoard, normalizeCloseResult, normalizeGuardado, normalizeClosePreview, normalizeLimpieza, normalizeLimpiezaPreview, normalizeDigest, normalizeSubagentes, normalizeLibItem, normalizeLibListing, normalizeLibSessions, normalizeMessage, normalizeTerminalSalida, normalizeTerminalConfig, normalizeTerminalPreview, normalizeRepetirPrep, normalizeTerminalAuditoria, normalizeTranscript, normalizeUpload, normalizeVideoEstado, normalizeVozEstado, normalizeVozResultado, normalizeMemoriaEstado, normalizeConsumo, normalizeMemoriaCita, normalizePedidoPestanaEvento, normalizePedidosPestana, normalizePedidosResueltos, normalizeVistaCierrePedido, normalizePermisosAjustes, normalizeBloques, normalizeDiario } from './normalize'
 import { libQuery } from '../lib/biblioteca'
-import { EVENTO_CURSOR, EVENTO_PROGRAMADAS } from '../lib/tareas'
+import { EVENTO_CURSOR } from '../lib/tareas'
 import { normalizeClaudeUso } from '../lib/usoClaude'
 import { extFor } from '../lib/voz'
 import { tracked } from '../lib/update'
@@ -55,7 +55,7 @@ export function normalizePregunta(raw: unknown): PreguntaSesion {
         .map((x) => ({ label: str(x.label), detalle: str(x.detalle), recomendada: x.recomendada === true })),
     }
   })
-  return { sig: str(o.sig), session_id: str(o.session_id), pane_id: str(o.pane_id), nombre: str(o.nombre), preguntas }
+  return { sig: str(o.sig), session_id: str(o.session_id), pane_id: str(o.pane_id), nombre: str(o.nombre), preguntas, bloques: normalizeBloques(o.bloques) }
 }
 
 export function normalizePermisosRegistro(raw: unknown): { items: RegistroPermiso[] } {
@@ -66,7 +66,10 @@ export function normalizePermisosRegistro(raw: unknown): { items: RegistroPermis
     const o = row as Record<string, unknown>
     const catRaw = o.categoria
     const cat: CategoriaPermiso | undefined = catRaw === 'auto' || catRaw === 'gris' || catRaw === 'usuario' ? catRaw : undefined
-    const decision = o.decision === 'permitir' || o.decision === 'rechazar' || o.decision === 'siempre' ? o.decision : undefined
+    const decision =
+      o.decision === 'permitir' || o.decision === 'rechazar' || o.decision === 'siempre' || o.decision === 'descartado'
+        ? o.decision
+        : undefined
     if (!cat && !decision) continue
     const entrada = o.entrada && typeof o.entrada === 'object' && !Array.isArray(o.entrada) ? (o.entrada as Record<string, unknown>) : undefined
     items.push({
@@ -81,7 +84,10 @@ export function normalizePermisosRegistro(raw: unknown): { items: RegistroPermis
       session_id: typeof o.session_id === 'string' ? o.session_id : undefined,
       sesion: typeof o.sesion === 'string' ? o.sesion : o.sesion === null ? null : undefined,
       quien:
-        o.quien === 'politica' || o.quien === 'usuario' || o.quien === 'centinela' ? o.quien : undefined,
+        o.quien === 'politica' || o.quien === 'usuario' || o.quien === 'centinela' || o.quien === 'colmena'
+          ? o.quien
+          : undefined,
+      motivo: typeof o.motivo === 'string' ? o.motivo : undefined,
       tool_use_id: typeof o.tool_use_id === 'string' ? o.tool_use_id : undefined,
       motivo_centinela:
         typeof o.motivo_centinela === 'string' ? o.motivo_centinela : o.motivo_centinela == null ? null : undefined,
@@ -144,7 +150,7 @@ function uploadWithProgress(file: File, onProgress: (fraction: number) => void, 
 const PRESENCE_RENEW_MS = 60_000
 
 /** Eventos SSE del copiloto de reuniones. */
-const EVENTOS_REUNION = ['reunion-estado', 'reunion-linea', 'reunion-respuesta', 'reunion-descartada', 'reunion-anotada', 'reunion-memoria', 'reunion-guardada'] as const
+const EVENTOS_REUNION = ['reunion-estado', 'reunion-linea', 'reunion-respuesta', 'reunion-descartada', 'reunion-memoria', 'reunion-guardada'] as const
 const STALE_MS = 40_000
 const RESUME_MS = 8_000
 
@@ -209,8 +215,8 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
         ),
       ),
 
-    pasarAModoAuto: (sid, pin) =>
-      guard(post(`/api/sesiones/${encodeURIComponent(sid)}/modo-auto`, { pin }).then(() => undefined)),
+    cambiarAutonomia: (sid, nivel, pin) =>
+      guard(post(`/api/sesiones/${encodeURIComponent(sid)}/autonomia`, pin === undefined ? { nivel } : { nivel, pin }).then(() => undefined)),
 
     getAvisos: (limite = 50, antes = 0, incluirPrueba = false) =>
       guard(
@@ -277,7 +283,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           .then((d) => Math.max(0, Number(d?.no_leidos) || 0)),
       ),
 
-    subscribeBoard({ onBoard, onState, onSession, onLibrary, onBuild, onAviso, onAvisosLeidos, onOrdenTablero, onOrdenPestanas, onPlegadas, onDesplegadas, onSilenciadas, onMrs, onNotas, onDespertadores, onPermisos, onPermisosAjustes, onGuardado, onAbrirTerminal, onPedidoPestana, onPedidosResueltos, onNudo, onNavegador, onAtajosPc, onAtajosPcPedido, onGuia, onReunion, onPcListo }, opts?: SubscribeOpts) {
+    subscribeBoard({ onBoard, onState, onSession, onLibrary, onBuild, onAviso, onAvisosLeidos, onOrdenTablero, onOrdenPestanas, onPlegadas, onDesplegadas, onSilenciadas, onMrs, onDiario, onDespertadores, onProblemas, onPermisos, onPermisosAjustes, onGuardado, onAbrirTerminal, onPedidoPestana, onPedidosResueltos, onNavegador, onReunion, onPcListo }, opts?: SubscribeOpts) {
       const presencia = opts?.presencia !== false
       const escritorio = opts?.escritorio
       const pcNudo = opts?.pcNudo === true
@@ -406,29 +412,9 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           onPedidosResueltos?.()
           feed()
         })
-        es.addEventListener('nudo', (ev) => {
-          const data = parseData((ev as MessageEvent).data)
-          if (data) onNudo?.(data, device)
-          feed()
-        })
         es.addEventListener('navegador', (ev) => {
           const data = parseData((ev as MessageEvent).data)
           if (data) onNavegador?.(data, device)
-          feed()
-        })
-        es.addEventListener('atajos_pc_pedido', (ev) => {
-          const data = parseData((ev as MessageEvent).data)
-          if (data) onAtajosPcPedido?.(data, device)
-          feed()
-        })
-        es.addEventListener('atajos_pc', (ev) => {
-          const data = parseData((ev as MessageEvent).data)
-          if (data) onAtajosPc?.(data)
-          feed()
-        })
-        es.addEventListener('guia', (ev) => {
-          const data = parseData((ev as MessageEvent).data)
-          if (data) onGuia?.(data, device)
           feed()
         })
         for (const nombre of EVENTOS_REUNION) {
@@ -464,10 +450,6 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           onOrdenPestanas?.({ grupo, orden })
           feed()
         })
-        es.addEventListener('programadas', () => {
-          if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_PROGRAMADAS))
-          feed()
-        })
         es.addEventListener('cursor', () => {
           if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENTO_CURSOR))
           feed()
@@ -496,11 +478,12 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
           const version = parseData((ev as MessageEvent).data)?.version
           if (Number.isInteger(version)) onMrs?.(version)
         })
-        es.addEventListener('despertadores', () => onDespertadores?.())
-        es.addEventListener('notas', (ev) => {
+        es.addEventListener('diario', (ev) => {
           const d = parseData((ev as MessageEvent).data)
-          if (Number.isInteger(d?.version)) onNotas?.({ version: d.version, pendientes: Number.isInteger(d.pendientes) ? d.pendientes : 0 })
+          if (Number.isInteger(d?.version)) onDiario?.({ version: d.version, abrir: d.abrir === true, error: d.error === true })
         })
+        es.addEventListener('despertadores', () => onDespertadores?.())
+        es.addEventListener('problemas', () => onProblemas?.())
         es.addEventListener('permisos', (ev) => {
           const data = parseData((ev as MessageEvent).data)
           const list = Array.isArray(data?.pedidos) ? data.pedidos : []
@@ -599,7 +582,6 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
 
     markSeen: (sid) => guard(post(`/api/sessions/${encodeURIComponent(sid)}/seen`).then(() => undefined)),
 
-    marcarPreguntaVista: (sid) => guard(post(`/api/sessions/${encodeURIComponent(sid)}/pregunta-vista`).then(() => undefined)),
 
     getMemoriaEstado: () => guard(json('/api/memoria/estado').then(normalizeMemoriaEstado)),
     getConsumo: () => guard(json('/api/sistema/consumo').then(normalizeConsumo)),
@@ -634,17 +616,6 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
     })()),
 
     getClaudeUso: () => guard(json('/api/uso/claude').then(normalizeClaudeUso)),
-    proponerVariante: (body) =>
-      guard(
-        post('/api/traspaso/variante', body)
-          .then((r) => r.json())
-          .then((r) => {
-            const m = normalizeMessage(r?.message)
-            if (!m) throw new ApiError(0, 'Respuesta inválida')
-            return m
-          }),
-      ),
-
     async executeMensaje(body) {
       const d = await guard(post('/api/mensaje/execute', body).then((r) => r.json()))
       return { ok: d?.ok !== false, pane_id: String(d?.pane_id ?? ''), event: normalizeMessage(d?.event) }
@@ -659,6 +630,10 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
 
     getDialog: (sid) => guard(json(`/api/sessions/${encodeURIComponent(sid)}/dialog`).then(normalizeDialog)),
 
+    getDiario: () => guard(json('/api/diario').then(normalizeDiario)),
+    refrescarDiario: () => guard(post('/api/diario/refrescar').then((r) => r.json()).then(normalizeDiario)),
+    confirmarBuenDia: () => guard(post('/api/diario/buen-dia').then(() => undefined)),
+    getDestinoNotch: () => guard(json('/api/notch/destino').then((d) => (typeof d?.session_id === 'string' && d.session_id ? d.session_id : null))),
     getPregunta: (sid) => guard(json(`/api/sessions/${encodeURIComponent(sid)}/pregunta`).then(normalizePregunta)),
 
     async responderPregunta(sid, body) {
@@ -857,13 +832,6 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
     async renombrarTerminal(body) {
       await guard(post('/api/terminales/renombrar', body))
     },
-    listarNotas: () => guard(json('/api/notas')),
-    crearNota: (b) => guard(post('/api/notas', b).then((r) => r.json())),
-    editarNota: (id, b) =>
-      guard(request(`/api/notas/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(b) }).then((r) => r.json())),
-    async borrarNota(id) {
-      await guard(request(`/api/notas/${encodeURIComponent(id)}`, { method: 'DELETE' }))
-    },
     async repetirPreparar(body) {
       return normalizeRepetirPrep(await guard(post('/api/terminales/repetir/preparar', body).then((r) => r.json())))
     },
@@ -885,6 +853,7 @@ export function createHttpApi(onUnauthorized: () => void, kindsAviso: () => read
     },
     // Sin guard: un 401 de telemetría no debe desloguear al usuario.
     telemetriaComandoNo: (clave) => post('/api/telemetria/comando-no', { clave }).then(() => undefined),
+    telemetriaVistas: (vistas) => post('/api/telemetria/vistas', { vistas }).then(() => undefined),
     marcarPropuesta: (id, decision) =>
       guard(post(`/api/telemetria/propuestas/${encodeURIComponent(id)}`, { decision }).then((r) => r.json())).then((d) => ({ id: str(d?.id), estado: str(d?.estado) })),
     async enviarComando(body, token) {

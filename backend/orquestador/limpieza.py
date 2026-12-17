@@ -271,8 +271,8 @@ class LimpiezaService:
                     razones.append({"tipo": "sin_claude", "dias": age})
             if not razones:
                 return None
-            unread = any(a.get("unread") for a in agents)
-            bloqueado = "sin_leer" if unread else ("corriendo" if term_state == "corriendo" else None)
+            termino = any(a.get("termino") for a in agents)
+            bloqueado = "sin_leer" if termino else ("corriendo" if term_state == "corriendo" else None)
             return {
                 "tipo": "tab", "target_id": tab_id, "workspace": ws.get("label") or "",
                 "workspace_id": ws.get("id"), "label": tab.get("label") or "", "razones": razones,

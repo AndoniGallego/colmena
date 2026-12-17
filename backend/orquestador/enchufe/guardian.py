@@ -21,6 +21,7 @@ from .base import (
     NoDisponible,
     NoExiste,
     NoTomado,
+    QuedoEnLaEntrada,
     Ocupada,
     Tecla,
     TerminalesError,
@@ -44,6 +45,9 @@ from .modelo import (
     Tablero,
     TomaPrompt,
 )
+
+# Igual que guardian.lanzador.NIVELES (el enchufe no importa el guardián).
+_NIVELES = ("default", "acceptEdits", "auto")
 
 log = logging.getLogger(__name__)
 
@@ -212,7 +216,7 @@ def _estado_actual(
 
 class ClienteGuardian:
     nombre = "guardian"
-    capacidades = frozenset({"renombrar", "retoma", "subir_a_auto"})
+    capacidades = frozenset({"renombrar", "retoma", "subir_a_auto", "cambiar_modo"})
 
     def __init__(
         self,
@@ -310,7 +314,7 @@ class ClienteGuardian:
         self._pendientes.clear()
 
     def _timeout_de(self, op: str) -> float:
-        if op in ("arrancar_claude", "subir_a_auto"):
+        if op in ("arrancar_claude", "subir_a_auto", "cambiar_modo"):
             return 45.0
         if op == "cerrar":
             return 15.0
@@ -481,6 +485,19 @@ class ClienteGuardian:
         if not isinstance(res, dict) or res.get("modo") != "auto":
             raise NoDisponible("Actualizá el guardián: no sabe pasar una sesión a automático")
 
+    async def cambiar_modo(self, sesion_id: str, modo: str) -> None:
+        if modo not in _NIVELES:
+            raise ValueError("nivel inválido")
+        try:
+            res = await self._pedir("cambiar_modo", {"sesion_id": sesion_id, "modo": modo})
+        except ValueError as exc:
+            # Un guardián viejo no conoce la operación: que el aviso diga qué hacer.
+            if "operación inválida" in str(exc):
+                raise NoDisponible("Actualizá el guardián: no sabe cambiar el nivel de una sesión") from exc
+            raise
+        if not isinstance(res, dict) or res.get("modo") != modo:
+            raise NoDisponible("Actualizá el guardián: no sabe cambiar el nivel de una sesión")
+
     async def renombrar(self, objetivo_id: str, nombre: str) -> None:
         await self._pedir("renombrar", {"objetivo_id": objetivo_id, "nombre": nombre})
 
@@ -526,7 +543,7 @@ class ClienteGuardian:
         primera = (texto.splitlines()[0] if texto else "").strip()
         prefijo = primera[:40] if primera else ""
         if prefijo and prefijo in pantalla:
-            raise NoTomado("el prompt quedó en la entrada")
+            raise QuedoEnLaEntrada("el prompt quedó en la entrada")
         return TomaPrompt(True, "working", "pantalla")
 
     async def esperar(

@@ -100,7 +100,7 @@ const ok = computed(() => mrs.okFila[props.m.ref] ?? '')
 .fila.pausado { opacity: 0.72; }
 .fila.pausado:hover { opacity: 1; }
 
-.punto { align-self: start; position: relative; width: 8px; height: 8px; margin-top: 6px; border-radius: var(--r-circulo); background: var(--text-4); }
+.punto { align-self: start; position: relative; width: 8px; height: 9px; margin-top: 6px; clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); background: var(--text-4); }
 .punto.necesita { background: var(--danger); }
 .punto.corriendo { background: var(--st-working); }
 .punto.corriendo::after {

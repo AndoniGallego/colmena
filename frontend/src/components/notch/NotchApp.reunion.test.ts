@@ -9,6 +9,10 @@ const h = vi.hoisted(() => ({
   ventanaEnNotch: vi.fn(async () => false),
 }))
 
+vi.mock('../../state/notchEnjambre', async () => {
+  const { ref: r } = await import('vue')
+  return { abejas: r([]), urgente: r(false) }
+})
 vi.mock('../../motion', async () => {
   const { ref: r } = await import('vue')
   return {
@@ -18,7 +22,7 @@ vi.mock('../../motion', async () => {
     useGsap: () => ({ run: (fn: () => void) => fn() }),
   }
 })
-vi.mock('../logo/LogoPanal.vue', () => ({ default: { name: 'LogoPanal', template: '<span />' } }))
+vi.mock('../BrandMark.vue', () => ({ default: { name: 'BrandMark', template: '<span />' } }))
 vi.mock('./NotchPill.vue', () => ({
   default: defineComponent({
     name: 'NotchPill',
@@ -26,6 +30,11 @@ vi.mock('./NotchPill.vue', () => ({
     template: '<div><div class="cara"><slot name="cara" /><slot name="extra" /></div><div class="cuerpo"><slot name="cuerpo" /></div></div>',
   }),
 }))
+vi.mock('./NotchBarra.vue', () => ({ default: { name: 'NotchBarra', template: '<div />' } }))
+vi.mock('../../state/notchBarra', async () => {
+  const { ref: r } = await import('vue')
+  return { textoBarra: r(''), enfocarBarra: r(0) }
+})
 vi.mock('./NotchPanel.vue', () => ({ default: { name: 'NotchPanel', template: '<div class="panel-stub" />' } }))
 vi.mock('./NotchAviso.vue', () => ({ default: { name: 'NotchAviso', template: '<div />' } }))
 vi.mock('./NotchLogin.vue', () => ({ default: { name: 'NotchLogin', template: '<div />' } }))
@@ -34,11 +43,6 @@ vi.mock('../../state/app', async () => {
   const { ref: r } = await import('vue')
   return { auth: r('ready'), pcNudoActivo: r(false), boardState: r({ connection: 'connecting' }) }
 })
-vi.mock('../../state/notas', async () => {
-  const { ref: r, shallowRef: sr } = await import('vue')
-  return { crearNota: vi.fn(), pendientes: r(0), notas: sr([]), marcarHecha: vi.fn() }
-})
-vi.mock('../../lib/notasCola', () => ({ vaciarCola: vi.fn() }))
 vi.mock('../../state/reunion', async () => {
   const { ref: r } = await import('vue')
   return { reunion: r({ reunion: 'r1', estado: 'escuchando', lineas: [] as { id: string; tipo: string; texto: string }[] }), terminar: vi.fn() }
@@ -47,18 +51,14 @@ const puenteFalso = { enPrograma: true, mostrarReunion: h.mostrarReunion, ventan
 vi.mock('../../state/notch', () => ({
   iniciarContadorBandeja: () => () => {},
   modo: ref('cerrado'),
-  celdas: computed(() => []),
   enVivo: ref(false),
-  grupos: computed(() => ({ teToca: [], trabajando: [], termino: [], otras: [], fuera: 0 })),
   sesiones: computed(() => []),
   alternarPanel: vi.fn(),
   cerrarPanel: vi.fn(),
-  cerrarNotas: vi.fn(),
   abrirSesion: vi.fn(),
   abrirColmena: vi.fn(),
   abrirReunion: vi.fn(),
   cerrarReunion: vi.fn(),
-  abrirNotas: vi.fn(),
   setPuente: vi.fn(),
   puente: () => puenteFalso,
   iniciarEscuchaNotas: vi.fn(),

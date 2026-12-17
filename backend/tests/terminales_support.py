@@ -4,7 +4,7 @@ import json
 from conftest import make_snapshot
 from orquestador.enchufe import como_snapshot
 from orquestador.enchufe.fake import FakeTerminales
-from orquestador.enchufe.herdr import info_de_process_json, tablero_de_snapshot
+from orquestador.enchufe.snapshot import info_de_process_json, tablero_de_snapshot
 from orquestador.enchufe.modelo import InfoProceso
 
 ANSI = "\x1b[32mlisto\x1b[0m\r\nsegunda\r\n"

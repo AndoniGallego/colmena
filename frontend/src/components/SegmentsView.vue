@@ -32,6 +32,8 @@ const props = defineProps<{
   cmid?: string
   cstart?: number
   ccwd?: string
+  /** Por qué la sesión no puede correr un comando ahora; vacío si puede. */
+  comandoOcupada?: string
 }>()
 const emit = defineEmits<{ pick: [text: string]; other: [] }>()
 
@@ -105,7 +107,7 @@ const items = computed(() => {
       <pre v-else-if="x.s.type === 'pregunta' || x.s.type === 'aviso'" class="md seg"><code>{{ JSON.stringify(x.s.data) }}</code></pre>
       <EstadoCard v-else-if="x.s.type === 'estado'" class="seg" :data="x.s.data" />
       <PruebasCard v-else-if="x.s.type === 'pruebas'" class="seg" :data="x.s.data" :evidencias="evidencias" />
-      <ComandoCard v-else-if="x.s.type === 'comando'" class="seg" :data="x.s.data" :session-id="sessionId" :mid="cmid" :indice="x.cIdx" :cwd="ccwd" />
+      <ComandoCard v-else-if="x.s.type === 'comando'" class="seg" :data="x.s.data" :session-id="sessionId" :mid="cmid" :indice="x.cIdx" :cwd="ccwd" :ocupada="comandoOcupada" :vieja="answer != null" />
       <FormularioCard v-else-if="x.s.type === 'formulario'" class="seg" :data="x.s.data" :sig="x.sig" :cerrado="cerradoPorRespuesta(x.s.data, answer) || !!disabled" :respuesta="answer" @enviar="emit('pick', $event)" />
       <PlanCard v-else-if="x.s.type === 'plan'" class="seg" :data="x.s.data" />
       <KanbanCard v-else-if="x.s.type === 'kanban'" class="seg" :data="x.s.data" />

@@ -38,6 +38,24 @@ describe('ComandoCard', () => {
     expect(w.find('button.no').exists()).toBe(true)
   })
 
+  it('con la sesión ocupada, Correr queda apagado y dice por qué (en vez de dejar intentar y fallar)', async () => {
+    const w = mount(ComandoCard, { props: props({ ocupada: 'La sesión está trabajando: se puede correr cuando termine' }) })
+    const b = w.get('button.correr')
+    expect((b.element as HTMLButtonElement).disabled).toBe(true)
+    expect(w.get('.no-ahora').text()).toBe('La sesión está trabajando: se puede correr cuando termine')
+    expect(b.attributes('aria-describedby')).toBe(w.get('.no-ahora').attributes('id'))
+    await b.trigger('click')
+    await w.trigger('keydown', { key: 'Enter' })
+    expect(correrComando).not.toHaveBeenCalled()
+    expect(w.find('button.no').exists()).toBe(true)
+  })
+
+  it('si la conversación siguió después del pedido, no se puede correr y lo dice', () => {
+    const w = mount(ComandoCard, { props: props({ vieja: true }) })
+    expect((w.get('button.correr').element as HTMLButtonElement).disabled).toBe(true)
+    expect(w.get('.no-ahora').text()).toBe('La conversación siguió: este pedido quedó viejo')
+  })
+
   it('Correr manda sesión, mensaje, índice y el texto mostrado, y queda Corrido', async () => {
     correrComando.mockResolvedValue({ ok: true, comando: LARGO })
     const w = mount(ComandoCard, { props: props() })

@@ -7,7 +7,7 @@ from orquestador.cierre import CierreBody
 from orquestador.dominio import TraspasoError
 from conftest import ORIGIN, SID, make_snapshot
 from orquestador.enchufe import FakeTerminales, GrupoRequerido, NoDisponible
-from orquestador.enchufe.herdr import info_de_process_json
+from orquestador.enchufe.snapshot import info_de_process_json
 from terminales_support import aplicar_snapshot, proceso_argv_json, proceso_json, set_proceso_todos
 
 ID = "6f1c1e0b-4a55-4e1d-9d33-1f3c2a7d9e10"
@@ -653,26 +653,6 @@ def test_close_endpoints_require_a_session(client):
     assert client.post("/api/close/preview", json={"tipo": "tab", "target_id": "w1:t1"}).status_code == 401
     assert client.post("/api/close/execute", json={"id": ID, "tipo": "tab", "target_id": "w1:t1", "huella": "h",
                                                    "origen": "manual"}).status_code == 401
-
-
-def test_traspaso_that_creates_waits_for_the_structure_lock(app, enchufe, handoffs):
-    from httpx import ASGITransport, AsyncClient
-    brief = handoffs / "2026-10-31-x.md"
-    brief.write_text("# Traspaso")
-    enchufe.proximos_ids = [(None, "w2:t3", "w2:p5")]
-    body = {"origen": "Uno (w1:p1)", "destino": "Dos", "por_que": "x", "resumen_brief": "y", "destino_tipo": "tab_nuevo",
-            "workspace_id": "w2", "label": "Logout", "cwd": "/tmp", "agent_name": "login-logout", "brief_path": str(brief)}
-
-    async def go():
-        async with AsyncClient(transport=ASGITransport(app=app, client=("127.0.0.1", 5000)), base_url="https://t", headers={"Origin": "https://t"}) as c:
-            await c.post("/api/login", json={"pin": "43215678"})
-            async with app.state.locks.structure:
-                task = asyncio.create_task(c.post("/api/traspaso/execute", json=body))
-                await asyncio.sleep(0.1)
-                assert enchufe.calls == []
-            return (await task).status_code
-
-    assert asyncio.run(go()) == 200
 
 
 def test_execute_rechaza_origen_plan_desde_afuera(authed, enchufe):

@@ -31,7 +31,6 @@ vi.mock('../state/limpieza', () => ({ abrirLimpieza: vi.fn() }))
 vi.mock('./Icon.vue', () => ({ default: { name: 'Icon', render: () => null } }))
 vi.mock('./SegControl.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./ClaudePanel.vue', () => ({ default: { template: '<div class="m-claude">claude-panel</div>' } }))
-vi.mock('./AtajosPcSection.vue', () => ({ default: { template: '<div class="m-atajos-pc">atajos-pc</div>' } }))
 vi.mock('./NotificationsSection.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./PermisosHistorial.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('./RendimientoSection.vue', () => ({ default: { template: '<div />' } }))
@@ -247,10 +246,9 @@ describe('Atajos que se pueden cambiar', () => {
     expect(fila(w, 'Dictar por voz').findAll('kbd').map((k) => k.text())).toEqual(['Ctrl', 'Shift', 'Espacio'])
   })
 
-  it('el grupo de la app de Windows va después de los atajos web, sin la fila vieja', async () => {
+  it('no queda la fila vieja de los atajos de la app de Windows', async () => {
     const w = await abrir()
-    expect(w.find('.m-atajos-pc').exists()).toBe(true)
+    expect(w.find('.m-atajos-pc').exists()).toBe(false)
     expect(w.text()).not.toContain('Atajos → Cambiar atajos…')
-    expect(w.text().indexOf('Pasar al elemento anterior')).toBeLessThan(w.text().indexOf('atajos-pc'))
   })
 })

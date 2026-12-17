@@ -10,6 +10,9 @@ const shine = ref<HTMLElement | null>(null)
 const halo = ref<HTMLElement | null>(null)
 let breathe: gsap.core.Tween | null = null
 
+/** Los nodos que ya existen: tras desmontar, los refs quedan en null y GSAP avisa «target not found». */
+const vivos = (...nodos: (HTMLElement | null)[]) => nodos.filter((n): n is HTMLElement => !!n)
+
 function stopBreathe() {
   breathe?.kill()
   breathe = null
@@ -18,12 +21,13 @@ function stopBreathe() {
 // Respira lento: apenas sube y baja el brillo, para que se note viva sin llamar la atención.
 function startBreathe() {
   stopBreathe()
-  if (isSoft()) return
+  if (isSoft() || !halo.value) return
   breathe = gsap.fromTo(halo.value, { opacity: 0.35 }, { opacity: 0.9, duration: 2.6, ease: 'sine.inOut', repeat: -1, yoyo: true })
 }
 
 function show(animate: boolean) {
-  gsap.killTweensOf([fill.value, shine.value, halo.value])
+  if (!fill.value || !halo.value || !shine.value) return
+  gsap.killTweensOf(vivos(fill.value, shine.value, halo.value))
   if (!animate || isSoft()) {
     gsap.set([fill.value, halo.value], { scaleY: 1 })
     gsap.set(shine.value, { opacity: 0 })
@@ -46,7 +50,8 @@ function show(animate: boolean) {
 
 function hide() {
   stopBreathe()
-  gsap.killTweensOf([fill.value, shine.value, halo.value])
+  if (!fill.value || !halo.value || !shine.value) return
+  gsap.killTweensOf(vivos(fill.value, shine.value, halo.value))
   if (isSoft()) {
     gsap.to([fill.value, halo.value], { opacity: 0, duration: 0.2 })
     return
@@ -55,7 +60,7 @@ function hide() {
   gsap.to(shine.value, { opacity: 0, duration: 0.18 })
 }
 
-onMounted(() => run(() => (props.on ? show(false) : gsap.set([fill.value, halo.value, shine.value], { opacity: 0, scaleY: 0 }))))
+onMounted(() => run(() => (props.on ? show(false) : gsap.set(vivos(fill.value, halo.value, shine.value), { opacity: 0, scaleY: 0 }))))
 onBeforeUnmount(stopBreathe)
 watch(
   () => props.on,

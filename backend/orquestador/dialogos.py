@@ -6,7 +6,7 @@ from typing import Callable, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from .dialogo import ALLOWED_KEYS, MAX_OPCIONES, TESTED_VERSION, Dialogo, campo_abierto, estado_pregunta, huella, norm, parse_dialog, screen_tail, visibles
+from .dialogo import ALLOWED_KEYS, SIN_DIALOGO, MAX_OPCIONES, TESTED_VERSION, Dialogo, campo_abierto, estado_pregunta, huella, norm, parse_dialog, screen_tail, visibles
 from .digest import SESSION_ID
 from .enchufe import TerminalesError, como_snapshot
 from .locks import PaneLocks
@@ -18,6 +18,8 @@ RATE_LIMIT = 20
 RATE_WINDOW = 60.0
 STEP_DELAYS = (0.15, 0.25, 0.6)
 FINAL_WAIT = 3.0
+# Tras decidir un pedido en la app, Herdr puede seguir en `blocked` un instante con la pregunta ya resuelta.
+VENTANA_TRAS_DECIDIR = 5.0
 log = logging.getLogger(__name__)
 
 PUSH_TEXTS = {"Bash": "Quiere correr un comando", "Write": "Quiere editar un archivo",
@@ -84,8 +86,10 @@ class DialogService:
         self.sleep = sleep
         self.clock = clock
         self._inflight: set = set()
+        self._versiones_avisadas: set = set()
         self._recent: deque = deque()
         self.permisos = None
+        self.guarda_desconocidos = None
 
     async def verificar_pin(self, pin: str | None, ip: str) -> None:
         wait, ok = await self.limiter.comprobar(ip, lambda: self.verify(pin or "", self.pin_hash))
@@ -126,13 +130,42 @@ class DialogService:
         if not info:
             return Dialogo(razon="transcript ilegible"), None, screen
         version = info.get("version")
-        if version and version != TESTED_VERSION:
+        if version and version != TESTED_VERSION and version not in self._versiones_avisadas:
+            self._versiones_avisadas.add(version)
             log.warning("Claude Code %s: las fixtures son de %s", version, TESTED_VERSION)
         dialogo = parse_dialog(screen, info["pendientes"], agent.get("cwd") or "")
         if dialogo.tipo == "desconocido":
-            log.info("diálogo no reconocido en %s: %s (Claude Code %s)", pane, dialogo.razon, version)
+            if dialogo.razon == SIN_DIALOGO:
+                log.debug("sin diálogo en pantalla en %s (Claude Code %s)", pane, version)
+            else:
+                log.info("diálogo no reconocido en %s: %s (Claude Code %s)", pane, dialogo.razon, version)
+                await self._guardar_desconocido(screen, dialogo.razon, version)
             return dialogo, None, screen
         return dialogo, huella(pane, session, agent.get("state_change_seq"), dialogo), screen
+
+    async def _guardar_desconocido(self, screen: str, razon: str, version: Optional[str]) -> None:
+        if self.guarda_desconocidos is None:
+            return
+        ruta = await asyncio.to_thread(self.guarda_desconocidos.guardar, screen, razon, version)
+        if ruta is not None:
+            log.info("pantalla del diálogo no reconocido guardada en %s", ruta)
+
+    async def _espera_decidido(self, session_id: str) -> Optional[float]:
+        """Segundos a esperar si lo único pendiente en el transcript son pedidos que la app acaba de decidir.
+
+        Herdr puede seguir en `blocked` un instante con esa pregunta ya contestada. Cualquier otro tool_use
+        pendiente (un diálogo nuevo, otro hilo) se muestra.
+        """
+        if self.permisos is None:
+            return None
+        recientes = self.permisos.decididos_recientes(session_id, VENTANA_TRAS_DECIDIR)
+        if not recientes:
+            return None
+        info = await asyncio.to_thread(self.transcripts.pending, session_id)
+        ids = [str(t.get("id") or "") for t in (info or {}).get("pendientes") or []]
+        if not ids or not all(any(p.es_de(i) for p, _ in recientes) for i in ids):
+            return None
+        return round(max(r for _, r in recientes), 3)
 
     @staticmethod
     def _payload(dialogo: Dialogo, hu: str, pane: str) -> dict:
@@ -141,7 +174,7 @@ class DialogService:
         permiso = {"herramienta": dialogo.herramienta, "detalle": visibles(dialogo.detalle), "descripcion": visibles(dialogo.descripcion),
                    "completo": dialogo.completo, "opciones": dialogo.opciones,
                    "regla": visibles(dialogo.regla) if dialogo.regla else dialogo.regla,
-                   "mas_en_terminal": dialogo.mas_en_terminal}
+                   "mas_en_terminal": dialogo.mas_en_terminal, "aviso": visibles(dialogo.aviso)}
         if dialogo.herramienta != "Bash":
             permiso["archivo"] = visibles(dialogo.archivo)
         if dialogo.herramienta == "Edit":
@@ -158,6 +191,9 @@ class DialogService:
                 return {"tipo": "pedido", "pedido": pedido.publico()}
         if agent.get("agent_status") != "blocked":
             return {"tipo": "ninguno"}
+        espera = await self._espera_decidido(session_id)
+        if espera is not None:
+            return {"tipo": "ninguno", "reintentar_en": espera}
         dialogo, hu, screen = await self._inspect(agent)
         if hu is None:
             return {"tipo": "desconocido", "pane_id": agent["pane_id"], "pantalla": screen_tail(screen)}

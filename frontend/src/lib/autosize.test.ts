@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autosizeArea } from './autosize'
+import { autosizeArea, topeComposer } from './autosize'
 
 function fake(content: number, boxH = 90) {
   const log: string[] = []
@@ -34,5 +34,18 @@ describe('autosizeArea', () => {
     const { el } = fake(80)
     autosizeArea({ ...el, scrollHeight: 80, parentElement: null }, 200)
     expect(el.style.minHeight).toBe('80px')
+  })
+})
+
+describe('topeComposer', () => {
+  it('en escritorio manda el tope de líneas', () => {
+    expect(topeComposer(22, 900, false)).toBe(22 * 6 + 14)
+  })
+  it('en celular no pasa del 40% del alto visible (teclado abierto)', () => {
+    expect(topeComposer(22, 300, true)).toBe(120)
+    expect(topeComposer(22, 800, true)).toBe(22 * 6 + 14)
+  })
+  it('nunca baja de dos líneas', () => {
+    expect(topeComposer(22, 100, true)).toBe(22 * 2 + 14)
   })
 })

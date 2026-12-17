@@ -257,3 +257,39 @@ def test_obrera_de_fondo_no_manda_eventos():
     entrada = {"hook_event_name": "Stop", "cwd": "/r"}
     assert g.armar_mensaje(entrada, {"COLMENA_OBRERA_FONDO": "1"}) is None
     assert g.armar_mensaje(entrada, {}) is not None
+
+
+def test_user_prompt_manda_un_id_corto_estable_que_distingue_prompts_sin_exponer_el_texto():
+    def armar(texto):
+        return g.armar_mensaje({"hook_event_name": "UserPromptSubmit", "prompt": texto}, {})["datos"]["prompt_id"]
+    a, b = armar("seguí con eso"), armar("otra cosa")
+    assert a == armar("seguí con eso") and a != b
+    assert len(a) <= 16 and "seguí" not in a
+
+
+def test_huella_igual_entre_permission_request_y_pre_recortado():
+    from orquestador.ganchos import colmena_gancho as g
+    from orquestador.ganchos.mensaje import huella_herramienta
+
+    grande = {"file_path": "/a", "content": "x" * 10000}
+    pre, recortado = g.recortar_json(grande, g.TOPE_HERRAMIENTA)
+    assert recortado and isinstance(pre, str)
+    assert huella_herramienta(None, "Write", grande) == huella_herramienta(None, "Write", pre)
+    chico = {"command": "ls"}
+    assert huella_herramienta(None, "Bash", chico) == huella_herramienta(None, "Bash", json.loads(json.dumps(chico)))
+    assert huella_herramienta(None, "Bash", chico) != huella_herramienta("sub1", "Bash", chico)
+    assert huella_herramienta(None, "Bash", chico) != huella_herramienta(None, "Bash", {"command": "ls -l"})
+    assert huella_herramienta(None, "Bash", None) is None
+
+
+def test_permission_mode_manual_viaja_como_default():
+    m = g.armar_mensaje(base("Stop", permission_mode="manual"), {})
+    assert m["datos"]["permission_mode"] == "default"
+
+
+def test_modo_permiso_del_enrutador_normaliza_manual():
+    from orquestador.ganchos.mensaje import modo_permiso
+
+    assert modo_permiso("manual") == "default"
+    assert modo_permiso("auto") == "auto"
+    assert modo_permiso("otro") is None

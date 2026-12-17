@@ -9,7 +9,7 @@ from conftest import ORIGIN
 
 from orquestador.registro_app import LINEA_MAX, RegistroApp, carpeta_registro_app, limpiar_linea
 
-L = "2026-11-23T14:05:09.123 error nudo no arrancó UIA"
+L = "2026-11-23T14:05:09.123 error notch no arrancó UIA"
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 ---
 name: orquestador
-description: Tablero de las sesiones de Claude recientes y traspaso de contexto entre sesiones con un brief que Colmena manda. Usar con /orquestador, o cuando el usuario pregunte dónde estaba algo o pida llevar una investigación a otra sesión.
+description: Tablero de las sesiones de Claude recientes y traspaso de contexto entre sesiones con un brief que se manda con un pedido a Colmena. Usar con /orquestador, o cuando el usuario pregunte dónde estaba algo o pida llevar una investigación a otra sesión.
 ---
 
 # Orquestador de sesiones
@@ -9,7 +9,7 @@ Mira las sesiones de Claude, resume, propone y prepara traspasos. No hace trabaj
 
 ## Precondiciones
 
-- Esta skill **no manda mensajes ni abre sesiones por su cuenta**: deja el brief listo y el envío lo hace Colmena (la app o Centinela) con el OK del usuario.
+- Esta skill **no manda mensajes ni abre sesiones por su cuenta**: deja el brief listo y el envío lo hace Colmena (la app) con el OK del usuario.
 - Leer transcripts y correr los scripts de la skill no necesita salir del sandbox.
 - Excluir la sesión propia del tablero y de los destinos (es la del transcript que se está escribiendo ahora: la primera de `recientes.sh`).
 - Nunca leer `data/` de Colmena (config, tokens) para armar el tablero: las fuentes son las de abajo.
@@ -103,10 +103,11 @@ Cómo mandarlo, según dónde esté el usuario:
 - **Colmena, sesión nueva (pedido de pestaña):** si el destino es una sesión nueva, esta sesión corre dentro de Colmena (`COLMENA_TERMINAL=1`) y el usuario pidió abrirla, pedírselo a Colmena con un único comando Bash, solo `echo` y comillas simples:
   `echo '[colmena-pestana] {"carpeta":"<ruta absoluta>","mensaje":"<mensaje para el destino>","nombre":"<etiqueta corta>"}'`
   - El JSON va en una sola línea, sin comillas simples adentro (usar `'`), con un mensaje de 4000 caracteres como máximo.
-  - Colmena verifica la sesión y la carpeta. Con Centinela apagada, le muestra al usuario un aviso con Abrir/No; con Centinela prendida, se lo pasa a Centinela. No se abre nada sin el toque del usuario, y el pedido vence en 10 minutos.
+  - Colmena verifica la sesión y la carpeta y le muestra al usuario un aviso con Abrir/No. No se abre nada sin el toque del usuario, y el pedido vence en 10 minutos.
   - Para una tarjeta nueva con varias pestañas (Claude o terminal), el formato está en la skill `colmena-pestana-respaldo` (o usá `colmena_abrir` si está).
+  - `colmena_abrir`, `colmena_tarea` y `colmena_tarea_ticket` aceptan `relacion` (valor de código): `hija` (default: es una abeja de esta sesión y le avisa al terminar) o `hermana` (otra abeja de la misma reina que esta sesión, o de ninguna; los avisos de fin o traba van a la reina, no a quien pide). La reina se fija al pedir; límite: si al aprobar ya no está viva, el aviso se pierde.
   - Decirle al usuario que le llegó un pedido para aprobar. Si la carpeta no es una de las que Colmena permite, no aparece nada: en ese caso, indicar la vía manual.
-- **Colmena, a mano:** abrir la sesión destino en el tablero y pegar el mensaje, o pedirle a Centinela: "mandá el brief `<ruta>` a <destino>". Centinela lo manda (si la sesión está trabajando queda en su cola; a las que esperan una aprobación no les llega).
+- **Colmena, sesión existente:** pedir `colmena_mensaje` con el mensaje para el destino (Ando lo aprueba en la app), o que Ando abra la sesión destino en el tablero y pegue el mensaje.
 
 ### 2.5 Cierre
 

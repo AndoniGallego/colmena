@@ -191,4 +191,67 @@ describe('dialog state', () => {
     await loadDialog('s1')
     expect(dlg.view?.tipo).toBe('permiso')
   })
+
+  it('re-reads once when the just-decided window ends, and not again', async () => {
+    vi.useFakeTimers()
+    try {
+      api.getDialog.mockResolvedValueOnce({ tipo: 'ninguno', reintentarEn: 2 }).mockResolvedValue({ tipo: 'ninguno' })
+      await loadDialog('s1')
+      expect(api.getDialog).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(1900)
+      expect(api.getDialog).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(400)
+      expect(api.getDialog).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(api.getDialog).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('recién aprobado, una pantalla no reconocida no asusta: espera y relee una vez', async () => {
+    vi.useFakeTimers()
+    try {
+      api.decidirPermiso = vi.fn().mockResolvedValue({ ...pedido, estado: 'permitido' })
+      dlg.view = { tipo: 'pedido', pedido }
+      await decidirPedido('p1', 'permitir')
+      api.getDialog = vi.fn().mockResolvedValueOnce({ tipo: 'desconocido', pantalla: ['...'] }).mockResolvedValue({ tipo: 'ninguno' })
+      await vi.advanceTimersByTimeAsync(2000)
+      await loadDialog('s1')
+      expect(dlg.view?.tipo).toBe('ninguno')
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(api.getDialog).toHaveBeenCalledTimes(2)
+      expect(dlg.view?.tipo).toBe('ninguno')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pasada la gracia, la pantalla no reconocida se muestra', async () => {
+    vi.useFakeTimers()
+    try {
+      api.decidirPermiso = vi.fn().mockResolvedValue({ ...pedido, estado: 'permitido' })
+      dlg.view = { tipo: 'pedido', pedido }
+      await decidirPedido('p1', 'permitir')
+      api.getDialog = vi.fn().mockResolvedValue({ tipo: 'desconocido', pantalla: ['...'] })
+      await vi.advanceTimersByTimeAsync(9000)
+      await loadDialog('s1')
+      expect(dlg.view?.tipo).toBe('desconocido')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops the pending re-read when the session changes', async () => {
+    vi.useFakeTimers()
+    try {
+      api.getDialog.mockResolvedValue({ tipo: 'ninguno', reintentarEn: 2 })
+      await loadDialog('s1')
+      resetDialog('s2')
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(api.getDialog).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

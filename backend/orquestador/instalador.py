@@ -272,7 +272,7 @@ def _escribir_env(
 
 def _armar_path(ctx: InstaladorCtx) -> str:
     dirs: list[str] = []
-    for nombre in ("uv", "claude", "node", "npm", "glab", "herdr"):
+    for nombre in ("uv", "claude", "node", "npm", "glab"):
         ruta = ctx.which(nombre)
         if ruta:
             parent = str(Path(ruta).parent)
@@ -287,11 +287,9 @@ def _armar_path(ctx: InstaladorCtx) -> str:
 def _generar_unit(plantilla: str, ctx: InstaladorCtx) -> str:
     uv = ctx.which("uv") or "uv"
     path = _armar_path(ctx)
-    home = str(ctx.home)
     env_file = _path_entorno(ctx)
     texto = plantilla.replace("%h/Proyectos/orquestador", str(ctx.repo_root))
     texto = texto.replace("%h/.local/bin/uv", uv)
-    texto = texto.replace("%h/.local/bin/herdr", ctx.which("herdr") or f"{home}/.local/bin/herdr")
     texto = texto.replace(
         "Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin",
         f"Environment=PATH={path}",
@@ -325,8 +323,6 @@ def _units_cambiarian(ctx: InstaladorCtx, destino_systemd: Path, nombres: list[s
 def _instalar_units(ctx: InstaladorCtx, ensayo: bool, sin_servicios: bool) -> bool:
     deploy = ctx.repo_root / "deploy"
     nombres = ["colmena-guardian.service", "orquestador.service"]
-    if ctx.which("herdr"):
-        nombres.append("herdr-server.service")
     destino_systemd = ctx.config_home / "systemd" / "user"
     destino_data = ctx.data_dir / "units"
     if not sin_servicios:
@@ -561,13 +557,9 @@ def ejecutar_instalador(
         url_final = sl_cfg["origen_app"]
 
     term = dict(cfg.terminales or {})
-    if "nuevas_en" not in term:
-        term["nuevas_en"] = "guardian"
     if "vivo" not in term:
         term["vivo"] = True
     cfg.terminales = term
-    if ctx.which("herdr"):
-        ctx.imprimir("Herdr sigue disponible; las sesiones nuevas abren en las terminales propias de Colmena.")
 
     _configurar_mrs(ctx, cfg)
 

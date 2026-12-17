@@ -1,9 +1,9 @@
-import asyncio, json
+import copy, json
 from pathlib import Path
 import pytest
-from conftest import FakeHerdr, make_snapshot
+from conftest import make_snapshot
 from terminales_support import snapshot_con_terminales
-from orquestador.enchufe.herdr import tablero_de_snapshot
+from orquestador.enchufe.snapshot import tablero_de_snapshot
 from orquestador.enchufe.vista import como_snapshot
 
 SAMPLE = Path(__file__).resolve().parents[3] / "docs" / "herdr-snapshot-sample.json"
@@ -17,10 +17,23 @@ def _merged(snap):
             out[p["pane_id"]] = {**out.get(p["pane_id"], {}), **p}
     return {k: {c: v.get(c) for c in CAMPOS} | ({"agent_session": {"kind": v["agent_session"].get("kind"), "value": v["agent_session"].get("value")}} if v.get("agent_session") else {}) for k, v in out.items()}
 
+def _completo(snap):
+    """El snapshot con los campos que el servidor de terminales siempre trae (terminal_id, pane_count)."""
+    snap = copy.deepcopy(snap)
+    vistos = {}
+    for fuente in ("panes", "agents"):
+        for pane in snap.get(fuente, []):
+            pane.setdefault("terminal_id", f"term-{pane['pane_id']}")
+            vistos[pane["pane_id"]] = pane
+    for clave, items in (("tab_id", snap.get("tabs", [])), ("workspace_id", snap.get("workspaces", []))):
+        for item in items:
+            item.setdefault("pane_count", sum(1 for p in vistos.values() if p.get(clave) == item[clave]))
+    return snap
+
 def _fuentes():
     sample = json.loads(SAMPLE.read_text())["result"]["snapshot"] if SAMPLE.exists() else None
-    return {"make_snapshot": asyncio.run(FakeHerdr().snapshot()),
-            "terminales": asyncio.run(FakeHerdr(snapshot_con_terminales()).snapshot()), "sample": sample}
+    return {"make_snapshot": _completo(make_snapshot()),
+            "terminales": _completo(snapshot_con_terminales()), "sample": sample}
 
 @pytest.mark.parametrize("nombre", ["make_snapshot", "terminales", "sample"])
 def test_ida_y_vuelta_conserva_lo_que_leen_los_consumidores(nombre):

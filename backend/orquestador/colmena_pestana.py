@@ -108,7 +108,7 @@ IAS_OBRERA = ("cursor", "codex", "gemini", "claude")
 
 
 def _pedido_cursor(data: dict) -> dict | None:
-    """{"accion":"cursor","carpeta","nombre","pedido",["modelo"],["ia"]}: una Obrera de fondo (Cursor, Codex, Gemini
+    """{"accion":"cursor","carpeta","nombre","pedido",["modelo"],["ia"]}: una abeja de fondo (Cursor, Codex, Gemini
     o Claude; `ia` fuera de esa lista no forma pedido) que Ando aprueba."""
     carpeta = data.get("carpeta")
     if not isinstance(carpeta, str) or not carpeta.strip():
@@ -137,6 +137,14 @@ MAX_TAREA_LIBRE = 3500
 BASES_TAREA = ("defecto", "mi_rama")
 
 
+def _relacion(data: dict) -> tuple[bool, str | None]:
+    """(válida, "hermana" o None): ausente, null o "hija" es hija; cualquier otro valor no vale."""
+    valor = data.get("relacion")
+    if valor in (None, "hija"):
+        return True, None
+    return (True, "hermana") if valor == "hermana" else (False, None)
+
+
 def _pedido_tarea(data: dict) -> dict | None:
     """{"accion":"tarea","carpeta","mensaje",["nombre"],["base"]}: tarea sin ticket en una copia aparte del repo.
     El tope es menor que el de un mensaje: al armar el texto de la sesión se le suma el encabezado."""
@@ -149,7 +157,12 @@ def _pedido_tarea(data: dict) -> dict | None:
     base = data.get("base", "defecto")
     if base not in BASES_TAREA:
         return None
+    valida, relacion = _relacion(data)
+    if not valida:
+        return None
     out = {"accion": "tarea", "carpeta": carpeta.strip(), "mensaje": mensaje, "base": base}
+    if relacion:
+        out["relacion"] = relacion
     if data.get("nombre") is not None:
         nombre = _norm_nombre(data.get("nombre"))
         if not nombre:
@@ -216,8 +229,14 @@ def pedido_desde_dict(data) -> dict | None:
     carpeta = carpeta.strip()
     pestanas = _norm_pestanas(data, carpeta)
     tarjeta = _norm_nombre(data.get("tarjeta"))
+    valida, relacion = _relacion(data)
+    if not valida:
+        log.info("colmena-pestana relacion inválida")
+        return None
     if pestanas is not None:
         out = {"carpeta": carpeta, "mensaje": "", "pestanas": pestanas}
+        if relacion:
+            out["relacion"] = relacion
         if nombre := _norm_nombre(data.get("nombre")):
             out["nombre"] = nombre
         if tarjeta:
@@ -231,6 +250,8 @@ def pedido_desde_dict(data) -> dict | None:
     out = {"carpeta": carpeta, "mensaje": mensaje}
     if nombre:
         out["nombre"] = nombre
+    if relacion:
+        out["relacion"] = relacion
     if tarjeta:
         return None
     return out

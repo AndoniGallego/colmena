@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import casos from './opciones.casos.json'
 import { cerradoPorRespuesta, resumenRespuesta, faltan, FORMULARIO_LIMITES, guardarBorrador, leerBorrador, respuestaFormulario, signatureFormulario, toFormulario } from './formulario'
 
 const base = {
@@ -142,5 +143,11 @@ describe('resumenRespuesta', () => {
     expect(resumenRespuesta(f, 'otra cosa')).toBeNull()
     expect(resumenRespuesta(f, 'Formulario «Otro»:\n- a: 1. main')).toBeNull()
     expect(resumenRespuesta(f, null)).toBeNull()
+  })
+})
+
+describe('toFormulario: casos compartidos con el backend', () => {
+  it.each(casos.to_formulario)('$nombre', (c) => {
+    expect(toFormulario(c.entrada)).toEqual(c.salida)
   })
 })

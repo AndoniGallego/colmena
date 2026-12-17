@@ -23,6 +23,9 @@ describe('normalizeDialog', () => {
     expect(permiso.tipo).toBe('permiso')
     expect(pregunta.tipo).toBe('pregunta')
     expect(normalizeDialog({ tipo: 'ninguno' })).toEqual({ tipo: 'ninguno' })
+    expect(normalizeDialog({ tipo: 'ninguno', reintentar_en: 3.5 })).toEqual({ tipo: 'ninguno', reintentarEn: 3.5 })
+    expect(normalizeDialog({ tipo: 'ninguno', reintentar_en: 'x' })).toEqual({ tipo: 'ninguno' })
+    expect(normalizeDialog({ tipo: 'ninguno', reintentar_en: 999 })).toEqual({ tipo: 'ninguno' })
   })
   it('fails closed to the read-only view', () => {
     expect(normalizeDialog(null).tipo).toBe('desconocido')
@@ -202,5 +205,25 @@ describe('huella guards', () => {
   })
   it('maps "ya se mandó" to a half-done outcome, not a reloadable stale one', () => {
     expect(outcomeFor(new ApiError(409, 'Ya se mandó una respuesta: mirá la terminal')).kind).toBe('half')
+  })
+})
+
+describe('pedido del piso fijo', () => {
+  const pedido = { id: 'p1', session_id: 's1', pane_id: 'w1:p1', herramienta: 'Bash', entrada: { command: 'git push' }, estado: 'abierto', regla: null }
+  it('conserva el motivo del piso (texto corto) y lo descarta si no es texto', () => {
+    const v = normalizeDialog({ tipo: 'pedido', pedido: { ...pedido, piso: 'git push' } })
+    expect(v.tipo === 'pedido' && v.pedido.piso).toBe('git push')
+    const w = normalizeDialog({ tipo: 'pedido', pedido: { ...pedido, piso: 3 } })
+    expect(w.tipo === 'pedido' && w.pedido.piso).toBeNull()
+  })
+})
+
+describe('aviso del gancho', () => {
+  it('lee el motivo del gancho, recortado, y vacío si no viene', () => {
+    const v = normalizeDialog(permisoRaw({ aviso: '  Colmena siempre te pregunta esto: comando opaco  ' }))
+    expect(v.tipo === 'permiso' && v.permiso.aviso).toBe('Colmena siempre te pregunta esto: comando opaco')
+    expect(permiso.tipo === 'permiso' && permiso.permiso.aviso).toBe('')
+    const largo = normalizeDialog(permisoRaw({ aviso: 'x'.repeat(500) }))
+    expect(largo.tipo === 'permiso' && largo.permiso.aviso?.length).toBe(200)
   })
 })

@@ -38,7 +38,7 @@ def _sesiones(**otros):
          "cwd": "/tmp/b", "tarjeta": "Dos"},
         {"id": "g3:p1", "nombre": "Copi", "estado": "idle", "claude_session_id": "c-copi", "modo": "copiloto",
          "cwd": "/tmp/c", "tarjeta": "Tres"},
-        {"id": "g4:p1", "nombre": "Guía", "estado": "idle", "claude_session_id": "c-guia", "modo": "guia",
+        {"id": "g4:p1", "nombre": "Copi2", "estado": "idle", "claude_session_id": "c-copi2", "modo": "copiloto",
          "cwd": "/tmp/d", "tarjeta": "Cuatro"},
         {"id": "g5:p1", "nombre": "Sin transcript", "estado": "terminada", "claude_session_id": None, "modo": None,
          "cwd": "/tmp/e", "tarjeta": "Cinco"},
@@ -69,7 +69,7 @@ def _error(coro) -> mcp_canal.ErrorCanal:
 
 # --- colmena_sesiones ---
 
-def test_sesiones_sin_copiloto_ni_guia_y_con_los_campos_del_contrato(tmp_path):
+def test_sesiones_sin_copiloto_y_con_los_campos_del_contrato(tmp_path):
     res = _correr(_ops(tmp_path).sesiones(YO, {}))
     ids = [s["sesion"] for s in res["sesiones"]]
     assert "g3:p1" not in ids and "g4:p1" not in ids
@@ -146,7 +146,7 @@ def test_leer_redacta_secretos(tmp_path):
 
 
 @pytest.mark.parametrize("destino", ["g3:p1", "g4:p1", "g1:p1"])
-def test_leer_rechaza_copiloto_guia_y_la_propia(tmp_path, destino):
+def test_leer_rechaza_copiloto_y_la_propia(tmp_path, destino):
     assert _error(_ops(tmp_path).leer_sesion(YO, {"sesion": destino})).codigo == "sesion_no_permitida"
 
 

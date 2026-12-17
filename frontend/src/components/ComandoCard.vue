@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { ApiError } from '../api/types'
 import {
   carpetaDistinta,
@@ -21,6 +21,10 @@ const props = defineProps<{
   indice?: number
   /** El cwd real de la sesión en ese mensaje (lo anota Claude Code); es donde corre el comando. */
   cwd?: string
+  /** Por qué la sesión no puede recibirlo ahora (trabajando, esperando una aprobación); vacío si puede. */
+  ocupada?: string
+  /** Después de este pedido la conversación siguió: el servidor lo rechazaría por viejo. */
+  vieja?: boolean
 }>()
 
 const YA_CORRIDO = 'Ese comando ya se corrió'
@@ -32,9 +36,12 @@ const raro = computed(() => tramos.value.some((x) => x.raro))
 const invalido = computed(() => props.data.error ?? (carpetaDistinta(props.data.carpeta, props.cwd) ? t('tarjetas.comando.carpetaDistinta') : ''))
 const puede = computed(() => !!clave.value && !invalido.value)
 const abierta = computed(() => puede.value && (estado.value.fase === 'listo' || estado.value.fase === 'error'))
+/** Correr queda a la vista pero apagado, con el motivo, en vez de dejar intentar y fallar. */
+const noAhora = computed(() => (props.vieja ? t('tarjetas.comando.vieja') : props.ocupada || ''))
+const idNoAhora = useId()
 
 async function correr() {
-  if (!abierta.value || !props.sessionId || !props.mid) return
+  if (!abierta.value || noAhora.value || !props.sessionId || !props.mid) return
   const k = clave.value
   ponerEstadoComando(k, { fase: 'corriendo' })
   try {
@@ -92,7 +99,7 @@ function onKey(e: KeyboardEvent) {
   >
     <header class="top">
       <span class="kicker"><Icon name="terminal" :size="13" /> {{ t('tarjetas.comando.pide') }}</span>
-      <span v-if="abierta" class="kbd mono" aria-hidden="true">{{ t('tarjetas.comando.teclas') }}</span>
+      <span v-if="abierta && !noAhora" class="kbd mono" aria-hidden="true">{{ t('tarjetas.comando.teclas') }}</span>
     </header>
     <pre class="cmd mono" dir="ltr"><template v-for="(tr, i) in tramos" :key="i"><mark v-if="tr.raro" class="rara">{{ tr.texto }}</mark><template v-else>{{ tr.texto }}</template></template></pre>
     <p v-if="raro" class="aviso-raro">{{ t('tarjetas.comando.raro') }}</p>
@@ -101,8 +108,15 @@ function onKey(e: KeyboardEvent) {
     <p v-else class="carpeta mono">{{ t('tarjetas.comando.correEnSesion') }}</p>
     <p v-if="invalido" class="err" role="alert">{{ t('tarjetas.comando.noSePuede', { motivo: invalido }) }}</p>
     <p v-else-if="estado.fase === 'error'" class="err" role="alert">{{ estado.detalle }}</p>
+    <p v-if="abierta && noAhora" :id="idNoAhora" class="no-ahora" role="status">{{ noAhora }}</p>
     <div v-if="abierta" class="actions">
-      <button type="button" class="btn primary correr" @click="correr">{{ t('tarjetas.comando.correr') }}</button>
+      <button
+        type="button"
+        class="btn primary correr"
+        :disabled="!!noAhora"
+        :aria-describedby="noAhora ? idNoAhora : undefined"
+        @click="correr"
+      >{{ t('tarjetas.comando.correr') }}</button>
       <button type="button" class="btn ghost no" @click="descartar">{{ t('tarjetas.comando.no') }}</button>
     </div>
     <p v-else-if="estado.fase === 'corriendo'" class="fin mono" role="status"><span class="spin" /> {{ t('tarjetas.comando.corriendo') }}</p>
@@ -199,6 +213,16 @@ function onKey(e: KeyboardEvent) {
   margin: 0;
   font-size: var(--t-md);
   color: var(--st-blocked);
+}
+.no-ahora {
+  margin: 0;
+  font-size: var(--t-md);
+  color: var(--text-3);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  scale: 1;
 }
 .actions {
   display: flex;

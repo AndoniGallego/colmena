@@ -16,16 +16,30 @@ EVENTOS_ASYNC = (
     "SubagentStop",
 )
 TIMEOUT_ASYNC = 10
+# Comando aparte y sincrónico: un hook async no puede inyectar additionalContext (línea «Contexto usado»);
+# no toca el socket, así que la telemetría async no espera a nadie.
+TIMEOUT_CONTEXTO = 2
+# Piso fijo de permisos: sincrónico, sin socket. Falla cerrado: si python no arranca, la cola contesta `ask`.
+TIMEOUT_PISO = 10
+ASK_PISO = (
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask",'
+    '"permissionDecisionReason":"Colmena no pudo revisar este comando: te lo pregunta"}}'
+)
+_COLA_PISO = ["||", "printf", "%s", ASK_PISO]
 SCRIPT = Path(__file__).with_name("colmena_gancho.py").resolve()
 
 _EVENTOS_CON_MATCHER = frozenset({"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest"})
 
 
-def comando(script: Path, origen: str = "global", espera: int | None = None) -> str:
+def comando(script: Path, origen: str = "global", espera: int | None = None, modo: str | None = None) -> str:
     partes = [f"COLMENA_GANCHO_ORIGEN={origen}"]
+    if modo is not None:
+        partes.append(f"COLMENA_GANCHO_MODO={modo}")
     if espera is not None:
         partes.append(f"COLMENA_GANCHO_ESPERA={espera + 5}")
-    partes.extend(["python3", "-I", "-S", shlex.quote(str(script.resolve())), "||", "true"])
+    partes.extend(["python3", "-I", "-S", shlex.quote(str(script.resolve()))])
+    cola = _COLA_PISO if modo == "piso" else ["||", "true"]
+    partes.extend(shlex.quote(t) if t != "||" else t for t in cola)
     return " ".join(partes)
 
 
@@ -46,6 +60,8 @@ def es_de_colmena(cmd: object) -> bool:
     script_idx = len(tokens) - 1
     if len(tokens) >= 3 and tokens[-2] == "||" and tokens[-1] == "true":
         script_idx = len(tokens) - 3
+    elif len(tokens) > len(_COLA_PISO) and tokens[-len(_COLA_PISO):] == _COLA_PISO:
+        script_idx = len(tokens) - len(_COLA_PISO) - 1
     return Path(tokens[script_idx]).name == "colmena_gancho.py"
 
 
@@ -68,9 +84,25 @@ def definiciones_hooks(script: Path, espera: int, origen: str = "global") -> dic
     out: dict[str, list[dict]] = {}
     for evento in EVENTOS_ASYNC:
         bloque: dict = {"hooks": [_hook_entrada(script, espera, origen, evento)]}
+        if evento == "UserPromptSubmit":
+            bloque["hooks"].append(
+                {
+                    "type": "command",
+                    "command": comando(script, origen=origen, modo="contexto"),
+                    "timeout": TIMEOUT_CONTEXTO,
+                }
+            )
         if evento in _EVENTOS_CON_MATCHER:
             bloque["matcher"] = "*"
         out[evento] = [bloque]
+    if origen == "settings":
+        # Solo en las sesiones del guardián: con `claude -p` un `ask` del gancho se vuelve negación.
+        out["PreToolUse"].append(
+            {
+                "matcher": "Bash|Monitor|Write|Edit|MultiEdit|NotebookEdit",
+                "hooks": [{"type": "command", "command": comando(script, origen=origen, modo="piso"), "timeout": TIMEOUT_PISO}],
+            }
+        )
     out["PermissionRequest"] = [
         {
             "matcher": "*",

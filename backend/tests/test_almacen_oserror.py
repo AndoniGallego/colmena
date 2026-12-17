@@ -73,7 +73,7 @@ TRAGAN = [f for f in FABRICAS if f not in (_push, _vapid)]
 def test_los_que_ya_tragaban_arrancan_vacios_sin_tocar_el_archivo(tmp_path, monkeypatch, fabrica):
     nombre, vacio = fabrica(tmp_path)
     archivo = tmp_path / nombre
-    archivo.write_text('{"x": 1}' if nombre != "mudanza.json" else "[]", encoding="utf-8")
+    archivo.write_text('{"x": 1}', encoding="utf-8")
     antes = archivo.read_bytes()
     _sin_permiso(monkeypatch, nombre)
     assert vacio()

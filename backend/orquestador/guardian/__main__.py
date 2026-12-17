@@ -32,7 +32,7 @@ def _cargar_config():
     def cwd_confiable(cwd: str) -> bool:
         real = os.path.realpath(cwd)
         # Las carpetas del Copiloto y de la guía pueden no existir al arrancar (plan_roots solo ve carpetas existentes).
-        return es_carpeta_interna("copiloto", cwd) or es_carpeta_interna("guia", cwd) or any(real == root or real.startswith(root + os.sep) for root in roots)
+        return es_carpeta_interna("copiloto", cwd) or any(real == root or real.startswith(root + os.sep) for root in roots)
 
     espera = permisos_espera(cfg)
     return ajustes, cwd_confiable, espera

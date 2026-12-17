@@ -7,7 +7,7 @@ use crate::reunion::ventana::VentanaGuardada;
 
 /// La tarjeta se cierra hacia su centro hasta quedar en un punto de miel (página Reunión).
 pub const CIERRE_MS: u64 = 240;
-/// La abejita vuela del punto al notch (o de vuelta) en la capa del nudo.
+/// La abejita vuela del punto al notch (o de vuelta) (sin uso: la animación de la ventana Reunión ya no vuela).
 pub const VUELO_MS: u64 = 600;
 /// La puerta giratoria del notch (rotateY) entre el botón REUNIÓN y la pastilla.
 pub const PUERTA_MS: u64 = 320;

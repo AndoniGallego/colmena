@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import os
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 
@@ -19,93 +18,16 @@ from .base import (
     _CONFIRMAR_PROMPT,
     _LANZAMIENTO_SHELL,
 )
-from .herdr import AdaptadorHerdr, HerdrClient, herdr_instalado
 from .ids import es_guardian, tipo_de_id
-from .modelo import Creado, Espacio, EstadoSesion, InfoProceso, Lanzamiento, Linea, Sesion, Tablero, TomaPrompt
+from .modelo import Creado, EstadoSesion, InfoProceso, Lanzamiento, Tablero, TomaPrompt
 
 log = logging.getLogger(__name__)
-
-
-def _home_normalizado(home: str) -> str:
-    return os.path.normpath(os.path.realpath(home))
-
-
-def _cwd_en_home(cwd: str, cwd_primer_plano: str | None, home: str) -> bool:
-    ref = _home_normalizado(home)
-    if _home_normalizado(cwd) != ref:
-        return False
-    if cwd_primer_plano is not None and _home_normalizado(cwd_primer_plano) != ref:
-        return False
-    return True
-
-
-def _sesion_es_shell_vacia(s: Sesion) -> bool:
-    if s.programa == "claude" or s.es_agente:
-        return False
-    if s.claude_session_id is not None:
-        return False
-    if s.agente or s.nombre_agente:
-        return False
-    return True
-
-
-def _espacio_herdr_vacio_por_defecto(
-    esp: Espacio,
-    lineas_por_id: dict[str, Linea],
-    sesiones_por_id: dict[str, Sesion],
-    home: str,
-) -> bool:
-    if len(esp.lineas) != 1:
-        return False
-    linea = lineas_por_id.get(esp.lineas[0])
-    if linea is None:
-        return False
-    if len(linea.sesiones) != 1:
-        return False
-    ses = sesiones_por_id.get(linea.sesiones[0])
-    if ses is None:
-        return False
-    if ses.backend != "herdr" or ses.espacio_id != esp.id:
-        return False
-    if not _sesion_es_shell_vacia(ses):
-        return False
-    return _cwd_en_home(ses.cwd, ses.cwd_primer_plano, home)
-
-
-def _sin_espacio_herdr_vacio(tablero: Tablero, home: str) -> Tablero:
-    lineas_por_id = {l.id: l for l in tablero.lineas}
-    sesiones_por_id = {s.id: s for s in tablero.sesiones}
-    espacios_ocultar: set[str] = set()
-    for esp in tablero.espacios:
-        sesiones_esp = [sesiones_por_id[sid] for l in esp.lineas if (ln := lineas_por_id.get(l)) for sid in ln.sesiones if sid in sesiones_por_id]
-        if sesiones_esp and not all(s.backend == "herdr" for s in sesiones_esp):
-            continue
-        if _espacio_herdr_vacio_por_defecto(esp, lineas_por_id, sesiones_por_id, home):
-            espacios_ocultar.add(esp.id)
-    if not espacios_ocultar:
-        return tablero
-    lineas_quitar = {l.id for l in tablero.lineas if l.espacio_id in espacios_ocultar}
-    sesiones_quitar = {
-        sid for l in tablero.lineas if l.id in lineas_quitar for sid in l.sesiones
-    }
-    linea_enfocada = tablero.linea_enfocada
-    if linea_enfocada in lineas_quitar:
-        linea_enfocada = None
-    return Tablero(
-        tuple(e for e in tablero.espacios if e.id not in espacios_ocultar),
-        tuple(l for l in tablero.lineas if l.id not in lineas_quitar),
-        tuple(s for s in tablero.sesiones if s.id not in sesiones_quitar),
-        tablero.revision,
-        linea_enfocada,
-        tablero.conflictos,
-        tablero.caidos,
-    )
 
 
 class Mux:
     nombre = "mux"
 
-    def __init__(self, backends: Sequence[Terminales], nuevas_en: str = "herdr"):
+    def __init__(self, backends: Sequence[Terminales], nuevas_en: str = "guardian"):
         self.backends = tuple(backends)
         self.nuevas_en = nuevas_en
         caps: set[str] = set()
@@ -153,12 +75,7 @@ class Mux:
         revision = sum(t.revision for t in tableros)
         linea_enfocada = next((t.linea_enfocada for t in tableros if t.linea_enfocada is not None), None)
         conflictos = tuple(c for t in tableros for c in t.conflictos)
-        return _sin_espacio_herdr_vacio(
-            Tablero(
-                espacios, lineas, sesiones, revision, linea_enfocada, conflictos, tuple(caidos),
-            ),
-            os.path.expanduser("~"),
-        )
+        return Tablero(espacios, lineas, sesiones, revision, linea_enfocada, conflictos, tuple(caidos))
 
     async def proceso(self, sesion_id: str) -> InfoProceso:
         return await self._backend(sesion_id).proceso(sesion_id)
@@ -191,12 +108,7 @@ class Mux:
         try:
             return await self._backend_nombre(destino).crear_espacio(nombre, cwd)
         except NoDisponible:
-            if destino != "guardian":
-                raise
-            if not any(b.nombre == "herdr" for b in self.backends):
-                raise
-            log.warning("guardián no disponible al crear espacio, uso Herdr")
-            return await self._backend_nombre("herdr").crear_espacio(nombre, cwd)
+            raise
 
     async def crear_linea(
         self,
@@ -229,6 +141,12 @@ class Mux:
         if "subir_a_auto" not in backend.capacidades:
             raise NoDisponible("pasar a automático no disponible en este backend")
         await backend.subir_a_auto(sesion_id)
+
+    async def cambiar_modo(self, sesion_id: str, modo: str) -> None:
+        backend = self._backend(sesion_id)
+        if "cambiar_modo" not in backend.capacidades:
+            raise NoDisponible("cambiar de nivel no disponible en este backend")
+        await backend.cambiar_modo(sesion_id, modo)
 
     async def renombrar(self, objetivo_id: str, nombre: str) -> None:
         backend = self._backend(objetivo_id)
@@ -423,72 +341,19 @@ class _SuscripcionGuardianMux:
             await aclose()
 
 
-def crear_terminales(
-    cfg: Config,
-    cliente=None,
-    *,
-    poll: float = 5.0,
-    guardian=None,
-) -> Mux:
-    term_cfg = cfg.terminales if isinstance(cfg.terminales, dict) else {}
-    nuevas_en = term_cfg.get("nuevas_en", "herdr")
-    backends_cfg = term_cfg.get("backends", ["herdr"])
-    if nuevas_en not in ("herdr", "guardian"):
-        log.warning("terminales.nuevas_en inválido (%s), uso herdr", nuevas_en)
-        nuevas_en = "herdr"
-    if not isinstance(backends_cfg, list):
-        backends_cfg = ["herdr"]
-    filtrado: list[str] = []
-    for b in backends_cfg:
-        if b in ("herdr", "guardian"):
-            filtrado.append(b)
-        else:
-            log.warning("backend desconocido en terminales.backends: %s", b)
-    backends_cfg = filtrado
-
-    usar_herdr = "herdr" in backends_cfg
-    if usar_herdr and cliente is None:
-        ruta = herdr_instalado(cfg)
-        if ruta is None:
-            usar_herdr = False
-            log.warning("Herdr no está instalado: las terminales van solo por el guardián")
-        else:
-            cliente = HerdrClient(ruta)
-
-    if not usar_herdr:
-        if nuevas_en != "guardian":
-            log.info("sin Herdr: nuevas terminales en el guardián")
-        nuevas_en = "guardian"
-
+def crear_terminales(cfg: Config, *, guardian=None) -> Mux:
+    """Las terminales son las del guardián: el socket sale de `guardian.socket` o de `XDG_RUNTIME_DIR`."""
     backends: list[Terminales] = []
-    if usar_herdr:
-        backends.append(AdaptadorHerdr(cliente, poll=poll))
+    if guardian is not None:
+        backends.append(guardian)
+    else:
+        from .guardian import ClienteGuardian
 
-    incluir_guardian = nuevas_en == "guardian" or "guardian" in backends_cfg
-    if incluir_guardian:
-        if guardian is not None:
-            backends.append(guardian)
+        gcfg = cfg.guardian if isinstance(cfg.guardian, dict) else {}
+        ruta_raw = gcfg.get("socket")
+        ruta = Path(str(ruta_raw)) if ruta_raw else socket_guardian()
+        if ruta is not None:
+            backends.append(ClienteGuardian(ruta))
         else:
-            from .guardian import ClienteGuardian
-
-            gcfg = cfg.guardian if isinstance(cfg.guardian, dict) else {}
-            ruta_raw = gcfg.get("socket")
-            if ruta_raw:
-                ruta = Path(str(ruta_raw))
-            else:
-                ruta = socket_guardian()
-            if ruta is not None:
-                backends.append(ClienteGuardian(ruta))
-            else:
-                if usar_herdr:
-                    log.warning("sin socket del guardián ni XDG_RUNTIME_DIR; no incluyo guardián")
-                    if nuevas_en == "guardian":
-                        nuevas_en = "herdr"
-                else:
-                    log.error(
-                        "sin Herdr y sin socket del guardián (XDG_RUNTIME_DIR o guardian.socket): "
-                        "no hay terminales",
-                    )
-                    nuevas_en = "guardian"
-
-    return Mux(backends, nuevas_en=nuevas_en)
+            log.error("sin socket del guardián (XDG_RUNTIME_DIR o guardian.socket): no hay terminales")
+    return Mux(backends, nuevas_en="guardian")

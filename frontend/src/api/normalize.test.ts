@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLimpiezaPreview, normalizeAvisos, normalizeBoard, normalizeLibItem, normalizeMessage, normalizeTerminalPreview, normalizeTranscript } from './normalize'
+import { normalizeBloques, normalizeDiario, normalizeLimpiezaPreview, normalizeAvisos, normalizeBoard, normalizeLibItem, normalizeMessage, normalizeTerminalPreview, normalizeTranscript } from './normalize'
+import { normalizePregunta } from './http'
 
 const ID = 'a'.repeat(32)
 const SIG = 'B'.repeat(43)
@@ -65,13 +66,19 @@ describe('normalizeBoard', () => {
   })
 })
 
-describe('normalizeBoard · pendiente', () => {
+describe('normalizeBoard · terminó y trabajadores', () => {
   const tab = (a: object) => ({ workspaces: [{ id: 'w1', number: 1, tabs: [{ id: 't', label: 'x', agents: [a] }] }] })
-  it('conserva pendiente y por defecto es false', () => {
-    const si = normalizeBoard(tab({ pane_id: 'p', asks_user: false, pendiente: true })).workspaces[0]!.tabs[0]!.agents[0]!
-    expect(si.pendiente).toBe(true)
-    const no = normalizeBoard(tab({ pane_id: 'p' })).workspaces[0]!.tabs[0]!.agents[0]!
-    expect(no.pendiente).toBe(false)
+  const uno = (a: object) => normalizeBoard(tab(a)).workspaces[0]!.tabs[0]!.agents[0]!
+  it('conserva termino solo si es true y ya no trae unread ni pendiente', () => {
+    expect(uno({ pane_id: 'p', termino: true }).termino).toBe(true)
+    expect(uno({ pane_id: 'p', termino: 'si' }).termino).toBeFalsy()
+    const a = uno({ pane_id: 'p', unread: true, pendiente: true }) as unknown as Record<string, unknown>
+    expect(a.unread).toBeUndefined()
+    expect(a.pendiente).toBeUndefined()
+  })
+  it('normaliza los trabajadores de fondo y descarta los rotos', () => {
+    const a = uno({ pane_id: 'p', trabajadores: [{ id: 't1', nombre: 'parser', ia: 'codex', estado: 'corriendo', inicio: 1, fin: null, tipo: 'obrera' }, 'roto', { nombre: 'sin id' }] })
+    expect(a.trabajadores).toEqual([{ id: 't1', nombre: 'parser', ia: 'codex', estado: 'corriendo', inicio: 1, fin: null, tipo: 'obrera' }])
   })
 })
 
@@ -363,6 +370,18 @@ describe('normalizePedidosPestana: acciones del MCP y lectura previa', () => {
     expect(c.colmena).toBe(true)
   })
 
+  it('conserva relacion solo si es hermana', async () => {
+    const { normalizePedidosPestana } = await import('./normalize')
+    const [a, b, c] = normalizePedidosPestana([
+      { ...base, relacion: 'hermana' },
+      { ...base, relacion: 'hija' },
+      { ...base, relacion: 'hermana', accion: 'tarea', tarea: { base: 'defecto', rama: 'tarea/x' } },
+    ])
+    expect(a.relacion).toBe('hermana')
+    expect(b.relacion).toBeUndefined()
+    expect(c.relacion).toBe('hermana')
+  })
+
   it('el evento descartado se acepta (el pedido sale de la lista)', async () => {
     const { normalizePedidoPestanaEvento } = await import('./normalize')
     expect(normalizePedidoPestanaEvento({ id: base.id, estado: 'descartado' })).toEqual({ id: base.id, estado: 'descartado' })
@@ -396,5 +415,73 @@ describe('normalizePedidosResueltos', () => {
     ])
     expect(out).toEqual([{ id: 'a', accion: 'tarea', titulo: 'X', estado: 'lanzada', origen: { session_id: 's', pane_id: 'p' }, pane_id: 'w2:p1', sin_pegar: true, ts: 5 }])
     expect(normalizePedidosResueltos('nada')).toEqual([])
+  })
+})
+
+describe('paso, bloques y diario', () => {
+  const ag = (extra: object = {}) => ({ workspaces: [{ id: 'w', number: 1, label: 'w', tabs: [{ id: 't', label: 't', agents: [{ pane_id: 'p', session_id: 's', ...extra }] }] }] })
+  const paso = (extra: object) => normalizeBoard(ag(extra)).workspaces[0].tabs[0].agents[0].paso
+
+  it('un agente sin paso o con fuente rara queda en null', () => {
+    expect(paso({})).toBeNull()
+    expect(paso({ paso: { texto: 'x', fuente: 'x' } })).toBeNull()
+    expect(paso({ paso: { texto: 'x', fuente: 'plan', avance: '1/2' } })).toEqual({ texto: 'x', fuente: 'plan', avance: '1/2' })
+  })
+
+  it('una pregunta sin bloques tiene []', () => {
+    expect(normalizePregunta({ sig: 's', preguntas: [] }).bloques).toEqual([])
+    const b = normalizePregunta({ bloques: [{ tipo: 'opciones', pregunta: 'q', opciones: [{ label: 'a', detalle: '', recomendada: true }] }, { tipo: 'raro' }] }).bloques
+    expect(b).toHaveLength(1)
+    expect(b[0].tipo).toBe('opciones')
+  })
+
+  it('un diario con fuente desconocida pasa a fallo y descarta urls que no son https', () => {
+    const d = normalizeDiario({
+      fuentes: { jira: { estado: 'raro', detalle: 'x' } },
+      hoy: [
+        { id: 'a', texto: 'uno', tipo: 'ticket', ref: 'PS9-1', url: 'http://x.com/a' },
+        { id: 'b', texto: 'dos', tipo: 'ticket', ref: 'PS9-2', url: 'https://x.com/b' },
+        { id: 'c', texto: 'tres', tipo: 'seguir', ref: null, url: 'javascript:alert(1)' },
+      ],
+    })
+    expect(d.fuentes.jira.estado).toBe('fallo')
+    expect(d.hoy.map((r) => r.url)).toEqual([undefined, 'https://x.com/b', undefined])
+    expect(d.hoy[2].ref).toBeNull()
+  })
+})
+
+describe('normalizeDiario · el resto de los campos', () => {
+  it('las fuentes sin_configurar y cargando son válidas', () => {
+    const d = normalizeDiario({ fuentes: { a: { estado: 'sin_configurar', detalle: 'x' }, b: { estado: 'cargando' }, c: { estado: 'ok' }, d: { estado: 'fallo' } } })
+    expect(Object.values(d.fuentes).map((f) => f.estado)).toEqual(['sin_configurar', 'cargando', 'ok', 'fallo'])
+  })
+
+  it('descarta el renglón de tipo inválido o sin texto', () => {
+    const d = normalizeDiario({ hoy: [{ id: 'a', texto: 'x', tipo: 'otro', ref: null }, { id: 'b', texto: '', tipo: 'seguir' }, { id: 'c', texto: 'ok', tipo: 'sesion', ref: 's' }] })
+    expect(d.hoy.map((r) => r.id)).toEqual(['c'])
+  })
+
+  it('conserva ayer, redacción y aviso, y limpia lo inválido', () => {
+    const d = normalizeDiario({ ayer: [{ texto: 'a', estado: 'hecho' }, { texto: '' }, 5], redaccion: 'codigo', aviso: 'Tope', estado: 'armando' })
+    expect(d.ayer).toEqual([{ texto: 'a', estado: 'hecho' }])
+    expect(d.redaccion).toBe('codigo')
+    expect(d.aviso).toBe('Tope')
+    expect(d.estado).toBe('armando')
+    const v = normalizeDiario({ redaccion: 'x', aviso: '' })
+    expect(v.redaccion).toBeNull()
+    expect(v.aviso).toBeNull()
+    expect(v.estado).toBe('listo')
+  })
+})
+
+describe('normalizeBloques · formulario', () => {
+  it('trae un formulario válido y descarta el vacío', () => {
+    const b = normalizeBloques([
+      { tipo: 'formulario', titulo: 'Decisiones', campos: [{ id: 'a', pregunta: '¿Cuál?', opciones: [{ label: 'X', detalle: '', recomendada: false }], texto: false, opcional: false }, { id: 'b', pregunta: 'Notas', texto: true }] },
+      { tipo: 'formulario', titulo: 'vacío', campos: [] },
+    ])
+    expect(b).toHaveLength(1)
+    expect(b[0]).toMatchObject({ tipo: 'formulario', titulo: 'Decisiones' })
+    expect(b[0].tipo === 'formulario' && b[0].campos.map((c) => c.id)).toEqual(['a', 'b'])
   })
 })

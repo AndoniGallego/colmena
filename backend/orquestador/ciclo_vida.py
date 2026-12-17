@@ -14,11 +14,11 @@ from fastapi import FastAPI
 
 from .agenda import parse_hora
 from .ayudantes_cierre import cerrar_espacios_vacios_de_ayudantes
-from .composicion import Servicios, panes_en_carpeta
-from .enchufe import TerminalesError
+from .composicion import Servicios
+from . import foto_reinicio
 from .heap import devolver_periodicamente
 from .mcp_canal import ServidorMcp
-from .recarga import ServidorRecarga
+from .recarga import ServidorRecarga, panes_con_fondo
 from .uso_claude import RESCAN_THROTTLE
 
 log = logging.getLogger(__name__)
@@ -30,24 +30,38 @@ def _fondo_habilitado() -> bool:
 
 def registrar_ciclo_de_vida(app: FastAPI, s: Servicios, *, ganchos_socket: Optional[Path],
                             mcp_socket: Optional[Path], recarga_socket: Optional[Path],
-                            nudo_socket: Optional[Path], navegador_socket: Optional[Path] = None) -> None:
+                            navegador_socket: Optional[Path] = None) -> None:
     _despertadores(app, s)
     _arranque_general(app, s)
     _apagado_general(app, s)
     _canal_ganchos(app, s, ganchos_socket)
     _canal_mcp(app, s, mcp_socket)
     _canal_recarga(app, s, recarga_socket)
-    _canal_nudo(app, s, nudo_socket)
     _canal_navegador(app, s, navegador_socket)
     _cursor_y_telemetria(app, s)
-    _programadas(app, s)
     _vigilante_back(app, s)
     s.inicio_piezas.append(_iniciar_resumen(s))
 
 
+def _despertadores_habilitado() -> bool:
+    return _fondo_habilitado()
+
+
 def _despertadores(app: FastAPI, s: Servicios) -> None:
+    async def despertar_tras_reinicio() -> None:
+        """Si `orquestador publicar --guardian` dejó una foto, despierta a las sesiones que trabajaban."""
+        try:
+            await s.hub.refresh(force=True)
+        except Exception:
+            log.warning("despertar tras reinicio: no pude refrescar el tablero")
+        try:
+            foto_reinicio.consumir(s.data_directory, s.despertadores, datetime.now().astimezone())
+        except Exception:
+            log.exception("despertar tras reinicio: falló")
+
     async def despertadores_startup():
-        if _fondo_habilitado():
+        if _despertadores_habilitado():
+            s.spawn(despertar_tras_reinicio())
             s.spawn(s.despertadores.bucle())
 
     app.router.on_startup.append(despertadores_startup)
@@ -64,20 +78,8 @@ def _arranque_general(app: FastAPI, s: Servicios) -> None:
                 log.exception("no pude escanear el uso de Claude")
             await asyncio.sleep(RESCAN_THROTTLE)
 
-    async def cerrar_guias_huerfanas() -> None:
-        """Al arrancar: cierra los ayudantes de guía que quedaron de la corrida anterior (nadie los usa)."""
-        try:
-            snap = await s.terminales.snapshot(fresh=True)
-        except (TerminalesError, OSError, ValueError):
-            log.warning("guía: no pude ver las terminales para cerrar ayudantes huérfanos")
-            return
-        for pane in panes_en_carpeta(snap, s.carpeta_guia):
-            if pane == s.guia.snapshot()["pane"]:
-                continue
-            try:
-                await s.puente_guia.cerrar_pane(pane)
-            except Exception:
-                log.exception("guía: no pude cerrar el ayudante huérfano %s", pane)
+    async def limpiar_espacios_de_ayudantes() -> None:
+        """Al arrancar: cierra los espacios vacíos que dejaron los ayudantes de la corrida anterior."""
         try:
             await cerrar_espacios_vacios_de_ayudantes(s.terminales, s.cierres)
         except Exception:
@@ -110,15 +112,7 @@ def _arranque_general(app: FastAPI, s: Servicios) -> None:
             s.puente_reu.borrar_capturas()
         except OSError:
             log.exception("no pude borrar las capturas viejas del Copiloto")
-        try:
-            s.puente_guia.borrar_capturas()
-        except OSError:
-            log.exception("no pude borrar las capturas viejas de la guía")
-        try:
-            s.puente_guia.borrar_transcripts()
-        except OSError:
-            log.exception("no pude borrar los transcripts viejos de la guía")
-        s.lanzar_reunion(cerrar_guias_huerfanas())
+        s.lanzar_reunion(limpiar_espacios_de_ayudantes())
         if _fondo_habilitado():
             spawn(asyncio.to_thread(s.library.index_all))
             spawn(asyncio.to_thread(s.library.run_capturas_backfill))
@@ -144,7 +138,7 @@ def _apagado_general(app: FastAPI, s: Servicios) -> None:
     app.router.on_shutdown.append(piezas_shutdown)
 
     def state_shutdown() -> None:
-        for nombre, flush in (("estado", s.state.flush), ("biblioteca", s.library.flush), ("notas", s.notas.flush)):
+        for nombre, flush in (("estado", s.state.flush), ("biblioteca", s.library.flush)):
             try:
                 flush()
             except Exception:
@@ -217,7 +211,7 @@ def _canal_recarga(app: FastAPI, s: Servicios, recarga_socket: Optional[Path]) -
     if recarga_socket is None:
         app.state.recarga_socket = None
         return
-    recarga_srv = ServidorRecarga(s.recarga.pedir)
+    recarga_srv = ServidorRecarga(s.recarga.pedir, fondo=lambda: panes_con_fondo(s.hub.board))
     app.state.recarga_socket = recarga_srv
 
     async def recarga_startup():
@@ -238,13 +232,13 @@ def _canal_recarga(app: FastAPI, s: Servicios, recarga_socket: Optional[Path]) -
 
 
 def _canal_navegador(app: FastAPI, s: Servicios, navegador_socket: Optional[Path]) -> None:
-    """Socket de `orquestador navegador`: mismo servidor de líneas JSON que el nudo, otro manejador."""
+    """Socket de `orquestador navegador`: servidor de líneas JSON del canal."""
     if navegador_socket is None:
         return
     from .navegador_pc import crear_manejador
-    from .nudo import ServidorNudo
+    from .canal_cli import ServidorCanal
 
-    srv = ServidorNudo(crear_manejador(s.navegador_pc, lambda: s.hub.board))
+    srv = ServidorCanal(crear_manejador(s.navegador_pc, lambda: s.hub.board))
 
     async def navegador_startup():
         try:
@@ -254,25 +248,6 @@ def _canal_navegador(app: FastAPI, s: Servicios, navegador_socket: Optional[Path
 
     app.router.on_startup.append(navegador_startup)
     app.router.on_shutdown.append(srv.cerrar)
-
-
-def _canal_nudo(app: FastAPI, s: Servicios, nudo_socket: Optional[Path]) -> None:
-    if nudo_socket is None:
-        app.state.nudo_socket = None
-        return
-    from .nudo import ServidorNudo, crear_manejador
-
-    nudo_srv = ServidorNudo(crear_manejador(s.nudo, lambda: s.hub.board))
-    app.state.nudo_socket = nudo_srv
-
-    async def nudo_startup():
-        try:
-            await nudo_srv.abrir(nudo_socket)
-        except (PermissionError, OSError) as exc:
-            log.error("no se pudo abrir el socket del nudo: %s", exc)
-
-    app.router.on_startup.append(nudo_startup)
-    app.router.on_shutdown.append(nudo_srv.cerrar)
 
 
 def _cursor_y_telemetria(app: FastAPI, s: Servicios) -> None:
@@ -291,14 +266,6 @@ def _cursor_y_telemetria(app: FastAPI, s: Servicios) -> None:
                 log.exception("no pude volcar la telemetría al apagar")
 
     app.router.on_shutdown.append(telemetria_shutdown)
-
-
-def _programadas(app: FastAPI, s: Servicios) -> None:
-    async def programadas_startup():
-        if _fondo_habilitado():
-            s.spawn(s.programadas.bucle())
-
-    app.router.on_startup.append(programadas_startup)
 
 
 def _vigilante_back(app: FastAPI, s: Servicios) -> None:

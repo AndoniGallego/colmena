@@ -7,6 +7,7 @@ TEXTOS = {
     "permisos desde la app apagados": "permissions from the app are turned off",
     "el pedido ya no espera": "the request isn't waiting anymore",
     "sin auditoría: se contesta en el diálogo": "no audit trail: answer it in the dialog",
+    "entrada recortada: se aprueba en la terminal": "input was cut short: approve it in the terminal",
     "sin regla acotada": "no narrow rule",
     "la regla cambió": "the rule changed",
     "Content-Type debe ser application/json": "Content-Type must be application/json",
@@ -43,8 +44,10 @@ TEXTOS = {
     # pregunta_sesion
     "Esa sesión no admite respuestas desde acá": "That session doesn't take answers from here",
     "La sesión está ocupada: contestale cuando termine": "The session is busy: reply once it's done",
-    # modo_auto_api
-    "solo una sesión de Claude puede pasar a automático": "Only a Claude session can switch to automatic",
+    # autonomia_api
+    "solo una sesión de Claude puede cambiar de nivel": "Only a Claude session can change its autonomy level",
     "Las terminales no responden": "The terminals aren't responding",
-    "Esa sesión no puede pasar a automático": "That session can't switch to automatic",
+    "Esa sesión no puede cambiar de nivel": "That session can't change its autonomy level",
+    "nivel inválido": "invalid level",
+    "Actualizá el guardián para cambiar de nivel": "Update the guardian to change the level",
 }

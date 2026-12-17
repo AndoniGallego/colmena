@@ -377,8 +377,6 @@ describe('superficies de relleno de acento', () => {
     expect(readStyle('base.css')).toMatch(/--sombra-aro-fill:[^;]*var\(--accent-fill-line\)/)
     expect(borde(ui, '.btn-primary')).toBe(true)
     expect(borde(ui, '.switch.on i')).toBe(true)
-    const tareas = Object.entries(rawVue).find(([k]) => k.endsWith('/TareasView.vue'))![1]
-    expect(borde(tareas, '.tv-switch.on i')).toBe(true)
   })
 
   it('el ícono hex es de la marca: solo lo usan logo/* y NavMark', () => {

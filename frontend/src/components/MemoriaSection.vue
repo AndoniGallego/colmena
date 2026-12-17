@@ -9,6 +9,7 @@ import { t } from '../i18n'
 import Icon from './Icon.vue'
 import ConfirmSheet from './ConfirmSheet.vue'
 import OrdenarMemorias from './OrdenarMemorias.vue'
+import { registrarUso } from '../state/usoRegistro'
 
 const now = useNow()
 const estado = ref<MemoriaEstado | null>(null)
@@ -77,7 +78,10 @@ watch(resumen, async (a, b) => {
   if (statusEl.value) run(() => gsap.from(statusEl.value, { opacity: 0, y: 4, duration: 0.35, ease: 'power3.out' }))
 })
 
-onMounted(cargar)
+onMounted(() => {
+  registrarUso('memoria')
+  void cargar()
+})
 onBeforeUnmount(() => clearTimeout(refresco))
 </script>
 

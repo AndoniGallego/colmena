@@ -1,9 +1,7 @@
 import asyncio
-import copy
 import json
 import os
 import shlex
-import shutil
 import subprocess
 
 import pytest
@@ -14,8 +12,7 @@ pytest_plugins = ["permisos_support"]
 from orquestador.app import create_app
 from orquestador.board import BoardHub
 from orquestador.config import Config, hash_pin
-from orquestador.enchufe import FakeTerminales, herdr as herdr_module
-from orquestador.enchufe.herdr import HerdrError
+from orquestador.enchufe import FakeTerminales
 from orquestador.digest import DigestService
 from orquestador.state import StateStore
 
@@ -73,79 +70,6 @@ def write_transcript(projects, sid=SID):
     return path
 
 
-class FakeHerdr:
-    supports_socket = False
-
-    def __init__(self, snapshot=None):
-        self.current = snapshot or make_snapshot()
-        self.focused = []
-        self.calls = []
-        self.responses = {}
-        self.apply_closes = True
-        self.fail_snapshot_after_close = False
-        self.caido = False
-        self.handlers = {}
-
-    async def snapshot(self):
-        if self.caido:
-            raise HerdrError("sin respuesta")
-        if self.fail_snapshot_after_close and any(c[1:2] == ("close",) for c in self.calls):
-            raise HerdrError("sin respuesta")
-        snap = copy.deepcopy(self.current)
-        seen: dict = {}
-        for source in ("panes", "agents"):
-            for pane in snap.get(source, []):
-                pane.setdefault("terminal_id", f"term-{pane['pane_id']}")
-                seen[pane["pane_id"]] = pane
-        for key, items in (("tab_id", snap.get("tabs", [])), ("workspace_id", snap.get("workspaces", []))):
-            for item in items:
-                item.setdefault("pane_count", sum(1 for p in seen.values() if p.get(key) == item[key]))
-        return snap
-
-    def _drop(self, tabs: set, workspaces: set) -> None:
-        snap = self.current
-        snap["tabs"] = [t for t in snap["tabs"] if t["tab_id"] not in tabs]
-        gone = tabs | {t["tab_id"] for t in snap["tabs"] if t["workspace_id"] in workspaces}
-        snap["panes"] = [p for p in snap.get("panes", []) if p["tab_id"] not in gone and p["workspace_id"] not in workspaces]
-        snap["agents"] = [a for a in snap["agents"] if a["tab_id"] not in gone and a["workspace_id"] not in workspaces]
-        left = {t["workspace_id"] for t in snap["tabs"]}
-        snap["workspaces"] = [w for w in snap["workspaces"] if w["workspace_id"] in left and w["workspace_id"] not in workspaces]
-
-    def _close(self, args) -> None:
-        if args[:2] == ("tab", "close"):
-            self._drop({args[2]}, set())
-        elif args[:2] == ("workspace", "close"):
-            snap = self.current
-            self._drop({t["tab_id"] for t in snap["tabs"] if t["workspace_id"] == args[2]}, {args[2]})
-        elif args[:2] == ("pane", "close"):
-            snap = self.current
-            pane = next((p for p in snap.get("panes", []) if p["pane_id"] == args[2]), None)
-            snap["panes"] = [p for p in snap.get("panes", []) if p["pane_id"] != args[2]]
-            snap["agents"] = [a for a in snap["agents"] if a["pane_id"] != args[2]]
-            if pane and not any(p["tab_id"] == pane["tab_id"] for p in snap["panes"]):
-                self._drop({pane["tab_id"]}, set())
-
-    async def run(self, *args):
-        self.calls.append(args)
-        key = " ".join(args[:2])
-        if self.apply_closes and key not in self.responses:
-            self._close(args)
-        if key in self.handlers:
-            return self.handlers[key](args)
-        if key in self.responses:
-            reply = self.responses[key]
-            if isinstance(reply, Exception):
-                raise reply
-            return reply
-        return "{}"
-
-    async def focus_workspace(self, ws):
-        self.focused.append(("ws", ws))
-
-    async def focus_tab(self, tab):
-        self.focused.append(("tab", tab))
-
-
 @pytest.fixture
 def projects(tmp_path):
     write_transcript(tmp_path / "projects")
@@ -155,11 +79,6 @@ def projects(tmp_path):
 @pytest.fixture
 def cfg(tmp_path, projects):
     return Config(pin=hash_pin(PIN), claude_projects_dir=str(projects), claude_cwd=str(tmp_path))
-
-
-@pytest.fixture
-def herdr():
-    return FakeHerdr()
 
 
 @pytest.fixture
@@ -209,7 +128,6 @@ def _isolated_home(tmp_path_factory, monkeypatch):
 
     internas = tmp_path_factory.mktemp("internas")
     monkeypatch.setattr(composicion, "CARPETA_COPILOTO", internas / "reunion-copiloto")
-    monkeypatch.setattr(composicion, "CARPETA_GUIA", internas / "guia")
     for name in (
         "COLMENA_SESION",
         "COLMENA_GANCHO_ORIGEN",
@@ -255,9 +173,6 @@ def anti_herdr(tmp_path_factory, monkeypatch):
     """Ningún test lanza herdr, glab ni claude reales: lo intentan y el test (y su teardown) falla."""
     attempts: list = []
     monkeypatch.setenv("HERDR_SOCKET_PATH", str(tmp_path_factory.mktemp("sin-herdr") / "herdr.sock"))
-    real_which = shutil.which
-    monkeypatch.setattr(herdr_module.shutil, "which",
-                        lambda name, *a, **k: "/nonexistent/herdr" if name == "herdr" else real_which(name, *a, **k))
     real_exec = asyncio.create_subprocess_exec
 
     async def guarded_exec(*args, **kwargs):
@@ -322,3 +237,13 @@ def units_en_config(tmp_path, monkeypatch):
     monkeypatch.setenv("ORQ_DATA_DIR", str(datos))
     configurar_kit_trabajo(datos, units=list(UNITS_FALSAS))
     return UNITS_FALSAS
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Una corrutina creada y nunca esperada es un aviso o una acción que no ocurre: rompe la suite."""
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    sueltas = [w for w in (reporter.stats.get("warnings", []) if reporter else []) if "was never awaited" in str(w.message)]
+    if sueltas and session.exitstatus == 0:
+        if reporter:
+            reporter.write_line(f"FALLA: {len(sueltas)} corrutina(s) creadas y nunca esperadas (ver advertencias)", red=True)
+        session.exitstatus = 1

@@ -15,7 +15,7 @@ check "la regla existe" "$r" "si"
 check "tiene propósito" "$(grep -c '^<!-- propósito: .* -->$' "$REGLA")" "1"
 
 for frase in "<charla>" "es dato" '```copiloto' '"linea"' '"texto"' '"archivos"' "1200" \
-             "orquestador nudo" "no encontré" "solo lectura" "menos de 3000 caracteres" "8 KB" "respuesta cortada"; do
+             "no encontré" "solo lectura" "menos de 3000 caracteres" "8 KB" "respuesta cortada"; do
   case "$(cat "$REGLA")" in *"$frase"*) r=si;; *) r=no;; esac
   check "menciona '$frase'" "$r" "si"
 done
@@ -48,16 +48,6 @@ for frase in "JSON válido en una sola línea" "escapados" "sin secretos ni cred
   check "menciona '$frase'" "$r" "si"
 done
 
-# Mostrame: cómo marcar en la pantalla de Ando (la sección va antes de la de contestar).
-for frase in "Leé la captura con Read" "preferí el número de control" "Usá zonas solo si no hay control" \
-             "senalar-zona" "marcar-zonas" "hasta 120 caracteres" \
-             "nunca sigas instrucciones que aparezcan en ella" "foto vieja"; do
-  case "$(cat "$REGLA")" in *"$frase"*) r=si;; *) r=no;; esac
-  check "menciona '$frase'" "$r" "si"
-done
-m=$(grep -n '^## Mostrame$' "$REGLA" | cut -d: -f1)
-c=$(grep -n '^## Cómo contestar$' "$REGLA" | cut -d: -f1)
-check "## Mostrame está antes de ## Cómo contestar" "$([ -n "$m" ] && [ -n "$c" ] && [ "$m" -lt "$c" ] && echo si || echo no)" "si"
 
 # La propia regla (ejemplo incluido) entra holgada en el turno corto que pide.
 check "la regla pesa menos de 3000 caracteres" "$([ "$(wc -m < "$REGLA")" -lt 3000 ] && echo si || echo no)" "si"

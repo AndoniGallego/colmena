@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import auth
-from . import mostrar as mostrar_mod
+from . import imagen_pc
 from . import uploads as uploads_mod
 from . import voz as voz_mod
 from .config import Config
@@ -13,8 +13,7 @@ from .idiomas import TraducirErroresMiddleware
 
 MAX_BODY = 64 * 1024
 PERMISSIONS_POLICY = b"microphone=(self), camera=(), geolocation=(), usb=(), payment=(), display-capture=()"
-RUTAS_CAPTURA = frozenset({"/api/reunion/mostrar", "/api/guia/pedir", "/api/guia/siguiente",
-                           "/api/navegador/respuesta"})
+RUTAS_CAPTURA = frozenset({"/api/navegador/respuesta"})
 
 
 class SecurityMiddleware:
@@ -32,7 +31,7 @@ class SecurityMiddleware:
         if scope["method"] == "POST" and scope["path"] == "/api/uploads":
             too_big = not length.isdigit() or int(length) > max(uploads_mod.MAX_UPLOAD, uploads_mod.MAX_VIDEO) + uploads_mod.MAX_BODY_OVERHEAD
         elif scope["method"] == "POST" and scope["path"] in RUTAS_CAPTURA:
-            too_big = not length.isdigit() or int(length) > mostrar_mod.CUERPO_MAX or chunked
+            too_big = not length.isdigit() or int(length) > imagen_pc.CUERPO_MAX or chunked
         elif scope["method"] == "POST" and scope["path"] == "/api/voz/transcribir":
             too_big = not length.isdigit() or int(length) > voz_mod.MAX_AUDIO + voz_mod.MAX_BODY_OVERHEAD
         else:

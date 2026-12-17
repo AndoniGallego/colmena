@@ -13,7 +13,7 @@ from orquestador.digest import DigestService
 from orquestador.dialogo import ALLOWED_KEYS
 from orquestador.enchufe import FakeTerminales
 from orquestador.enchufe.base import TECLAS
-from orquestador.enchufe.herdr import tablero_de_snapshot
+from orquestador.enchufe.snapshot import tablero_de_snapshot
 from orquestador.state import StateStore
 
 CWD = "/tmp/claude-1000/-home-usuario-proyectos-acme/8d889181-7ef8-40d5-83bd-3dae622a4c82/scratchpad/fase0/proj"
@@ -598,3 +598,136 @@ def test_mixed_simple_then_multi_flow(api, herd):
     r = answer_q(api, d["huella"], [{"opciones": [1]}, {"opciones": [0, 1]}], "mixed-00001")
     assert r.status_code == 200, r.text
     assert keys(herd) == [("2",), ("1", "2"), ("derecha",), ("1",)]
+
+
+def _id_de(nombre):
+    return transcript_line(nombre)["message"]["content"][0]["id"]
+
+
+def _pedido_decidido_desde_la_app(api, app, reloj, sid=SID, tool_use_id=None):
+    from permisos_support import FakeConexion, pr
+    permisos = app.state.permisos
+    permisos.realpath = lambda p: p
+    permisos.desde_app = lambda: True
+    permisos._wall = lambda: reloj[0]
+    tid = tool_use_id or _id_de("bash-1-dialog")
+    p = api.portal.call(permisos.atender, pr(sid=sid, tool_use_id=tid), PANE, FakeConexion())
+    api.portal.call(permisos.decidir, p.id, "permitir")
+
+
+def _pantalla_irreconocible(herd):
+    herd.set_dialog("bash-1-dialog", "bash-1-dialog", 14)
+    herd.screen = "algo raro\n ❯ 1. Opción rara\n"
+    herd.pantallas[PANE] = herd.screen
+
+
+def test_recien_decidido_en_la_app_no_muestra_la_terminal(api, app, herd):
+    reloj = [1000.0]
+    _pedido_decidido_desde_la_app(api, app, reloj)
+    _pantalla_irreconocible(herd)
+    reloj[0] += 2.0
+    assert current(api) == {"tipo": "ninguno", "reintentar_en": 3.0}
+
+
+def test_decidido_hace_rato_vuelve_a_leer_la_terminal(api, app, herd):
+    reloj = [1000.0]
+    _pedido_decidido_desde_la_app(api, app, reloj)
+    _pantalla_irreconocible(herd)
+    reloj[0] += 30.0
+    assert current(api)["tipo"] == "desconocido"
+
+
+def test_decidido_en_otra_sesion_no_afecta(api, app, herd):
+    reloj = [1000.0]
+    _pedido_decidido_desde_la_app(api, app, reloj, sid="99999999-2222-3333-4444-555555555555")
+    _pantalla_irreconocible(herd)
+    assert current(api)["tipo"] == "desconocido"
+
+
+def test_dialogo_nuevo_de_la_misma_sesion_dentro_de_la_ventana_se_ve(api, app, herd):
+    reloj = [1000.0]
+    _pedido_decidido_desde_la_app(api, app, reloj, tool_use_id="toolu_ya_decidido")
+    herd.set_dialog("bash-1-dialog", "bash-1-dialog", 14)
+    reloj[0] += 1.0
+    d = current(api)
+    assert d["tipo"] == "permiso" and d["permiso"]["herramienta"] == "Bash"
+
+
+def test_desconocido_nuevo_junto_al_decidido_se_ve(api, app, herd):
+    reloj = [1000.0]
+    _pedido_decidido_desde_la_app(api, app, reloj)
+    _pantalla_irreconocible(herd)
+    herd._append(transcript_line("bash-2-dialog"))
+    reloj[0] += 1.0
+    assert current(api)["tipo"] == "desconocido"
+
+
+def test_dialogo_desconocido_guarda_la_pantalla_y_loguea_la_ruta(api, app, herd, caplog):
+    _pantalla_irreconocible(herd)
+    with caplog.at_level(logging.INFO, logger="orquestador.dialogos"):
+        assert current(api)["tipo"] == "desconocido"
+    carpeta = app.state.dialogos.guarda_desconocidos.directorio
+    guardados = list(carpeta.iterdir())
+    assert len(guardados) == 1 and "algo raro" in guardados[0].read_text(encoding="utf-8")
+    assert str(guardados[0]) in caplog.text
+
+
+def test_guardar_la_pantalla_no_bloquea_el_event_loop(api, app, herd):
+    import asyncio as _asyncio
+    hilos = []
+
+    def guardar(pantalla, razon, version):
+        try:
+            _asyncio.get_running_loop()
+            hilos.append("loop")
+        except RuntimeError:
+            hilos.append("hilo")
+
+    app.state.dialogos.guarda_desconocidos.guardar = guardar
+    _pantalla_irreconocible(herd)
+    assert current(api)["tipo"] == "desconocido"
+    assert hilos == ["hilo"]
+
+
+def test_aviso_de_version_distinta_se_loguea_una_vez_por_version(caplog):
+    import asyncio
+    from orquestador.dialogos import DialogService
+
+    class T:
+        def pending(self, _s):
+            return {"version": "2.1.346", "pendientes": []}
+
+    class E:
+        async def leer(self, *a, **k):
+            return "pantalla"
+
+    svc = DialogService(E(), None, None, T(), lambda: set(), None, "", lambda a, b: True)
+    agent = {"pane_id": "w1:p1", "agent_session": {"kind": "id", "value": "s"}}
+    caplog.set_level(logging.WARNING, logger="orquestador.dialogos")
+    for _ in range(3):
+        asyncio.run(svc._inspect(agent))
+    assert caplog.text.count("las fixtures son de") == 1
+
+
+def test_pantalla_sin_dialogo_no_se_guarda_como_desconocida():
+    import asyncio
+    from orquestador.dialogos import DialogService
+
+    class T:
+        def pending(self, _s):
+            return {"version": "2.1.348", "pendientes": [{"id": "t", "name": "Bash", "input": {}}]}
+
+    class E:
+        async def leer(self, *a, **k):
+            return "❯ \n────────\n  auto mode on\n"
+
+    class G:
+        llamadas = 0
+
+        def guardar(self, *a):
+            G.llamadas += 1
+
+    svc = DialogService(E(), None, None, T(), lambda: set(), None, "", lambda a, b: True)
+    svc.guarda_desconocidos = G()
+    dialogo, hu, _ = asyncio.run(svc._inspect({"pane_id": "w1:p1", "agent_session": {"kind": "id", "value": "s"}}))
+    assert dialogo.tipo == "desconocido" and hu is None and G.llamadas == 0

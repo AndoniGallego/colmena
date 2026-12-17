@@ -30,6 +30,10 @@ export default {
     atajos: {
       guardar: 'Couldn\'t save the shortcut',
     },
+    foco: {
+      guardar: "Couldn't change focus mode",
+      resumen: '{n} finished while you were in focus mode: {nombres}',
+    },
     avisoAccion: {
       borrar: 'Couldn\'t delete it',
       deshacer: 'Undo',
@@ -87,8 +91,8 @@ export default {
         nombre: 'Sign out of Colmena',
       },
       tareas: {
-        desc: 'Requests that run on their own at their time',
-        nombre: 'Scheduled tasks',
+        desc: 'The bees running in the background',
+        nombre: 'Background bees',
       },
       tema: {
         desc: 'Changes the app colors',
@@ -160,7 +164,7 @@ export default {
       cerradas: 'Session closed | {n} sessions closed',
       hint: {
         blocked: 'It is waiting for your answer in the terminal',
-        fondo: 'It has work in the background',
+        fondo: 'It has bees working',
         unknown: 'I can\'t tell if it is working: check it in the terminal',
         working: 'It is working',
       },
@@ -214,18 +218,21 @@ export default {
       pedido: {
         abrir: 'Open tabs',
         cerrar: 'Close',
-        cursor: 'Cursor worker',
+        cursor: 'Cursor bee',
         mensaje: 'Message',
         mr_sesion: 'Session on the MR branch',
         programada: 'Scheduled message',
-        tarea: 'Claude worker',
+        tarea: 'Claude bee',
       },
       pedidoSub: '{que} · request from {de}',
       permisoSub: 'Permission · {sesion}',
+      permisoWs: 'Permission · {ws}',
       preguntaWs: 'Question · {ws}',
       preguntas: '{n} question | {n} questions',
       preguntasWs: '{n} · {ws}',
       responder: 'Answer: {que}',
+      verTermino: 'See what it did: {que}',
+      terminoWs: 'Finished · {ws}',
       revisarPedido: 'Review request: {nombre}',
       revisarPermiso: 'Review permission: {herramienta}',
       sesionMin: 'session',
@@ -239,6 +246,10 @@ export default {
       cancelar: 'Couldn\'t cancel the alarm',
       programar: 'Couldn\'t schedule the alarm',
       traer: 'Couldn\'t load the alarms',
+    },
+    problemas: {
+      actualizar: "Couldn't update the problems",
+      traer: "Couldn't load the problems",
     },
     diagramaTipo: {
       app: 'App',
@@ -309,6 +320,7 @@ export default {
       seCorto: 'The connection to the server was cut',
       servidor: 'Colmena had a problem. Try again.',
       sesion: 'Your session expired. Sign in again.',
+      sinPermiso: 'You don\'t have permission to do this.',
       sinRed: 'Can\'t reach Colmena. Check your connection and try again.',
       tarde: 'It took too long to respond. Try again.',
     },
@@ -329,17 +341,20 @@ export default {
       falta: 'Missing: {texto}',
     },
     estadoVisual: {
-      blocked: 'Blocked',
-      done: 'Done',
-      fondo: 'In the background',
-      idle: 'Waiting',
-      pregunta: 'Asking you',
+      necesita: 'Needs you',
+      quieta: 'Idle',
+      retomando: 'Resuming…',
+      termino: 'Finished',
+      trabajando: 'Working',
       unknown: 'No agent',
-      working: 'Working',
+    },
+    motivoNecesita: {
+      permiso: 'Waiting for a permission',
+      pide: 'Asks you for something',
+      pregunta: 'Asks you',
+      traba: 'Looks stuck',
     },
     fondo: {
-      agentes: '{n} agent | {n} agents',
-      pill: 'Waiting for you · {partes} in the background',
       rotulo: {
         agente: 'An agent',
         comando: 'A command',
@@ -347,8 +362,6 @@ export default {
         tarea: 'Task',
         workflow: 'Workflow',
       },
-      tareas: '{n} task | {n} tasks',
-      y: ' and ',
     },
     gitlab: {
       imagen: 'image',
@@ -408,13 +421,23 @@ export default {
       sinConfirmar: 'Couldn\'t confirm whether it closed: check the board',
     },
     modo: {
-      acceptEdits: 'Edits',
-      default: 'Normal',
       dontAsk: 'No prompts',
       plan: 'Plan',
     },
-    modoAuto: {
-      error: 'Couldn\'t switch the session to auto',
+    nivel: {
+      acceptEdits: 'Accepts edits',
+      auto: 'Automatic',
+      default: 'Supervised',
+    },
+    nivelAyuda: {
+      acceptEdits: 'Edits the repo without asking; commands and network ask you first.',
+      auto: 'Claude Code decides what to ask you; anything outside (push, MRs, sending data) Colmena always asks you.',
+      default: 'Asks you about everything that isn\'t allowed.',
+    },
+    autonomia: {
+      error: 'Couldn\'t change the session\'s autonomy',
+      esperar: 'Wait for it to finish',
+      responder: 'Answer the pending request first',
     },
     mrs: {
       abrir: 'I left the request for you to open it.',
@@ -433,14 +456,10 @@ export default {
       pipeline: 'Pipeline re-run.',
       reviewers: 'Reviewers saved.',
     },
-    mudanza: {
-      ahoraNo: 'That session can\'t be moved right now',
-      enTerminal: '“{nombre}” in your terminal',
-    },
     orden: {
       guardar: 'Couldn\'t save the order',
       plegada: 'Couldn\'t save whether it is folded',
-      desplegada: 'Could not save which helpers are shown',
+      desplegada: 'Could not save which bees are shown',
       silencio: 'Couldn\'t change the mute',
     },
     pasos: {
@@ -465,7 +484,7 @@ export default {
         mensaje: 'Send the message',
         mrSesion: 'Open the session on the MR branch',
         programada: 'Schedule the message',
-        tarea: 'Create the Claude worker',
+        tarea: 'Create the Claude bee',
       },
       boton: {
         abrir: 'Open',
@@ -507,15 +526,15 @@ export default {
           tarjeta: 'Close card',
         },
         cerrarTerminal: 'Close terminal',
-        copia: 'Claude worker in a separate copy',
+        copia: 'Claude bee in a separate copy',
         mensaje: 'Send message',
         mrSesion: 'Open session on the MR branch',
         programada: 'Scheduled message',
-        tarea: 'Ticket Claude worker',
+        tarea: 'Ticket Claude bee',
       },
       trabajando: {
         blocked: 'It is waiting for a permission',
-        fondo: 'It has work in the background',
+        fondo: 'It has bees working',
         unknown: 'I can\'t tell if it is working',
         working: 'It is working',
       },
@@ -564,14 +583,6 @@ export default {
       sinCelus: 'No phones subscribed',
       sw: 'The service worker is not active',
     },
-    tareas: {
-      apagar: 'Couldn\'t turn the tasks off.',
-      cambiar: 'Couldn\'t change the task.',
-      correr: 'Couldn\'t run the task.',
-      guardar: 'Couldn\'t save the task.',
-      leer: 'Couldn\'t read the scheduled tasks.',
-      prender: 'Couldn\'t turn the tasks on.',
-    },
     teclas: {
       error: {
         necesita: 'It needs {mod}, Alt or Shift',
@@ -582,6 +593,7 @@ export default {
         yaUsada: 'Already used by “{que}”',
       },
       espacio: 'Space',
+      esc: 'Esc',
       que: {
         buscador: 'Open search',
         comentar: 'Add the comment',

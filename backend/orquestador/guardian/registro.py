@@ -49,13 +49,13 @@ class SesionRegistrada:
 
 def _modo_permisos(valor: object) -> str | None:
     """Modo por lanzamiento guardado; uno desconocido cae al más estricto, nunca al global."""
-    from .lanzador import MODO_ELEVADO, MODOS_INTERNOS, MODOS_POR_LANZAMIENTO
+    from .lanzador import MODOS_INTERNOS, MODOS_POR_LANZAMIENTO, NIVELES
 
     if valor is None:
         return None
     # `copiloto` se conserva solo acá: la reanudación; el núcleo lo revalida contra su carpeta.
-    # `auto` solo lo escribe la vía de elevación; se conserva para que sobreviva a un reinicio.
-    return valor if valor in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS | {MODO_ELEVADO} else "default"
+    # Los niveles (`acceptEdits`, `auto`) los escribe cambiar_modo o el arranque; sobreviven a un reinicio.
+    return valor if valor in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS | set(NIVELES) else "default"
 
 
 def _numero_espacio(espacio_id: str) -> int:

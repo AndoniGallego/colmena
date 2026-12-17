@@ -22,7 +22,7 @@ _TICKET_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-\d{1,7}$")
 Resultado = tuple[Optional[dict], Optional[str]]
 
 # Pestañas, tarjetas y tareas sin ticket se pueden pedir en el repo de Colmena: el push y la tarjeta lo avisan en rojo
-# y aprobarlo exige confirmarlo. Cursor, programadas y tareas con ticket siguen rechazadas ahí.
+# y aprobarlo exige confirmarlo. Cursor y tareas con ticket siguen rechazadas ahí.
 AVISO_COLMENA = "⚠ Toca Colmena: "
 
 
@@ -45,6 +45,7 @@ class PedidosSesion:
         self.spawn = spawn
         self.cierres = cierres
         self.despertadores = None
+        self.origen_de: Optional[Callable[[str], Optional[dict]]] = None
 
     @staticmethod
     def _origen(pane: str, sid: str, nombre: str, via: Optional[str] = None) -> dict:
@@ -52,6 +53,15 @@ class PedidosSesion:
         if via:
             origen["via"] = via
         return origen
+
+    def _hermana(self, relacion: Optional[str], pane: str) -> dict:
+        """Argumentos de `store.crear` para una hermana: la madre se resuelve ahora (no al aprobar, cuando quien pide
+        puede haberse cerrado). Límite: no se comprueba que la madre siga viva al aprobar; si ya no está, el aviso
+        se encola igual a un pane que no existe. Sin madre, la hermana queda suelta."""
+        if relacion != "hermana":
+            return {}
+        madre = self.origen_de(pane) if self.origen_de else None
+        return {"relacion": "hermana", "origen_hermana": madre}
 
     # --- cerrar ---
 
@@ -179,6 +189,7 @@ class PedidosSesion:
             tarjeta=payload.get("tarjeta"),
             pestanas=pestanas,
             colmena=colmena,
+            **self._hermana(payload.get("relacion"), pane),
             **extra,
         )
         if item is None:
@@ -193,6 +204,8 @@ class PedidosSesion:
                 cuerpo += f" en {carpeta}"
         else:
             cuerpo = f"{nombre} quiere abrir una pestaña en {carpeta}"
+        if payload.get("relacion") == "hermana":
+            cuerpo += " (como hermana)"
         cuerpo += self.resumen_mensajes(pestanas or [{"tipo": "claude", "mensaje": payload.get("mensaje") or ""}])
         self.spawn(self.push.dispatch_pestana(item["id"], _titulo(titulo, colmena), cuerpo, session_id=sid,
                                               pane_id=pane))
@@ -316,7 +329,7 @@ class PedidosSesion:
                                         origen={"tipo": "sesion", "pane_id": pane, "nombre": nombre})
 
     def tarea(self, ticket: str, carpeta: str, nota: str, pane: str, sid: str, nombre: str,
-              via: Optional[str] = None) -> Resultado:
+              via: Optional[str] = None, relacion: Optional[str] = None) -> Resultado:
         """Nueva tarea para un ticket (copia del repo con rama propia), como `POST /terminales/nueva-tarea`."""
         from .colmena_pestana import _norm_mensaje
 
@@ -336,11 +349,12 @@ class PedidosSesion:
             return None, "mensaje_invalido"
         ticket = ticket.strip()
         item, motivo = self.store.crear(real, nota_limpia, ticket, origen, accion="tarea", tarea={"ticket": ticket},
-                                        via=via)
+                                        via=via, **self._hermana(relacion, pane))
         if item is None:
             return None, motivo
-        self.spawn(self.push.dispatch_pestana(item["id"], "Pedido de Obrera Claude",
-                                              f"{nombre} quiere abrir una Obrera Claude para {ticket} en {real}",
+        self.spawn(self.push.dispatch_pestana(item["id"], "Pedido de abeja Claude",
+                                              f"{nombre} quiere abrir una abeja Claude para {ticket} en {real}"
+                                              + (" (como hermana)" if relacion == "hermana" else ""),
                                               session_id=sid, pane_id=pane))
         return item, None
 
@@ -378,11 +392,12 @@ class PedidosSesion:
         else:
             datos["rama"] = rama_para(os.path.basename(real), brief)
         item, motivo = self.store.crear(real, brief, payload.get("nombre"), origen, accion="tarea", tarea=datos, via=via,
-                                        colmena=colmena)
+                                        colmena=colmena, **self._hermana(payload.get("relacion"), pane))
         if item is None:
             return None, motivo
-        self.spawn(self.push.dispatch_pestana(item["id"], _titulo("Pedido de Obrera Claude", colmena),
-                                              f"{nombre} quiere abrir una Obrera Claude en una copia aparte de {real}",
+        self.spawn(self.push.dispatch_pestana(item["id"], _titulo("Pedido de abeja Claude", colmena),
+                                              f"{nombre} quiere abrir una abeja Claude en una copia aparte de {real}"
+                                              + (" (como hermana)" if payload.get("relacion") == "hermana" else ""),
                                               session_id=sid, pane_id=pane))
         return item, None
 

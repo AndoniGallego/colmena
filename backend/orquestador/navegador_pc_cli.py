@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from .navegador_pc import MENSAJES as MENSAJES_STORE
 from .navegador_pc import TECLAS, VENCE, VENCE_S
-from .nudo_cli import _hablar
+from .canal_cli import hablar as _hablar
 from .rutas import socket_navegador
 
 MENSAJES = {

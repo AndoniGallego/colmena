@@ -108,3 +108,58 @@ def test_leer_eventos_filtra_por_rango_y_directorio_ausente(tmp_path):
     r = leer_eventos(tmp_path, *rango_semana("2026-W47"))
     assert [e["semana"] for e in r] == ["b"]
     assert leer_eventos(tmp_path / "nada", *rango_semana("2026-W47")) == []
+
+
+def _e(ev, **c):
+    return {"v": 1, "ts": "2026-12-10T10:00:00+00:00", "ev": ev, "fuente": "back", **c}
+
+
+def test_uso_rankea_vistas_y_cuenta_obreras():
+    from orquestador.telemetria_resumen import uso
+    eventos = [
+        _e("vista", nombre="tareas", detalle=None, n=2), _e("vista", nombre="tareas", detalle="obreras", n=5),
+        _e("vista", nombre="ajustes", detalle="ias", n=1), _e("vista", nombre="board", detalle=None, n=9),
+        _e("pedido", tipo="cursor", origen="mcp", creado=True, estado="abierto"),
+        _e("pedido", tipo="cursor", origen="mcp", creado=True, estado="rechazado"),
+        _e("pedido", tipo="mensaje", origen="mcp", creado=True, estado="abierto"),
+        _e("obrera", fase="lanzada", tipo="obrera", ia="cursor", origen="claude", estado=None, segundos=None),
+        _e("obrera", fase="lanzada", tipo="revisor", ia="codex", origen="claude", estado=None, segundos=None),
+        _e("obrera", fase="lanzada", tipo="obrera", ia="gemini", origen="manual", estado=None, segundos=None),
+        _e("obrera", fase="fin", tipo="obrera", ia="cursor", origen="claude", estado="ok", segundos=100),
+        _e("obrera", fase="fin", tipo="revisor", ia="codex", origen="claude", estado="error", segundos=40),
+    ]
+    r = uso(eventos)
+    assert [(v["nombre"], v["n"]) for v in r["vistas"]] == [("board", 9), ("tareas", 7), ("ajustes", 1)]
+    assert r["vistas"][1]["detalle"] == {"obreras": 5}
+    assert r["obreras"] == {
+        "pedidos_cursor": {"total": 2, "por_estado": {"abierto": 1, "rechazado": 1}},
+        "lanzadas": {"obrera": 2, "revisor": 1}, "por_ia": {"cursor": 1, "codex": 1, "gemini": 1},
+        "por_origen": {"claude": 2, "manual": 1}, "terminadas": {"ok": 1, "error": 1}, "mediana_s": 70}
+
+
+def test_uso_sin_eventos_no_inventa():
+    from orquestador.telemetria_resumen import uso
+    r = uso([])
+    assert r["vistas"] == [] and r["obreras"]["lanzadas"] == {} and r["obreras"]["mediana_s"] is None
+
+
+def test_texto_uso_muestra_ranking_y_obreras():
+    from orquestador.telemetria_resumen import texto_uso, uso
+    t = texto_uso(uso([_e("vista", nombre="board", detalle=None, n=3),
+                       _e("obrera", fase="lanzada", tipo="obrera", ia="cursor", origen="claude", estado=None, segundos=None)]), 14)
+    assert "últimos 14 días" in t and "board" in t and "Abejas de fondo" in t and "cursor" in t
+
+
+def test_cli_resumen_imprime_uso_de_14_dias(tmp_path, monkeypatch, capsys):
+    from orquestador.cli import telemetria_resumen
+    from orquestador.telemetria import Telemetria
+    monkeypatch.setenv("ORQ_DATA_DIR", str(tmp_path))
+    tel = Telemetria(tmp_path / "telemetria")
+    tel.anotar("vista", nombre="kit", detalle=None, n=4)
+    tel.anotar("obrera", fase="lanzada", tipo="obrera", ia="codex", origen="claude", estado=None, segundos=None)
+    assert telemetria_resumen(None, True, False) == 0
+    salida = capsys.readouterr().out
+    assert "Uso de los últimos 14 días" in salida and "kit" in salida and "codex 1" in salida
+    assert telemetria_resumen(None, True, True) == 0
+    datos = json.loads(capsys.readouterr().out)
+    assert datos["uso"]["vistas"][0]["nombre"] == "kit"

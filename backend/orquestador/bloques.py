@@ -28,7 +28,6 @@ LIMITES = {
                  "estados": ["hecho", "en_curso", "pendiente"]},
     "grafico": {"etiquetas": 12, "series": 4, "porciones": 6, "titulo": 100, "etiqueta": 30, "nombre": 40, "unidad": 12, "valor": 10**15,
                 "tipos": ["barras", "lineas", "torta"]},
-    "guia": {"texto_paso": 120},
     "copiloto": {"texto": 1200, "archivos": 8, "archivo": 200},
 }
 

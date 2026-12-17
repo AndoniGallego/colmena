@@ -47,6 +47,10 @@ class RegistroSesion:
     modo: str | None = None
     # Si el último prompt fue un aviso automático de Colmena (el gancho manda solo el booleano; None: no vino).
     es_aviso: bool | None = None
+    # Hora de pared (epoch) del último UserPromptSubmit del hilo principal.
+    prompt_en: float | None = None
+    # Igual, pero sin contar los avisos automáticos de Colmena (es_aviso True).
+    prompt_humano_en: float | None = None
 
     @property
     def estado(self) -> str:
@@ -112,6 +116,14 @@ class EstadoSesiones:
         self.ignorados: collections.deque[str] = collections.deque(maxlen=_MAX_IGNORADOS)
         self.observadores: list[Callable[[str, str], None]] = []
         self.al_stop: list[Callable[[str, str], None]] = []
+        # ¿Este prompt es de una escritura automática de Colmena? Consume una pendiente del pane (None: no hay).
+        self.prompt_de_colmena: Callable[[str], bool] | None = None
+
+    def _de_colmena(self, pane_id: str) -> bool:
+        try:
+            return bool(self.prompt_de_colmena and self.prompt_de_colmena(pane_id))
+        except Exception:
+            return False
 
     def vistos_count(self) -> int:
         return len(self._vistos)
@@ -136,12 +148,19 @@ class EstadoSesiones:
             nt = msg.datos.get("notification_type")
             if isinstance(nt, str):
                 extra = nt
+        elif msg.evento == "UserPromptSubmit":
+            pid = msg.datos.get("prompt_id")
+            if isinstance(pid, str):
+                extra = pid
         return (scope, msg.evento, None, extra)
 
     def _registrar_visto(self, msg: MensajeGancho, pane_id: str | None) -> bool:
         key = self._clave_dedup(msg, pane_id)
         tid = msg.tool_use_id
         ahora = self._clock()
+        if msg.evento == "PermissionRequest" and tid is None:
+            # Sin tool_use_id no se puede distinguir un reenvío de dos pedidos iguales: nunca se descarta.
+            return True
         if tid is not None:
             if key in self._vistos:
                 return False
@@ -229,8 +248,12 @@ class EstadoSesiones:
             reg.permisos_sub.clear()
         elif evento == "UserPromptSubmit":
             reg.estado = "working"
+            reg.prompt_en = self._wall_clock()
             marca = msg.datos.get("es_aviso_colmena")
             reg.es_aviso = marca if isinstance(marca, bool) else None
+            de_colmena = self._de_colmena(pane_id)
+            if reg.es_aviso is not True and not de_colmena:
+                reg.prompt_humano_en = reg.prompt_en
             reg.permisos_sub.clear()
             reg.herramientas_previas_stop.clear()
             reg.herramientas_en_turno = False

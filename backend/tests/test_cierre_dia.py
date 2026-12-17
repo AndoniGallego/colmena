@@ -84,11 +84,20 @@ def test_terminado_hoy_dedupe_y_solo_hoy():
     assert "g16" not in out[0]["nombre"]
 
 
-def test_te_esperan_blocked_asks_unread():
-    b = board_agents(unread=True)
+def test_te_esperan_termino_sin_mirar_y_no_unread():
+    b = board_agents()
+    b["workspaces"][0]["tabs"][1]["agents"][0]["status"] = "idle"
+    b["workspaces"][0]["tabs"][1]["agents"][0]["unread"] = True
+    assert te_esperan(b) == []
+    b["workspaces"][0]["tabs"][1]["agents"][0]["termino"] = True
+    assert [x["motivo"] for x in te_esperan(b)] == ["termino"]
+
+
+def test_te_esperan_blocked_asks_termino():
+    b = board_agents(termino=True)
     b["workspaces"][0]["tabs"][0]["agents"][0]["status"] = "idle"
     b["workspaces"][0]["tabs"][0]["agents"][0]["asks_user"] = True
-    b["workspaces"][0]["tabs"][1]["agents"][0]["unread"] = True
+    b["workspaces"][0]["tabs"][1]["agents"][0]["termino"] = True
     out = te_esperan(b)
     sids = {x["session_id"] for x in out}
     assert len(out) == 2
@@ -96,7 +105,7 @@ def test_te_esperan_blocked_asks_unread():
 
 
 def test_te_esperan_con_board_viejo_incluye_a_la_sesion_que_era_centinela():
-    b = board_agents(unread=True)
+    b = board_agents(termino=True)
     sid = b["workspaces"][0]["tabs"][1]["agents"][0]["session_id"]
     b["centinela"] = {"session_id": sid, "pane_id": "c:p1", "status": "idle"}
     assert sid in {x["session_id"] for x in te_esperan(b)}

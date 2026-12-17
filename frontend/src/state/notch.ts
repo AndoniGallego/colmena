@@ -1,47 +1,28 @@
 import { computed, ref, watch } from 'vue'
-import {
-  asignarCeldas,
-  estadosCeldas,
-  gruposPanel,
-  resumenNotch,
-} from '../lib/notchCeldas'
+import { resumenNotch } from '../lib/notchCeldas'
 import { emitir, escuchar, escucharDato } from '../lib/notchPuente'
 import { avisoAppActualizada } from '../lib/avisoApp'
-import { boardState } from './app'
+import { boardState, confirmarBuenDia, diarioEvent } from './app'
 import { agentesTeToca, teTocaItems } from '../lib/teToca'
-import { enviadas, modo, puente, sesiones } from './notchEstado'
+import { ayerAbierto, buenDia, enviadas, modo, puente, sesiones } from './notchEstado'
 import { pedidosAbiertos } from './permisos'
 import { pedidosPestana } from './pedidosPestana'
 
-// Estado hoja del notch: lo leen los módulos que notch.ts carga bajo demanda (guía, avisos, respuesta).
-export { enviadas, iniciarContadorBandeja, modo, puente, sesiones, setPuente } from './notchEstado'
+// Estado hoja del notch: lo leen los módulos que notch.ts carga bajo demanda (avisos, respuesta).
+export { ayerAbierto, buenDia, enviadas, iniciarContadorBandeja, modo, puente, sesiones, setPuente } from './notchEstado'
 
-export const asignacion = ref<(string | null)[]>([])
+/** Cuánto queda "Buen día" en la cabecera antes de volver al resumen. */
+export const BUEN_DIA_MS = 4000
 
-watch(
-  sesiones,
-  (s) => {
-    asignacion.value = asignarCeldas(asignacion.value, s)
-  },
-  { immediate: true },
-)
+/** Sube cada vez que hay que llevar el cursor a la barra de escribir (atajo Escribir). */
+export const enfocarBarra = ref(0)
 
-export const celdas = computed(() => estadosCeldas(asignacion.value, sesiones.value))
-export const grupos = computed(() => gruposPanel(asignacion.value, sesiones.value))
 export const resumen = computed(() => resumenNotch(sesiones.value))
 export const enVivo = computed(() => boardState.value.connection === 'live')
 
 export function alternarPanel() {
-  if (modo.value === 'notas') {
-    cerrarNotas()
-    return
-  }
   if (modo.value === 'reunion') {
     cerrarReunion()
-    return
-  }
-  if (modo.value === 'guia') {
-    cerrarGuia()
     return
   }
   if (modo.value === 'aviso') {
@@ -50,44 +31,36 @@ export function alternarPanel() {
   modo.value = modo.value === 'panel' ? 'cerrado' : 'panel'
 }
 
+/** Atajo Escribir de la app de Windows: panel abierto con el cursor en la barra; si ya está abierto, solo enfoca. */
+export function abrirBarra() {
+  if (modo.value === 'reunion') cerrarReunion()
+  else if (modo.value === 'aviso') {
+    void import('./notchAvisos').then(({ limpiarColaAvisoVisible }) => limpiarColaAvisoVisible())
+  }
+  if (modo.value !== 'panel') modo.value = 'panel'
+  enfocarBarra.value++
+}
+
 export function cerrarPanel() {
   if (modo.value === 'panel') modo.value = 'cerrado'
 }
 
-/** Captura rápida de una nota (botón del panel o atajo global de Windows). */
-export function abrirNotas() {
-  modo.value = 'notas'
-}
-
-/** El atajo global de la app de Windows manda `notas-abrir`; al quedar escuchando avisa `notch-listo`. */
+/** Engancha los eventos de la app de Windows (barra, actualización); al quedar escuchando avisa `notch-listo`. */
 export function iniciarEscuchaNotas() {
-  // `guia` importa este módulo: se carga recién al usarse para no hacer un ciclo.
-  const guia = (accion: 'alAtajo' | 'siguienteDelGlobo' | 'terminar') => () => {
-    void import('./guia').then((m) => m[accion]()).catch((e) => console.warn('[guia] no se pudo cargar', e))
-  }
-  void escuchar('guia-siguiente', guia('siguienteDelGlobo'))
-  void escuchar('guia-listo', guia('terminar'))
-  void escuchar('nudo-salir', guia('terminar'))
   // La app avisa tras actualizarse sola; el texto viene de afuera: se limpia antes de mostrarlo.
   const actualizada = escucharDato('app-actualizada', (p) => {
     const aviso = avisoAppActualizada(p)
     if (aviso) void import('./notchAvisos').then((m) => m.mostrarAvisoApp(aviso)).catch((e) => console.warn('[avisos] no se pudo cargar', e))
   })
   // `notch-listo` va último: la app puede tener un aviso guardado (p. ej. "se actualizó") esperando que alguien lo escuche.
-  void Promise.all([escuchar('notas-abrir', abrirNotas), escuchar('guia-abrir', guia('alAtajo')), actualizada]).then(
-    ([notas, guiaAbrir, aviso]) => {
-      if (notas && guiaAbrir && aviso) emitir('notch-listo')
+  void Promise.all([
+    escuchar('barra-abrir', abrirBarra),
+    actualizada,
+  ]).then(
+    ([barra, aviso]) => {
+      if (barra && aviso) emitir('notch-listo')
     },
   )
-}
-
-export function cerrarNotas() {
-  if (modo.value === 'notas') modo.value = 'cerrado'
-}
-
-/** Oculta la cajita de la guía; la guía sigue (se termina con Listo o Salir). */
-export function cerrarGuia() {
-  if (modo.value === 'guia') modo.value = 'cerrado'
 }
 
 /** Panel de la reunión (solo en la app de Windows). */
@@ -114,7 +87,7 @@ export function abrirBiblioteca(item: string) {
   if (modo.value === 'panel') cerrarPanel()
 }
 
-const ENVIO_TTL_MS = 60_000
+export const ENVIO_TTL_MS = 60_000
 
 function itemsTeToca() {
   const board = boardState.value.board
@@ -150,6 +123,13 @@ watch(sesiones, (list) => {
   })
 })
 
+// Cada te-toca tiene su tarjeta precargada, con el panel abierto o cerrado: abrir no espera a la red.
+watch(sesiones, (list) => {
+  void import('./notchTarjetas')
+    .then(({ precargarTodas }) => precargarTodas(list))
+    .catch((e) => console.warn('[notch] no se pudieron precargar las tarjetas', e))
+})
+
 const vistoActiva = ref<{ sid: string; estado: string; motivo: string | null; last: string | null } | null>(null)
 
 watch(sesiones, (list) => {
@@ -168,4 +148,46 @@ watch(sesiones, (list) => {
       recargar(sid, s)
     }
   })
+})
+
+let buenDiaPendiente = false
+let buenDiaTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Lo muestra en la cabecera, despliega Ayer y le avisa al servidor que ya se vio (si no, lo vuelve a ofrecer). */
+function mostrarBuenDia() {
+  buenDiaPendiente = false
+  ayerAbierto.value = true
+  buenDia.value = true
+  clearTimeout(buenDiaTimer)
+  buenDiaTimer = setTimeout(() => (buenDia.value = false), BUEN_DIA_MS)
+  confirmarBuenDia().catch((e) => console.warn('[notch] no pude confirmar el Buen día; el servidor lo vuelve a ofrecer', e))
+}
+
+/**
+ * El "Buen día": el panel se abre solo, sin tomar el foco (cambiar de modo no lo toca). Con el panel ya abierto se
+ * muestra ahí; con otro modo a la vista (reunión, guía, aviso) espera a que el notch vuelva a cerrado.
+ */
+function alBuenDia() {
+  // Con el panel abierto Ando ya lo está viendo: se muestra en el lugar, sin cambiar de modo ni tocar el foco.
+  if (modo.value === 'panel') return mostrarBuenDia()
+  if (modo.value !== 'cerrado') {
+    buenDiaPendiente = true
+    return
+  }
+  mostrarBuenDia()
+  modo.value = 'panel'
+}
+
+watch(diarioEvent, (e) => {
+  if (e?.abrir) alBuenDia()
+})
+
+watch(modo, (m) => {
+  if (m === 'cerrado') {
+    ayerAbierto.value = false
+    if (buenDiaPendiente) alBuenDia()
+  } else if (m === 'panel' && buenDiaPendiente) {
+    // Lo abrió Ando antes de que el notch volviera a cerrado: se muestra igual.
+    mostrarBuenDia()
+  }
 })

@@ -52,4 +52,4 @@ describe('límites de bloques: el front coincide con el backend', () => {
   })
 })
 // Diagrama: el front (diagrama.ts LIM/MAX_CONEXIONES) y el back (bloques.LIMITES) tienen límites distintos
-// (título 100 vs 120, conexiones 80 vs 400); es una diferencia previa que hay que decidir, ver carril-front.md.
+// (título 100 vs 120, conexiones 80 vs 400); es una diferencia previa que hay que decidir, ver la memoria pendientes-de-docs-borrados.

@@ -6,11 +6,10 @@ import { mrs } from '../state/mrs'
 import { piezas } from '../piezas'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
 import NavMark from './NavMark.vue'
-import Icon from './Icon.vue'
 import RollingNumber from './RollingNumber.vue'
 
 type Tab = MobileView
-const props = defineProps<{ modelValue: Tab; attention: number; fresh?: number; hoyNew?: boolean; mrsPending?: number; notasPending?: number }>()
+const props = defineProps<{ modelValue: Tab; attention: number; fresh?: number; hoyNew?: boolean; mrsPending?: number }>()
 const emit = defineEmits<{ 'update:modelValue': [v: Tab] }>()
 const { run } = useGsap()
 
@@ -26,7 +25,6 @@ const boardBtn = ref<HTMLElement | null>(null)
 const bibBtn = ref<HTMLElement | null>(null)
 const piezaBtns: Record<string, HTMLElement | null> = {}
 const mrsBtn = ref<HTMLElement | null>(null)
-const notasBtn = ref<HTMLElement | null>(null)
 const badge = ref<HTMLElement | null>(null)
 
 function setProgress(p: number) {
@@ -51,7 +49,7 @@ function pick(v: Tab) {
 watch(
   () => props.modelValue,
   (v) => {
-    const btn = ({ board: boardBtn, mrs: mrsBtn, notas: notasBtn, biblioteca: bibBtn } as Record<string, typeof boardBtn>)[v]?.value ?? piezaBtns[v]
+    const btn = ({ board: boardBtn, mrs: mrsBtn, biblioteca: bibBtn } as Record<string, typeof boardBtn>)[v]?.value ?? piezaBtns[v]
     const icon = btn?.querySelector('svg')
     if (!icon || isSoft()) return
     run(() =>
@@ -113,21 +111,6 @@ watch(
     >
       <NavMark :name="sp.icono" :size="18" :active="modelValue === sp.id" />
       <span>{{ sp.titulo }}</span>
-    </button>
-    <button
-      ref="notasBtn"
-      data-notas-destino
-      class="tab"
-      :class="{ on: modelValue === 'notas' }"
-      :aria-current="modelValue === 'notas' ? 'page' : undefined"
-      :aria-label="notasPending ? t('tablero.nav.notasPendientes', { n: notasPending }) : undefined"
-      @click="pick('notas')"
-    >
-      <Icon name="nota" :size="18" />
-      <span>{{ t('tablero.nav.notas') }}</span>
-      <Transition name="badge">
-        <b v-if="notasPending" class="badge miel num">{{ notasPending }}</b>
-      </Transition>
     </button>
     <button
       ref="bibBtn"

@@ -54,7 +54,12 @@ describe('formaRespuesta', () => {
         ],
       },
     })
-    expect(formaRespuesta(view, false)).toEqual({ tipo: 'abrir', motivo: 'Contestala en Colmena' })
+    expect(formaRespuesta(view, false)).toEqual({
+      tipo: 'abrir',
+      motivo: 'Contestala en Colmena',
+      pregunta: 'A',
+      mas: 1,
+    })
   })
 
   it('permiso incompleto solo deja rechazar', () => {
@@ -127,6 +132,7 @@ describe('formaRespuesta con pregunta de sesión', () => {
     pane_id: 'w1:p1',
     nombre: 'Uno',
     preguntas,
+    bloques: [],
   })
   const op = (label: string) => ({ label, detalle: '', recomendada: false })
 
@@ -140,16 +146,24 @@ describe('formaRespuesta con pregunta de sesión', () => {
     })
   })
 
-  it('una pregunta sin opciones manda a abrir', () => {
+  it('una pregunta abierta muestra el texto y una caja para contestar', () => {
     expect(formaRespuesta(null, false, ps([{ pregunta: '¿Cómo?', opciones: [] }]))).toEqual({
-      tipo: 'abrir',
-      motivo: 'Contestala en Colmena',
+      tipo: 'opciones',
+      pregunta: '¿Cómo?',
+      opciones: [],
+      otro: true,
+      via: 'sesion',
     })
   })
 
-  it('varias preguntas mandan a abrir', () => {
+  it('varias preguntas muestran la primera y cuántas más quedan', () => {
     const q = { pregunta: 'x', opciones: [op('A')] }
-    expect(formaRespuesta(null, false, ps([q, q, q]))).toEqual({ tipo: 'abrir', motivo: 'Tiene 3 preguntas' })
+    expect(formaRespuesta(null, false, ps([q, q, q]))).toEqual({
+      tipo: 'abrir',
+      motivo: 'Tiene 3 preguntas',
+      pregunta: 'x',
+      mas: 2,
+    })
   })
 
   it('sin pregunta cargada y cargando muestra cargando', () => {

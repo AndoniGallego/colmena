@@ -24,6 +24,14 @@ export function textoVencePedidoPestana(venceS: number, ahoraS: number): string 
   return t('compartido.pedidos.vence', restante)
 }
 
+/** Los últimos 2 minutos antes de vencer: el "vence" se pone ámbar. */
+export const VENCE_URGENTE_S = 120
+
+export function venceUrgente(venceS: number, ahoraS: number): boolean {
+  const restante = venceS - ahoraS
+  return restante > 0 && restante <= VENCE_URGENTE_S
+}
+
 export function mensajeErrorAbrirPedidoPestana(status: number): string {
   if (status === 404) return t('compartido.pedidos.error.noDisponible')
   if (status === 409) return t('compartido.pedidos.error.yaDecidido')
@@ -144,8 +152,12 @@ export function detallePedidoPestana(p: PedidoPestana): string {
 /** Margen para que la sesión recién lanzada aparezca en el tablero antes de darla por cerrada. */
 export const GRACIA_ARRANQUE_S = 60
 
-/** Una «Lanzada ✓» queda mientras su sesión o terminal siga en el tablero; las «Rechazada», siempre. */
+/** Cuánto se ve una «Rechazada» antes de irse sola: lo justo para confirmar el toque. */
+export const RECHAZADA_VISIBLE_S = 8
+
+/** Una «Lanzada ✓» queda mientras su sesión o terminal siga en el tablero; una «Rechazada», unos segundos. */
 export function resueltoSigueVivo(r: PedidoResuelto, board: Board | null | undefined, ahoraS: number): boolean {
+  if (r.estado === 'rechazada') return ahoraS - r.ts < RECHAZADA_VISIBLE_S
   if (r.estado !== 'lanzada' || !r.pane_id || !board) return true
   if (ahoraS - r.ts < GRACIA_ARRANQUE_S) return true
   for (const ws of board.workspaces)

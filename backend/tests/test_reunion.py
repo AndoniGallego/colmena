@@ -4,12 +4,10 @@ import json
 import os
 import stat
 import time
-from pathlib import Path
 
 import pytest
 
 from orquestador import reunion as R
-from orquestador.mostrar import Imagen
 from orquestador.reunion import (
     AjustesReunion, ReunionError, ReunionStore, ajustes_reunion, es_repetida, es_linea_repetida, normalizar_linea, recortar_linea,
 )
@@ -66,10 +64,6 @@ class Puente:
         self.preguntas = []
         self.cerrados = []
         self.falla = False
-        self.falla_captura = False
-        self.capturas = []
-        self.borrados = []
-        self.alg_en_guardar = None
         self.bloque = {"texto": "Sí, en el módulo X", "archivos": ["a.php"]}
         self.temas = []
 
@@ -86,25 +80,6 @@ class Puente:
     async def cerrar(self, pane_id):
         self.cerrados.append(pane_id)
 
-    def borrar_archivos(self, *rutas):
-        self.borrados.extend(rutas)
-
-    async def guardar_captura(self, imagen, ext, controles):
-        if self.falla_captura:
-            raise OSError("disco")
-        if self.alg_en_guardar:
-            await self.alg_en_guardar()
-        self.capturas.append((imagen, ext, controles))
-        return Path("/cap/cap-1." + ext), (Path("/cap/cap-1.controles.txt") if controles else None)
-
-    @staticmethod
-    def texto_controles(controles):
-        return "\n".join(f"{c['n']}. {c['tipo']}: {c['nombre']}" for c in controles)
-
-    @staticmethod
-    def armar_mostrar(linea_id, pregunta, charla, ventana, captura, controles, cantidad, ancho, alto):
-        return f"MOSTRAR<{linea_id}>|{pregunta}|{charla}|{ventana['titulo']}|{captura}|{cantidad}|{ancho}x{alto}"
-
     def armar_pregunta(self, linea, tramo, repos):
         return f"PREGUNTA<{linea}>|{tramo}|{','.join(repos)}"
 
@@ -119,19 +94,6 @@ class Biblioteca:
     def guardar(self, datos, charla):
         self.guardados.append((datos, charla))
         return f"bib-{len(self.guardados)}"
-
-
-class Notas:
-    def __init__(self):
-        self.creadas = []
-        self.falla = None
-
-    def crear(self, tipo, texto, origen=None):
-        if self.falla:
-            raise self.falla
-        nota = {"id": f"n_{len(self.creadas) + 1}", "tipo": tipo, "texto": texto, "origen": origen}
-        self.creadas.append(nota)
-        return dict(nota)
 
 
 class Memoria:
@@ -151,13 +113,10 @@ class H:
         self.eventos, self.progs, self.pend, self.vigias = [], [], [], []
         self.reloj, self.detector, self.puente, self.bib = Reloj(), Detector(), Puente(), Biblioteca()
         self.dir = tmp_path / "reuniones"
-        self.fotos = []
-        self.notas = Notas()
         self.store = ReunionStore(
             emitir=lambda e, d: self.eventos.append((e, d)), programar=self._programar,
             lanzar=self.pend.append, clock=self.reloj, detector=self.detector, puente=self.puente,
             biblioteca=self.bib, journal_dir=self.dir, ajustes=ajustes,
-            registrar_foto=lambda *a: self.fotos.append(a), notas=self.notas,
             guardar_memoria=self.memoria)
 
     def _programar(self, delay, fn):
@@ -753,154 +712,17 @@ def test_copiloto_que_abre_tras_terminar_se_cierra(h):
     assert h.store.snapshot() == {}
 
 
-# ---- Mostrame
-
-FOTO = {"foto": 42, "ventana": {"titulo": "Pedidos - Chrome", "proceso": "chrome.exe"},
-        "controles": [{"n": 1, "tipo": "boton", "nombre": "Guardar"}]}
-IMG = Imagen(b"\x89PNG-falso", "png", 1568, 980)
-
-
-def _listo(h, device="pc1"):
-    return h.empezar(device)
-
-
-def _mostrar(h, rid, pregunta="¿cómo exporto esto?", device="pc1", foto=FOTO, imagen=IMG):
-    return go(h.store.mostrar(rid, device, pregunta, foto, imagen))
-
-
-def test_mostrar_crea_linea_y_pregunta(h):
-    rid = _listo(h)
-    r = _mostrar(h, rid)
-    assert r == {"linea": "l1", "estado": "buscando"}
-    assert h.evs("reunion-linea")[-1] == {"reunion": rid, "id": "l1", "texto": "¿cómo exporto esto?",
-                                          "tipo": "mostrar", "ts": h.reloj.t}
-    assert h.fotos == [("w1:p1", 42, 1568, 980)]
-    assert h.puente.capturas == [(IMG.datos, "png", "1. boton: Guardar")]
-    pane, msg_id, texto = h.puente.preguntas[-1]
-    assert (pane, msg_id) == ("w1:p1", "l1") and texto.startswith("MOSTRAR<l1>|¿cómo exporto esto?|")
-    assert h.evs("reunion-respuesta")[-1]["estado"] == "buscando"
-
-
-def test_mostrar_sin_pregunta_usa_la_charla(h):
-    rid = _listo(h)
-    h.store.texto(rid, "pc1", "primero. Lo último que se dijo")
-    r = _mostrar(h, rid, pregunta="")
-    assert h.evs("reunion-linea")[-1]["texto"] == "Mostrame"
-    assert "Lo último que se dijo" in h.puente.preguntas[-1][2]
-    assert r["linea"] == "l1"
-
-
-def test_mostrar_ocupado_es_409(h):
-    rid = _listo(h)
-    _mostrar(h, rid)
-    with pytest.raises(ReunionError) as e:
-        _mostrar(h, rid)
-    assert e.value.status == 409 and e.value.mensaje == "El Zumbido está ocupado."
-    assert len(h.fotos) == 1
-
-
-def test_mostrar_con_pregunta_en_curso_es_409(h):
-    rid, lid = _con_linea(h)
-    go(h.store.tocar(rid, lid))
-    with pytest.raises(ReunionError) as e:
-        _mostrar(h, rid)
-    assert e.value.status == 409
-
-
-def test_mostrar_device_ajeno_o_sin_copiloto_es_409(h):
-    rid = _listo(h)
-    with pytest.raises(ReunionError) as e:
-        _mostrar(h, rid, device="otra")
-    assert e.value.status == 409
-    h2 = H(h.dir.parent / "otro")
-    h2.puente.pane = ""
-    rid2 = h2.empezar()
-    with pytest.raises(ReunionError) as e:
-        go(h2.store.mostrar(rid2, "pc1", "hola", FOTO, IMG))
-    assert e.value.status == 409 and e.value.mensaje == "El Zumbido no está listo."
-
-
-def test_mostrar_sin_pregunta_ni_charla_es_422(h):
-    rid = _listo(h)
-    with pytest.raises(ReunionError) as e:
-        _mostrar(h, rid, pregunta="  ")
-    assert e.value.status == 422 and h.evs("reunion-linea") == [] and h.fotos == []
-
-
-def test_mostrar_reunion_terminada_es_409(h):
-    rid = _listo(h)
-    go(h.store.terminar(rid))
-    with pytest.raises(ReunionError):
-        _mostrar(h, rid)
-
-
-def test_mostrar_falla_al_guardar_deja_la_linea_en_error(h):
-    rid = _listo(h)
-    h.puente.falla_captura = True
-    assert _mostrar(h, rid)["estado"] == "error"
-    assert h.evs("reunion-respuesta")[-1]["estado"] == "error"
-    h.puente.falla_captura = False
-    assert _mostrar(h, rid)["estado"] == "buscando"
-
-
-def test_mostrar_borra_la_captura_si_la_reunion_termina_mientras_se_guarda(h):
-    rid = _listo(h)
-    h.puente.alg_en_guardar = lambda: h.store.terminar(rid)
-    _mostrar(h, rid)
-    assert h.puente.borrados == [Path("/cap/cap-1.png"), Path("/cap/cap-1.controles.txt")]
-    assert not any(p[2].startswith("MOSTRAR") for p in h.puente.preguntas)
-
-
-def test_mostrar_falla_al_preguntar_deja_la_linea_en_error(h):
-    rid = _listo(h)
-    h.puente.falla = True
-    assert _mostrar(h, rid)["estado"] == "error"
-    h.puente.falla = False
-    assert _mostrar(h, rid)["estado"] == "buscando"
-
-
-def test_mostrar_al_stop_responde_la_linea(h):
-    rid = _listo(h)
-    _mostrar(h, rid)
-    h.store.al_stop("w1:p1", '```copiloto\n{"linea": "l1", "texto": "Tocá Guardar", "archivos": []}\n```')
-    assert h.evs("reunion-respuesta")[-1] == {"reunion": rid, "linea": "l1", "estado": "lista",
-                                              "texto": "Sí, en el módulo X", "archivos": ["a.php"]}
-    assert _mostrar(h, rid)["estado"] == "buscando"
-
-
-def test_resumen_no_lleva_captura(h):
-    rid = _listo(h)
-    _mostrar(h, rid)
-    h.puente.bloque = {"texto": "ok", "archivos": ["/data/reunion-copiloto/capturas/cap-1.png", "a.php"]}
-    h.store.al_stop("w1:p1", '```copiloto\n{"linea": "l1", "texto": "ok", "archivos": []}\n```')
-    assert "capturas/" not in json.dumps(h.evs("reunion-respuesta")[-1])
-    assert h.evs("reunion-respuesta")[-1]["archivos"] == ["a.php"]
-    diario = h.jfile(rid).read_text()
-    assert "capturas/" not in diario and ".png" not in diario
-    datos = h.store._datos(h.store._r, "terminada", {"titulo": "t", "resumen": [], "pendientes": []}, False, 2000.0)
-    assert "capturas/" not in json.dumps(datos) and ".png" not in json.dumps(datos)
-
-
-def test_tocar_linea_mostrar_es_409(h):
-    rid = _listo(h)
-    _mostrar(h, rid)
-    h.store.al_stop("w1:p1", "sin bloque")
-    with pytest.raises(ReunionError) as e:
-        go(h.store.tocar(rid, "l1"))
-    assert e.value.status == 409 and e.value.mensaje == "Volvé a tocar Mostrame."
-
-
 def test_estado_informa_ocupado(h):
-    rid = _listo(h)
+    rid, lid = _con_linea(h)
     assert h.evs("reunion-estado")[-1]["ocupado"] is False
-    _mostrar(h, rid)
+    go(h.store.tocar(rid, lid))
     assert h.evs("reunion-estado")[-1]["ocupado"] is True
     h.store.al_stop("w1:p1", "sin bloque")
     assert h.evs("reunion-estado")[-1]["ocupado"] is False
     assert h.store.snapshot()["ocupado"] is False
 
 
-# ---- descartar y anotar
+# ---- descartar
 
 def _dos_lineas(h):
     rid, l1 = _con_linea(h)
@@ -977,21 +799,8 @@ def test_descartar_se_recupera_del_diario(h):
     assert next(x for x in r.lineas if x.id == l2).descartada is False
 
 
-def test_anotar_pregunta_crea_apunte_con_origen(h):
-    rid, l1 = _con_linea(h)
-    assert go(h.store.anotar(rid, l1)) == {"nota": "n_1"}
-    nota = h.notas.creadas[0]
-    assert nota["tipo"] == "apunte" and nota["texto"] == "¿Hay reembolsos parciales?"
-    assert nota["origen"]["nombre"].startswith("Reunión de las ")
-    assert h.evs("reunion-anotada") == [{"reunion": rid, "linea": l1, "nota": "n_1"}]
-    assert h.store.snapshot()["lineas"][0]["nota"] == "n_1"
-    assert h.puente.preguntas == []
 
 
-def test_anotar_requerimiento_crea_recordatorio(h):
-    rid, l1, l2 = _dos_lineas(h)
-    go(h.store.anotar(rid, l2))
-    assert h.notas.creadas[0]["tipo"] == "recordatorio"
 
 
 def _con_clave(h):
@@ -1054,10 +863,6 @@ def test_tocar_linea_clave_es_409_y_no_pregunta(h):
     assert h.puente.preguntas == []
 
 
-def test_anotar_clave_crea_apunte(h):
-    rid, lin = _con_clave(h)
-    go(h.store.anotar(rid, lin["id"]))
-    assert h.notas.creadas[0]["tipo"] == "apunte"
 
 
 def test_clave_se_recupera_del_diario(h):
@@ -1066,56 +871,22 @@ def test_clave_se_recupera_del_diario(h):
     assert next(x for x in r.lineas if x.id == lin["id"]).tipo == "clave"
 
 
-def test_anotar_dos_veces_no_duplica(h):
-    rid, l1 = _con_linea(h)
-    go(h.store.anotar(rid, l1))
-    assert go(h.store.anotar(rid, l1)) == {"nota": "n_1"}
-    assert len(h.notas.creadas) == 1 and len(h.evs("reunion-anotada")) == 1
 
 
-def test_anotar_se_recupera_del_diario_y_la_linea_sigue(h):
-    rid, l1 = _con_linea(h)
-    go(h.store.anotar(rid, l1))
-    r = h.store._leer_diario(h.jfile(rid))
-    assert r.lineas[0].nota_id == "n_1" and r.lineas[0].descartada is False
 
 
-def test_anotar_linea_mostrar_es_409(h):
-    rid = _listo(h)
-    _mostrar(h, rid)
-    with pytest.raises(ReunionError) as e:
-        go(h.store.anotar(rid, "l1"))
-    assert e.value.status == 409
 
 
-def test_anotar_descartada_es_409(h):
-    rid, l1 = _con_linea(h)
-    go(h.store.descartar(rid, l1))
-    with pytest.raises(ReunionError) as e:
-        go(h.store.anotar(rid, l1))
-    assert e.value.status == 409
 
 
-def test_anotar_con_notas_caidas_es_503(h):
-    from orquestador.notas import NotasNoDisponibles
-    rid, l1 = _con_linea(h)
-    h.notas.falla = NotasNoDisponibles()
-    with pytest.raises(ReunionError) as e:
-        go(h.store.anotar(rid, l1))
-    assert e.value.status == 503
-    assert h.store.snapshot()["lineas"][0].get("nota") is None
 
 
 # ---- guardar en la memoria de trabajo
 
-def _anotada(h):
-    rid, l1 = _con_linea(h)
-    go(h.store.anotar(rid, l1))
-    return rid, l1
 
 
 def test_memoria_guarda_la_linea_anotada_como_dicha_sin_verificar(h):
-    rid, l1 = _anotada(h)
+    rid, l1 = _con_linea(h)
     assert go(h.store.guardar_en_memoria(rid, l1)) == {"memoria": True}
     titulo, contenido = h.memoria.guardados[0]
     assert titulo.startswith("Reunión ") and "¿Hay reembolsos parciales?" in titulo
@@ -1129,27 +900,21 @@ def test_memoria_incluye_la_respuesta_del_copiloto_marcada(h):
     rid, l1 = _con_linea(h)
     go(h.store.tocar(rid, l1))
     h.store.al_stop("w1:p1", '```copiloto\n{"linea": "%s", "texto": "Sí, hay parciales", "archivos": []}\n```' % l1)
-    go(h.store.anotar(rid, l1))
     go(h.store.guardar_en_memoria(rid, l1))
     assert "\nRespuesta del Zumbido (sin verificar): " in h.memoria.guardados[0][1]
 
 
 def test_memoria_dos_veces_guarda_una_sola(h):
-    rid, l1 = _anotada(h)
+    rid, l1 = _con_linea(h)
     go(h.store.guardar_en_memoria(rid, l1))
     assert go(h.store.guardar_en_memoria(rid, l1)) == {"memoria": True}
     assert len(h.memoria.guardados) == 1 and len(h.evs("reunion-memoria")) == 1
 
 
-def test_memoria_sin_nota_es_409(h):
-    rid, l1 = _con_linea(h)
-    with pytest.raises(ReunionError) as e:
-        go(h.store.guardar_en_memoria(rid, l1))
-    assert e.value.status == 409 and h.memoria.guardados == []
 
 
 def test_memoria_descartada_es_409(h):
-    rid, l1 = _anotada(h)
+    rid, l1 = _con_linea(h)
     go(h.store.descartar(rid, l1))
     with pytest.raises(ReunionError) as e:
         go(h.store.guardar_en_memoria(rid, l1))
@@ -1157,7 +922,7 @@ def test_memoria_descartada_es_409(h):
 
 
 def test_memoria_si_engram_falla_es_502_y_no_marca(h):
-    rid, l1 = _anotada(h)
+    rid, l1 = _con_linea(h)
     h.memoria.falla = RuntimeError("boom")
     with pytest.raises(ReunionError) as e:
         go(h.store.guardar_en_memoria(rid, l1))
@@ -1169,7 +934,7 @@ def test_memoria_si_engram_falla_es_502_y_no_marca(h):
 
 
 def test_memoria_desactivada_es_503_y_el_snapshot_lo_dice(h):
-    rid, l1 = _anotada(h)
+    rid, l1 = _con_linea(h)
     h.store._guardar_memoria = None
     assert h.store.snapshot()["memoria_trabajo"] is False
     with pytest.raises(ReunionError) as e:
@@ -1178,14 +943,14 @@ def test_memoria_desactivada_es_503_y_el_snapshot_lo_dice(h):
 
 
 def test_memoria_se_recupera_del_diario(h):
-    rid, l1 = _anotada(h)
+    rid, l1 = _con_linea(h)
     go(h.store.guardar_en_memoria(rid, l1))
     r = h.store._leer_diario(h.jfile(rid))
     assert r.lineas[0].memoria is True
 
 
 def test_memoria_usa_la_hora_en_que_se_dijo_la_linea(h):
-    rid, l1 = _anotada(h)
+    rid, l1 = _con_linea(h)
     r = h.store._r
     r.inicio = time.mktime((2026, 11, 24, 10, 0, 0, 0, 0, -1))
     r.lineas[0].ts = time.mktime((2026, 11, 24, 11, 42, 0, 0, 0, -1))

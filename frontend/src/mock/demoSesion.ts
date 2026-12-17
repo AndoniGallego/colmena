@@ -1,5 +1,4 @@
 import type { Despertador, DisparoDespertador } from '../api/despertadoresApi'
-import type { Candidata, Pendiente } from '../api/mudanzaApi'
 import type { RutaDemo } from './tiposDemo'
 import { tx } from './tx'
 
@@ -33,6 +32,8 @@ const despertadoresIniciales = (): Despertador[] => [
   },
 ]
 
+interface Candidata { pane_id: string; session_id: string; nombre: string; workspace: string; puede: boolean; motivo: string }
+
 const candidatas = (): Candidata[] => [
   { pane_id: 'wC:p1', session_id: 'sesion-carrito', nombre: tx('Portada de la tienda', 'Store front page'), workspace: tx('Tienda', 'Store'), puede: true, motivo: '' },
   { pane_id: 'wP:p1', session_id: 'sesion-pagos', nombre: tx('Reintentos de pagos', 'Payment retries'), workspace: tx('API de pagos', 'Payments API'), puede: true, motivo: '' },
@@ -54,8 +55,6 @@ const crudo = (d: Despertador) => ({
 export function rutasSesion(): RutaDemo[] {
   let despertadores = despertadoresIniciales()
   let contador = 0xe1
-  const pendientes: Pendiente[] = []
-  const mudanza = { ok: true, mudanza: { id: 'm1', estado: 'ok' } }
 
   return [
     { metodo: 'GET', patron: /^\/api\/despertadores$/, responder: () => ({ items: despertadores.map(crudo) }) },
@@ -84,19 +83,20 @@ export function rutasSesion(): RutaDemo[] {
         return d ? crudo({ ...d, estado: 'cancelado' }) : { ok: true }
       },
     },
-    { metodo: 'GET', patron: /^\/api\/mudanza$/, responder: () => ({ disponible: true, motivo: '', sesiones: candidatas(), pendientes }) },
-    { metodo: 'POST', patron: /^\/api\/mudanza\/execute$/, responder: () => mudanza },
-    { metodo: 'POST', patron: /^\/api\/mudanza\/todas$/, responder: (_m, cuerpo) => {
-      const ids = ((cuerpo as { pane_ids?: string[] }).pane_ids ?? [])
-      const puede = new Set(candidatas().filter((c) => c.puede).map((c) => c.pane_id))
-      return {
-        ok: true,
-        mudadas: ids.filter((i) => puede.has(i)).map((pane_id) => ({ pane_id })),
-        saltadas: ids.filter((i) => !puede.has(i)).map((pane_id) => ({ pane_id, motivo: tx('Está trabajando ahora mismo.', 'It is working right now.') })),
-        fallidas: [],
-      }
-    } },
-    { metodo: 'POST', patron: /^\/api\/mudanza\/retomar$/, responder: () => mudanza },
+    {
+      metodo: 'GET', patron: /^\/api\/problemas$/,
+      responder: () => {
+        const items = [
+          { id: HEX(901), sesion_id: 'mock-wP-p1', nombre: tx('Reintentos del cliente de pasarela', 'Payment gateway client retries'), tipo: 'credencial', detalle: tx('Falta la clave del entorno de pruebas de la pasarela.', 'The gateway test environment key is missing.'), ts: seg() - 5400, ultimo: seg() - 600, repeticiones: 3, visto: false },
+          { id: HEX(902), sesion_id: 'mock-wC-p1', nombre: tx('Portada de la tienda', 'Store front page'), tipo: 'falta_archivo', detalle: tx('No encuentra .env.example para armar el entorno local.', 'Cannot find .env.example to set up the local environment.'), ts: seg() - 86_400, ultimo: seg() - 7200, repeticiones: 1, visto: true },
+        ]
+        return { items, sin_ver: items.filter((p) => !p.visto).length }
+      },
+    },
+    { metodo: 'POST', patron: /^\/api\/problemas\/vistos$/, responder: () => ({ ok: true }) },
+    { metodo: 'POST', patron: /^\/api\/problemas\/limpiar$/, responder: () => ({ ok: true }) },
+    { metodo: 'POST', patron: /^\/api\/problemas\/[a-f0-9]{32}\/visto$/, responder: () => ({ ok: true }) },
+    { metodo: 'DELETE', patron: /^\/api\/problemas\/[a-f0-9]{32}$/, responder: () => ({ ok: true }) },
     {
       metodo: 'GET', patron: /^\/api\/sesiones\/archivos$/,
       responder: (_m, _c, url) => {

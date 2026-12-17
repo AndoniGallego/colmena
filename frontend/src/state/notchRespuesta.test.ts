@@ -32,13 +32,20 @@ function sesion(sid: string): SesionNotch {
     session_id: sid,
     titulo: 't',
     donde: 'Acme · 1',
+    workspace: 'Acme',
+    pestana: '1',
+    madre: null,
     estado: 'te-toca',
     motivo: 'pregunta',
     preguntas: 0,
     desdeMs: null,
     linea: 'Te toca',
+    paso: null,
+    hizo: '',
+    subagentes: 0,
     last_activity: null,
     hue: 120,
+    traba: false,
   }
 }
 
@@ -226,7 +233,7 @@ describe('notchRespuesta con pregunta de sesión', () => {
 
   it('con varias preguntas la forma es abrir', async () => {
     await cargar(2)
-    expect(formaDe(conTarjetas(2))).toEqual({ tipo: 'abrir', motivo: 'Tiene 2 preguntas' })
+    expect(formaDe(conTarjetas(2))).toEqual({ tipo: 'abrir', motivo: 'Tiene 2 preguntas', pregunta: '¿Cómo seguimos?', mas: 1 })
   })
 
   it('elegir una opción manda "<n>. <label>" con la firma cargada', async () => {

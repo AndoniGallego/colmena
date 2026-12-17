@@ -28,7 +28,7 @@ for p in sorted((reglas / "trabajo").glob("*.md")):
     if largo(p) > 1500:
         fallas.append(f"trabajo/{p.name}: {largo(p)} caracteres (tope 1500)")
 
-for rel in ("guia/guia.md", "copiloto/copiloto.md"):
+for rel in ("copiloto/copiloto.md",):
     p = reglas / rel
     if not p.is_file():
         fallas.append(f"falta {rel}")
@@ -44,6 +44,7 @@ for p in sorted(reglas.glob("*/*.md")):
         fallas.append(f"{nombre}: todavía tiene la línea condicional (ahora las entrega el gancho)")
 
 # Prohibiciones de seguridad que no se pierden al podar (archivo relativo a kit/, frase).
+# Los topes de los bloques no van acá: los exige lib-bloques.sh y los prueban test-regla-*.sh.
 NO_SE_PIERDEN = (
     ("reglas/colmena/navegador-colmena.md", "tailscale funnel"),
     ("reglas/colmena/navegador-colmena.md", "contraseña"),
@@ -56,8 +57,6 @@ NO_SE_PIERDEN = (
     ("reglas/colmena/navegador-colmena.md", "SSH está cerrado a propósito"),
     ("reglas/colmena/formulario-y-plan.md", "en_curso, hecho, falla u omitido"),
     ("reglas/colmena/formulario-y-plan.md", "hasta 12 pasos"),
-    ("reglas/colmena/comando-sesion.md", "motivo obligatorio"),
-    ("reglas/colmena/informe-pruebas.md", "detalle 400"),
     ("skills/chrome-colmena/SKILL.md", "No te loguees en servicios externos"),
     ("skills/chrome-colmena/SKILL.md", "Nunca el de Windows"),
     ("skills/colmena-pestana-respaldo/SKILL.md", "Siempre a pedido explícito de Ando"),

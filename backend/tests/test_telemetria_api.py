@@ -136,3 +136,37 @@ def test_marcar_hacer_toma_la_metrica_actual(tmp_path):
     assert m["base"] == 7.0 and m["semana_base"] == "2026-W48"
     ls = lineas_de_dir(tmp_path / "t")
     assert ls[0]["regla"] == "otro"
+
+
+def test_vistas_escribe_un_evento_por_vista_con_su_conteo(authed, app):
+    cuerpo = {"vistas": [{"nombre": "tareas", "n": 3}, {"nombre": "ajustes", "detalle": "ias", "n": 1}]}
+    assert authed.post("/api/telemetria/vistas", json=cuerpo).json() == {"ok": True}
+    vistas = [(l["nombre"], l["detalle"], l["n"]) for l in lineas_de(app) if l["ev"] == "vista"]
+    assert vistas == [("tareas", None, 3), ("ajustes", "ias", 1)]
+
+
+@pytest.mark.parametrize("cuerpo", [
+    {"vistas": [{"nombre": "mi_titulo_secreto", "n": 1}]},
+    {"vistas": [{"nombre": "ajustes", "detalle": "texto libre", "n": 1}]},
+    {"vistas": [{"nombre": "tareas", "n": 0}]},
+    {"vistas": [{"nombre": "tareas", "n": 100000}]},
+    {"vistas": [{"nombre": "tareas", "n": 1, "titulo": "x"}]},
+    {"vistas": [{"nombre": "tareas", "n": 1}] * 41},
+    {"vistas": []},
+    {},
+])
+def test_vistas_rechaza_lo_que_no_esta_en_la_lista_cerrada(authed, app, cuerpo):
+    assert authed.post("/api/telemetria/vistas", json=cuerpo).status_code == 422
+    assert [l for l in lineas_de(app) if l["ev"] == "vista"] == []
+
+
+def test_vistas_no_acepta_las_pantallas_que_se_sueltan(authed):
+    for nombre in ("notas", "programadas", "danza", "guia", "mostrame"):
+        assert authed.post("/api/telemetria/vistas", json={"vistas": [{"nombre": nombre, "n": 1}]}).status_code == 422
+
+
+def test_vistas_cuenta_los_cambios_de_autonomia_por_nivel(authed, app):
+    cuerpo = {"vistas": [{"nombre": "autonomia", "detalle": d, "n": 1} for d in ("supervisada", "ediciones", "automatica")]}
+    assert authed.post("/api/telemetria/vistas", json=cuerpo).json() == {"ok": True}
+    vistas = [(l["nombre"], l["detalle"]) for l in lineas_de(app) if l["ev"] == "vista"]
+    assert vistas == [("autonomia", "supervisada"), ("autonomia", "ediciones"), ("autonomia", "automatica")]

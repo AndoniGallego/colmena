@@ -62,13 +62,18 @@ class Reloj:
         return self.t
 
 
+urgencias: list = []
+
+
 @pytest.fixture
 def mundo():
     m = FakeMrs()
     avisos, pedidos = [], []
+    urgencias.clear()
 
-    async def avisar_mr(titulo, cuerpo, ref):
+    async def avisar_mr(titulo, cuerpo, ref, urgente=True):
         avisos.append((titulo, cuerpo, ref))
+        urgencias.append(urgente)
 
     async def pedir_sesion(ref, mensaje):
         pedidos.append((ref, mensaje))
@@ -280,3 +285,19 @@ def test_manejar_409_permanente_no_se_difiere(mundo):
     m.mandar_job = vencido
     assert run(auto.manejar(pipe())) == "mandado"
     assert auto.pendientes_de(SID) == []
+
+
+def test_urgente_solo_lo_que_necesita_a_ando(mundo):
+    auto, m, avisos, _p, _r = mundo
+    run(auto.manejar(Evento("review", "8:2", "Lucía te pidió revisión", "repo8 !2: x", "revisor")))
+    run(auto.manejar(Evento("aprobacion", "7:1", "Lucía aprobó tu MR", "repo7 !1: x", "autor")))
+    run(auto.manejar(pipe()))
+    assert urgencias == [True, False, False]
+
+
+def test_pedido_de_sesion_por_un_bot_es_urgente(mundo):
+    auto, m, avisos, pedidos, _r = mundo
+    m.abierta = False
+    urgencias.clear()
+    assert run(auto.manejar(hilo(bot=True))) == "sin_sesion"
+    assert pedidos and urgencias == [True]

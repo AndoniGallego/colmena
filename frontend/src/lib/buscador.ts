@@ -3,7 +3,8 @@ import type { Aviso, Board, LibItem, PedidoPermiso, PedidoPestana } from '../api
 import { armarArbol } from './arbolHijas'
 import { destinoDeAviso, etiquetaAviso, type AvisoDePieza } from './avisos'
 import { comandosDe, pendientesDe, type ContextoComandos } from './comandos'
-import { estadoEfectivo } from './fondo'
+import { ESTADOS, estadoDeFila, estadoDeGrupo } from './estadoVisual'
+import { estadosDelEspacio } from './order'
 import type { AccionId, Destino, Entrada, GrupoId, IconoBuscador, Seccion } from './buscadorTipos'
 
 export type { AccionId, Destino, Entrada, GrupoId, IconoBuscador, Seccion }
@@ -169,8 +170,6 @@ export interface PiezasCatalogo {
   avisos: (AvisoDePieza & { icono: IconoBuscador })[]
 }
 
-const TONO = { working: 'working', blocked: 'blocked', done: 'done', idle: 'idle', fondo: 'fondo' } as const
-
 const seccion = (s: Seccion, icono: IconoBuscador): SeccionCatalogo => ({
   s,
   titulo: tr(`compartido.buscador.seccion.${s}.titulo`),
@@ -205,7 +204,9 @@ export function construirCatalogo(f: Fuentes): Entrada[] {
     { id: 'acc:tema', grupo: 'accion', titulo: tr('compartido.buscador.tema'), sub: tr(f.tema === 'dark' ? 'compartido.buscador.temaClaro' : 'compartido.buscador.temaOscuro'), icono: 'sun', claves: tr('compartido.buscador.temaClaves'), destino: { t: 'accion', a: 'tema' } },
   )
 
-  const estadoEnTablero = new Map(armarArbol(f.board?.workspaces ?? []).workspaces.map((w) => [w.id, w.status]))
+  const estadoEnTablero = new Map(
+    armarArbol(f.board?.workspaces ?? []).workspaces.map((w) => [w.id, estadoDeGrupo(estadosDelEspacio(w))]),
+  )
   for (const ws of f.board?.workspaces ?? []) {
     const primero = ws.tabs.flatMap((t) => [...t.agents.map((a) => a.pane_id), ...(t.terminales ?? []).map((x) => x.pane_id)])[0]
     out.push({
@@ -216,7 +217,7 @@ export function construirCatalogo(f: Fuentes): Entrada[] {
       icono: 'board',
       claves: '',
       destino: primero ? { t: 'pane', id: primero } : { t: 'seccion', s: 'board' },
-      tono: TONO[(estadoEnTablero.get(ws.id) ?? ws.status) as keyof typeof TONO],
+      tono: ESTADOS[estadoEnTablero.get(ws.id) ?? 'quieta'].tono,
     })
     for (const tab of ws.tabs) {
       const agentes = tab.agents.filter((a) => a.pane_id)
@@ -234,7 +235,7 @@ export function construirCatalogo(f: Fuentes): Entrada[] {
           icono: 'pulse',
           claves: `${a.doing} ${a.pending}`.trim(),
           destino: a.session_id ? { t: 'sesion', id: a.session_id } : { t: 'pane', id: a.pane_id },
-          tono: TONO[estadoEfectivo(a) as keyof typeof TONO] ?? 'idle',
+          tono: ESTADOS[estadoDeFila(a)].tono,
         })
       }
       for (const x of tab.terminales ?? []) {

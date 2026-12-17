@@ -19,6 +19,7 @@ from orquestador.guardian.lanzador import (
     MODO_ELEVADO,
     MODOS_INTERNOS,
     MODOS_POR_LANZAMIENTO,
+    NIVELES,
     es_carpeta_interna,
     AjustesGuardian,
     argv_claude,
@@ -35,6 +36,7 @@ from orquestador.guardian.protocolo import (
     NO_DISPONIBLE,
     NO_EXISTE,
     OCUPADA,
+    TITULO_TRABAJANDO,
     ErrorProtocolo,
 )
 from orquestador.guardian.registro import Registro, SesionRegistrada
@@ -44,8 +46,6 @@ log = logging.getLogger(__name__)
 _TOPE_TEXTO = 256 * 1024
 _NOMBRE_MAX = 80
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
-# Claude pone un spinner (braille o medio círculo) al principio del título mientras trabaja.
-_TITULO_TRABAJANDO = re.compile(r"^[\u2800-\u28ff\u25d0-\u25d3]")
 
 _TECLA_BYTES: dict[str, bytes] = {
     "esc": b"\x1b",
@@ -362,10 +362,16 @@ class Guardian:
                 modo = "default"
         if modo in MODOS_INTERNOS and not es_carpeta_interna(modo, rt.registro.cwd):
             modo = "default"
-        self._registro.actualizar_sesion(
-            rt.registro.id, programa="claude", claude_session_id=csid, modo_permisos=modo
+        # El nivel global queda escrito en la sesión: si después cambia el global, esta no baja sola.
+        explicito = modo if modo is not None else (
+            self._ajustes.permission_mode if self._ajustes.permission_mode in NIVELES else None
         )
-        self._registro.recordar_modo_claude(csid, modo)
+        self._registro.actualizar_sesion(
+            rt.registro.id, programa="claude", claude_session_id=csid, modo_permisos=explicito
+        )
+        # Auto solo se marca en la conversación desde cambiar_modo (con PIN): el del global no viaja como elevado.
+        if modo != MODO_ELEVADO:
+            self._registro.recordar_modo_claude(csid, modo)
         rt.registro = self._registro.sesiones[rt.registro.id]
         contexto = self._contexto_de(rt.registro.modo_permisos)
         argv = argv_claude(
@@ -378,7 +384,7 @@ class Guardian:
             entorno=self._entorno,
             mcp_config=self._mcp_config,
             claude_version=self._claude_version,
-            elevado=rt.registro.modo_permisos == MODO_ELEVADO,
+            elevado=rt.registro.modo_permisos in NIVELES,
             contexto=contexto,
         )
         rt.pantalla = Pantalla(self._ajustes.columnas, self._ajustes.filas, self._historial)
@@ -485,15 +491,21 @@ class Guardian:
         return {"estado": rt.estado, "listo": rt.listo.is_set(), "modo": rt.registro.modo_permisos}
 
     async def subir_a_auto(self, sesion_id: str, modo: str = MODO_ELEVADO) -> dict:
-        """Vía de elevación: relanza Claude con --resume en modo auto. La usa solo el endpoint con PIN."""
+        """Alias viejo de cambiar_modo(…, "auto"). La usa solo el endpoint con PIN."""
         if modo != MODO_ELEVADO:
+            raise ErrorProtocolo(INVALIDO, "modo inválido")
+        return await self.cambiar_modo(sesion_id, MODO_ELEVADO)
+
+    async def cambiar_modo(self, sesion_id: str, modo: object) -> dict:
+        """Cambio de nivel de autonomía: relanza Claude con --resume en ese modo. El PIN para auto lo pide la API."""
+        if not isinstance(modo, str) or modo not in NIVELES:
             raise ErrorProtocolo(INVALIDO, "modo inválido")
         rt = self._runtime(sesion_id)
         ses = rt.registro
         if ses.programa != "claude" or not ses.claude_session_id or ses.modo_permisos in MODOS_INTERNOS:
-            raise ErrorProtocolo(INVALIDO, "solo una sesión de Claude común puede pasar a automático")
-        if ses.modo_permisos == MODO_ELEVADO:
-            return {"modo": MODO_ELEVADO, "relanzado": False}
+            raise ErrorProtocolo(INVALIDO, "solo una sesión de Claude común puede cambiar de nivel")
+        if ses.modo_permisos == modo:
+            return {"modo": modo, "relanzado": False}
         # Se revalida acá: entre el chequeo del endpoint y este punto la sesión pudo empezar a trabajar.
         if (
             rt.elevando
@@ -503,16 +515,16 @@ class Guardian:
             or rt.estado != "idle"
             or not rt.listo.is_set()
             or rt.pantalla.dialogo_confianza()
-            or _TITULO_TRABAJANDO.match(rt.pantalla.titulo)
+            or TITULO_TRABAJANDO.match(rt.pantalla.titulo)
         ):
             raise ErrorProtocolo(OCUPADA, "sesión ocupada")
         rt.elevando = True
         try:
-            return await self._elevar(rt)
+            return await self._elevar(rt, modo)
         finally:
             rt.elevando = False
 
-    async def _elevar(self, rt: _RuntimeSesion) -> dict:
+    async def _elevar(self, rt: _RuntimeSesion, modo: str) -> dict:
         ses = rt.registro
         csid = ses.claude_session_id
         modo_previo = ses.modo_permisos
@@ -520,16 +532,18 @@ class Guardian:
         try:
             await rt.proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
             self._exigir_vigente(rt)
-            self._registro.actualizar_sesion(ses.id, modo_permisos=MODO_ELEVADO)
+            self._registro.actualizar_sesion(ses.id, modo_permisos=modo)
             rt.registro = self._registro.sesiones[ses.id]
             await self._lanzar_claude(rt, resume=csid)
+            if modo == MODO_ELEVADO:
+                self._registro.recordar_modo_claude(csid, MODO_ELEVADO)
             try:
                 await asyncio.wait_for(rt.listo.wait(), self._espera_listo)
             except asyncio.TimeoutError:
                 pass
             self._exigir_vigente(rt)
             if rt.estado in ("perdida", "terminada") or not rt.proceso or not rt.proceso.vivo:
-                raise RuntimeError("Claude murió al relanzarlo en automático")
+                raise RuntimeError("Claude murió al relanzarlo en el nivel nuevo")
         except _SesionCerrada:
             raise ErrorProtocolo(OCUPADA, "sesión ocupada") from None
         except BaseException as exc:
@@ -556,7 +570,7 @@ class Guardian:
             mensaje = MSG_VOLVIO_MODO_ANTERIOR if relanzada else MSG_CLAUDE_CERRADO
             raise ErrorProtocolo(NO_DISPONIBLE, mensaje) from exc
         self._emitir_tablero()
-        return {"modo": MODO_ELEVADO, "relanzado": True, "estado": rt.estado, "listo": rt.listo.is_set()}
+        return {"modo": modo, "relanzado": True, "estado": rt.estado, "listo": rt.listo.is_set()}
 
     def _exigir_vigente(self, rt: _RuntimeSesion) -> None:
         if self._sesiones.get(rt.registro.id) is not rt or rt.cerrando:

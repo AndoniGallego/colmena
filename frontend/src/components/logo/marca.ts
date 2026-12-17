@@ -1,5 +1,5 @@
+// Props y movimientos de la marca (el panal): los mismos datos que le pasan la barra, el login y el cargador.
 import { gsap } from 'gsap'
-import type { EstadoCelda } from '../../lib/notchCeldas'
 
 export interface MarkProps {
   size?: number
@@ -11,8 +11,6 @@ export interface MarkProps {
   active?: number
   /** Versión cargador: un ciclo continuo que no depende del estado. */
   loader?: boolean
-  /** Modo notch: estado visual por celda del anillo. */
-  cells?: readonly EstadoCelda[]
 }
 
 export const MARK_DEFAULTS = { size: 28, live: true, intro: true, loader: false } as const
@@ -48,6 +46,6 @@ export function beat(el: Element, wave: Element, peak = 1.14) {
   return gsap
     .timeline({ repeat: -1, repeatDelay: 0.6 })
     .fromTo(el, { scale: 1 }, { scale: peak, duration: 0.18, ease: 'power2.out' })
-    .to(el, { scale: 1, duration: 0.7, ease: 'elastic.out(1.1, 0.4)' })
+    .to(el, { scale: 1, duration: 0.7, ease: 'power3.out' })
     .fromTo(wave, { scale: 1, opacity: 0.8 }, { scale: 2.1, opacity: 0, duration: 1.1, ease: 'power2.out' }, 0)
 }

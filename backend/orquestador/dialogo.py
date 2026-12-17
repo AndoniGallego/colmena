@@ -5,7 +5,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Optional
 
-TESTED_VERSION = "2.1.316"
+TESTED_VERSION = "2.1.348"
 ALLOWED_KEYS = frozenset({"1", "2", "3", "4", "5", "6", "7", "8", "9", "derecha", "enter"})
 MAX_DETALLE = 4000
 SCREEN_LINES = 30
@@ -19,9 +19,17 @@ SEP_RE = re.compile(r"^\s*─{3,}\s*$")
 DASH_RE = re.compile(r"^\s*╌{5,}\s*$")
 SUBMIT_ROW_RE = re.compile(r"^(\s*)(❯)?\s*Submit$")
 FOOTER_RE = re.compile(
-    r"^(?:Enter to select · (?:↑/↓|Tab/Arrow keys) to navigate · )?(?:ctrl\+g to edit in Vim · )?"
-    r"Esc to cancel(?: · Tab to amend)?$")
+    r"^(?:(?:Enter to select · (?:↑/↓|Tab/Arrow keys) to navigate · )?(?:ctrl\+g to edit in Vim · )?"
+    r"Esc to cancel(?: · Tab to amend)?"
+    r"|tab to amend · (?:ctrl\+x ctrl\+k twice to stop background agents · )?(?:ctrl\+x r to report unwanted prompt · )?"
+    r"esc to cancel)$")  # permisos desde 2.1.347; "report unwanted prompt" desde 2.1.351
 SPACES = re.compile(r"\s+")
+# Un PreToolUse que contesta `ask` (el piso de Colmena) agrega su aviso debajo del comando (2.1.351).
+HOOK_ASK_RE = re.compile(r"^│ Hook PreToolUse:(\w+) requires confirmation for this command:$")
+HOOK_HINT_RE = re.compile(r"^(?:[^│].*)?settings\.json to update hooks$")
+CAJA = "│"
+SIN_DIALOGO = "sin diálogo en pantalla"
+MAS_LINEAS_RE = re.compile(r"^\s*[↑↓] \d+ more lines?$")
 
 QUESTION_RES = {
     "Bash": re.compile(r"^Do you want to proceed\?$"),
@@ -69,6 +77,7 @@ class Dialogo:
     pregunta: Optional[dict] = None
     cabecera: tuple = ()
     pendientes_ids: tuple = ()
+    aviso: str = ""
 
 
 def desconocido(razon: str) -> Dialogo:
@@ -272,9 +281,36 @@ def _imita_pantalla(tool_use: dict) -> bool:
             return True
         for line in text.split("\n"):
             line = norm(line)
-            if line in HEADERS or OPTION_RE.match(line) or any(q.match(line) for q in QUESTION_RES.values()):
+            if line in HEADERS or OPTION_RE.match(line) or line.startswith(CAJA) \
+                    or any(q.match(line) for q in QUESTION_RES.values()):
                 return True
     return False
+
+
+def _aviso_de_gancho(lineas: list, herramienta: str) -> Optional[str]:
+    """Lo que hay debajo del comando: "" si nada; el motivo si es el aviso de un PreToolUse que pidió confirmación
+    para esa herramienta; None si es otra cosa.
+
+    El motivo es texto del gancho, solo para mostrarlo: el comando se verifica contra el transcript.
+    """
+    if not lineas:
+        return ""
+    m = HOOK_ASK_RE.match(lineas[0])
+    if herramienta != "Bash" or m is None or m.group(1) != herramienta:
+        return None
+    resto = lineas[1:]
+    if resto and not resto[-1].startswith(CAJA) and HOOK_HINT_RE.match(resto[-1]):
+        resto = resto[:-1]
+    if not resto or not all(l.startswith(CAJA) for l in resto):
+        return None
+    return norm(" ".join(l[len(CAJA):] for l in resto))
+
+
+def _sin_caja(lineas: list) -> list:
+    """El comando del diálogo de un gancho viene en una caja `│ `: se saca solo si todas las líneas la traen."""
+    if lineas and all(l.startswith(CAJA) for l in lineas):
+        return [l[len(CAJA):] for l in lineas]
+    return lineas
 
 
 def _parse_permiso(est: Estructura, pendientes: list, cwd: str) -> Dialogo:
@@ -289,9 +325,12 @@ def _parse_permiso(est: Estructura, pendientes: list, cwd: str) -> Dialogo:
     if herramienta == "Bash" and body and body[-1] == "This command requires approval":
         body = body[:-1]
     dashes = [i for i, l in enumerate(body) if DASH_RE.match(l)]
-    if len(dashes) != 2 or body[dashes[1] + 1:]:
+    aviso = _aviso_de_gancho(body[dashes[1] + 1:], herramienta) if len(dashes) == 2 else None
+    if aviso is None:
         return desconocido("cuerpo del diálogo no reconocido")
     pre, middle = body[:dashes[0]], body[dashes[0] + 1:dashes[1]]
+    if aviso:
+        middle = _sin_caja(middle)
     kinds = _classify_permiso(est.filas, herramienta) if est.submit is None else None
     if kinds is None:
         return desconocido("opciones no reconocidas")
@@ -326,7 +365,7 @@ def _parse_permiso(est: Estructura, pendientes: list, cwd: str) -> Dialogo:
         opciones=offered, digitos={k: v[0] for k, v in kinds.items()},
         regla=kinds["yes_dont_ask"][1] if "yes_dont_ask" in kinds else None,
         mas_en_terminal="yes_dir" in kinds,
-        pendientes_ids=tuple(_str(p.get("id")) for p in pendientes))
+        pendientes_ids=tuple(_str(p.get("id")) for p in pendientes), aviso=aviso)
     if herramienta == "Bash":
         dialogo.descripcion = _str(data.get("description"))
         full = _str(data.get("command"))
@@ -489,12 +528,22 @@ def estado_pregunta(screen: str, dialogo: Dialogo) -> Optional[dict]:
         return None
 
 
+def _razon_sin_estructura(screen: str) -> str:
+    lines, _ = clean_screen(screen)
+    cola = [l for l in lines[-8:] if l.strip()]
+    if any(MAS_LINEAS_RE.match(l) for l in cola):
+        return "diálogo recortado en pantalla"
+    if not any(OPTION_RE.match(l) for l in lines[-15:]):
+        return SIN_DIALOGO
+    return "formato no reconocido"
+
+
 def parse_dialog(screen: str, pendientes: list, cwd: str = "") -> Dialogo:
     """Nunca lanza: cualquier cosa rara es `desconocido`."""
     try:
         est = _scan(screen)
         if est is None:
-            return desconocido("formato no reconocido")
+            return desconocido(_razon_sin_estructura(screen))
         pend = [p for p in (pendientes or []) if isinstance(p, dict)]
         if not pend:
             return desconocido("sin herramienta pendiente en el transcript")

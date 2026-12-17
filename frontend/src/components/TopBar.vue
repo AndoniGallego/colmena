@@ -5,10 +5,10 @@ import { boardState, jumpTo, revokeAllSessions } from '../state/app'
 import { lib, libVisible } from '../state/biblioteca'
 import { piezas } from '../piezas'
 import { mrs, mrsVisible, pendientesMrs } from '../state/mrs'
-import { notasVisible, pendientes as notasPendientes } from '../state/notas'
 import { abrirLimpieza as abrirLimpiezaSesiones } from '../state/limpieza'
 import { desktop } from '../lib/viewport'
-import type { AttentionKind } from '../lib/order'
+import { sesionDeAtencion, type AttentionKind } from '../lib/order'
+import { openSessionChat } from '../state/session'
 import { summarize } from '../state/boardReducer'
 import { clock, useNow } from '../lib/time'
 import { setTheme, theme } from '../lib/theme'
@@ -48,14 +48,20 @@ function abrirNavegador(): void {
 const summary = computed(() => summarize(boardState.value.board))
 const chips = computed(() => {
   const s = summary.value
-  const all: { kind: AttentionKind; n: number; icon: 'warn' | 'ask' | 'chat' | 'pulse' }[] = [
+  const all: { kind: AttentionKind; n: number; icon: 'warn' | 'ask' | 'check' | 'pulse' }[] = [
     { kind: 'blocked', n: s.blocked, icon: 'warn' },
     { kind: 'asks', n: s.asks, icon: 'ask' },
-    { kind: 'unread', n: s.unread, icon: 'chat' },
+    { kind: 'termino', n: s.termino, icon: 'check' },
     { kind: 'working', n: s.working, icon: 'pulse' },
   ]
   return all.filter((c) => c.n > 0).map((c) => ({ ...c, label: t(`tablero.chips.${c.kind}`, c.n) }))
 })
+/** Bloqueadas y preguntas abren la sesión con lo que espera a la vista; el resto desplaza el tablero. */
+function tocarChip(kind: AttentionKind) {
+  const sid = sesionDeAtencion(boardState.value.board?.workspaces ?? [], kind)
+  if (sid) openSessionChat(sid)
+  else jumpTo(kind)
+}
 const calmLabel = computed(() => (summary.value.total ? t('tablero.topbar.calma') : t('tablero.topbar.sinSesiones')))
 const conn = computed(() => boardState.value.connection)
 const connLabel = computed(() => ({ live: t('tablero.conexion.live'), connecting: t('tablero.conexion.connecting'), reconnecting: t('tablero.conexion.reconnecting') })[conn.value])
@@ -147,10 +153,10 @@ onBeforeUnmount(() => {
     </div>
 
     <nav v-if="!compact" class="sections" :aria-label="t('tablero.secciones')">
-      <button class="sec" :title="t('tablero.nav.tablero')" :class="{ on: !libVisible && !piezaVisible && !mrsVisible && !notasVisible }" :aria-current="!libVisible && !piezaVisible && !mrsVisible && !notasVisible ? 'page' : undefined" @click="libVisible = mrsVisible = notasVisible = false; apagarPiezas()">
-        <NavMark name="board" :size="15" :active="!libVisible && !piezaVisible && !mrsVisible && !notasVisible" /> <span class="sec-lbl">{{ t('tablero.nav.tablero') }}</span>
+      <button class="sec" :title="t('tablero.nav.tablero')" :class="{ on: !libVisible && !piezaVisible && !mrsVisible }" :aria-current="!libVisible && !piezaVisible && !mrsVisible ? 'page' : undefined" @click="libVisible = mrsVisible = false; apagarPiezas()">
+        <NavMark name="board" :size="15" :active="!libVisible && !piezaVisible && !mrsVisible" /> <span class="sec-lbl">{{ t('tablero.nav.tablero') }}</span>
       </button>
-      <button v-if="mrs.habilitado" class="sec" :title="t('tablero.nav.mergeRequests')" :class="{ on: mrsVisible }" :aria-current="mrsVisible ? 'page' : undefined" @click="libVisible = notasVisible = false; apagarPiezas(); mrsVisible = true">
+      <button v-if="mrs.habilitado" class="sec" :title="t('tablero.nav.mergeRequests')" :class="{ on: mrsVisible }" :aria-current="mrsVisible ? 'page' : undefined" @click="libVisible = false; apagarPiezas(); mrsVisible = true">
         <NavMark name="merge" :size="15" :active="mrsVisible" /> <span class="sec-lbl">{{ t('tablero.nav.mrs') }}</span>
         <i v-if="pendientesMrs && !mrsVisible" class="sec-dot" role="img" :aria-label="t('tablero.topbar.mrsAtencion')" />
       </button>
@@ -161,23 +167,11 @@ onBeforeUnmount(() => {
         :title="sp.titulo"
         :class="{ on: sp.visible.value }"
         :aria-current="sp.visible.value ? 'page' : undefined"
-        @click="libVisible = mrsVisible = notasVisible = false; apagarPiezas(sp.id); sp.visible.value = true"
+        @click="libVisible = mrsVisible = false; apagarPiezas(sp.id); sp.visible.value = true"
       >
         <NavMark :name="sp.icono" :size="15" :active="sp.visible.value" /> <span class="sec-lbl">{{ sp.titulo }}</span>
       </button>
-      <button
-        class="sec"
-        :title="t('tablero.nav.notas')"
-        data-notas-destino
-        :class="{ on: notasVisible }"
-        :aria-current="notasVisible ? 'page' : undefined"
-        :aria-label="notasPendientes ? t('tablero.nav.notasPendientes', { n: notasPendientes }) : undefined"
-        @click="libVisible = mrsVisible = false; apagarPiezas(); notasVisible = true"
-      >
-        <Icon name="nota" :size="15" /> <span class="sec-lbl">{{ t('tablero.nav.notas') }}</span>
-        <b v-if="notasPendientes" class="sec-miel num">{{ notasPendientes }}</b>
-      </button>
-      <button class="sec" :title="t('tablero.nav.biblioteca')" :class="{ on: libVisible }" :aria-current="libVisible ? 'page' : undefined" @click="mrsVisible = notasVisible = false; apagarPiezas(); libVisible = true">
+      <button class="sec" :title="t('tablero.nav.biblioteca')" :class="{ on: libVisible }" :aria-current="libVisible ? 'page' : undefined" @click="mrsVisible = false; apagarPiezas(); libVisible = true">
         <NavMark name="library" :size="15" :active="libVisible" /> <span class="sec-lbl">{{ t('tablero.nav.biblioteca') }}</span>
         <i v-if="lib.newCount && !libVisible" class="sec-dot" role="img" :aria-label="t('tablero.topbar.novedades')" />
       </button>
@@ -193,7 +187,7 @@ onBeforeUnmount(() => {
           :data-st="c.kind"
           :title="t('tablero.chips.ir', { n: c.n, label: c.label })"
           :aria-label="t('tablero.chips.ir', { n: c.n, label: c.label })"
-          @click="jumpTo(c.kind)"
+          @click="tocarChip(c.kind)"
         >
           <Icon :name="c.icon" :size="13" />
           <b class="num"><RollingNumber v-if="c.n < 1000" :value="c.n" /><template v-else>{{ formatoConteo(c.n) }}</template></b>
@@ -212,7 +206,7 @@ onBeforeUnmount(() => {
       <span class="clock num">{{ clock(now) }}</span>
       <button v-if="!compact" class="search" :aria-label="t('tablero.topbar.buscar')" aria-keyshortcuts="Control+K Meta+K" @click="abrirPaleta">
         <Icon name="search" :size="14" />
-        <span>{{ t('tablero.topbar.buscar') }}</span>
+        <span class="search-lbl">{{ t('tablero.topbar.buscar') }}</span>
         <kbd>{{ etiquetaDe('buscador') }}</kbd>
       </button>
       <button v-else class="icon-btn hit" :aria-label="t('tablero.topbar.buscar')" @click="abrirPaleta"><Icon name="search" :size="16" /></button>
@@ -364,6 +358,9 @@ onBeforeUnmount(() => {
 }
 .readout {
   display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: clip;
   gap: 6px;
   margin-left: 14px;
   padding-left: 18px;
@@ -386,7 +383,7 @@ onBeforeUnmount(() => {
   transition: scale 0.3s var(--spring), background 0.2s, opacity 0.3s, box-shadow 0.3s;
 }
 .stat[data-st='working'] { --c: var(--st-working); --bg-soft: var(--st-working-soft); }
-.stat[data-st='unread'] { --c: var(--accent); --bg-soft: var(--accent-soft); }
+.stat[data-st='termino'] { --c: var(--st-done); --bg-soft: var(--st-done-soft); }
 .stat[data-st='blocked'],
 .stat[data-st='asks'] { --c: var(--st-blocked); --bg-soft: var(--st-blocked-soft); }
 .stat:hover {
@@ -599,6 +596,19 @@ onBeforeUnmount(() => {
 .pop-leave-to { opacity: 0; transform: scale(0.92) translateY(-4px); }
 @media (max-width: 1023px) {
   .right { gap: 10px; }
+}
+/* La barra de escritorio medía ~1550px con todo a la vista: se va resumiendo para entrar desde 1024px.
+   Los chips y el buscador conservan su texto en title/aria-label. */
+@media (max-width: 1599px) {
+  .lbl { display: none; }
+  .stat { padding: 0 9px 0 7px; }
+}
+@media (max-width: 1279px) {
+  .clock,
+  .conn-lbl,
+  .search-lbl { display: none; }
+  .right { gap: 10px; }
+  .search { padding: 0 6px 0 9px; gap: 6px; }
 }
 
 @keyframes pulse-dot {

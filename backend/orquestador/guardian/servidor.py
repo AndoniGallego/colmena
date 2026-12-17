@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from orquestador.ganchos.canal import abrir_servidor_unix, mismo_uid
-from orquestador.guardian.lanzador import MODOS_INTERNOS, MODOS_POR_LANZAMIENTO
+from orquestador.guardian.lanzador import MODOS_INTERNOS, MODOS_POR_LANZAMIENTO, NIVELES
 from orquestador.guardian.nucleo import Escucha, Guardian
 from orquestador.guardian.protocolo import (
     INTERNO,
@@ -219,6 +219,13 @@ class ServidorGuardian:
             if args.get("modo", "auto") != "auto":
                 raise ErrorProtocolo(INVALIDO, "modo inválido", pedido_id)
             return await g.subir_a_auto(sesion_id, "auto")
+        if op == "cambiar_modo":
+            sesion_id = _exigir_str(args, "sesion_id", pedido_id)
+            modo = args.get("modo")
+            # Solo los tres niveles: nunca bypassPermissions, dontAsk ni plan por esta vía.
+            if not isinstance(modo, str) or modo not in NIVELES:
+                raise ErrorProtocolo(INVALIDO, "modo inválido", pedido_id)
+            return await g.cambiar_modo(sesion_id, modo)
         if op == "renombrar":
             objetivo_id = _exigir_str(args, "objetivo_id", pedido_id)
             nombre = _exigir_str(args, "nombre", pedido_id)

@@ -55,3 +55,8 @@ export function iniciarContadorBandeja(): () => void {
     { immediate: true },
   )
 }
+
+/** El "Buen día" está en la cabecera (unos segundos después de abrirse solo). */
+export const buenDia = ref(false)
+/** "ver ayer" desplegado en Hoy. */
+export const ayerAbierto = ref(false)

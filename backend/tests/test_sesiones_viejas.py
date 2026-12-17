@@ -5,12 +5,31 @@ from pathlib import Path
 import pytest
 from conftest import ORIGIN, PIN, make_snapshot
 from orquestador.enchufe.fake import FakeTerminales
-from orquestador.enchufe.modelo import Espacio, Linea, Sesion, Tablero
+from orquestador.enchufe.modelo import Creado, Espacio, Lanzamiento, Linea, Sesion, Tablero
 from orquestador.enchufe.mux import Mux
 from orquestador.sesiones_viejas import SesionesViejas
 from orquestador.uso_claude import project_key
 
-from test_mudanza import FakeGuardian
+
+class FakeGuardian(FakeTerminales):
+    def __init__(self, tablero=None, **kw):
+        super().__init__(tablero, nombre="guardian", **kw)
+        self.proximos_ids = [("g1", "g1:t1", "g1:p1"), ("g1", "g1:t2", "g1:p2"), ("g2", "g2:t1", "g2:p1")]
+        self.falla_arranque: Exception | None = None
+
+    async def crear_linea(self, espacio_id, nombre, cwd, programa=Lanzamiento("shell")) -> Creado:
+        if self.falla_arranque:
+            self._registrar("crear_linea_fallida", espacio_id, nombre, cwd, programa.programa, programa.resume)
+            raise self.falla_arranque
+        creado = await super().crear_linea(espacio_id, nombre, cwd, programa)
+        self.calls[-1] = ("crear_linea", espacio_id, nombre, cwd, programa.programa, programa.resume)
+        return creado
+
+    async def arrancar_claude(self, sesion_id, nombre, resume=None) -> None:
+        self._registrar("arrancar_claude", sesion_id, nombre, resume)
+        if self.falla_arranque:
+            raise self.falla_arranque
+
 
 ID1 = "abcdefgh1"
 SID = "6f1c1e0b-4a55-4e1d-9d33-1f3c2a7d9e10"

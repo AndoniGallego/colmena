@@ -10,8 +10,8 @@ export interface FilaHistorial {
   sesion: string
 }
 
-const QUIEN = ['usuario', 'politica', 'centinela']
-const DECISION = ['permitir', 'rechazar', 'siempre']
+const QUIEN = ['usuario', 'politica', 'centinela', 'colmena']
+const DECISION = ['permitir', 'rechazar', 'siempre', 'descartado']
 
 function horaTexto(iso?: string): string {
   if (!iso) return ''

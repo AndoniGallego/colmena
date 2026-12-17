@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ANCHO_NOTAS,
   anchoPara,
   anchoVentanaFijo,
   cuerpoVisible,
@@ -73,28 +72,11 @@ describe('notchMovimiento visibilidad al cerrar', () => {
   })
 })
 
-describe('modo notas', () => {
-  it('abre al ancho de la lista de notas y respeta pantallas chicas', () => {
-    expect(ANCHO_NOTAS).toBe(420)
-    expect(anchoPara('notas', 120, 1920)).toBe(ANCHO_NOTAS)
-    expect(anchoPara('notas', 120, 300)).toBe(276)
-  })
-
-  it('muestra el cuerpo y la pastilla abierta', () => {
-    expect(cuerpoVisible('notas', false)).toBe(true)
-    expect(pillAbierto('notas', false)).toBe(true)
-  })
-
-  it('la ventana fija alcanza también para notas', () => {
-    expect(anchoVentanaFijo(1920)).toBeGreaterThanOrEqual(anchoPara('notas', 0, 1920))
-  })
-})
-
-describe('modo guia', () => {
-  it('abre al ancho de la cajita de notas y respeta pantallas chicas', () => {
-    expect(anchoPara('guia', 120, 1920)).toBe(ANCHO_NOTAS)
-    expect(anchoPara('guia', 120, 300)).toBe(276)
-    expect(cuerpoVisible('guia', false)).toBe(true)
-    expect(pillAbierto('guia', false)).toBe(true)
+describe('notch cerrado: círculo exacto', async () => {
+  const m = await import('./notchMovimiento')
+  it('alto y ancho cerrados suman el borde igual, y el radio es la mitad', () => {
+    const cara = 42 // colmena de 36 (LADO_CERRADO) + 3 px de relleno por lado
+    expect(m.altoCerrado(cara)).toBe(m.anchoPara('cerrado', cara, 1920))
+    expect(m.RADIO_CERRADO * 2).toBe(m.altoCerrado(cara))
   })
 })

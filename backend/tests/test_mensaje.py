@@ -364,3 +364,48 @@ def test_send_marca_el_pane_antes_de_mandar_el_prompt(enchufe, tmp_path):
     enchufe.mandar_prompt = espiado
     asyncio.run(s.execute(_cuerpo("mr-job")))
     assert orden == ["w1:p1", "mandar"]
+
+
+@pytest.mark.parametrize("error,retira", [
+    ("Ocupada", True), ("NoExiste", True), ("NoDisponible", True), ("QuedoEnLaEntrada", True),
+    ("Tiempo", False), ("NoTomado", False), ("TerminalesError", False),
+])
+def test_send_que_falla_retira_solo_si_seguro_no_se_entrego(enchufe, tmp_path, error, retira):
+    from orquestador import enchufe as modulo
+    from orquestador.mensaje import MensajeService
+    from orquestador.state import StateStore
+    retiradas = []
+    s = MensajeService(enchufe, StateStore(tmp_path), al_escribir=lambda p: None, al_fallar=retiradas.append)
+
+    async def roto(*a, **k):
+        raise getattr(modulo, error)("x")
+
+    enchufe.mandar_prompt = roto
+    with pytest.raises(Exception):
+        asyncio.run(s.execute(_cuerpo("mr-job")))
+    assert retiradas == (["w1:p1"] if retira else [])
+
+
+def test_send_manual_que_falla_no_retira_una_escritura_ajena(enchufe, tmp_path):
+    from orquestador.enchufe import Ocupada
+    from orquestador.mensaje import MensajeService
+    from orquestador.state import StateStore
+    retiradas = []
+    s = MensajeService(enchufe, StateStore(tmp_path), al_escribir=lambda p: None, al_fallar=retiradas.append)
+
+    async def roto(*a, **k):
+        raise Ocupada("x")
+
+    enchufe.mandar_prompt = roto
+    with pytest.raises(Exception):
+        asyncio.run(s.execute(_cuerpo("manual")))
+    assert retiradas == []
+
+
+def test_send_que_sale_bien_no_retira(enchufe, tmp_path):
+    from orquestador.mensaje import MensajeService
+    from orquestador.state import StateStore
+    retiradas = []
+    s = MensajeService(enchufe, StateStore(tmp_path), al_escribir=lambda p: None, al_fallar=retiradas.append)
+    asyncio.run(s.execute(_cuerpo("mr-job")))
+    assert retiradas == []

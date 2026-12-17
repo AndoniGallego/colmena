@@ -6,15 +6,16 @@ import logging
 import os
 import secrets
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .ganchos.mensaje import MensajeGancho, modo_permiso, redactar_entrada
+from .ganchos.mensaje import MensajeGancho, huella_herramienta, modo_permiso, redactar_entrada
 from .ganchos.motivo_rechazo import sanitizar_motivo_rechazo
+from .ganchos.permisos_piso import evaluar as evaluar_piso
 
 if TYPE_CHECKING:
     from .ganchos.canal import Conexion
@@ -24,11 +25,19 @@ from .locks import PaneLocks
 from .permisos_regla import Regla, regla_acotada
 
 ESTADOS_ABIERTOS = ("abierto", "enviando")
+ESTADOS_DECIDIDOS_APP = ("permitido", "rechazado", "siempre")
 _MOTIVO_GANCHO_CERRADO = "la conexión del gancho se cerró"
 _MOTIVO_PANE_DESAPARECIDO = "el pane desapareció del tablero"
 _MOTIVO_DIALOGO_HERDR = "el diálogo desapareció de la pantalla"
 _LOG = logging.getLogger(__name__)
 _MAX_TEXTO_PEDIDO = 8000
+# Claude Code no manda tool_use_id en PermissionRequest (2.1.34x: "tool_name, tool_input, and
+# permission_suggestions"): el pedido se empareja con su PreToolUse/PostToolUse por la huella.
+_PREFIJO_ID_SINTETICO = "colmena-"
+_MAX_PRE_POR_SESION = 32
+_MAX_SESIONES_PRE = 64
+# Un PreToolUse sin Post después de esto (lo frenó un hook, se cortó el turno) ya no es de ningún pedido.
+_MAX_EDAD_PRE = 600.0
 _CAMPOS_TEXTO_PEDIDO = frozenset({"content", "new_string", "old_string", "plan", "new_source"})
 _CLASIFICADOS_CATEGORIAS = frozenset({"auto", "gris", "usuario"})
 _CLAVES_REGISTRO_CLASIFICADO = (
@@ -108,7 +117,7 @@ def _quien_auditoria(tipo: str) -> str:
         return "politica"
     if tipo == "terminal":
         return "terminal"
-    return "colmena"
+    return "colmena"  # reinicio, vencido, sin-dueno, descartado: los cierra Colmena, no una persona
 
 
 def _motivo_nota(motivo: str | None, tope: int = 200) -> str:
@@ -143,6 +152,19 @@ class Pedido:
     regla_politica: str | None = None
     motivo_politica: str | None = None
     avisado: bool = False
+    agente: str | None = None
+    huella: str | None = None
+    id_sintetico: bool = False
+    tool_use_id_real: str | None = None
+    recortada: bool = False
+    cerrado: float | None = None
+    piso: str | None = None
+
+    def es_de(self, tool_use_id: str | None) -> bool:
+        return tool_use_id is not None and tool_use_id in (self.tool_use_id, self.tool_use_id_real)
+
+    def espera_emparejar(self) -> bool:
+        return self.id_sintetico and self.tool_use_id_real is None
 
     def publico(self) -> dict:
         regla = None
@@ -165,7 +187,17 @@ class Pedido:
             "categoria": self.categoria,
             "regla_politica": self.regla_politica,
             "motivo_politica": self.motivo_politica,
+            "piso": self.piso,
         }
+
+
+def _motivo_piso(herramienta: str, tool_input: object) -> str | None:
+    """Por qué lo pregunta el piso fijo (solo para mostrarlo en la tarjeta); None si no es del piso."""
+    try:
+        return evaluar_piso(herramienta, tool_input)
+    except Exception:
+        _LOG.warning("no pude evaluar el piso para la tarjeta", exc_info=True)
+        return None
 
 
 class AuditoriaPermisos:
@@ -193,6 +225,8 @@ class AuditoriaPermisos:
                 linea["tool_use_id"] = pedido.tool_use_id
                 linea["herramienta"] = pedido.herramienta
                 linea["entrada"] = _entrada_publica(pedido.entrada)
+                if pedido.tool_use_id_real:
+                    linea["tool_use_id_real"] = pedido.tool_use_id_real
             else:
                 for clave in ("session_id", "tool_use_id", "herramienta", "entrada"):
                     if clave in extra:
@@ -282,6 +316,16 @@ class AuditoriaPermisos:
                     "hora": obj.get("hora") if isinstance(obj.get("hora"), str) else "",
                 }
                 continue
+            if tipo == "descartado":
+                fila_d: dict = {"decision": "descartado", "quien": "colmena"}
+                for clave in ("hora", "herramienta", "session_id", "tool_use_id", "motivo"):
+                    valor = obj.get(clave)
+                    if isinstance(valor, str):
+                        fila_d[clave] = valor[:200]
+                if isinstance(obj.get("entrada"), dict):
+                    fila_d["entrada"] = _entrada_publica(obj["entrada"])
+                filas.append((fila_d, None, None))
+                continue
             if tipo in _DECISION_POR_TIPO:
                 decision = _DECISION_POR_TIPO[tipo]
                 existente = por_clave_fila.get(clave_aud) if clave_aud is not None else None
@@ -334,7 +378,7 @@ class AuditoriaPermisos:
             elif clave_fila is not None and clave_fila in aprobados_politica:
                 item = {**item, "quien": "politica"}
             else:
-                item = {**item, "quien": "usuario"}
+                item = {"quien": "usuario", **item}
             if clave_fila is not None and clave_fila in subidos:
                 item["subido"] = True
             if clave_fila is not None and clave_fila in objeciones:
@@ -378,6 +422,8 @@ class PermisosService:
         self._por_id: dict[str, Pedido] = {}
         self._cerrados: deque[Pedido] = deque(maxlen=20)
         self._vigilancias: set[asyncio.Task] = set()
+        # PreToolUse sin su PostToolUse, por sesión: (tool_use_id, huella, agente, hora).
+        self._pre_abiertos: OrderedDict[str, deque[tuple[str, str, str | None, float]]] = OrderedDict()
 
     def _programar_vigilancia(self, p: Pedido) -> None:
         tarea = asyncio.create_task(self._vigilar(p))
@@ -418,9 +464,63 @@ class PermisosService:
     def _senal_resuelve_pedido(
         p: Pedido, evento: str, tool_use_id: str | None
     ) -> bool:
-        if evento in ("PostToolUse", "PostToolUseFailure") and tool_use_id == p.tool_use_id:
+        if evento in ("PostToolUse", "PostToolUseFailure") and p.es_de(tool_use_id):
             return True
-        return evento in ("Stop", "UserPromptSubmit")
+        # Stop y UserPromptSubmit son del hilo principal: un subagente puede seguir esperando su permiso.
+        return evento in ("Stop", "UserPromptSubmit") and p.agente is None
+
+    @staticmethod
+    def _subagente_termino(p: Pedido, evento: str, mensaje: MensajeGancho | None) -> bool:
+        return (
+            evento == "SubagentStop"
+            and mensaje is not None
+            and p.agente is not None
+            and mensaje.agent_id == p.agente
+        )
+
+    def _mas_viejo_sin_emparejar(self, session_id: str, huella: str) -> Pedido | None:
+        candidatos = [
+            p for p in self._pedidos_abiertos_sesion(session_id)
+            if p.espera_emparejar() and p.huella == huella
+        ]
+        return min(candidatos, key=lambda p: p.creado, default=None)
+
+    def _anotar_pre(self, session_id: str, tool_use_id: str, huella: str, agente: str | None) -> None:
+        p = self._mas_viejo_sin_emparejar(session_id, huella)
+        if p is not None:
+            p.tool_use_id_real = tool_use_id
+            return
+        cola = self._pre_abiertos.pop(session_id, None) or deque(maxlen=_MAX_PRE_POR_SESION)
+        cola.append((tool_use_id, huella, agente, self._wall()))
+        self._pre_abiertos[session_id] = cola
+        while len(self._pre_abiertos) > _MAX_SESIONES_PRE:
+            self._pre_abiertos.popitem(last=False)
+
+    def _soltar_pre(self, session_id: str, tool_use_id: str | None) -> None:
+        cola = self._pre_abiertos.get(session_id)
+        if not cola:
+            return
+        for item in list(cola):
+            if item[0] == tool_use_id:
+                cola.remove(item)
+
+    def _tomar_pre(self, session_id: str, huella: str) -> str | None:
+        """El PreToolUse más nuevo con esa huella; los más viejos iguales quedaron sin Post y se sueltan."""
+        cola = self._pre_abiertos.get(session_id)
+        if not cola:
+            return None
+        limite = self._wall() - _MAX_EDAD_PRE
+        iguales = [item for item in cola if item[1] == huella]
+        for item in iguales:
+            cola.remove(item)
+        vigentes = [item for item in iguales if item[3] >= limite]
+        return vigentes[-1][0] if vigentes else None
+
+    def _soltar_pre_del_hilo(self, session_id: str, agente: str | None) -> None:
+        cola = self._pre_abiertos.get(session_id)
+        if cola:
+            for item in [i for i in cola if i[2] == agente]:
+                cola.remove(item)
 
     async def resolver_en_terminal(self, p: Pedido, motivo: str, avisar: bool = True) -> None:
         cambio = False
@@ -441,14 +541,49 @@ class PermisosService:
             _LOG.warning("al_decidir falló", exc_info=True)
 
     async def senal(
-        self, session_id: str, evento: str, tool_use_id: str | None
+        self,
+        session_id: str,
+        evento: str,
+        tool_use_id: str | None,
+        mensaje: MensajeGancho | None = None,
     ) -> None:
-        for p in self._pedidos_abiertos_sesion(session_id):
-            if self._senal_resuelve_pedido(p, evento, tool_use_id):
-                await self.resolver_en_terminal(
-                    p, motivo=f"señal {evento}",
-                    avisar=evento not in ("Stop", "UserPromptSubmit"),
-                )
+        huella = None
+        if mensaje is not None and evento in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
+            huella = huella_herramienta(
+                mensaje.agent_id, mensaje.herramienta, mensaje.datos.get("tool_input")
+            )
+        agente_msg = mensaje.agent_id if mensaje is not None else None
+        if evento == "PreToolUse" and tool_use_id and huella is not None:
+            self._anotar_pre(session_id, tool_use_id, huella, agente_msg)
+        elif evento in ("PostToolUse", "PostToolUseFailure"):
+            self._soltar_pre(session_id, tool_use_id)
+        elif evento in ("Stop", "UserPromptSubmit"):
+            self._soltar_pre_del_hilo(session_id, None)
+        elif evento == "SubagentStop" and agente_msg is not None:
+            self._soltar_pre_del_hilo(session_id, agente_msg)
+
+        a_resolver = [
+            p for p in self._pedidos_abiertos_sesion(session_id)
+            if self._senal_resuelve_pedido(p, evento, tool_use_id)
+            or self._subagente_termino(p, evento, mensaje)
+        ]
+        if (
+            not a_resolver
+            and evento in ("PostToolUse", "PostToolUseFailure")
+            and huella is not None
+            and not any(p.es_de(tool_use_id) for p in self._cerrados)
+        ):
+            # Sin tool_use_id conocido: la herramienta que corrió es la del pedido más viejo igual.
+            # Se anota el id para que una entrega repetida del mismo Post no resuelva el siguiente.
+            viejo = self._mas_viejo_sin_emparejar(session_id, huella)
+            if viejo is not None:
+                viejo.tool_use_id_real = tool_use_id
+                a_resolver = [viejo]
+        for p in a_resolver:
+            await self.resolver_en_terminal(
+                p, motivo=f"señal {evento}",
+                avisar=evento not in ("Stop", "UserPromptSubmit"),
+            )
 
     async def observar_herdr(
         self, pane_id: str, status_herdr: str | None
@@ -534,6 +669,7 @@ class PermisosService:
         clave = (p.session_id, p.tool_use_id)
         self._por_clave.pop(clave, None)
         if p.estado not in ESTADOS_ABIERTOS:
+            p.cerrado = self._wall()
             if len(self._cerrados) == self._cerrados.maxlen:
                 desalojado = self._cerrados[0]
                 self._por_id.pop(desalojado.id, None)
@@ -545,6 +681,21 @@ class PermisosService:
 
     def ver(self, pedido_id: str) -> Pedido | None:
         return self._por_id.get(pedido_id)
+
+    def decididos_recientes(self, session_id: str, segundos: float) -> list[tuple[Pedido, float]]:
+        """Pedidos de la sesión que la app decidió hace menos de `segundos`, con los segundos que les faltan."""
+        ahora = self._wall()
+        out = []
+        for p in self._cerrados:
+            if p.session_id != session_id or p.estado not in ESTADOS_DECIDIDOS_APP or p.cerrado is None:
+                continue
+            pasado = ahora - p.cerrado
+            if 0 <= pasado <= segundos:
+                out.append((p, segundos - pasado))
+        return out
+
+    def cerrado_reciente(self, session_id: str, segundos: float) -> bool:
+        return bool(self.decididos_recientes(session_id, segundos))
 
     def abierto_para(self, session_id: str) -> Pedido | None:
         for p in self._por_id.values():
@@ -573,15 +724,24 @@ class PermisosService:
             return None
 
         session_id = msg.ids.claude
-        tool_use_id = msg.tool_use_id
-        if not session_id or not tool_use_id:
-            conexion.cerrar()
+        tool_input = msg.datos.get("tool_input")
+        if not session_id:
+            self.descartar(msg, conexion, "sin session_id")
+            return None
+        recortada = isinstance(tool_input, str)
+        if not isinstance(tool_input, dict) and not recortada:
+            self.descartar(msg, conexion, "tool_input ilegible")
             return None
 
-        tool_input = msg.datos.get("tool_input")
-        if not isinstance(tool_input, dict):
-            conexion.cerrar()
-            return None
+        agente = msg.agent_id
+        huella = huella_herramienta(agente, herramienta, tool_input)
+        tool_use_id = msg.tool_use_id
+        id_sintetico = False
+        if not tool_use_id:
+            tool_use_id = self._tomar_pre(session_id, huella) if huella else None
+            if not tool_use_id:
+                tool_use_id = _PREFIJO_ID_SINTETICO + secrets.token_urlsafe(12)
+                id_sintetico = True
 
         if pane_id is None:
             self.auditoria.registrar(
@@ -598,15 +758,26 @@ class PermisosService:
         clave = (session_id, tool_use_id)
         cwd = msg.datos.get("cwd")
         cwd_str = cwd if isinstance(cwd, str) else None
-        entrada_redactada = redactar_entrada(tool_input)
-        regla = regla_acotada(
-            herramienta, tool_input, cwd_str, realpath=self.realpath
-        )
+        if recortada:
+            # Más de TOPE_PERMISO: el gancho manda el JSON cortado. Se muestra el principio con aviso y
+            # desde la app solo se puede rechazar (ver decidir).
+            entrada_redactada = {
+                "recortada": True,
+                "texto": _recortar_texto_pedido(redactar_entrada(tool_input)),
+            }
+            regla = None
+        else:
+            entrada_redactada = redactar_entrada(tool_input)
+            regla = regla_acotada(
+                herramienta, tool_input, cwd_str, realpath=self.realpath
+            )
+        # La entrada recortada no se puede leer entera: sin motivo (igual solo se rechaza desde la app).
+        piso = None if recortada else await asyncio.to_thread(_motivo_piso, herramienta, tool_input)
 
         async with self.locks.get(pane_id):
             existente = self._por_clave.get(clave)
             if existente is not None:
-                conexion.cerrar()
+                self.descartar(msg, conexion, "duplicado del pedido abierto")
                 return existente
 
             visto_bloqueado = False
@@ -631,6 +802,11 @@ class PermisosService:
                 conexion=conexion,
                 visto_bloqueado=visto_bloqueado,
                 permission_mode=permission_mode,
+                agente=agente,
+                huella=huella,
+                id_sintetico=id_sintetico,
+                recortada=recortada,
+                piso=piso,
             )
 
             if not self.auditoria.registrar("pedido", p):
@@ -644,6 +820,24 @@ class PermisosService:
         self.al_cambiar()
         self._avisar_una_vez(p)
         return p
+
+    def descartar(self, msg: MensajeGancho, conexion: Conexion, motivo: str) -> None:
+        """Un PermissionRequest que no llega a tarjeta queda en la auditoría y en el log: vuelve al diálogo."""
+        conexion.cerrar()
+        tool_input = msg.datos.get("tool_input")
+        self.auditoria.registrar(
+            "descartado",
+            None,
+            motivo=motivo,
+            session_id=msg.ids.claude,
+            tool_use_id=msg.tool_use_id,
+            herramienta=msg.herramienta,
+            entrada=redactar_entrada(tool_input) if isinstance(tool_input, dict) else None,
+        )
+        _LOG.warning(
+            "pedido de permiso descartado (%s): %s; se contesta en la terminal",
+            msg.herramienta, motivo,
+        )
 
     async def decidir(
         self,
@@ -668,6 +862,10 @@ class PermisosService:
         async with self.locks.get(p.pane_id):
             if p.estado != "abierto":
                 raise PermisoError(409, p.estado)
+
+            if accion != "rechazar" and p.recortada:
+                # Cualquier campo pudo quedar cortado (replace_all, file_path, ids de MCP): no se aprueba sin verlo.
+                raise PermisoError(409, "entrada recortada: se aprueba en la terminal")
 
             if accion == "siempre":
                 if p.regla is None:

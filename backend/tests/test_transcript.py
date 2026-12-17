@@ -350,3 +350,41 @@ def test_envoltorio_sin_cierre_que_coincida_queda_como_esta(projects):
     raro = '<pasted_content id="a">\nhola\n</pasted_content id="b">'
     items = parse_items(write_lines(projects, [{"type": "user", "timestamp": "t1", "message": {"content": raro}}]))
     assert items[0]["text"] == raro
+
+
+def _turno(projects, lines):
+    from orquestador.digest import DigestService
+    path = projects / "-proj" / f"{SID}.jsonl"
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    return TranscriptService(DigestService(projects)).page(SID, None, 60)["turno_ts"]
+
+
+def test_turno_arranca_en_el_ultimo_mensaje_de_usuario_humano_o_automatico(projects):
+    base = [
+        {"type": "user", "timestamp": "t1", "message": {"content": "hola"}},
+        {"type": "assistant", "timestamp": "t2", "message": {"content": [{"type": "text", "text": "listo"}]}},
+    ]
+    assert _turno(projects, base) == "t1"
+    aviso = {"type": "user", "timestamp": "t3", "message": {"content": "<task-notification>\n<task-id>a</task-id>"}}
+    assert _turno(projects, base + [aviso]) == "t3"
+    otra = {"type": "user", "timestamp": "t4", "message": {"content": "Another Claude session sent a message: hola"}}
+    assert _turno(projects, base + [otra]) == "t4"
+    sistema = {"type": "user", "timestamp": "t5", "promptSource": "system", "message": {"content": "Despertador"}}
+    assert _turno(projects, base + [sistema]) == "t5"
+
+
+def test_turno_no_se_mueve_con_resultados_de_herramientas_ni_inyecciones(projects):
+    lines = [
+        {"type": "user", "timestamp": "t1", "message": {"content": "hola"}},
+        {"type": "assistant", "timestamp": "t2", "message": {"content": [{"type": "tool_use", "name": "Read", "input": {}}]}},
+        {"type": "user", "timestamp": "t3", "message": {"content": [{"type": "tool_result", "content": "x"}]}},
+        {"type": "user", "timestamp": "t4", "message": {"content": "<system-reminder>x</system-reminder>"}},
+        {"type": "user", "timestamp": "t5", "isMeta": True, "message": {"content": "Base directory for this skill"}},
+        {"type": "user", "timestamp": "t6", "message": {"content": "<local-command-stdout>ok</local-command-stdout>"}},
+        {"type": "user", "timestamp": "t7", "isCompactSummary": True, "message": {"content": "resumen"}},
+    ]
+    assert _turno(projects, lines) == "t1"
+
+
+def test_turno_vacio_sin_mensajes(projects):
+    assert _turno(projects, [{"type": "assistant", "timestamp": "t2", "message": {"content": [{"type": "text", "text": "x"}]}}]) == ""

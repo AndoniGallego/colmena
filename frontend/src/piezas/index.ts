@@ -6,7 +6,7 @@ const mods = import.meta.glob<{ default: Pieza }>('./*/pieza.ts', { eager: true 
 
 const NOMBRE = /^[a-z]{1,20}$/
 /** Ids y kinds del núcleo: una pieza no los puede pisar. */
-const VISTAS_BASE = new Set(['board', 'mrs', 'notas', 'biblioteca', 'ajustes'])
+const VISTAS_BASE = new Set(['board', 'mrs', 'biblioteca', 'ajustes'])
 const KINDS_BASE = new Set(['asks', 'blocked', 'done', 'terminal', 'cierre', 'encadenar', 'vigia', 'mr', 'entorno', 'test', 'progreso', 'pestana', 'cerrar'])
 const PREFS_BASE = new Set(['asks', 'blocked', 'done', 'texto', 'cierre', 'mrs', 'entornos', 'progreso', 'pestana'])
 

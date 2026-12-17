@@ -34,7 +34,7 @@ vi.mock('../../state/notch', () => ({
   puente: () => ({ enPrograma: false, tamano() {}, forma() {}, arrastrar() {}, abrirColmena() {}, aviso() {} }),
 }))
 
-type PropsPill = { modo: ModoNotch; foco: boolean; brillo?: string | null; pendientes?: number; escuchando?: boolean; ocultarEscucha?: boolean }
+type PropsPill = { modo: ModoNotch; foco: boolean; brillo?: string | null; escuchando?: boolean; ocultarEscucha?: boolean; circular?: boolean }
 const renderPill = async (props: PropsPill, extra?: () => ReturnType<typeof h>) => {
   const { default: NotchPill } = await import('./NotchPill.vue')
   return renderToString(
@@ -106,17 +106,6 @@ describe('NotchPill brillo', () => {
   })
 })
 
-describe('NotchPill insignia de pendientes', () => {
-  it('con pendientes=3 muestra la insignia 3', async () => {
-    const html = await renderPill({ modo: 'cerrado', foco: false, pendientes: 3 })
-    expect(html).toMatch(/class="insignia"[^>]*>3</)
-  })
-  it('con 0 no la muestra', async () => {
-    const html = await renderPill({ modo: 'cerrado', foco: false, pendientes: 0 })
-    expect(html).not.toContain('insignia')
-  })
-})
-
 describe('NotchPill con la ventana Reunión guardada', () => {
   it('ocultarEscucha esconde el puntito de la cara aunque esté escuchando', async () => {
     expect(await renderPill({ modo: 'cerrado', foco: false, escuchando: true })).toContain('class="escucha')
@@ -127,5 +116,29 @@ describe('NotchPill con la ventana Reunión guardada', () => {
     const cara = html.slice(html.indexOf('class="cara"'), html.indexOf('class="cuerpo"'))
     expect(cara).toContain('mi-extra')
     expect(cara.indexOf('class="face"')).toBeLessThan(cara.indexOf('mi-extra'))
+  })
+})
+
+describe('NotchPill slot pie', () => {
+  it('la barra del pie queda fuera del contenedor que scrollea', async () => {
+    const { default: NotchPill } = await import('./NotchPill.vue')
+    const html = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(NotchPill, { modo: 'panel', foco: false }, {
+            cara: () => h('span', 'cara'),
+            cuerpo: () => h('span', { class: 'mi-cuerpo' }),
+            pie: () => h('i', { class: 'mi-pie' }),
+          }),
+      }),
+    )
+    const cuerpo = html.slice(html.indexOf('class="cuerpo"'), html.indexOf('mi-cuerpo') + 40)
+    expect(html).toContain('mi-pie')
+    expect(cuerpo).not.toContain('mi-pie')
+    expect(html.indexOf('class="pie"')).toBeGreaterThan(html.indexOf('mi-cuerpo'))
+    expect(html.indexOf('class="pie"')).toBeLessThan(html.indexOf('mi-pie'))
+  })
+  it('sin slot pie no agrega el contenedor', async () => {
+    expect(await renderPill({ modo: 'panel', foco: false })).not.toContain('class="pie"')
   })
 })

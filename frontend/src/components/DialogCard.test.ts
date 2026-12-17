@@ -69,3 +69,26 @@ describe('DialogCard desconocido', () => {
     expect(html).toContain('Respondelo en la terminal.')
   })
 })
+
+describe('DialogCard permiso pedido por un gancho', () => {
+  const vista = (aviso: string): DialogView => ({
+    tipo: 'permiso',
+    huella: 'h1',
+    paneId: 'w1:p1',
+    permiso: { herramienta: 'Bash', detalle: 'ls', descripcion: 'Lista', completo: true, opciones: ['si', 'no'], regla: null, mas_en_terminal: false, archivo: '', replace_all: false, aviso },
+  })
+  const render = async (aviso: string) => {
+    dlg.view = vista(aviso)
+    dlg.sessionId = 's1'
+    return renderToString(createSSRApp({ render: () => h(DialogCard, { sessionId: 's1', status: 'blocked', tabId: 'tab-1' }) }))
+  }
+
+  it('muestra por qué lo pide el gancho', async () => {
+    const html = await render('Colmena siempre te pregunta esto: comando opaco')
+    expect(html).toContain('Lo pide un gancho: Colmena siempre te pregunta esto: comando opaco')
+  })
+
+  it('sin aviso no agrega la nota', async () => {
+    expect(await render('')).not.toContain('Lo pide un gancho')
+  })
+})

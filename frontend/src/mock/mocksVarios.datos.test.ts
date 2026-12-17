@@ -164,7 +164,7 @@ describe('uso, memoria, notas y limpieza de la demo', () => {
       const preview = await api.previewLimpieza(limpieza.items.map((i) => ({ tipo: i.tipo, target_id: i.target_id })) as never)
       const errores: unknown[] = []
       await api.ejecutarLimpieza({ items: [{ tipo: 'tab', target_id: 'm2:t1' }] } as never, { onItem: (x: unknown) => errores.push(x), onFin: () => {} } as never, new AbortController().signal)
-      revisar(idioma, [await api.getMemoriaEstado(), citas, await api.listarNotas(), limpieza, preview, errores], 'varios')
+      revisar(idioma, [await api.getMemoriaEstado(), citas, limpieza, preview, errores], 'varios')
       expect(limpieza.items.length).toBeGreaterThan(3)
     }
   }, 15_000)

@@ -148,3 +148,48 @@ def test_main_exportar_sin_destino(capsys, monkeypatch):
         cli.main()
     assert e.value.code == 1
     assert "destino" in capsys.readouterr().err.lower()
+
+
+def test_los_servidores_traen_plazo_de_apagado():
+    s = cli.servidores(Starlette(), Starlette(), Config(**PROD))
+    assert all(x.config.timeout_graceful_shutdown == cli.GRACIA_APAGADO_S for x in s)
+    assert 0 < cli.GRACIA_APAGADO_S <= 10
+
+
+def test_la_senal_al_primer_servidor_apaga_a_los_demas(monkeypatch):
+    s = cli.servidores(Starlette(), Starlette(), Config(**PROD))
+    s[0].handle_exit(15, None)
+    assert [x.should_exit for x in s] == [True, True]
+
+
+def test_apaga_a_tiempo_con_un_stream_sse_abierto(monkeypatch):
+    import socket
+    from starlette.responses import StreamingResponse
+    from starlette.routing import Route
+    import uvicorn
+
+    monkeypatch.setattr(cli, "GRACIA_APAGADO_S", 0.3)
+
+    async def eterno():
+        yield b"data: hola\n\n"
+        await asyncio.Event().wait()
+
+    async def sse(_request):
+        return StreamingResponse(eterno(), media_type="text/event-stream")
+
+    async def escenario():
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        srv = uvicorn.Server(cli.config_uvicorn(Starlette(routes=[Route("/sse", sse)]), "127.0.0.1", 0, "warning", "off"))
+        tarea = asyncio.create_task(srv.serve(sockets=[sock]))
+        lector, escritor = await asyncio.open_connection("127.0.0.1", sock.getsockname()[1])
+        escritor.write(b"GET /sse HTTP/1.1\r\nHost: x\r\n\r\n")
+        await escritor.drain()
+        assert b"hola" in await asyncio.wait_for(lector.readuntil(b"hola\n\n"), 5)
+        srv.should_exit = True
+        await asyncio.wait_for(tarea, 5)
+        escritor.close()
+        sock.close()
+
+    asyncio.run(escenario())

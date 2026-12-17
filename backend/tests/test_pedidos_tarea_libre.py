@@ -73,7 +73,7 @@ def test_tarea_libre_defecto_crea_pedido_con_rama_y_sin_ticket(tmp_path):
     assert motivo is None and item["accion"] == "tarea" and item["mensaje"] == "ordená el módulo"
     assert item["tarea"]["base"] == "defecto" and item["tarea"]["rama"].startswith("feature/ordena-el-modulo")
     assert "ticket" not in item["tarea"] or item["tarea"]["ticket"] is None
-    assert item["estado"] == "pendiente" and push.enviados[0][0] == "Pedido de Obrera Claude"
+    assert item["estado"] == "pendiente" and push.enviados[0][0] == "Pedido de abeja Claude"
 
 
 def test_tarea_libre_mi_rama_muestra_rama_nueva_y_origen(tmp_path):
@@ -151,10 +151,11 @@ def test_tarea_libre_valida_el_texto_compuesto_al_pedir(tmp_path):
     assert ps.tarea_libre(p, PANE, SID, NOMBRE) == (None, "tarea_larga")
     assert [d["motivo"] for d in store.descartes_de(SID)] == ["tarea_larga"]
     # Lo que entra al pedir entra al aprobar, con el peor sufijo de dependencias.
-    ps2, _, _, _ = _armar(tmp_path, cabeza=cab)
+    ps2, _, _, tareas2 = _armar(tmp_path, cabeza=cab)
     item, motivo = ps2.tarea_libre(pedido_desde_dict(
         {"accion": "tarea", "carpeta": str(tmp_path), "mensaje": "y" * 3000, "base": "mi_rama"}), PANE, SID, NOMBRE)
     assert motivo is None
+    _correr(tareas2)
     t = item["tarea"]
     armado = mensaje_copia(t["rama"], t["origen_nombre"], t["origen_rama"], item["mensaje"], "z" * SUFIJO_MAX,
                            ajena=True)

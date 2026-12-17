@@ -446,3 +446,158 @@ def test_pick_cap_matches_max_opciones():
     assert DialogService._chosen(q, RespuestaItem(opciones=list(range(MAX_OPCIONES)))) == list(range(MAX_OPCIONES))
     with pytest.raises(Exception):
         DialogService._chosen(q, RespuestaItem(opciones=list(range(MAX_OPCIONES)) + [MAX_OPCIONES]))
+
+
+CWD_347 = "/tmp/fixture/proj"
+
+
+def parse_347(name):
+    return parse_dialog(screen(name), [tool_use(name)], CWD_347)
+
+
+@pytest.mark.parametrize("name", ["v347-bash-1-dialog"])
+def test_v347_bash_with_dont_ask_again_and_auto_mode(name):
+    d = parse_347(name)
+    assert d.tipo == "permiso" and d.herramienta == "Bash", d.razon
+    assert d.opciones == ["si", "si_siempre", "si_auto", "no"]
+    assert d.regla == "git commit *" and d.descripcion == "Crea commit vacío t1"
+    assert d.detalle == "git commit --allow-empty -m t1" and d.completo
+    assert d.digitos == {"yes": 1, "yes_dont_ask": 2, "mode_auto": 3, "no": 4}
+
+
+@pytest.mark.parametrize("name", ["v347-bash-3-dialog", "v348-bash-1-dialog"])
+def test_v347_bash_without_auto_mode(name):
+    d = parse_347(name)
+    assert d.tipo == "permiso", d.razon
+    assert d.opciones == ["si", "si_siempre", "no"] and d.digitos == {"yes": 1, "yes_dont_ask": 2, "no": 3}
+
+
+def test_v347_bash_directory_variant():
+    d = parse_347("v347-bash-2-dialog")
+    assert d.tipo == "permiso", d.razon
+    assert d.opciones == ["si", "no"] and d.mas_en_terminal and d.digitos == {"yes": 1, "yes_dir": 2, "no": 3}
+
+
+@pytest.mark.parametrize("name,tool", [("v347-write-1-dialog", "Write"), ("v347-edit-1-dialog", "Edit"),
+                                       ("v348-edit-1-dialog", "Edit")])
+def test_v347_write_and_edit(name, tool):
+    d = parse_347(name)
+    assert d.tipo == "permiso" and d.herramienta == tool, d.razon
+    assert d.opciones == ["si", "si_ediciones", "no"] and d.digitos == {"yes": 1, "mode_edits": 2, "no": 3}
+
+
+@pytest.mark.parametrize("name", ["v347-auq-1-dialog", "v347-auq-2-dialog"])
+def test_v347_ask_user_question_is_still_unknown(name):
+    tu = {"id": "toolu_auq", "name": "AskUserQuestion", "input": {"questions": []}}
+    assert parse_dialog(screen(name), [tu], CWD_347).tipo == "desconocido"
+
+
+def test_footer_con_aviso_de_agentes_de_fondo_se_reconoce():
+    base = screen("v348-bash-1-dialog")
+    nuevo = base.replace(" tab to amend · esc to cancel",
+                         " tab to amend · ctrl+x ctrl+k twice to stop background agents · esc to cancel")
+    assert nuevo != base
+    d = parse_dialog(nuevo, [tool_use("v348-bash-1-dialog")], CWD)
+    assert d.tipo == "permiso" and d.herramienta == "Bash"
+
+
+def test_dialogo_recortado_por_la_terminal_no_se_adivina():
+    base = screen("v348-bash-1-dialog")
+    nuevo = base.replace("   3. No\n", "   3. No\n ↓ 26 more lines\n")
+    assert nuevo != base
+    d = parse_dialog(nuevo, [tool_use("v348-bash-1-dialog")], CWD)
+    assert d.tipo == "desconocido" and d.razon == "diálogo recortado en pantalla"
+
+
+def test_pantalla_sin_dialogo_tiene_razon_propia():
+    inactiva = "❯ \n────────────\n  [Opus] proyecto | Ctx: 21%\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"
+    assert parse_dialog(inactiva, [tool_use("v348-bash-1-dialog")], CWD).razon == "sin diálogo en pantalla"
+
+
+def test_v351_permiso_pedido_por_un_gancho_se_reconoce():
+    """El piso contesta `ask` en PreToolUse: comando en caja `│`, aviso del gancho debajo y solo Yes/No."""
+    d = parse_dialog(screen("v351-bash-hook-dialog"), [tool_use("v351-bash-hook-dialog")], CWD)
+    assert d.tipo == "permiso" and d.herramienta == "Bash", d.razon
+    assert d.opciones == ["si", "no"] and d.digitos == {"yes": 1, "no": 2}
+    assert d.regla is None and not d.mas_en_terminal and d.completo
+    assert d.detalle == tool_use("v351-bash-hook-dialog")["input"]["command"]
+    assert d.descripcion == "Sacar estilos sin uso y correr tests"
+
+
+def test_v351_pie_con_aviso_de_reportar_se_reconoce():
+    base = screen("v348-bash-1-dialog")
+    nuevo = base.replace(" tab to amend · esc to cancel", " tab to amend · ctrl+x r to report unwanted prompt · esc to cancel")
+    assert nuevo != base
+    assert parse_dialog(nuevo, [tool_use("v348-bash-1-dialog")], CWD).tipo == "permiso"
+
+
+HOOK_HEAD = "Hook PreToolUse:Bash requires confirmation for this command:"
+
+
+@pytest.mark.parametrize("viejo,nuevo", [
+    (HOOK_HEAD, "Algo que no es un gancho:"),
+    (HOOK_HEAD, "Hook PreToolUse:Edit requires confirmation for this command:"),
+    (" │ " + HOOK_HEAD, " " + HOOK_HEAD),
+])
+def test_v351_aviso_debajo_del_comando_que_no_es_del_gancho_no_se_adivina(viejo, nuevo):
+    base = screen("v351-bash-hook-dialog")
+    assert viejo in base
+    d = parse_dialog(base.replace(viejo, nuevo), [tool_use("v351-bash-hook-dialog")], CWD)
+    assert d.tipo == "desconocido" and d.razon == "cuerpo del diálogo no reconocido"
+
+
+def test_v351_caja_a_medias_no_coincide():
+    base = screen("v351-bash-hook-dialog")
+    nuevo = base.replace(" │ from pathlib import Path", " from pathlib import Path", 1)
+    assert nuevo != base
+    d = parse_dialog(nuevo, [tool_use("v351-bash-hook-dialog")], CWD)
+    assert d.tipo == "desconocido" and d.razon == "no coincide con el transcript"
+
+
+def test_v351_caja_no_tapa_un_comando_distinto():
+    tu = tool_use("v351-bash-hook-dialog")
+    tu["input"]["command"] = tu["input"]["command"].replace("tail -3", "tail -4")
+    d = parse_dialog(screen("v351-bash-hook-dialog"), [tu], CWD)
+    assert d.tipo == "desconocido" and d.razon == "no coincide con el transcript"
+
+
+def test_v351_comando_que_empieza_con_barra_no_se_confunde_con_la_caja():
+    base = screen("v348-bash-1-dialog")
+    tu = tool_use("v348-bash-1-dialog")
+    tu["input"]["command"] = "│ " + tu["input"]["command"]
+    assert parse_dialog(base, [tu], CWD).tipo == "desconocido"
+
+
+def test_v351_otro_pendiente_con_barra_no_hace_aprobar_un_comando_distinto():
+    """Dos Bash pendientes: A benigno y B = `│ ` + A. La pantalla de B no puede emparejarse con A."""
+    a = tool_use("v348-bash-1-dialog")
+    b = copy.deepcopy(a)
+    b["id"] = "toolu_barra_b"
+    b["input"]["command"] = "│ " + a["input"]["command"]
+    pantalla_b = screen("v348-bash-1-dialog").replace(" git commit --allow-empty -m t1", " │ git commit --allow-empty -m t1")
+    d = parse_dialog(pantalla_b, [a, b], CWD)
+    assert d.tipo == "desconocido"
+
+
+def test_v351_caja_sin_aviso_de_gancho_no_se_saca():
+    base = screen("v348-bash-1-dialog").replace(" git commit --allow-empty -m t1", " │ git commit --allow-empty -m t1")
+    assert parse_dialog(base, [tool_use("v348-bash-1-dialog")], CWD).tipo == "desconocido"
+
+
+def test_v351_aviso_del_gancho_llega_al_dialogo():
+    d = parse_dialog(screen("v351-bash-hook-dialog"), [tool_use("v351-bash-hook-dialog")], CWD)
+    assert d.aviso == "Colmena siempre te pregunta esto: comando que no se puede revisar [settings]"
+
+
+def test_v351_basura_suelta_debajo_del_aviso_no_se_acepta():
+    base = screen("v351-bash-hook-dialog")
+    nuevo = base.replace(" settings.json to update hooks", " settings.json to update hooks\n texto suelto")
+    d = parse_dialog(nuevo, [tool_use("v351-bash-hook-dialog")], CWD)
+    assert d.tipo == "desconocido" and d.razon == "cuerpo del diálogo no reconocido"
+
+
+def test_v351_pie_del_aviso_cortado_distinto_igual_se_reconoce():
+    base = screen("v351-bash-hook-dialog")
+    nuevo = base.replace(" settings.json to update hooks", " /hooks or settings.json to update hooks")
+    assert nuevo != base
+    assert parse_dialog(nuevo, [tool_use("v351-bash-hook-dialog")], CWD).tipo == "permiso"

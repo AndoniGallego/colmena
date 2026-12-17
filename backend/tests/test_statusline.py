@@ -28,7 +28,11 @@ def test_model_name(raw, name):
 def test_context_window_table():
     assert statusline.context_window("claude-haiku-4-5-20251001") == 200_000
     assert statusline.context_window("claude-opus-4-7") == 1_000_000
-    assert statusline.context_window("claude-unknown") == 1_000_000
+    assert statusline.context_window("claude-unknown") == 200_000
+    assert statusline.context_window("claude-sonnet-4-6") == 200_000
+    assert statusline.context_window("claude-sonnet-4-6[1m]") == 1_000_000
+    assert statusline.context_window("claude-fable-1") == 1_000_000
+    assert statusline.context_window("") == 200_000
 
 
 def test_used_tokens_sums_three_fields():

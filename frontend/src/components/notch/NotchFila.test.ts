@@ -46,13 +46,20 @@ const teToca: SesionNotch = {
   session_id: 'a',
   titulo: 'Sesión a',
   donde: 'Acme · 1',
+  workspace: 'Acme',
+  pestana: '1',
+  madre: null,
   estado: 'te-toca',
   motivo: 'pregunta',
   preguntas: 0,
   desdeMs: null,
   linea: 'Te toca',
+  paso: null,
+  hizo: '',
+  subagentes: 0,
   last_activity: null,
   hue: 120,
+  traba: false,
 }
 
 const formaOpc: FormaRespuesta = {
@@ -74,6 +81,23 @@ const render = async (props: {
   return renderToString(createSSRApp({ render: () => h(NotchFila, props) }))
 }
 
+describe('NotchFila nivel de autonomía', () => {
+  it('muestra el nivel en lectura, solo texto', async () => {
+    const html = await render({ sesion: { ...teToca, modo: 'default' }, forma: formaOpc, now: NOW, activa: true })
+    expect(html).toMatch(/<span class="nivel"[^>]*>Supervisada<\/span>/)
+  })
+
+  it('en Automática, el nivel de arranque, no muestra nada', async () => {
+    const html = await render({ sesion: { ...teToca, modo: 'auto' }, forma: formaOpc, now: NOW, activa: true })
+    expect(html).not.toContain('class="nivel')
+  })
+
+  it('sin modo no muestra nada', async () => {
+    const html = await render({ sesion: teToca, forma: formaOpc, now: NOW, activa: true })
+    expect(html).not.toContain('class="nivel')
+  })
+})
+
 describe('NotchFila respuestas', () => {
   it('te toca: el título es un botón para abrir en Colmena', async () => {
     const html = await render({ sesion: teToca, forma: formaOpc, now: NOW, activa: true })
@@ -84,12 +108,17 @@ describe('NotchFila respuestas', () => {
     expect(html).toContain('Sesión a')
   })
 
-  it('trabajando: el título sigue siendo texto, no botón titulo', async () => {
+  // Solo la usa NotchAviso, para una sesión que te toca; si mientras tanto pasó a trabajando (respondida), se sigue
+  // viendo como la tarjeta del aviso, sin la fila vieja de Trabajando (T13: se borró esa rama).
+  it('una sesión que ya no espera se ve como la del aviso: título botón, sin fila clickeable ni hora suelta', async () => {
     const html = await render({
       sesion: { ...teToca, estado: 'trabajando', linea: 'Trabajando…' },
       now: NOW,
     })
-    expect(html).not.toContain('class="titulo"')
+    expect(html).toContain('class="titulo"')
+    expect(html).not.toContain('role="button"')
+    expect(html).not.toContain('class="t"')
+    expect(html).not.toContain('Trabajando…')
   })
 
   it('te toca con 2 opciones cortas: botones en fila, Otra cosa… y nunca Permitir siempre', async () => {
@@ -202,6 +231,38 @@ describe('NotchFila respuestas', () => {
     expect(html).toContain('✓ Enviado a la sesión')
   })
 
+  it('pregunta abierta: el texto y la caja para contestar a la vista', async () => {
+    const { default: NotchFila } = await import('./NotchFila.vue')
+    const w = mount(NotchFila, {
+      props: {
+        sesion: teToca,
+        forma: { tipo: 'opciones', pregunta: '¿Cómo la llamo?', opciones: [], otro: true, via: 'sesion' },
+        now: NOW,
+        activa: true,
+      },
+    })
+    expect(w.text()).toContain('¿Cómo la llamo?')
+    expect(w.find('button.chip.ghost').exists()).toBe(false)
+    const input = w.get('input').element as HTMLInputElement
+    input.value = 'Panal'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(w.emitted('texto')).toEqual([['Panal']])
+  })
+
+  it('varias preguntas: la primera, "+N más" y abrir', async () => {
+    const html = await render({
+      sesion: teToca,
+      forma: { tipo: 'abrir', motivo: 'Tiene 3 preguntas', pregunta: '¿Qué base uso?', mas: 2 },
+      now: NOW,
+      activa: true,
+    })
+    expect(html).toContain('¿Qué base uso?')
+    expect(html).toContain('+2 más')
+    expect(html).toContain('Abrir en Colmena')
+  })
+
   it('espacio en input libre no hace preventDefault', async () => {
     const { default: NotchFila } = await import('./NotchFila.vue')
     const w = mount(NotchFila, {
@@ -214,18 +275,6 @@ describe('NotchFila respuestas', () => {
     const spy = vi.spyOn(ev, 'preventDefault')
     input.element.dispatchEvent(ev)
     expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('espacio en la fila (no input) sigue activando la fila', async () => {
-    const { default: NotchFila } = await import('./NotchFila.vue')
-    const trabajando = { ...teToca, estado: 'trabajando' as const, linea: 'En curso' }
-    const w = mount(NotchFila, {
-      props: { sesion: trabajando, now: NOW },
-    })
-    const ev = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
-    const spy = vi.spyOn(ev, 'preventDefault')
-    w.get('.row').element.dispatchEvent(ev)
-    expect(spy).toHaveBeenCalled()
   })
 
   it('enviando: botones deshabilitados', async () => {
@@ -260,6 +309,12 @@ describe('NotchFila con pedido', () => {
     const { default: NotchFila } = await import('./NotchFila.vue')
     return mount(NotchFila, { props: { sesion: { ...teToca, motivo: 'pedido' }, now: NOW, activa: false, forma } })
   }
+
+  it('la fila lleva el avatar-anillo de la sesión en vez del punto', async () => {
+    const w = await montar(pedido())
+    expect(w.find('.avatar-anillo').exists()).toBe(true)
+    expect(w.get('.dot').classes()).toContain('avatar-anillo')
+  })
 
   it('muestra título, detalle y Abrir/No sin pasar por Ver opciones', async () => {
     const w = await montar(pedido())

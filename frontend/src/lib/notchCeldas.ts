@@ -1,8 +1,10 @@
-import type { Agent, Board } from '../api/types'
+import type { Agent, Board, Paso } from '../api/types'
 import { hueDe } from './hue'
-import { estadoEfectivo } from './fondo'
+import { estadoDeFila } from './estadoVisual'
 import type { TeTocaItem, TeTocaMotivo } from './teToca'
 import { t as tr } from '../i18n'
+import { tituloTarjeta } from './cardTitle'
+import { resolverMadres } from './arbolHijas'
 
 export type EstadoCelda = 'te-toca' | 'trabajando' | 'termino' | 'tranquila' | 'vacia'
 export type EstadoSesion = Exclude<EstadoCelda, 'vacia'>
@@ -13,14 +15,29 @@ export interface SesionNotch {
   session_id: string
   titulo: string
   donde: string
+  /** Etiqueta del workspace. */
+  workspace: string
+  /** Etiqueta de la pestaña. */
+  pestana: string
+  /** session_id de la sesión que la lanzó; null si no tiene o la madre no tiene sesión. */
+  madre: string | null
   estado: EstadoSesion
   motivo: TeTocaMotivo | null
   /** Tarjetas ```opciones que dejó la sesión al final; 0 si no hay. */
   preguntas: number
   desdeMs: number | null
   linea: string
+  /** Lo último que hace la sesión; null en tableros viejos. */
+  paso: Paso | null
+  /** Lo que dejó hecho en el cierre (```estado); '' si no lo escribió. */
+  hizo: string
+  subagentes: number
   last_activity: string | null
   hue: number
+  /** La sesión parece trabada o en loop (`traba` del tablero). */
+  traba: boolean
+  /** Modo de permisos que informa Claude (solo lectura en el notch). */
+  modo?: string
 }
 
 export interface SesionesInput {
@@ -31,7 +48,7 @@ export interface SesionesInput {
 
 const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : tr('notch.donde.tab', { n: label || i + 1 }))
 
-function activityMs(iso: string | null | undefined): number {
+export function activityMs(iso: string | null | undefined): number {
   if (!iso) return 0
   const t = Date.parse(iso)
   return Number.isNaN(t) ? 0 : t
@@ -57,10 +74,15 @@ function estadoDe(
   ) {
     return 'te-toca'
   }
-  const eff = estadoEfectivo(ag)
-  if (eff === 'working' || eff === 'fondo' || enviadas?.has(sid)) return 'trabajando'
+  if (estadoDeFila(ag) === 'trabajando' || enviadas?.has(sid)) return 'trabajando'
   if (item?.motivo === 'terminada') return 'termino'
   return 'tranquila'
+}
+
+/** «workspace · pestaña»; solo el workspace si la pestaña se llama como el título (pestaña renombrada). */
+export function lugarDe(s: Pick<SesionNotch, 'workspace' | 'pestana' | 'titulo'>): string {
+  // Lo que ya dice el título no se repite arriba: la pestaña renombrada, o un workspace que se llama igual.
+  return [s.workspace, s.pestana].filter((p) => p && p !== s.titulo).join(' · ')
 }
 
 export function sesionesNotch(i: SesionesInput): SesionNotch[] {
@@ -68,11 +90,16 @@ export function sesionesNotch(i: SesionesInput): SesionNotch[] {
   if (!board) return []
   const porSid = new Map(items.map((it) => [it.sid, it]))
   const out: SesionNotch[] = []
+  const todos = board.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.agents))
+  const madreDePane = resolverMadres(todos)
+  const sidDePane = new Map<string, string>()
+  for (const a of todos) if (a.session_id && !sidDePane.has(a.pane_id)) sidDePane.set(a.pane_id, a.session_id)
   for (const ws of board.workspaces) {
     const wsLabel = ws.label || tr('notch.donde.workspace', { n: ws.number })
     const hue = hueDe(wsLabel)
     ws.tabs.forEach((tab, ti) => {
-      const donde = `${wsLabel} · ${tabLabel(tab.label, ti)}`
+      const pestana = tabLabel(tab.label, ti)
+      const donde = `${wsLabel} · ${pestana}`
       for (const ag of tab.agents) {
         if (excluido(ag, board)) continue
         const item = porSid.get(ag.session_id!)
@@ -80,15 +107,24 @@ export function sesionesNotch(i: SesionesInput): SesionNotch[] {
         out.push({
           pane_id: ag.pane_id,
           session_id: ag.session_id!,
-          titulo: ag.title || donde,
+          // El mismo título que la fila del Board: el nombre propio de la pestaña, si no el de la sesión.
+          titulo: tituloTarjeta(ag.title, ag.doing, tab.label),
           donde: item?.nombre ?? donde,
+          workspace: wsLabel,
+          pestana,
+          madre: sidDePane.get(madreDePane.get(ag.pane_id) ?? '') ?? null,
           estado,
           motivo: item?.motivo ?? null,
           preguntas: ag.preguntas ?? 0,
           desdeMs: estado === 'te-toca' && item ? item.desdeMs : null,
           linea: ag.doing || ag.title,
+          paso: ag.paso ?? null,
+          hizo: ag.estado?.hizo ?? '',
+          subagentes: ag.subagentes_trabajando ?? 0,
           last_activity: ag.last_activity,
           hue: item?.hue ?? hue,
+          traba: Boolean(ag.traba),
+          ...(ag.modo ? { modo: ag.modo } : {}),
         })
       }
     })
@@ -98,39 +134,39 @@ export function sesionesNotch(i: SesionesInput): SesionNotch[] {
 
 export type Asignacion = readonly (string | null)[]
 
-function cmpTeToca(a: SesionNotch, b: SesionNotch): number {
+export function cmpTeToca(a: SesionNotch, b: SesionNotch): number {
   return (a.desdeMs ?? 0) - (b.desdeMs ?? 0)
 }
 
-function cmpActividadDesc(a: SesionNotch, b: SesionNotch): number {
+export function cmpActividadDesc(a: SesionNotch, b: SesionNotch): number {
   return activityMs(b.last_activity) - activityMs(a.last_activity)
 }
 
-export function elegirSesiones(s: SesionNotch[]): SesionNotch[] {
+export function elegirSesiones(s: SesionNotch[], n = CELDAS): SesionNotch[] {
   const teToca = s.filter((x) => x.estado === 'te-toca').sort(cmpTeToca)
   const trabajando = s.filter((x) => x.estado === 'trabajando').sort(cmpActividadDesc)
   const resto = s
     .filter((x) => x.estado !== 'te-toca' && x.estado !== 'trabajando')
     .sort(cmpActividadDesc)
-  return [...teToca, ...trabajando, ...resto].slice(0, CELDAS)
+  return [...teToca, ...trabajando, ...resto].slice(0, n)
 }
 
-export function asignarCeldas(prev: Asignacion, s: SesionNotch[]): (string | null)[] {
-  const chosen = elegirSesiones(s)
+export function asignarCeldas(prev: Asignacion, s: SesionNotch[], n = CELDAS): (string | null)[] {
+  const chosen = elegirSesiones(s, n)
   const chosenPanes = new Set(chosen.map((x) => x.pane_id))
   const base: (string | null)[] =
-    prev.length === 0 ? Array.from({ length: CELDAS }, () => null) : [...prev]
-  while (base.length < CELDAS) base.push(null)
-  const result = base.slice(0, CELDAS)
+    prev.length === 0 ? Array.from({ length: n }, () => null) : [...prev]
+  while (base.length < n) base.push(null)
+  const result = base.slice(0, n)
 
-  for (let i = 0; i < CELDAS; i++) {
+  for (let i = 0; i < n; i++) {
     const p = result[i]
     if (p && !chosenPanes.has(p)) result[i] = null
   }
 
   const placed = new Set(result.filter(Boolean) as string[])
   const free: number[] = []
-  for (let i = 0; i < CELDAS; i++) if (!result[i]) free.push(i)
+  for (let i = 0; i < n; i++) if (!result[i]) free.push(i)
 
   for (const ses of chosen) {
     if (placed.has(ses.pane_id)) continue
@@ -141,40 +177,6 @@ export function asignarCeldas(prev: Asignacion, s: SesionNotch[]): (string | nul
   }
 
   return result
-}
-
-export function estadosCeldas(a: Asignacion, s: SesionNotch[]): EstadoCelda[] {
-  const porPane = new Map(s.map((x) => [x.pane_id, x.estado]))
-  const out: EstadoCelda[] = []
-  for (let i = 0; i < CELDAS; i++) {
-    const p = a[i] ?? null
-    out.push(p ? (porPane.get(p) ?? 'vacia') : 'vacia')
-  }
-  return out
-}
-
-export interface Grupos {
-  teToca: SesionNotch[]
-  trabajando: SesionNotch[]
-  termino: SesionNotch[]
-  otras: SesionNotch[]
-  fuera: number
-}
-
-export function gruposPanel(a: Asignacion, s: SesionNotch[]): Grupos {
-  const byPane = new Map(s.map((x) => [x.pane_id, x]))
-  const withCell = (a.filter(Boolean) as string[]).map((p) => byPane.get(p)).filter(Boolean) as SesionNotch[]
-  const elegidas = elegirSesiones(s)
-  const teToca = elegidas.filter((x) => x.estado === 'te-toca' && a.includes(x.pane_id))
-  const trabajando = withCell.filter((x) => x.estado === 'trabajando').sort(cmpActividadDesc)
-  const termino = withCell.filter((x) => x.estado === 'termino').sort(cmpActividadDesc)
-  const inPanel = new Set([
-    ...teToca.map((x) => x.pane_id),
-    ...trabajando.map((x) => x.pane_id),
-    ...termino.map((x) => x.pane_id),
-  ])
-  const otras = s.filter((x) => !inPanel.has(x.pane_id)).sort(cmpActividadDesc)
-  return { teToca, trabajando, termino, otras, fuera: otras.length }
 }
 
 export interface Resumen {

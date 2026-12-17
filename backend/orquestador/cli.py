@@ -6,7 +6,7 @@ import getpass
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import instalador, logs
@@ -28,6 +28,26 @@ def set_pin() -> int:
     return 0
 
 
+# Con SSE abiertos uvicorn espera para siempre que los clientes se vayan: systemd terminaba con SIGKILL a los 90 s.
+GRACIA_APAGADO_S = 5
+
+
+def config_uvicorn(app, host: str, port: int, log_level: str, lifespan: str):
+    import uvicorn
+
+    return uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        log_level=log_level,
+        lifespan=lifespan,
+        proxy_headers=False,
+        forwarded_allow_ips="",
+        ws_max_size=65536,
+        timeout_graceful_shutdown=GRACIA_APAGADO_S,
+    )
+
+
 def servidores(app, viewer_app, cfg):
     import uvicorn
 
@@ -46,21 +66,21 @@ def servidores(app, viewer_app, cfg):
             wrapped = pila_visor_para(lst.modo, cfg)(viewer_app)
             log_level = "warning"
             lifespan = "off"
-        srv = uvicorn.Server(
-            uvicorn.Config(
-                wrapped,
-                host=lst.host,
-                port=lst.puerto,
-                log_level=log_level,
-                lifespan=lifespan,
-                proxy_headers=False,
-                forwarded_allow_ips="",
-                ws_max_size=65536,
-            )
-        )
+        srv = uvicorn.Server(config_uvicorn(wrapped, lst.host, lst.puerto, log_level, lifespan))
         if out:
             srv.capture_signals = contextlib.nullcontext
         out.append(srv)
+    if out:
+        # Solo el primero atrapa SIGTERM/SIGINT: los demás se apagan a la vez, no uno detrás del otro.
+        primero = out[0]
+        original = primero.handle_exit
+
+        def handle_exit(sig, frame):
+            original(sig, frame)
+            for otro in out[1:]:
+                otro.should_exit = True
+
+        primero.handle_exit = handle_exit
     return out
 
 
@@ -114,6 +134,39 @@ def recargar_sesiones() -> int:
     return 0
 
 
+def publicar_cmd(*, guardian: bool, ensayo: bool, forzar: bool = False) -> int:
+    import asyncio
+    import subprocess
+    from datetime import datetime
+
+    from .publicar import publicar
+    from .recarga import cliente_fondo
+    from .rutas import socket_guardian, socket_recarga
+    from .ver_terminal import _tablero_remoto, es_cwd_interno
+
+    directorio = data_dir()
+
+    def correr(args, cwd):
+        res = subprocess.run(args, cwd=cwd, capture_output=args[0] == "git", text=True)
+        return res.returncode, res.stdout or ""
+
+    def tablero() -> dict:
+        ruta = socket_guardian()
+        if ruta is None:
+            raise OSError("no hay socket del guardián")
+        return asyncio.run(_tablero_remoto(ruta))
+
+    def fondo():
+        ruta = socket_recarga()
+        return cliente_fondo(ruta) if ruta is not None else None
+
+    return publicar(
+        guardian=guardian, ensayo=ensayo, forzar=forzar, fondo=fondo, correr=correr, tablero=tablero, directorio=directorio,
+        cfg=load_config(directorio), ahora=lambda: datetime.now().astimezone(), imprimir=print,
+        repo=Path(__file__).resolve().parents[2], es_interna=es_cwd_interno,
+    )
+
+
 def serve() -> int:
     import logging
 
@@ -154,9 +207,6 @@ def serve() -> int:
     recarga_socket = rutas.socket_recarga()
     if recarga_socket is None:
         log.warning("XDG_RUNTIME_DIR no definido; socket de recarga desactivado")
-    nudo_socket = rutas.socket_nudo()
-    if nudo_socket is None:
-        log.warning("XDG_RUNTIME_DIR no definido; socket del nudo desactivado")
     navegador_socket = rutas.socket_navegador()
     mcp_socket = rutas.socket_mcp()
     if mcp_socket is None:
@@ -177,7 +227,6 @@ def serve() -> int:
         entrada_interna=False,
         ganchos_socket=ganchos_socket,
         recarga_socket=recarga_socket,
-        nudo_socket=nudo_socket,
         navegador_socket=navegador_socket,
         mcp_socket=mcp_socket,
     )
@@ -224,7 +273,8 @@ def telemetria_resumen(semana: str | None, sin_aviso: bool, como_json: bool) -> 
     from .biblioteca import Library
     from .push import PushService
     from .telemetria import Telemetria
-    from .telemetria_resumen import PropuestasStore, ResumenSemanal, generar_resumen, semana_anterior
+    from .telemetria_resumen import (DIAS_USO, PropuestasStore, ResumenSemanal, generar_resumen, leer_eventos,
+                                     semana_anterior, texto_uso, uso)
 
     os.umask(0o077)
     directory = data_dir()
@@ -247,6 +297,7 @@ def telemetria_resumen(semana: str | None, sin_aviso: bool, como_json: bool) -> 
         return 2
     if semana is None and not sin_aviso:
         ResumenSemanal(directory, lambda: "", lambda: [], lambda s: None).marcar(objetivo)
+    datos["uso"] = uso(leer_eventos(tel.directorio, ahora - timedelta(days=DIAS_USO), ahora))
     if como_json:
         print(json.dumps(datos, ensure_ascii=False))
         return 0
@@ -254,23 +305,24 @@ def telemetria_resumen(semana: str | None, sin_aviso: bool, como_json: bool) -> 
     print(f"Semana {objetivo}: {len(nuevas)} propuestas nuevas")
     for c in nuevas:
         print(f"- {c['texto']}")
+    print(texto_uso(datos["uso"], DIAS_USO))
     return 0
 
 
 def main() -> None:
-    if sys.argv[1:2] == ["nudo"]:
-        from .nudo_cli import main_nudo
-
-        sys.exit(main_nudo(sys.argv[2:]))
     if sys.argv[1:2] == ["navegador"]:
         from .navegador_pc_cli import main_navegador
 
         sys.exit(main_navegador(sys.argv[2:]))
+    if sys.argv[1:2] == ["evals"]:
+        from .evals_cli import main_evals
+
+        sys.exit(main_evals(sys.argv[2:]))
     parser = argparse.ArgumentParser(prog="orquestador")
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["serve", "set-pin", "descargar-modelo", "ganchos", "instalar", "exportar", "recargar-sesiones", "ver", "kit", "telemetria"],
+        choices=["serve", "set-pin", "descargar-modelo", "ganchos", "instalar", "exportar", "recargar-sesiones", "ver", "kit", "telemetria", "publicar"],
         default="serve",
     )
     parser.add_argument("accion", nargs="?")
@@ -278,6 +330,8 @@ def main() -> None:
     parser.add_argument("--settings", type=Path, default=None)
     parser.add_argument("--si", action="store_true")
     parser.add_argument("--ensayo", action="store_true")
+    parser.add_argument("--forzar", action="store_true", help="publicar: ignora la foto o la publicación recientes")
+    parser.add_argument("--guardian", action="store_true", help="publicar: reinicia también el guardián y despierta las sesiones que trabajaban")
     parser.add_argument("--sin-servicios", action="store_true")
     parser.add_argument("--chequear", action="store_true", help="instalar: solo muestra qué requisitos tenés y cuáles faltan")
     parser.add_argument("--dry-run", action="store_true")
@@ -313,6 +367,8 @@ def main() -> None:
         sys.exit(telemetria_resumen(args.semana, args.sin_aviso, args.como_json))
     if args.command == "recargar-sesiones":
         sys.exit(recargar_sesiones())
+    if args.command == "publicar":
+        sys.exit(publicar_cmd(guardian=args.guardian, ensayo=args.ensayo, forzar=args.forzar))
     if args.command == "ver":
         from .ver_terminal import ver_terminal
 

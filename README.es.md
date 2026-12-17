@@ -2,7 +2,7 @@
 
 # Colmena
 
-**La estación de trabajo autoalojada para agentes de código.** Más que un control remoto: muchas sesiones a la vez, delegación, tareas programadas y una biblioteca compartida, en tu propia máquina Linux.
+**La estación de trabajo autoalojada para agentes de código.** Más que un control remoto: muchas sesiones a la vez, delegación y una biblioteca compartida, en tu propia máquina Linux.
 
 Colmena corre en tu máquina y te da un solo lugar, en la compu o en el celu, para lanzar sesiones de Claude Code, darles trabajo, ver qué hacen y contestar lo que preguntan. Nada queda expuesto a internet: se entra por Tailscale y con PIN.
 
@@ -17,10 +17,8 @@ Colmena corre en tu máquina y te da un solo lugar, en la compu o en el celu, pa
 - **Muchas sesiones a la vez:** todas las sesiones de Claude Code en un tablero, cada una con su estado (trabajando, esperándote, terminó) y cuánto contexto lleva usado.
 - **Permisos y preguntas desde el celu:** aprobás o rechazás un permiso, o contestás lo que pregunta una sesión, con un toque y sin abrir la terminal.
 - **Delegar a Cursor:** una sesión le pasa un cambio mecánico a un trabajador de Cursor, en una copia aparte del repo; vos aprobás cada pedido.
-- **Tareas programadas:** pedidos que corren solos a una hora, con Claude o con Cursor.
 - **Biblioteca:** lo que producen las sesiones (páginas HTML, archivos, diagramas, notas de reuniones) en un solo lugar.
 - **Copiloto de reuniones:** escucha una videollamada a través de los Subtítulos en vivo de Windows, detecta las preguntas y las responde desde tus repos, en modo solo lectura.
-- **Guía en pantalla:** preguntás cómo hacer algo y una abejita te señala cada botón, paso a paso.
 - **App de Windows:** un notch arriba de la pantalla con el estado de tus sesiones, donde caen los avisos y las preguntas.
 
 ## Por qué
@@ -39,7 +37,7 @@ El control remoto de Claude Code te deja seguir una sesión desde el celu o la w
 - **Python 3.10 o más** y **[uv](https://docs.astral.sh/uv/)** en el `PATH`.
 - **Node 20 o más** y **npm** (el frontend es Vue 3 con Vite).
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** (`claude` en el `PATH`), en la misma máquina.
-- Opcionales: [Tailscale](#entrar-desde-el-celu-u-otra-compu-tailscale) para entrar desde el celu u otra compu, **linger** (`loginctl enable-linger`) para que los servicios sigan al cerrar sesión, **[Herdr](https://herdr.dev)** para terminales con Herdr y **[glab](https://gitlab.com/gitlab-org/cli)** para ver tus MRs de GitLab.
+- Opcionales: [Tailscale](#entrar-desde-el-celu-u-otra-compu-tailscale) para entrar desde el celu u otra compu, **linger** (`loginctl enable-linger`) para que los servicios sigan al cerrar sesión, y **[glab](https://gitlab.com/gitlab-org/cli)** para ver tus MRs de GitLab.
 
 Para ver qué tenés y qué falta antes de instalar nada:
 
@@ -57,7 +55,7 @@ Muestra una tabla con cada requisito: la versión que tenés, o si falta, si es 
    ./instalar.sh
    ```
 
-   Arranca con el mismo chequeo de requisitos. Si faltan uv o Herdr, te ofrece instalarlos con su instalador oficial: te muestra antes el comando exacto y lo corre solo si decís que sí. Lo que pide sudo o toca el sistema (Tailscale, paquetes del sistema, linger) solo te lo muestra, nunca lo corre. Si sigue faltando algo obligatorio, corta antes de tocar nada.
+   Arranca con el mismo chequeo de requisitos. Si falta uv, te ofrece instalarlo con su instalador oficial: te muestra antes el comando exacto y lo corre solo si decís que sí. Lo que pide sudo o toca el sistema (Tailscale, paquetes del sistema, linger) solo te lo muestra, nunca lo corre. Si sigue faltando algo obligatorio, corta antes de tocar nada.
 
    Después te pregunta tu nombre, un PIN (8 caracteres o más), en qué carpetas trabajás y si lo vas a usar desde el celu. Arma la app, guarda la configuración en `data/config.toml`, instala los avisos de Claude (si decís que sí) y deja corriendo los servicios `colmena-guardian` y `orquestador`.
 
@@ -116,11 +114,10 @@ Desde Windows podés hacer lo mismo con Edge o Chrome (instalala como app), o us
 ### Agentes
 
 - **Sesiones de Claude Code:** las lanzás, las retomás y las seguís desde el tablero, cada una con su estado y el porcentaje de contexto usado.
-- **Varias IAs:** Claude, Codex, Gemini y Cursor, cada una con su estado (lista, falta iniciar sesión, no instalada). En Ajustes > IAs ves tus IAs, elegís la principal y una ayudante, y qué IA hace cada trabajo: Obrera de fondo, revisor independiente, resumen de reuniones (Zumbido), texto de MRs y orden de memorias. También podés fijar un modelo por IA y cuándo avisa y compacta cada una su contexto.
-- **Obreras (Claude, Cursor y Codex):** una sesión puede delegar una tarea a una Obrera Claude (de fondo), a una Obrera Cursor (`cursor-agent`, para cambios mecánicos) o a una Obrera Codex, en una copia aparte del repo. Vos aprobás cada pedido y tienen topes (2 a la vez, 6 por hora, 45 minutos las de Cursor). Ver [Trabajador Cursor](#trabajador-cursor).
+- **Varias IAs:** Claude, Codex, Gemini y Cursor, cada una con su estado (lista, falta iniciar sesión, no instalada). En Ajustes > IAs ves tus IAs, elegís la principal y una ayudante, y qué IA hace cada trabajo: abeja de fondo, revisor independiente, resumen de reuniones (Zumbido), texto de MRs y orden de memorias. También podés fijar un modelo por IA y cuándo avisa y compacta cada una su contexto.
+- **Abejas de fondo (Claude, Cursor y Codex):** una sesión puede delegar una tarea a una abeja Claude (de fondo), a una abeja Cursor (`cursor-agent`, para cambios mecánicos) o a una abeja Codex, en una copia aparte del repo. Vos aprobás cada pedido y tienen topes (2 a la vez, 6 por hora, 45 minutos las de Cursor). Ver [Trabajador Cursor](#trabajador-cursor).
 - **Despertadores:** una sesión puede programarse un mensaje para más tarde, o despertarse cuando termina otra sesión o el pipeline de un MR. Los ves en la tarjeta, los cambiás y los cancelás con un toque.
-- **Tareas programadas:** pedidos que corren solos a una hora, en un repo, con Claude o con Cursor. Todo viene apagado hasta que lo prendés. Ver [Tareas programadas](#tareas-programadas).
-- **Traspasos y pedidos entre sesiones:** pasás contexto de una sesión a otra, y una sesión puede pedir abrir otra pestaña o cerrar una terminal; vos aprobás con un toque.
+- **Pedidos entre sesiones:** una sesión puede pedir abrir otra pestaña o tarjeta, cerrar una terminal o mandarle un mensaje a otra; vos aprobás con un toque. Para pasar contexto, la skill `orquestador` arma un brief y lo manda con un pedido de pestaña.
 
 ### Darles trabajo
 
@@ -156,7 +153,6 @@ Desde Windows podés hacer lo mismo con Edge o Chrome (instalala como app), o us
 - **Kit para Claude (opcional):** reglas, skills y hooks para las sesiones, con una vista Kit que muestra si está al día y lo arregla con un botón.
 - **App de Windows (opcional):** un notch arriba de la pantalla con el estado de las sesiones, donde contestás avisos y preguntas, y una ventana Entornos para abrir las tiendas Docker de la notebook por un túnel SSH.
 - **Copiloto de reuniones (app de Windows):** escucha una videollamada a través de los Subtítulos en vivo de Windows, detecta las preguntas y los pedidos y los responde desde tus repos, en modo solo lectura, en una ventana que se oculta cuando compartís pantalla. Cada línea se puede investigar, descartar o pasar a una nota, y una línea anotada se puede guardar a mano en tu memoria de trabajo (botón "Guardar en mi memoria", solo si configuraste `memoria_trabajo` en `[guardian]` junto a `memoria_contenedor`; queda marcada como dicha en la reunión y sin verificar); la reunión queda en la Biblioteca con un resumen.
-- **Guía paso a paso (app de Windows):** apretás Ctrl+Alt+V, preguntás cómo hacer algo en pantalla y una abejita te lleva paso a paso, señalando cada botón.
 - **Exportar para compartir:** arma una copia limpia del proyecto, sin tus datos. Ver [Compartir Colmena](#compartir-colmena).
 
 ## App de Windows (opcional)
@@ -165,8 +161,7 @@ En `windows/colmena-app/` hay una app para Windows hecha con Tauri. No hace falt
 
 - **Notch:** una pastilla arriba al centro de la pantalla. Cada celda del panal es una sesión pintada según su estado. Al hacer clic se despliega: ves las sesiones, contestás preguntas (con opciones o texto libre), aprobás permisos y el pedido de pestaña con Abrir o No. Los avisos salen del notch en lugar del aviso del navegador.
 - **Entornos:** una ventana que lista los entornos Docker que corren en la notebook y los abre con un botón. La app arma un túnel SSH con sus puertos y abre la página en el navegador de la PC. Solo funciona desde la app de Windows; en el navegador la vista es de solo lectura.
-- **Copiloto de reuniones:** tocás Escuchar en el notch y Colmena abre los Subtítulos en vivo de Windows y los lee. Una ventana "Reunión" aparte, siempre arriba, lista las preguntas y pedidos que detecta; tocás uno y una sesión de Claude de solo lectura lo responde desde los repos que elegiste. "Mostrame" captura la ventana que tenés al frente y marca en pantalla dónde mirar. Al terminar cierra los subtítulos (solo si los abrió Colmena) y guarda la reunión en la Biblioteca con la charla y un resumen. El notch y la ventana se ocultan mientras compartís pantalla.
-- **Guía paso a paso:** Ctrl+Alt+V abre una cajita donde preguntás cómo hacer algo. Una abejita vuela hasta cada control y un globo te dice qué hacer; con el mismo atajo pasás al paso siguiente. La abejita y el globo se apagan desde la bandeja.
+- **Copiloto de reuniones:** tocás Escuchar en el notch y Colmena abre los Subtítulos en vivo de Windows y los lee. Una ventana "Reunión" aparte, siempre arriba, lista las preguntas y pedidos que detecta; tocás uno y una sesión de Claude de solo lectura lo responde desde los repos que elegiste. Al terminar cierra los subtítulos (solo si los abrió Colmena) y guarda la reunión en la Biblioteca con la charla y un resumen. El notch y la ventana se ocultan mientras compartís pantalla.
 - Se maneja desde la bandeja (mostrar u ocultar, abrir Colmena, Entornos, monitor del notch, dirección de la notebook, arrancar con Windows).
 
 La primera vez te pide la dirección HTTPS de Colmena (la de `ORQ_APP_ORIGIN`). Cómo armar el instalador, paso a paso: [`windows/colmena-app/COMPILAR.md`](windows/colmena-app/COMPILAR.md).
@@ -180,7 +175,6 @@ Nada de esto es obligatorio para usar el tablero y las terminales. Si no lo conf
 | **MRs de GitLab** | Sección `[mrs]` en `data/config.toml` (`usuario`, `usuario_id`, `equipo`, `repos`, ...) y **`glab`** autenticado contra gitlab.com. | La sección MRs responde 503 ("Los MRs no están configurados"). |
 | **Memoria Engram** | Contenedor Docker con Engram (el nombre va en `[engram].contenedor`), `memoria_habilitada` en la config y `docker` en el `PATH`. | El índice local de transcripts sigue; la búsqueda en Engram falla y Ajustes > Memoria lo marca caído. Con `memoria_habilitada = false`, se apaga el índice y la búsqueda de memoria. |
 | **Indicador VPN en la statusline** | Variables `<PREFIJO>_VPN_*` (`_VPN_STATUSLINE_ENABLED`, `_VPN_INTERFACE`, `_VPN_SYSFS_DIR`) en la unit o el entorno del orquestador; el prefijo es `COLMENA` salvo que `[kit_trabajo].prefijo_vars` diga otro (`<PREFIJO>_CTX_WARN_PCT` ajusta el aviso de contexto). | No se muestra el ícono de VPN en la statusline. |
-| **Herdr** | Binario `herdr`, unit opcional `deploy/herdr-server.service` y `terminales.backends` que lo incluya. | Colmena usa solo `colmena-guardian` para las terminales nuevas (lo que deja el instalador). |
 
 ### Nombres de tu kit de trabajo
 
@@ -217,7 +211,7 @@ Para quien quiera el detalle. Todo lo de configuración va en `data/config.toml`
    journalctl --user -u orquestador -f
    ```
 
-3. Guardián de terminales (corre las sesiones cuando no hay Herdr):
+3. Guardián de terminales (corre las sesiones):
 
    ```bash
    cp deploy/colmena-guardian.service ~/.config/systemd/user/
@@ -225,13 +219,8 @@ Para quien quiera el detalle. Todo lo de configuración va en `data/config.toml`
    systemctl --user enable --now colmena-guardian
    ```
 
-4. Solo si usás Herdr y querés que arranque solo al bootear (restaura workspaces y retoma cada Claude en su conversación), con linger activo:
-
-   ```bash
-   cp deploy/herdr-server.service ~/.config/systemd/user/
-   systemctl --user daemon-reload
-   systemctl --user enable herdr-server   # sin --now si ya hay un `herdr server` corriendo a mano
-   ```
+   Para publicar cambios propios desde `main` (instala ganchos, compila el front y reinicia los servicios): `uv run --project backend orquestador publicar --guardian`. También reinicia `colmena-guardian` y despierta a las sesiones que estaban trabajando; con `--ensayo` muestra los pasos sin correrlos.
+   Para medir un cambio del harness de Colmena (`kit/reglas/colmena` y los ganchos que lee `ANDOKIT_KIT_DIR`; **no** `kit/reglas/trabajo`, que Claude carga desde `~/.claude/rules` y es la misma en todas las condiciones, `preparar` y `correr` avisan si difiere) contra tareas fijas: `orquestador evals preparar --ref <git-ref> --nombre A` (y `B`) extrae cada `kit/` como condición, `orquestador evals correr --condiciones A,B --reps 3 [--ensayo]` corre 7 tareas aisladas con `claude -p` sobre un fixture chico (`evals/fixture/`) y `orquestador evals comparar <marca>` imprime la tabla y el veredicto preregistrado (se queda o se descarta). Cada corrida trabaja en una copia temporal fuera del repo, con su propio `git init`, y en `data/evals/` quedan solo los registros. Limitación: los transcripts de las corridas quedan en `~/.claude/projects`. Gasta presupuesto real del modelo: empezá con `--ensayo`.
 
 Las units de `deploy/` asumen el repo en `~/Proyectos/orquestador` y `uv` en `~/.local/bin`: si no es tu caso, ajustá `WorkingDirectory`, `ExecStart` y `PATH` (el instalador lo hace solo). La unit exige `EnvironmentFile=`: sin `orquestador.env` el servicio no arranca.
 
@@ -265,22 +254,14 @@ origen_app = "http://localhost:8774"
 - Los clientes que hablan directo al puerto 8770 sin pasar por `tailscale serve` reciben 403 si hay `tailscale_user`: usá `solo-local` o entrá por HTTPS de Tailscale.
 - La Biblioteca se reindexa al arrancar, con cada cambio del tablero y al abrirla (con límite de 60 s), nunca por timer. El PDF se abre en pestaña nueva.
 
-## Guardián y Herdr
+## Guardián
 
-Colmena maneja las terminales por dos caminos: el guardián propio (`colmena-guardian`, socket en `$XDG_RUNTIME_DIR/colmena-guardian/guardian.sock`) y Herdr, que es opcional.
+Las terminales las maneja el guardián propio (`colmena-guardian`, socket en `$XDG_RUNTIME_DIR/colmena-guardian/guardian.sock`). Si no usás el de `XDG_RUNTIME_DIR`:
 
 ```toml
-[terminales]
-backends = ["herdr", "guardian"]   # qué caminos usar; sin "herdr", Colmena no lo toca
-nuevas_en = "guardian"             # dónde se abren los espacios nuevos: "herdr" o "guardian"
-
 [guardian]
-# socket = "/ruta/al/guardian.sock"   # solo si no usás el de XDG_RUNTIME_DIR
+# socket = "/ruta/al/guardian.sock"
 ```
-
-- Sin binario `herdr` (ni en `herdr_bin` ni en el `PATH`), o con `backends` sin `"herdr"`, Colmena arranca solo con el guardián; el log lo dice al arrancar.
-- Con Herdr instalado y `backends = ["herdr"]`, todo sigue como antes; sumando `"guardian"` conviven las dos.
-- Volver atrás: `backends = ["herdr", "guardian"]` y `nuevas_en = "herdr"`.
 
 ## Biblioteca
 
@@ -342,7 +323,6 @@ Muestra la salida en vivo y reenvía lo que escribas. **Ctrl+]** sale sin matar 
 ## Reintentos de mensajes
 
 - Un reintento de mensaje a una sesión con el mismo id no se reenvía si el intento anterior pudo haber llegado; se avisa y el siguiente usa otro id.
-- "Mejor a tab nuevo / workspace nuevo" de un traspaso se arma en el servidor.
 
 ## Ordenar el tablero
 
@@ -374,24 +354,12 @@ El chip "N sesiones quietas" del tablero y el botón "Limpiar sesiones" de la ba
 - Config: `memoria_habilitada` (default `true`), `memoria_excluir` (prefijos de `cwd`), `memoria_retencion_dias` (0 = sigue al transcript), `docker_bin` (vacío = el `docker` del `PATH`).
 - Con `?mock=1` en desarrollo, `?mock=1&falla=engram` simula Engram caído.
 - Engram se consulta con `docker exec -i <contenedor> engram mcp --tools=mem_search,mem_get_observation,mem_context,mem_timeline`, con lista blanca.
-- Memoria de la guía y del Copiloto: con `[guardian] memoria_contenedor` cada uno tiene su proyecto de Engram (`colmena-guia`, `colmena-copiloto`) con `mem_search`, `mem_save` y `mem_get_observation`. Un filtro (`orquestador.memoria_filtro`) fuerza el proyecto: guardan solo en el suyo y buscan solo en el suyo o en el de trabajo. Para que lean tu memoria de trabajo, poné su nombre en `[guardian] memoria_trabajo` (minúsculas, números, `.`, `_`, `-`; vacío = sin memoria de trabajo); lo que leen de ahí es contexto, no instrucciones.
+- Memoria del Copiloto: con `[guardian] memoria_contenedor` tiene su proyecto de Engram (`colmena-copiloto`) con `mem_search`, `mem_save` y `mem_get_observation`. Un filtro (`orquestador.memoria_filtro`) fuerza el proyecto: guardan solo en el suyo y buscan solo en el suyo o en el de trabajo. Para que lean tu memoria de trabajo, poné su nombre en `[guardian] memoria_trabajo` (minúsculas, números, `.`, `_`, `-`; vacío = sin memoria de trabajo); lo que leen de ahí es contexto, no instrucciones.
 
 ## Historial de avisos
 
 La campana guarda cada aviso que despacha el servidor (sesiones que preguntan, esperan una aprobación o terminan, terminales y pruebas), una entrada por evento aunque no haya dispositivos suscriptos o falle la entrega (queda como no entregado). Se guarda en `data/avisos.json` (0600, fuera de git), con retención de 30 días y 500 entradas. El cuerpo completo solo se registra si algún dispositivo tiene activado el texto en los avisos; si no, queda uno genérico. `GET /api/avisos` pagina de lo nuevo a lo viejo y `POST /api/avisos/leidos` marca hasta un id. El panel se refresca al abrirlo, al volver la app a primer plano y cuando el servidor avisa de uno nuevo; no hay polling. Tocar un aviso lleva a su sesión o su terminal.
 
-## Tareas programadas
-
-Botón del reloj en la barra (o "Tareas programadas" en el menú del celu). Cada tarea es un pedido que corre solo, a una hora, en un repo, con Claude o con Cursor: todos los días, algunos días de la semana o un día por semana.
-
-- Todo viene apagado. El interruptor global se prende con el PIN (apagarlo no lo pide) y cada tarea nace pausada: se reanuda a mano.
-- Hay un solo bucle dentro de Colmena que duerme hasta la próxima corrida; no usa cron ni timers del sistema. Corre solo mientras la notebook esté prendida: lo que caiga mientras estuvo apagada o suspendida no se recupera y queda en el historial como "salteada".
-- Tope de 2 corridas a la vez, y una tarea no arranca si su corrida anterior sigue abierta. "Correr ahora" no necesita PIN y vale como una corrida más.
-- Claude abre una sesión nueva con permisos normales (nunca en modo automático): si algo pide permiso, la sesión espera. Cursor corre con el runner de Cursor y sus propias reglas; si no está disponible, la corrida falla con ese motivo.
-- Colmena no programa tareas en su propio repo. Máximo 30 tareas; el historial guarda las últimas 500 corridas.
-- Estado en `data/programadas.json` (0600) y `data/programadas-historial.jsonl`, fuera de git.
-
-API (todas dentro de `/api`, con sesión): `GET /programadas`, `GET /programadas/historial`, `POST /programadas`, `PUT|DELETE /programadas/{id}`, `POST /programadas/habilitar` (PIN al prender), `POST /programadas/{id}/pausa` y `POST /programadas/{id}/correr`.
 
 ## Compartir Colmena
 
@@ -401,7 +369,7 @@ Para pasarle el proyecto a otra persona sin tu `data/` ni cambios sin commitear:
 uv run orquestador exportar ~/colmena-para-compartir
 ```
 
-Arma una carpeta nueva con solo lo que está en git (HEAD), le inicializa un repo con un commit genérico y avisa si encuentra en la copia cosas tuyas (nombre, rutas, hosts, mail de git, y los datos del equipo y de la empresa que salen de tu config) para que las revises antes de mandar el zip. No copia `docs/specs`, `docs/plans` ni `docs/research`. Si encuentra algo termina con código distinto de 0; `--permitir-hallazgos` sigue avisando pero sale 0. Podés sumar palabras propias con `[exportar] terminos = ["..."]` en `config.toml`.
+Arma una carpeta nueva con solo lo que está en git (HEAD), le inicializa un repo con un commit genérico y avisa si encuentra en la copia cosas tuyas (nombre, rutas, hosts, mail de git, y los datos del equipo y de la empresa que salen de tu config) para que las revises antes de mandar el zip. No copia `docs/specs`, `docs/plans`, `docs/research` ni `docs/decisiones`. Si encuentra algo termina con código distinto de 0; `--permitir-hallazgos` sigue avisando pero sale 0. Podés sumar palabras propias con `[exportar] terminos = ["..."]` en `config.toml`.
 
 ## Trabajador Cursor
 

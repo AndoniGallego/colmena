@@ -1,17 +1,19 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { armarArbol, hijaTerminada, resumenAyudantes } from '../lib/arbolHijas'
+import { armarArbol, hijaTerminada } from '../lib/arbolHijas'
+import { abejasDeReina, resumenAbejas } from '../lib/abejas'
 import { tituloTarjeta } from '../lib/cardTitle'
 import { seed } from './mockApi'
 import { tableroPeor } from './mockPeor'
 
 describe('mock con hijas', () => {
-  it('cuelga las hijas de w1:p1 y la nieta de wG:p1, que vive en otro espacio que queda oculto', () => {
+  it('cuelga las abejas de w1:p1 (también la de wG:p1, que vive en otro espacio que queda oculto)', () => {
     const { workspaces, hijasDe } = armarArbol(seed().workspaces)
     expect(workspaces.find((w) => w.id === 'wG')).toBeUndefined()
     expect(hijasDe.get('w1:p1')!.map((n) => n.agent.pane_id)).toEqual(['w1:p4', 'w1:p5', 'wG:p1'])
     expect(hijasDe.get('wG:p1')![0]!.agent.pane_id).toBe('wG:p2')
-    expect(resumenAyudantes(hijasDe.get('w1:p1')!)).toEqual({ total: 4, preguntan: 1, terminaron: 1 })
+    const reina = seed().workspaces.flatMap((w) => w.tabs.flatMap((t) => t.agents)).find((a) => a.pane_id === 'w1:p1')!
+    expect(resumenAbejas(abejasDeReina(reina, hijasDe.get('w1:p1')!))).toEqual({ total: 8, trabajando: 5, necesitan: 1, volvieron: 2 })
   })
   it('las hijas muestran títulos de sesión y la terminada ya vista queda idle con su estado', () => {
     const { hijasDe } = armarArbol(seed().workspaces)

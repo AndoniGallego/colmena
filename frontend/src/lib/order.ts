@@ -1,20 +1,20 @@
 import type { Agent, Workspace } from '../api/types'
-import { enSegundoPlano } from './fondo'
+import { conAbejas, estadoDeFila, type EstadoVisual } from './estadoVisual'
 
-export type AttentionKind = 'blocked' | 'asks' | 'unread' | 'working' | 'fondo'
+export type AttentionKind = 'blocked' | 'asks' | 'termino' | 'working'
 
 export interface WsFlags {
   blocked: boolean
   asks: boolean
-  unread: boolean
+  termino: boolean
+  /** Claude o sus abejas trabajan. */
   working: boolean
-  fondo: boolean
 }
 
 /** Cuándo empezó cada workspace a necesitar al usuario (ms); solo ordena entre ellos. */
 export type AttentionSince = Map<string, number>
 
-/** Las filas de la tarjeta más sus ayudantes colgados: el estado de las hijas sube a la tarjeta de la madre. */
+/** Las filas de la tarjeta más sus abejas: el estado de las abejas sube a la tarjeta de la reina. */
 const agentsOf = (ws: Workspace): Agent[] => [...ws.tabs.flatMap((t) => t.agents), ...(ws.ayudantes ?? [])]
 
 export function wsFlags(ws: Workspace): WsFlags {
@@ -22,18 +22,22 @@ export function wsFlags(ws: Workspace): WsFlags {
   return {
     blocked: ws.status === 'blocked' || ag.some((a) => a.status === 'blocked'),
     asks: ag.some((a) => a.asks_user),
-    unread: ag.some((a) => a.unread),
-    working: ws.status === 'working' || ag.some((a) => a.status === 'working'),
-    fondo: ag.some(enSegundoPlano),
+    termino: ag.some((a) => a.termino),
+    working: ws.status === 'working' || ag.some((a) => a.status === 'working' || conAbejas(a)),
   }
+}
+
+/** El estado de cada sesión de la colmena (reinas y abejas), para la cabecera de la tarjeta. */
+export function estadosDelEspacio(ws: Workspace): EstadoVisual[] {
+  return agentsOf(ws).map(estadoDeFila)
 }
 
 export function wsNeedsUser(ws: Workspace): boolean {
   const f = wsFlags(ws)
-  return f.blocked || f.asks || f.unread
+  return f.blocked || f.asks || f.termino
 }
 
-/** Orden manual / arrastre: blocked, pregunta y working; sin leer queda en orden manual. */
+/** Orden manual / arrastre: blocked, pregunta y working; Terminó queda en orden manual. */
 export function wsEsActivoParaOrden(ws: Workspace): boolean {
   const f = wsFlags(ws)
   return f.blocked || f.asks || f.working
@@ -78,11 +82,9 @@ const matches = (a: Agent, kind: AttentionKind) =>
     ? a.status === 'blocked'
     : kind === 'asks'
       ? a.asks_user
-      : kind === 'unread'
-        ? !!a.unread
-        : kind === 'fondo'
-          ? enSegundoPlano(a)
-          : a.status === 'working'
+      : kind === 'termino'
+        ? !!a.termino
+        : a.status === 'working' || conAbejas(a)
 
 export function findFirst(list: Workspace[], kind: AttentionKind, since: AttentionSince = attentionSince): { wsId: string; paneId: string } | null {
   for (const ws of sortWorkspaces(list, since))
@@ -91,7 +93,19 @@ export function findFirst(list: Workspace[], kind: AttentionKind, since: Attenti
   return null
 }
 
-/** Identificador estable mientras el workspace existe en Herdr (workspace_id en el snapshot). */
+/**
+ * El chip de bloqueadas o de preguntas abre el chat de la primera sesión que espera (con el permiso o la pregunta a la
+ * vista), como Ctrl+K y Enter; los demás chips siguen desplazando el tablero (null).
+ */
+export function sesionDeAtencion(list: Workspace[], kind: AttentionKind, since: AttentionSince = attentionSince): string | null {
+  if (kind !== 'blocked' && kind !== 'asks') return null
+  for (const ws of sortWorkspaces(list, since))
+    for (const t of ws.tabs)
+      for (const a of t.agents) if (matches(a, kind)) return a.session_id || null
+  return null
+}
+
+/** Identificador estable mientras el workspace existe en el guardián (workspace_id en el snapshot). */
 export function idDeWorkspace(ws: Workspace): string {
   return ws.id
 }
@@ -100,13 +114,13 @@ export function idDePane(a: Agent): string {
   return a.pane_id
 }
 
-/** Clave compartida Colmena: id de tarjeta + id del tab Herdr, unidos por «:». */
+/** Clave compartida Colmena: id de tarjeta + id del tab, unidos por «:». */
 export function claveGrupoPestanas(wsId: string, tabId: string): string {
   return `${wsId}:${tabId}`
 }
 
 export function agentNeedsUser(a: Agent): boolean {
-  return a.status === 'blocked' || a.asks_user || !!a.unread
+  return a.status === 'blocked' || a.asks_user || !!a.termino
 }
 
 export function sortAgents(list: Agent[], since: AttentionSince = attentionSince): Agent[] {
@@ -161,6 +175,15 @@ export function aplicarOrdenManual<T>(
   const quietos: T[] = []
   for (const item of ordenadosAuto) (esActivo(item) ? activos : quietos).push(item)
   return [...activos, ...aplicarOrdenManualQuietos(quietos, orden, idDe)]
+}
+
+/**
+ * Mientras el usuario actúa (aprobó, contestó, marcó leído) el tablero no se reordena debajo del dedo: cada tarjeta
+ * queda donde estaba en `congelado`; las nuevas van arriba y las que ya no están se ignoran.
+ */
+export function aplicarOrdenCongelado<T>(items: T[], congelado: string[] | null, idDe: (item: T) => string): T[] {
+  if (!congelado) return items
+  return aplicarOrdenManualQuietos(items, congelado, idDe)
 }
 
 export function aplicarOrdenPestanas(ordenadosAuto: Agent[], orden: string[]): Agent[] {

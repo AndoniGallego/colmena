@@ -209,6 +209,7 @@ watch(
           <p v-if="where" class="file mono" :title="permiso.archivo">{{ where }}<span v-if="permiso.replace_all"> · {{ t('tarjetas.dialogo.todas') }}</span></p>
           <pre v-if="permiso.detalle" class="code mono" tabindex="0">{{ permiso.detalle }}</pre>
           <p v-if="!permiso.completo" class="warn" role="alert"><Icon name="warn" :size="14" /> <span>{{ t('tarjetas.dialogo.largo') }}</span></p>
+          <p v-if="permiso.aviso" class="foot" role="note"><Icon name="lock" :size="13" /> {{ t('tarjetas.dialogo.gancho', { motivo: permiso.aviso }) }}</p>
 
           <div class="actions">
             <button v-if="has('si')" type="button" class="btn primary" :class="{ busy: busy && pending === 'si' }" :disabled="!can('si')" :aria-busy="busy && pending === 'si'" @click="choose('si')">

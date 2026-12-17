@@ -53,6 +53,42 @@ describe('notchPuente', () => {
     ])
   })
 
+  it('abrirMr y abrirUrl invocan sus comandos en el programa y no hacen nada fuera', () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    const p = crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window)
+    p.abrirMr?.('12:41')
+    p.abrirUrl?.('https://x.atlassian.net/browse/A-1')
+    expect(invoke.mock.calls).toEqual([
+      ['abrir_mr', { r: '12:41' }],
+      ['abrir_url', { url: 'https://x.atlassian.net/browse/A-1' }],
+    ])
+    const open = vi.fn()
+    const f = crearPuente({ open } as unknown as Window)
+    // Fuera del programa no existen: el renglón de Hoy no se dibuja tocable (antes eran no-ops y el clic fallaba mudo).
+    expect(f.abrirMr).toBeUndefined()
+    expect(f.abrirUrl).toBeUndefined()
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('si abrir_mr o abrir_url fallan (app vieja), la promesa se rechaza para que el notch lo diga', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const invoke = vi.fn().mockRejectedValue(new Error('comando desconocido'))
+    const p = crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window)
+    await expect(p.abrirMr!('12:41')).rejects.toThrow('comando desconocido')
+    await expect(p.abrirUrl!('https://x.net')).rejects.toThrow('comando desconocido')
+    warn.mockRestore()
+  })
+
+  it('si un comando de la app falla, deja el motivo en la consola', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const invoke = vi.fn().mockRejectedValue(new Error('no permitido'))
+    await expect(crearPuente({ __TAURI__: { core: { invoke } } } as unknown as Window).abrirUrl!('https://x.net'))
+      .rejects.toThrow('no permitido')
+    expect(warn).toHaveBeenCalled()
+    expect(String(warn.mock.calls[0][1])).toContain('no permitido')
+    warn.mockRestore()
+  })
+
   it('abrirBiblioteca en el navegador abre la pestaña de Colmena en ese ítem', () => {
     const open = vi.fn()
     const id = '0123456789abcdef0123456789abcdef'
@@ -146,15 +182,15 @@ describe('pasosVentana', () => {
       return () => undefined
     })
     const cb = vi.fn()
-    escuchar('notas-abrir', cb, { __TAURI__: { event: { listen } } } as unknown as Window)
-    expect(listen).toHaveBeenCalledWith('notas-abrir', expect.any(Function))
+    escuchar('guia-abrir', cb, { __TAURI__: { event: { listen } } } as unknown as Window)
+    expect(listen).toHaveBeenCalledWith('guia-abrir', expect.any(Function))
     handler!({ payload: null })
     expect(cb).toHaveBeenCalledTimes(1)
   })
 
   it('escuchar sin Tauri no tira error ni llama al callback', () => {
     const cb = vi.fn()
-    expect(() => escuchar('notas-abrir', cb, {} as unknown as Window)).not.toThrow()
+    expect(() => escuchar('guia-abrir', cb, {} as unknown as Window)).not.toThrow()
     expect(cb).not.toHaveBeenCalled()
   })
 })

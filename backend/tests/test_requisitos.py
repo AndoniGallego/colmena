@@ -5,7 +5,7 @@ import pytest
 from test_instalador import FakeCtx
 
 from orquestador.instalador import ejecutar_instalador
-from orquestador.requisitos import UV_OFICIAL, HERDR_OFICIAL, chequear, chequeo_inicial
+from orquestador.requisitos import UV_OFICIAL, chequear, chequeo_inicial
 
 SYSTEMD_OK = (("/usr/bin/systemctl", "--user", "show-environment"), None)
 
@@ -18,7 +18,6 @@ def _ctx(tmp_path: Path, *, which: dict | None = None, correr: dict | None = Non
         "node": "/usr/bin/node",
         "npm": "/usr/bin/npm",
         "claude": "/h/.local/bin/claude",
-        "herdr": "/h/.local/bin/herdr",
         "tailscale": "/usr/bin/tailscale",
         "glab": "/usr/bin/glab",
     }
@@ -29,7 +28,6 @@ def _ctx(tmp_path: Path, *, which: dict | None = None, correr: dict | None = Non
         (("/usr/bin/node", "--version"), None): (0, "v22.3.0\n", ""),
         (("/usr/bin/npm", "--version"), None): (0, "10.8.1\n", ""),
         (("/h/.local/bin/claude", "--version"), None): (0, "2.1.0 (Claude Code)\n", ""),
-        (("/h/.local/bin/herdr", "--version"), None): (0, "herdr 0.4.0\n", ""),
         (("/usr/bin/tailscale", "version"), None): (0, "1.80.2\n  tailscale commit: abc\n", ""),
         (("/usr/bin/glab", "--version"), None): (0, "glab 1.50.0 (2025-01-01)\n", ""),
     }
@@ -65,11 +63,11 @@ def test_obligatorios_y_opcionales_segun_como_los_usa_colmena(tmp_path):
     r = _por_clave(chequear(_ctx(tmp_path)))
     obligatorios = {k for k, x in r.items() if x.req.obligatorio}
     assert obligatorios == {"linux", "systemd", "python", "uv", "node", "npm", "claude"}
-    assert {"linger", "herdr", "tailscale", "glab"} == set(r) - obligatorios
+    assert {"linger", "tailscale", "glab"} == set(r) - obligatorios
 
 
 def test_faltan_opcionales_no_cortan(tmp_path, capsys):
-    ctx = _ctx(tmp_path, which={"herdr": None, "tailscale": None, "glab": None}, linger=False)
+    ctx = _ctx(tmp_path, which={"tailscale": None, "glab": None}, linger=False)
     assert chequeo_inicial(ctx, ofrecer=False) is True
     texto = "\n".join(ctx.impresiones)
     assert "Tailscale" in texto and "opcional" in texto
@@ -112,21 +110,6 @@ def test_sin_systemd_de_usuario_corta_claro(tmp_path):
     assert not any(c[0][:2] == ["sh", "-c"] for c in ctx.comandos)
 
 
-def test_ofrece_herdr_con_comando_oficial_y_no_corre_sin_confirmar(tmp_path):
-    ctx = _ctx(tmp_path, which={"herdr": None}, confirmaciones=[False])
-    assert chequeo_inicial(ctx, ofrecer=True) is True
-    assert any(HERDR_OFICIAL in l for l in ctx.impresiones)
-    assert not any(c[0][:2] == ["sh", "-c"] for c in ctx.comandos)
-
-
-def test_herdr_confirmado_corre_el_metodo_oficial(tmp_path):
-    ctx = _ctx(tmp_path, which={"herdr": None}, confirmaciones=[True])
-    assert chequeo_inicial(ctx, ofrecer=True) is True
-    assert (["sh", "-c", HERDR_OFICIAL], None) in ctx.comandos
-    i = next(i for i, l in enumerate(ctx.impresiones) if HERDR_OFICIAL in l)
-    assert i >= 0  # el comando se mostró antes de correrlo
-
-
 def test_uv_falta_se_ofrece_y_si_se_instala_sigue(tmp_path):
     ctx = _ctx(tmp_path, which={"uv": None}, confirmaciones=[True])
     orig = ctx.correr
@@ -142,15 +125,6 @@ def test_uv_falta_se_ofrece_y_si_se_instala_sigue(tmp_path):
     assert (["sh", "-c", UV_OFICIAL], None) in ctx.comandos
 
 
-def test_instalado_fuera_del_path_avisa(tmp_path):
-    ctx = _ctx(tmp_path, which={"herdr": None}, confirmaciones=[True])
-    local = ctx.home / ".local" / "bin"
-    local.mkdir(parents=True)
-    (local / "herdr").touch()
-    assert chequeo_inicial(ctx, ofrecer=True) is True
-    assert any("PATH" in l for l in ctx.impresiones)
-
-
 def test_nunca_ofrece_lo_que_pide_sudo(tmp_path):
     ctx = _ctx(tmp_path, which={"tailscale": None, "glab": None, "node": None, "npm": None},
                linger=False, confirmaciones=[True] * 10)
@@ -162,7 +136,7 @@ def test_nunca_ofrece_lo_que_pide_sudo(tmp_path):
 
 
 def test_sin_ofrecer_no_pregunta(tmp_path):
-    ctx = _ctx(tmp_path, which={"herdr": None}, confirmaciones=[True])
+    ctx = _ctx(tmp_path, which={"tailscale": None}, confirmaciones=[True])
     assert chequeo_inicial(ctx, ofrecer=False) is True
     assert ctx._confirmaciones == [True]
 

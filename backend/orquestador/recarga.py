@@ -201,7 +201,9 @@ class ServidorRecarga:
         self,
         pedir: Callable[[], Awaitable[tuple[int, int]]],
         verificar: Callable[[object], bool] = mismo_uid,
+        fondo: Callable[[], list[str]] | None = None,
     ) -> None:
+        self._fondo = fondo
         self._pedir = pedir
         self._verificar = verificar
         self._server: asyncio.Server | None = None
@@ -240,6 +242,9 @@ class ServidorRecarga:
                 data = json.loads(linea.decode())
             except (UnicodeDecodeError, json.JSONDecodeError):
                 await self._responder(writer, {"ok": False, "error": "JSON inválido"})
+                return
+            if isinstance(data, dict) and data.get("op") == "fondo" and self._fondo is not None:
+                await self._responder(writer, {"ok": True, "panes": list(self._fondo())})
                 return
             if not isinstance(data, dict) or data.get("op") != "recargar":
                 await self._responder(writer, {"ok": False, "error": "operación desconocida"})
@@ -290,6 +295,41 @@ def cliente_recargar(ruta: Path, timeout: float = TIMEOUT_CLIENTE) -> tuple[bool
         return False, {"offline": True}
     finally:
         sock.close()
+
+
+def cliente_fondo(ruta: Path, timeout: float = TIMEOUT_CLIENTE) -> list[str] | None:
+    """Panes con agentes o comandos de fondo sin terminar, según el servidor; None si no responde."""
+    if not ruta.exists():
+        return None
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(timeout)
+        sock.connect(str(ruta))
+        sock.sendall(b'{"op":"fondo"}\n')
+        buf = b""
+        while b"\n" not in buf and len(buf) < 65536:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        data = json.loads(buf.split(b"\n", 1)[0].decode())
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    finally:
+        sock.close()
+    panes = data.get("panes") if isinstance(data, dict) and data.get("ok") else None
+    return [p for p in panes if isinstance(p, str)] if isinstance(panes, list) else None
+
+
+def panes_con_fondo(board: dict | None) -> list[str]:
+    out: list[str] = []
+    for ws in (board or {}).get("workspaces", []):
+        for tab in ws.get("tabs", []):
+            for agent in tab.get("agents", []):
+                pane = agent.get("pane_id")
+                if isinstance(pane, str) and agent.get("fondo"):
+                    out.append(pane)
+    return out
 
 
 def sesiones_desde_board(board: dict | None) -> list[SesionInfo]:

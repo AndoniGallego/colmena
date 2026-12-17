@@ -83,6 +83,14 @@ describe('PedidoPestanaCard', () => {
     expect(html).toContain('No')
   })
 
+  it('modo notch: el nombre va entero y lo que se recorta es el verbo', async () => {
+    const html = await renderCardProps({ ...base, pestanas: [{ nombre: 'A', tipo: 'terminal', carpeta: '/x' }] }, { notch: true, compact: true })
+    expect(html).toMatch(/class="verbo"[^>]*>(?:<!--\[-->)?\s*pide 1 pestaña\s*(?:<!--\]-->)?<\/span>/)
+    const { default: src } = await import('./PedidoPestanaCard.vue?raw')
+    expect(src).toMatch(/\.ppc\.notch \.sesion b \{[^}]*flex: none;[^}]*max-width: 65%/)
+    expect(src).toMatch(/\.ppc\.notch \.verbo \{[^}]*text-overflow: ellipsis/)
+  })
+
   it('modo notch: sin título propio de pedido y clase notch', async () => {
     const html = await renderCardProps(base, { notch: true, compact: true })
     expect(html).toMatch(/\bnotch\b/)
@@ -187,37 +195,37 @@ describe('PedidoPestanaCard: pedido de trabajador Cursor', () => {
     cursor: { modelo: 'composer-2.5-fast' },
   }
 
-  it('dice que pide una Obrera Cursor, con carpeta, pedido, aviso y botones Lanzar y No', async () => {
+  it('dice que pide una Abeja Cursor, con carpeta, pedido, aviso y botones Lanzar y No', async () => {
     const html = await renderCard(cursor)
-    expect(html).toContain('Obrera Cursor')
-    expect(html).toContain('pide una Obrera Cursor')
+    expect(html).toContain('Abeja Cursor')
+    expect(html).toContain('pide una Abeja Cursor')
     expect(html).toContain('/home/usuario/repo')
     expect(html).toContain('Renombrá foo a bar en a.py y b.py; no toques tests')
     expect(html).toContain('composer-2.5-fast')
     expect(html).toContain('Cursor trabaja en una copia aparte y solo dentro del aislamiento de Cursor.')
     expect(html).not.toContain('sin poder correr comandos')
-    expect(html).toContain('aria-label="Lanzar la Obrera Cursor"')
+    expect(html).toContain('aria-label="Lanzar la Abeja Cursor"')
     expect(html).toContain('aria-label="No lanzar"')
     expect(html).toContain('>Lanzar<')
     expect(html).not.toContain('Pedido de pestaña')
     expect(html).not.toContain('preguntando antes de cada herramienta')
   })
 
-  it('con ia codex dice Obrera Codex en título, frase, aviso y botón; sin ia sigue siendo Cursor', async () => {
+  it('con ia codex dice abeja Codex en título, frase, aviso y botón; sin ia sigue siendo Cursor', async () => {
     const html = await renderCard({ ...cursor, cursor: { ia: 'codex' } })
-    expect(html).toContain('pide una Obrera Codex')
+    expect(html).toContain('pide una Abeja Codex')
     expect(html).toContain('Codex trabaja en una copia aparte')
-    expect(html).toContain('aria-label="Lanzar la Obrera Codex"')
-    expect(html).not.toContain('Obrera Cursor')
-    expect(await renderCard({ ...cursor, cursor: {} })).toContain('pide una Obrera Cursor')
+    expect(html).toContain('aria-label="Lanzar la Abeja Codex"')
+    expect(html).not.toContain('Abeja Cursor')
+    expect(await renderCard({ ...cursor, cursor: {} })).toContain('pide una Abeja Cursor')
   })
 
   it('una IA desconocida se muestra como tal y no ofrece Lanzar', async () => {
     const html = await renderCard({ ...cursor, cursor: { iaDesconocida: 'zzz' } })
-    expect(html).toContain('Obrera zzz (desconocida)')
+    expect(html).toContain('Abeja zzz (desconocida)')
     expect(html).not.toContain('>Lanzar<')
     expect(html).toContain('>No<')
-    expect(html).not.toContain('Obrera Cursor')
+    expect(html).not.toContain('Abeja Cursor')
   })
 
   it('el aviso de aislamiento vale para cualquier IA', async () => {
@@ -336,6 +344,14 @@ describe('PedidoPestanaCard: cierre de sesión, pestaña o tarjeta', () => {
   })
 })
 
+describe('PedidoPestanaCard: relación hermana', () => {
+  it('muestra la etiqueta solo si es hermana', async () => {
+    const con = await renderCardProps({ ...base, relacion: 'hermana' }, {})
+    expect(con).toContain('Como hermana: cuelga de la madre de quien pide')
+    expect(await renderCardProps(base, {})).not.toContain('Como hermana')
+  })
+})
+
 describe('PedidoPestanaCard: leyó otra sesión antes de pedir (CA20)', () => {
   const leido: PedidoPestana = { ...base, leyo_otra_sesion: { nombre: 'Pagos', ts: 1_800_000_000 } }
   const cursor: PedidoPestana = { ...leido, accion: 'cursor', nombre: 'N', cursor: {} }
@@ -393,7 +409,7 @@ describe('PedidoPestanaCard: acciones nuevas del MCP', () => {
       ...base, carpeta: '/home/usuario/repo', mensaje: 'mirá el CA2', nombre: 'SITE-12', accion: 'tarea',
       tarea: { ticket: 'SITE-12' },
     })
-    expect(html).toContain('pide una Obrera Claude para SITE-12')
+    expect(html).toContain('pide una abeja Claude para SITE-12')
     expect(html).toContain('/home/usuario/repo')
     expect(html).toContain('mirá el CA2')
     expect(html).toContain('>Crear<')
@@ -443,6 +459,20 @@ describe('PedidoPestanaCard: pedido en el repo de Colmena', () => {
     })
     expect(html).toContain(FRANJA)
     expect(html).toMatch(/>\s*Abrir igual\s*</)
+  })
+
+  it('con una sola pestaña habla en singular', async () => {
+    const una = await renderCard({ ...pestana, pestanas: [{ nombre: 'A', tipo: 'terminal', carpeta: '/home/usuario/x' }] })
+    expect(una).toContain('pide 1 pestaña<')
+    expect(una).toContain('1 pestaña en la tarjeta de origen')
+    expect(una).not.toContain('1 pestañas')
+    const dos = await renderCard({ ...pestana, tarjeta: 'T', pestanas: [{ nombre: 'A', tipo: 'terminal', carpeta: '/x' }, { nombre: 'B', tipo: 'terminal', carpeta: '/x' }] })
+    expect(dos).toContain('con 2 pestañas')
+  })
+
+  it('el nombre de la pestaña tiene prioridad sobre la carpeta, que se recorta', async () => {
+    const { default: src } = await import('./PedidoPestanaCard.vue?raw')
+    expect(src).toMatch(/\.tabs li \{[^}]*grid-template-columns: auto minmax\(0, max-content\) minmax\(0, 1fr\)/)
   })
 
   it('tarea sin ticket: botón Crear igual', async () => {

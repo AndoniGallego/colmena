@@ -8,7 +8,7 @@ from conftest import SID, make_snapshot
 from orquestador.board import BoardHub, build_board, find_session_agent
 from orquestador.digest import DigestService
 from orquestador.enchufe import Evento, FakeTerminales, NoDisponible
-from orquestador.enchufe.herdr import tablero_de_snapshot
+from orquestador.enchufe.snapshot import tablero_de_snapshot
 
 
 def test_agent_lleva_fondo_vacio_sin_tareas(projects):
@@ -469,3 +469,75 @@ def test_reaplicar_no_renueva_panes_vistos(projects):
     hub.crudo = hub.board
     hub.reaplicar()
     assert len(vistos) == 1
+
+
+def test_paso_prioridad():
+    from orquestador.board import paso_de
+    plan = {"actual": "corre los tests", "hechos": 2, "total": 5, "falla": False}
+    herr = {"nombre": "Bash", "resumen": "make test"}
+    p = paso_de(plan, herr, "título")
+    assert p["avance"] == "3/5" and p["fuente"] == "plan" and p["texto"] == "corre los tests" and p["falla"] is False
+    assert paso_de(None, herr, "título") == {"texto": "make test", "fuente": "herramienta", "herramienta": "Bash"}
+    assert paso_de(None, None, "título") == {"texto": "título", "fuente": "titulo"}
+    assert paso_de({**plan, "hechos": 5}, None, "t")["avance"] == "5/5"
+
+
+def test_paso_corto_y_sin_secretos():
+    from orquestador.board import PASO_MAX, paso_de
+    from orquestador.redaccion import OCULTO
+    temprano = "x" * 20 + " glpat-" + "y" * 20 + " " + "b" * 100
+    texto = paso_de(None, {"nombre": "Bash", "resumen": temprano}, "")["texto"]
+    assert len(texto) <= PASO_MAX and texto.endswith("…") and "glpat-" not in texto and OCULTO in texto
+    # el secreto cruza la posición 60: si se cortara antes de redactar, quedaría un fragmento
+    cruzando = "x" * 50 + " glpat-" + "y" * 20 + " " + "b" * 100
+    texto = paso_de(None, {"nombre": "Bash", "resumen": cruzando}, "")["texto"]
+    assert len(texto) <= PASO_MAX and "glpat" not in texto and "glpa" not in texto
+
+
+def test_paso_plan_sin_total_no_muestra_avance():
+    from orquestador.board import paso_de
+    assert "avance" not in paso_de({"actual": "x", "hechos": 0, "total": 0, "falla": False}, None, "t")
+
+
+def test_paso_herramienta_sin_input_muestra_el_nombre():
+    from orquestador.board import paso_de
+    assert paso_de(None, {"nombre": "Task", "resumen": ""}, "título") == {
+        "texto": "Task", "fuente": "herramienta", "herramienta": "Task"}
+
+
+def test_board_no_se_reenvia_si_el_paso_no_cambia(tmp_path):
+    # paso no agrega reenvíos: el board ya se reenvía por transcript_mtime; acá mtime queda fijo.
+    import json as _json
+    import os
+    from orquestador.board import fingerprint
+    from orquestador.digest import parse_transcript
+
+    def tablero(tool_id, entrada):
+        p = tmp_path / f"{tool_id}.jsonl"
+        linea = {"type": "assistant", "timestamp": "2026-01-01T00:00:00Z", "message": {"content": [
+            {"type": "tool_use", "id": tool_id, "name": "Bash", "input": entrada}]}}
+        p.write_text(_json.dumps(linea) + "\n")
+        os.utime(p, (1, 1))
+        digest = parse_transcript(p)
+
+        class Fijo:
+            def get(self, sid):
+                return digest
+
+        return build_board(make_snapshot("idle"), Fijo())
+
+    base = tablero("t1", {"command": "make test"})
+    assert fingerprint(base) == fingerprint(tablero("t2", {"command": "make test", "timeout": 5}))
+    assert fingerprint(base) != fingerprint(tablero("t3", {"command": "make lint"}))
+
+
+def test_board_cuelga_los_trabajadores_de_fondo_de_su_reina(projects):
+    hub = BoardHub(FakeTerminales.desde_snapshot(make_snapshot("idle")), DigestService(projects))
+    corriendo = [{"id": "t1", "nombre": "tests del parser", "ia": "codex", "estado": "corriendo", "inicio": 10, "fin": None}]
+    lista = corriendo
+    hub.trabajadores_de = lambda sid, pane: lista if sid == SID else []
+    agent = asyncio.run(hub.refresh())["workspaces"][0]["tabs"][0]["agents"][0]
+    assert agent["trabajadores"] == corriendo
+    lista = []
+    agent = asyncio.run(hub.refresh())["workspaces"][0]["tabs"][0]["agents"][0]
+    assert "trabajadores" not in agent

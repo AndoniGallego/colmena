@@ -4,6 +4,7 @@ import { i18n } from '../i18n'
 import type { Agent } from '../api/types'
 import { restosDeCastellano, restosDeIngles, textosDe } from './controlIdioma'
 import { createMockApi } from './mockApi'
+import { puedeCambiarNivel, motivoNoCambiar } from '../lib/modoPermisos'
 import { parseSegments } from '../lib/segments'
 import type { AvisoKindBase } from '../api/types'
 import fuente from './mockApi.ts?raw'
@@ -40,11 +41,60 @@ describe('datos del tablero de la demo', () => {
     expect(agentes(es.board).map((x) => x.title)).not.toEqual(agentes(en.board).map((x) => x.title))
   })
 
-  it('tiene entre 5 y 6 workspaces con IAs distintas, una trabada y costo en las activas', async () => {
+  it('hay una sesión de terminal propia y quieta (selector de autonomía), preguntas de una y de varias, y problemas de ejemplo', async () => {
+    const { api, board } = await sembrar('es')
+    const propia = agentes(board).find((x) => /^g\d+:p\d+$/.test(x.pane_id))
+    expect(propia?.kind).toBe('claude')
+    expect(propia?.status).toBe('idle')
+    expect(puedeCambiarNivel(propia!)).toBe(true)
+    expect(motivoNoCambiar(propia!)).toBeNull()
+    expect((await api.getPregunta('mock-w1-p4')).preguntas).toHaveLength(1)
+    expect((await api.getPregunta('mock-wP-p1')).preguntas.length).toBe(2)
+    // El notch solo pide la pregunta si el agente trae `preguntas` > 0 y la sesión te necesita por una pregunta.
+    const ags = agentes(board)
+    expect(ags.find((x) => x.pane_id === 'w1:p4')).toMatchObject({ asks_user: true, preguntas: 1 })
+    expect(ags.find((x) => x.pane_id === 'wP:p1')).toMatchObject({ asks_user: true, preguntas: 2 })
+    await expect(api.getPregunta('mock-w5-pF')).rejects.toThrow()
+  })
+
+  it('las sesiones para probar a mano no cambian de estado solas con el tablero en vivo', async () => {
+    const { vi } = await import('vitest')
+    i18n.global.locale.value = 'es'
+    const api = createMockApi(() => {})
+    await api.getBoard()
+    vi.useFakeTimers()
+    try {
+      let ultimo: { workspaces: { tabs: { agents: Agent[] }[] }[] } | null = null
+      const baja = (api as any).subscribeBoard({ onBoard: (b: never) => (ultimo = b), onState: () => {}, onSession: () => {}, onAviso: () => {} })
+      vi.advanceTimersByTime(6000 * 80)
+      expect(ultimo).not.toBeNull()
+      const ags = agentes(ultimo!)
+      for (const pane of ['g1:p1', 'w1:p4', 'wP:p1']) {
+        const x = ags.find((y) => y.pane_id === pane)!
+        expect(x.status).toBe('idle')
+        expect(x.asks_user).toBe(pane !== 'g1:p1')
+      }
+      baja?.()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('/api/problemas trae problemas de ejemplo para «Que no se repita»', async () => {
+    const { rutasSesion } = await import('./demoSesion')
+    const ruta = rutasSesion().find((r) => r.metodo === 'GET' && r.patron.test('/api/problemas'))!
+    const { normalizeProblemas } = await import('../api/problemasApi')
+    const respuesta = (await ruta.responder([] as unknown as RegExpMatchArray, {} as never, new URL('http://x/api/problemas'))) as unknown
+    const lista = normalizeProblemas(respuesta)
+    expect(lista.length).toBeGreaterThanOrEqual(1)
+    expect(lista.some((p) => !p.visto)).toBe(true)
+  })
+
+  it('tiene entre 5 y 7 workspaces con IAs distintas, una trabada y costo en las activas', async () => {
     const { board } = await sembrar('es')
     const ags = agentes(board)
     expect(board.workspaces.length).toBeGreaterThanOrEqual(5)
-    expect(board.workspaces.length).toBeLessThanOrEqual(6)
+    expect(board.workspaces.length).toBeLessThanOrEqual(7)
     expect(new Set(ags.map((x) => x.kind))).toEqual(new Set(['claude', 'cursor', 'codex', 'gemini']))
     expect(ags.some((x) => x.traba?.tipo === 'repetida' && x.traba.detalle && x.traba.desde > 0)).toBe(true)
     expect(ags.filter((x) => x.status !== 'idle' && x.status !== 'done').every((x) => !!x.uso && x.uso.total > 0)).toBe(true)
@@ -52,11 +102,11 @@ describe('datos del tablero de la demo', () => {
     expect(new Set(ags.map((x) => x.modo).filter(Boolean))).toEqual(new Set(['default', 'plan', 'acceptEdits']))
   })
 
-  it('hay una Obrera Claude y una Obrera Cursor en copia aparte, con tildes en los títulos', async () => {
+  it('hay una abeja Claude y una abeja Cursor en copia aparte, con tildes en los títulos', async () => {
     const { board } = await sembrar('es')
     const tabs = board.workspaces.flatMap((w) => w.tabs)
-    const claude = tabs.find((t) => t.label.startsWith('Obrera Claude'))
-    const cursor = tabs.find((t) => t.label.startsWith('Obrera Cursor'))
+    const claude = tabs.find((t) => t.label.startsWith('Abeja Claude'))
+    const cursor = tabs.find((t) => t.label.startsWith('Abeja Cursor'))
     expect(claude?.agents[0].kind).toBe('claude')
     expect(cursor?.agents[0].kind).toBe('cursor')
     expect(claude?.agents[0].cwd).toMatch(/^\/home\/usuario\/proyectos\/tienda-demo-/)
@@ -140,7 +190,7 @@ describe('chat de ejemplo y avisos de la demo', () => {
     const { api } = await sembrar('es')
     const { items } = await api.getAvisos(1000, 0, true)
     expect(new Set(items.map((a) => a.kind))).toEqual(new Set(KINDS))
-    expect(items.some((a) => /Obrera (Claude|Cursor)/.test(a.titulo))).toBe(true)
+    expect(items.some((a) => /[Aa]beja (Claude|Cursor)/.test(a.titulo))).toBe(true)
     expect(items.filter((a) => /terminó/.test(a.titulo) && /Orquestador/.test(a.titulo))).toEqual([])
     const vigia = items.find((a) => a.kind === 'vigia')!
     expect(`${vigia.titulo} ${vigia.cuerpo}`).not.toMatch(/centinela|\bdios\b|planes|cadenas/i)
@@ -154,18 +204,6 @@ describe('chat de ejemplo y avisos de la demo', () => {
       const mezcla = idioma === 'es' ? restosDeIngles : restosDeCastellano
       expect(mezcla(textos, PERMITIDOS), idioma).toEqual([])
       expect(textos.filter((t) => PROHIBIDAS.test(t)), idioma).toEqual([])
-    }
-  })
-
-  it('la propuesta de traspaso apunta a paneles que existen', async () => {
-    const { api, board } = await sembrar('es')
-    const panes = new Set(agentes(board).map((x) => x.pane_id))
-    for (const tipo of ['workspace_nuevo', 'existente', 'tab_nuevo']) {
-      const msg = await api.proponerVariante({ destino_tipo: tipo })
-      const json = /```traspaso\n([\s\S]*?)\n```/.exec(msg.text)![1]
-      const t = JSON.parse(json) as { pane_id: string; origen: string; destino: string }
-      expect(panes.has(t.pane_id), tipo).toBe(true)
-      expect(`${t.origen} ${t.destino}`).not.toMatch(/w8|wF/)
     }
   })
 

@@ -19,7 +19,6 @@ import { correrGancho, piezas } from './piezas'
 import { initMrsNav, mrs, mrsRequest, mrsVisible, pendientesMrs } from './state/mrs'
 import { mobilePageIndex, mobilePageOrder, type MobileView } from './lib/mobileSections'
 import { initLibraryNav, lib, libRequest, libVisible } from './state/biblioteca'
-import { notasVisible, pendientes as notasPendientes } from './state/notas'
 import { cierreSinTransicion, closeSessionChat, coldLink, initSessionNav, openSessionId, terminarCierreSinTransicion } from './state/session'
 import LogoLoader from './components/LogoLoader.vue'
 import { desktop } from './lib/viewport'
@@ -29,7 +28,6 @@ import { cargarSessionChatView } from './lib/precarga'
 const SessionChatView = defineAsyncComponent(cargarSessionChatView)
 const TerminalViewer = defineAsyncComponent(() => import('./components/TerminalViewer.vue'))
 const BibliotecaView = defineAsyncComponent(() => import('./components/BibliotecaView.vue'))
-const NotasView = defineAsyncComponent(() => import('./components/NotasView.vue'))
 const BibOverlay = defineAsyncComponent(() => import('./components/BibOverlay.vue'))
 const TerminalVivo = defineAsyncComponent(() => import('./components/TerminalVivo.vue'))
 const MrsView = defineAsyncComponent(() => import('./components/MrsView.vue'))
@@ -46,6 +44,8 @@ import { abrirDesdeRuta, entornosOpen } from './state/entornos'
 import { kitOpen, resetKit } from './state/kit'
 import { resetTareas, tareasOpen } from './state/tareas'
 import { initLimpieza } from './state/limpieza'
+import { initUsoVistas } from './state/usoVistas'
+import { registrarUso } from './state/usoRegistro'
 import { initAvisos } from './state/avisos'
 import { initPedidosPestana } from './state/pedidosPestana'
 import { initOrdenTablero } from './state/ordenTablero'
@@ -90,16 +90,12 @@ watch(viewRequest, (r) => {
 
 // The section lives in `view`; TopBar and deep links drive it through `libVisible` / `libRequest`.
 watch(view, (v) => (libVisible.value = v === 'biblioteca'), { immediate: true })
+watch(view, (v) => v === 'board' && registrarUso('board'), { immediate: true })
 watch(libVisible, (on) => {
   if (on && view.value !== 'biblioteca') view.value = 'biblioteca'
   else if (!on && view.value === 'biblioteca') view.value = 'board'
 })
 watch(libRequest, (r) => r && (view.value = 'biblioteca'))
-watch(view, (v) => (notasVisible.value = v === 'notas'), { immediate: true })
-watch(notasVisible, (on) => {
-  if (on && view.value !== 'notas') view.value = 'notas'
-  else if (!on && view.value === 'notas') view.value = 'board'
-})
 watch(auth, (a) => a !== 'ready' && (resetKit(), resetTareas()))
 for (const s of seccionesPieza) {
   watch(view, (v) => (s.visible.value = v === s.id), { immediate: true })
@@ -124,14 +120,14 @@ watch(mrsRequest, (r) => {
 })
 watch(openSessionId, (id, prev) => {
   if (id && desktop.value) {
-    libVisible.value = mrsVisible.value = notasVisible.value = false
+    libVisible.value = mrsVisible.value = false
     apagarPiezas()
   }
   if (id && openTerminalId.value) openTerminalId.value = null
 })
 watch(openTerminalId, (id) => {
   if (id && desktop.value) {
-    libVisible.value = mrsVisible.value = notasVisible.value = false
+    libVisible.value = mrsVisible.value = false
     apagarPiezas()
   }
   if (id && openSessionId.value) closeSessionChat()
@@ -139,7 +135,7 @@ watch(openTerminalId, (id) => {
 
 // ---------- desktop: ancho del tablero, arrastrable ----------
 const tablero = useAncho({ clave: CLAVES.anchoTablero, min: 320, minResto: 560, porDefecto: (c) => c * 0.4 })
-const columnas = computed(() => desktop.value && view.value !== 'biblioteca' && !esVistaPieza(view.value) && view.value !== 'mrs' && view.value !== 'notas')
+const columnas = computed(() => desktop.value && view.value !== 'biblioteca' && !esVistaPieza(view.value) && view.value !== 'mrs')
 
 // ---------- desktop: the right column swaps between conversations ----------
 const layer = ref<HTMLElement | null>(null)
@@ -162,14 +158,13 @@ watch([openSessionId, openTerminalId], async ([sid, tid], [psid, ptid]) => {
 registrarVueloDeSalto(crearVueloDeSalto(() => layer.value, () => desktop.value))
 onBeforeUnmount(() => registrarVueloDeSalto(null))
 
-// ---------- mobile pager: board | MRs | piezas | notes | library on one track, finger-tracked ----------
+// ---------- mobile pager: board | MRs | piezas | library on one track, finger-tracked ----------
 const panes = ref<HTMLElement | null>(null)
 const track = ref<HTMLElement | null>(null)
 const boardPane = ref<{ $el: HTMLElement } | null>(null)
 const bibPane = ref<{ $el: HTMLElement } | null>(null)
 const piezaPanes: Record<string, { $el: HTMLElement } | null> = {}
 const mrsPane = ref<{ $el: HTMLElement } | null>(null)
-const notasPane = ref<{ $el: HTMLElement } | null>(null)
 const tabsBar = ref<{ setProgress: (p: number) => void } | null>(null)
 const pager = { p: 0 }
 let pagerTween: gsap.core.Tween | null = null
@@ -189,7 +184,6 @@ function render(p: number) {
     const el = piezaPanes[s.id]?.$el
     if (el) gsap.set(el, { opacity: fade(p, at(s.id)) })
   }
-  if (notasPane.value) gsap.set(notasPane.value.$el, { opacity: fade(p, at('notas')) })
   if (bibPane.value) gsap.set(bibPane.value.$el, { opacity: fade(p, at('biblioteca')) })
   tabsBar.value?.setProgress(Math.min(PAGES.value.length - 1, Math.max(0, p)))
 }
@@ -215,7 +209,7 @@ function settle(target: number, velocity = 0) {
 
 function resetPager() {
   pagerTween?.kill()
-  const els = [track.value, boardPane.value?.$el, mrsPane.value?.$el, ...seccionesPieza.map((s) => piezaPanes[s.id]?.$el), notasPane.value?.$el, bibPane.value?.$el].filter(Boolean)
+  const els = [track.value, boardPane.value?.$el, mrsPane.value?.$el, ...seccionesPieza.map((s) => piezaPanes[s.id]?.$el), bibPane.value?.$el].filter(Boolean)
   if (els.length) {
     gsap.killTweensOf(els)
     gsap.set(els, { clearProps: 'transform,opacity' })
@@ -289,6 +283,7 @@ watch(auth, async (a, prev) => {
   await nextTick()
   coldLink.value = false
   initLimpieza()
+  initUsoVistas()
   abrirDesdeRuta()
   for (const p of montadas) void correrGancho(p, 'alEntrar')
   if (!desktop.value) render(pageOf(view.value))
@@ -387,7 +382,6 @@ onMounted(() => {
             :visible="view === sp.id"
             :inert="view !== sp.id"
           />
-          <NotasView ref="notasPane" class="pane pane-notas" :class="{ off: desktop && view !== 'notas' }" :visible="view === 'notas'" :inert="view !== 'notas'" />
           <BibliotecaView ref="bibPane" class="pane pane-bib" :class="{ off: desktop && view !== 'biblioteca' }" :visible="view === 'biblioteca'" :inert="view !== 'biblioteca'" />
         </div>
         <Transition :name="cierreSinTransicion ? 'sess-nativa' : coldLink ? 'sess-cold' : 'sess'" @after-leave="terminarCierreSinTransicion">
@@ -399,7 +393,7 @@ onMounted(() => {
           </div>
         </Transition>
       </main>
-      <MobileTabs v-if="!desktop && !kbOpen && !openSessionId && !openTerminalId" ref="tabsBar" v-model="view" :attention="attention" :fresh="lib.newCount" :mrs-pending="pendientesMrs" :notas-pending="notasPendientes" />
+      <MobileTabs v-if="!desktop && !kbOpen && !openSessionId && !openTerminalId" ref="tabsBar" v-model="view" :attention="attention" :fresh="lib.newCount" :mrs-pending="pendientesMrs" />
     </div>
   </Transition>
 
@@ -414,8 +408,6 @@ onMounted(() => {
   </Transition>
   <Transition name="aj">
     <KitView v-if="auth === 'ready' && kitOpen" />
-  </Transition>
-  <Transition name="aj">
   </Transition>
   <Transition name="aj">
     <TareasView v-if="auth === 'ready' && tareasOpen" />
@@ -438,6 +430,8 @@ onMounted(() => {
   z-index: 1;
   height: var(--app-h, 100dvh);
   display: grid;
+  /* minmax(0, 1fr): con 1fr a secas la columna crece hasta el min-content de la barra y saca el panel derecho de la ventana. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   background: radial-gradient(1200px 500px at 0% -10%, var(--accent-soft), transparent 60%);
 }
@@ -482,7 +476,6 @@ onMounted(() => {
 }
 .desktop .pane-bib,
 .desktop .pane-mrs,
-.desktop .pane-notas,
 .desktop .pane-pieza {
   position: absolute;
   inset: 0;
@@ -490,7 +483,6 @@ onMounted(() => {
 }
 .desktop .pane-bib.off,
 .desktop .pane-mrs.off,
-.desktop .pane-notas.off,
 .desktop .pane-pieza.off {
   display: none;
 }
@@ -593,5 +585,13 @@ onMounted(() => {
 :root[data-motion='soft'] .aj-enter-from, :root[data-motion='soft'] .aj-leave-to { transform: none; opacity: 0; }
 @media (pointer: coarse) {
   .fallback-btn { min-height: 44px; }
+}
+</style>
+
+<style>
+@media (max-width: 768px) and (not (display-mode: standalone)) {
+  body:has(aside.demo) .shell {
+    height: calc(var(--app-h, 100dvh) - var(--demo-alto));
+  }
 }
 </style>

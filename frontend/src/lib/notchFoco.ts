@@ -8,6 +8,10 @@ export type AccionFocoNotch =
   | { tipo: 'aviso_tocado' }
   | { tipo: 'modo_cambio'; modo: ModoNotch }
   | { tipo: 'aviso_cambio'; clave: string | null; claveAnterior: string | null }
+  /** El "Buen día" abre el panel solo: no toma el foco (el teclado sigue donde estaba) ni lo saca. */
+  | { tipo: 'buen_dia' }
+  /** El atajo Escribir o tipear con el panel abierto: el cursor va a la barra, así que la ventana toma el foco. */
+  | { tipo: 'escribir' }
 
 export function debeCerrarPanelAlPerderFoco(modo: ModoNotch): boolean {
   return modo === 'panel' || modo === 'reunion'
@@ -38,10 +42,13 @@ export function reducirFocoNotch(foco: boolean, accion: AccionFocoNotch): boolea
     case 'blur':
       return false
     case 'aviso_tocado':
+    case 'escribir':
       return true
+    case 'buen_dia':
+      return foco
     case 'modo_cambio':
       if (accion.modo === 'cerrado') return false
-      return accion.modo === 'notas' || accion.modo === 'guia' ? true : foco
+      return foco
     case 'aviso_cambio':
       return accion.clave === accion.claveAnterior ? foco : false
     default:

@@ -21,6 +21,11 @@ declare global {
   }
 }
 
+/** Un comando de la app que falla no corta nada, pero queda en la consola con su motivo. */
+function avisarFallo(e: unknown) {
+  console.warn('[puente] el comando de la app falló', e)
+}
+
 export interface Puente {
   enPrograma: boolean
   tamano(ancho: number, alto: number, foco: boolean): void
@@ -29,6 +34,13 @@ export interface Puente {
   abrirColmena(sessionId?: string | null): void
   /** Abre Colmena directo en un ítem de la Biblioteca (id de 32 hex); con otro id abre Colmena sin ítem. */
   abrirBiblioteca(item: string): void
+  /**
+   * Abre Colmena en un MR (`proyecto:iid`). Solo existe dentro del programa; si la app no lo sabe hacer (vieja), la
+   * promesa se rechaza para que el notch lo diga.
+   */
+  abrirMr?(ref: string): Promise<void>
+  /** Abre un enlace https en el navegador del sistema. Igual que `abrirMr`: solo en el programa, y rechaza si falla. */
+  abrirUrl?(url: string): Promise<void>
   aviso(tipo: TipoAvisoPuente): void
   /** Trae al frente la ventana "Reunión" (la abre si hace falta); si estaba en el notch, sale con vuelo si `animar`. */
   /** `punto`: centro de la pastilla tocada (px CSS de la ventana del notch), de donde sale la abejita. */
@@ -145,7 +157,7 @@ export function escucharDato(evento: string, cb: (payload: unknown) => void, w: 
 export function emitir(evento: string, w: Window = window): void {
   const emit = w.__TAURI__?.event?.emit
   if (typeof emit !== 'function') return
-  emit(evento).catch(() => undefined)
+  emit(evento).catch(avisarFallo)
 }
 
 /**
@@ -156,7 +168,7 @@ export function avisarIdioma(idioma: string, w: Window = window): void {
   const invoke = w.__TAURI__?.core?.invoke
   if (typeof invoke !== 'function') return
   try {
-    invoke('idioma_elegido', { idioma }).catch(() => undefined)
+    invoke('idioma_elegido', { idioma }).catch(avisarFallo)
   } catch {
     // app vieja: sigue con su idioma
   }
@@ -165,25 +177,34 @@ export function avisarIdioma(idioma: string, w: Window = window): void {
 export function crearPuente(w: Window = window): Puente {
   const invoke = w.__TAURI__?.core?.invoke
   const enPrograma = typeof invoke === 'function'
+  /** Deja el motivo en la consola y rechaza: el que llama lo muestra (no es un fallo mudo). */
+  const invocarOFallar = (cmd: string, args: Record<string, unknown>): Promise<void> =>
+    invoke!(cmd, args).then(
+      () => undefined,
+      (e: unknown) => {
+        avisarFallo(e)
+        throw e
+      },
+    )
 
   return {
     enPrograma,
     tamano(ancho, alto, foco) {
       if (!enPrograma) return
-      invoke!('notch_tamano', { ancho, alto, foco }).catch(() => undefined)
+      invoke!('notch_tamano', { ancho, alto, foco }).catch(avisarFallo)
     },
     forma(x, y, ancho, alto, radio) {
       if (!enPrograma) return
-      invoke!('notch_forma', { x, y, ancho, alto, radio }).catch(() => undefined)
+      invoke!('notch_forma', { x, y, ancho, alto, radio }).catch(avisarFallo)
     },
     arrastrar() {
       if (!enPrograma) return
-      invoke!('notch_arrastrar').catch(() => undefined)
+      invoke!('notch_arrastrar').catch(avisarFallo)
     },
     abrirColmena(sessionId) {
       const sesion = sesionValida(sessionId)
       if (enPrograma) {
-        invoke!('abrir_colmena', { sesion }).catch(() => undefined)
+        invoke!('abrir_colmena', { sesion }).catch(avisarFallo)
         return
       }
       w.open(sesion ? '/?session=' + encodeURIComponent(sesion) : '/', 'colmena')
@@ -194,24 +215,31 @@ export function crearPuente(w: Window = window): Puente {
         return
       }
       if (enPrograma) {
-        invoke!('abrir_biblioteca', { item }).catch(() => undefined)
+        invoke!('abrir_biblioteca', { item }).catch(avisarFallo)
         return
       }
       w.open('/?biblioteca=' + item, 'colmena')
     },
+    // Fuera del programa no se definen: quien los usa sabe que no hay cómo abrir (el renglón no es tocable).
+    ...(enPrograma
+      ? {
+          abrirMr: (ref: string) => invocarOFallar('abrir_mr', { r: ref }),
+          abrirUrl: (url: string) => invocarOFallar('abrir_url', { url }),
+        }
+      : {}),
     aviso(tipo) {
       if (!enPrograma) return
-      invoke!('mostrar_aviso', { tipo }).catch(() => undefined)
+      invoke!('mostrar_aviso', { tipo }).catch(avisarFallo)
     },
     mostrarReunion(animar, punto) {
       if (!enPrograma) return
       const args = punto ? { animar: animar ?? true, punto } : { animar: animar ?? true }
-      invoke!('reunion_mostrar_ventana', args).catch(() => undefined)
+      invoke!('reunion_mostrar_ventana', args).catch(avisarFallo)
     },
     bandejaContador(n) {
       if (!enPrograma) return
       try {
-        invoke!('bandeja_contador', { n }).catch(() => undefined)
+        invoke!('bandeja_contador', { n }).catch(avisarFallo)
       } catch {
         // app vieja o puente roto: el contador es un extra
       }
@@ -219,7 +247,7 @@ export function crearPuente(w: Window = window): Puente {
     toastMostrar(aviso) {
       if (!enPrograma) return
       try {
-        invoke!('toast_mostrar', { aviso }).catch(() => undefined)
+        invoke!('toast_mostrar', { aviso }).catch(avisarFallo)
       } catch {
         // app vieja: sin toasts, queda el aviso del notch
       }
@@ -227,7 +255,7 @@ export function crearPuente(w: Window = window): Puente {
     toastQuitar(clave) {
       if (!enPrograma) return
       try {
-        invoke!('toast_quitar', { clave }).catch(() => undefined)
+        invoke!('toast_quitar', { clave }).catch(avisarFallo)
       } catch {
         // app vieja: no había toast que quitar
       }
@@ -235,7 +263,7 @@ export function crearPuente(w: Window = window): Puente {
     toastAcuse() {
       if (!enPrograma) return
       try {
-        invoke!('toast_acuse').catch(() => undefined)
+        invoke!('toast_acuse').catch(avisarFallo)
       } catch {
         // app vieja: no espera acuse
       }
@@ -243,7 +271,7 @@ export function crearPuente(w: Window = window): Puente {
     toastLimpiar() {
       if (!enPrograma) return
       try {
-        invoke!('toast_limpiar').catch(() => undefined)
+        invoke!('toast_limpiar').catch(avisarFallo)
       } catch {
         // app vieja: no había toasts
       }

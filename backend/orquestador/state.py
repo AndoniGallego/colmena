@@ -11,7 +11,6 @@ log = logging.getLogger(__name__)
 MAX_CIERRES = 100
 MAX_RESPUESTAS = 200
 MAX_TECLAS = 200
-MAX_TRASPASOS = 200
 MAX_MENSAJES = 500
 MAX_SILENCIADAS = 500
 MAX_BASES_CAMBIOS = 200
@@ -26,7 +25,7 @@ class StateStore:
         self._write_lock = threading.Lock()
         self._dirty = False
         self._timer: Optional[threading.Timer] = None
-        self.data = {"messages": [], "traspasos": [],
+        self.data = {"messages": [],
                      "mensajes": [], "cierres": [], "respuestas": [], "teclas": [], "replies": {},
                      "orden_tablero": [], "orden_pestanas": {}, "plegadas": [], "desplegadas": [], "silenciadas": []}
         loaded = leer_json(self.path, dict)
@@ -74,15 +73,6 @@ class StateStore:
     def messages(self) -> list:
         """Solo lectura: historial de mensajes viejos, que ya nadie escribe."""
         return self.data.get("messages") or []
-
-    def traspasos(self) -> list:
-        return self.data.setdefault("traspasos", [])
-
-    def add_traspaso(self, entry: dict) -> None:
-        items = self.traspasos()
-        items.append(entry)
-        del items[:-MAX_TRASPASOS]
-        self.save()
 
     def mensajes(self) -> list:
         return self.data.setdefault("mensajes", [])

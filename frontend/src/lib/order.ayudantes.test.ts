@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent, Workspace } from '../api/types'
 import { estadoDeGrupo } from './estadoVisual'
-import { sortWorkspaces, wsFlags, wsNeedsUser } from './order'
+import { estadosDelEspacio, sortWorkspaces, wsFlags, wsNeedsUser } from './order'
 
 const ag = (pane: string, extra: Partial<Agent> = {}): Agent => ({
   pane_id: pane,
@@ -26,17 +26,17 @@ const espacio = (id: string, number: number, agents: Agent[], ayudantes?: Agent[
   ...(ayudantes ? { ayudantes } : {}),
 })
 
-describe('estado en cascada de los ayudantes', () => {
-  const madre = espacio('w1', 2, [ag('m')], [ag('h', { asks_user: true })])
+describe('estado en cascada de las abejas', () => {
+  const reina = espacio('w1', 2, [ag('m')], [ag('h', { asks_user: true })])
   const quieto = espacio('w2', 1, [ag('q')])
 
-  it('una hija que pregunta hace preguntar a la tarjeta de su madre', () => {
-    expect(wsFlags(madre).asks).toBe(true)
-    expect(wsNeedsUser(madre)).toBe(true)
-    expect(estadoDeGrupo(wsFlags(madre))).toBe('pregunta')
+  it('una abeja que pregunta hace que la colmena te necesite', () => {
+    expect(wsFlags(reina).asks).toBe(true)
+    expect(wsNeedsUser(reina)).toBe(true)
+    expect(estadoDeGrupo(estadosDelEspacio(reina))).toBe('necesita')
   })
 
   it('sortWorkspaces la pone antes que una quieta', () => {
-    expect(sortWorkspaces([quieto, madre], new Map()).map((w) => w.id)).toEqual(['w1', 'w2'])
+    expect(sortWorkspaces([quieto, reina], new Map()).map((w) => w.id)).toEqual(['w1', 'w2'])
   })
 })

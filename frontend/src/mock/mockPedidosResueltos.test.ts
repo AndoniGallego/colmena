@@ -15,6 +15,10 @@ describe('mock · pedidos resueltos', () => {
     const despues = await api.getPedidosResueltos()
     expect(despues.some((r) => r.id === '550e8400-e29b-41d4-a716-446655440000' && r.estado === 'lanzada' && r.pane_id)).toBe(true)
     expect(aviso).toHaveBeenCalled()
+    // El resuelto queda en el chat de la sesión que pidió, así el demo muestra la tarjeta transformándose en su fila.
+    const pedidos = await api.getPedidosPestana()
+    const nuevo = despues.find((r) => r.id === '550e8400-e29b-41d4-a716-446655440000')
+    expect(nuevo?.origen.session_id).toBe(pedidos[0].origen.session_id)
     await api.descartarPedidoResuelto(antes[0].id)
     expect((await api.getPedidosResueltos()).some((r) => r.id === antes[0].id)).toBe(false)
   })

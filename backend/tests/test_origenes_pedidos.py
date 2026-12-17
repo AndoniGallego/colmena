@@ -1,5 +1,5 @@
 """Sesiones abiertas por pedido de otra: se persiste quién las pidió y se le avisa solo cuando la hija termina
-(bloque estado sin `falta` ni `pide`) o se traba. Los tramos intermedios y lo que le pregunta a Ando no avisan."""
+(bloque estado sin `pide`) o se traba. Los tramos intermedios y lo que le pregunta a Ando no avisan."""
 from orquestador.origenes_pedidos import AvisoHija, OrigenesPedidos
 
 ORIGEN = {"session_id": "s-uno", "pane_id": "w1:p1", "nombre": "Uno"}
@@ -71,10 +71,16 @@ def test_al_terminar_avisa_al_origen_con_datos_marcados(tmp_path):
     assert "\n" not in texto and len(texto) <= 4000
 
 
-def test_tramo_intermedio_no_avisa(tmp_path):
+def test_tramo_sin_estado_no_avisa(tmp_path):
+    a, env = _aviso(tmp_path)
+    _turno(a, HIJA, "Sigo con el parche.")
+    assert env == []
+
+
+def test_terminado_con_falta_avisa(tmp_path):
     a, env = _aviso(tmp_path)
     _turno(a, HIJA, ESTADO)
-    assert env == []
+    assert len(env) == 1
 
 
 def test_lo_que_pregunta_a_ando_no_avisa(tmp_path):
@@ -199,6 +205,155 @@ def test_aprobar_pestana_registra_solo_las_de_claude(apagada_app, tmp_path, monk
     e = app.state.origenes_pedidos.get("w7:p1")
     assert e["origen"]["session_id"] == SID and e["ruta"] == _carpeta(tmp_path)
     assert app.state.origenes_pedidos.get("w7:p2") is None
+
+
+def _aprobar_abrir(c, app, tmp_path, monkeypatch, pane_nuevo, pane_pide, **payload_extra):
+    async def abrir(ctx, item, **kw):
+        kw["al_crear"]()
+        return {"ok": True, "pane_id": pane_nuevo, "pane_ids": [pane_nuevo],
+                "detalle": [{"pane_id": pane_nuevo, "tipo": "claude", "mensaje": None, "pegado": True,
+                             "nombre": "Nueva"}]}
+
+    async def grupo(pane):
+        return None
+
+    monkeypatch.setattr(app.state.tacciones, "abrir_desde_pedido_pestana", abrir)
+    monkeypatch.setattr(app.state.tacciones, "grupo_de_sesion", grupo)
+    item, motivo = app.state.pedidos_sesion.abrir(
+        {"carpeta": _carpeta(tmp_path), "mensaje": "hacé x", **payload_extra}, pane_pide, SID, "Pide", via="mcp")
+    assert motivo is None
+    assert c.post(f"/api/pedidos-pestana/{item['id']}/abrir").status_code == 200
+
+
+def test_hermana_se_registra_con_la_madre_de_quien_pide(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    app.state.origenes_pedidos.registrar("w1:p1", {"session_id": "madre-sid", "pane_id": "w0:p1"}, "Yo", "/r", "")
+    _aprobar_abrir(c, app, tmp_path, monkeypatch, "w6:p1", "w1:p1", relacion="hermana")
+    e = app.state.origenes_pedidos.get("w6:p1")
+    assert e["origen"]["pane_id"] == "w0:p1" and e["origen"]["session_id"] == "madre-sid"
+
+
+def test_hermana_de_quien_no_tiene_madre_queda_suelta(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    _aprobar_abrir(c, app, tmp_path, monkeypatch, "w6:p2", "w1:p1", relacion="hermana")
+    assert app.state.origenes_pedidos.get("w6:p2") is None
+
+
+def test_hija_sigue_colgando_de_quien_pide(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    app.state.origenes_pedidos.registrar("w1:p1", {"session_id": "madre-sid", "pane_id": "w0:p1"}, "Yo", "/r", "")
+    _aprobar_abrir(c, app, tmp_path, monkeypatch, "w6:p3", "w1:p1")
+    e = app.state.origenes_pedidos.get("w6:p3")
+    assert e["origen"]["pane_id"] == "w1:p1" and e["origen"]["session_id"] == SID
+
+
+def test_la_madre_se_resuelve_al_crear_aunque_desaparezca_antes_de_aprobar(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    app.state.origenes_pedidos.registrar("w1:p1", {"session_id": "madre-sid", "pane_id": "w0:p1"}, "Yo", "/r", "")
+    item, _ = app.state.pedidos_sesion.abrir({"carpeta": _carpeta(tmp_path), "mensaje": "x", "relacion": "hermana"},
+                                             "w1:p1", SID, "Pide", via="mcp")
+    assert item["origen_hermana"] == {"session_id": "madre-sid", "pane_id": "w0:p1"}
+    app.state.origenes_pedidos._items.pop("w1:p1")
+
+    async def abrir(ctx, it, **kw):
+        kw["al_crear"]()
+        return {"ok": True, "pane_id": "w6:p1", "pane_ids": ["w6:p1"],
+                "detalle": [{"pane_id": "w6:p1", "tipo": "claude", "mensaje": None, "pegado": True, "nombre": "N"}]}
+
+    async def grupo(pane):
+        return None
+
+    monkeypatch.setattr(app.state.tacciones, "abrir_desde_pedido_pestana", abrir)
+    monkeypatch.setattr(app.state.tacciones, "grupo_de_sesion", grupo)
+    assert c.post(f"/api/pedidos-pestana/{item['id']}/abrir").status_code == 200
+    assert app.state.origenes_pedidos.get("w6:p1")["origen"]["pane_id"] == "w0:p1"
+
+
+def test_hermana_guarda_quien_la_pidio_y_el_aviso_lo_dice(apagada_app, tmp_path, monkeypatch):
+    from orquestador.origenes_pedidos import texto_aviso_hija
+    c, app, _, _, _ = apagada_app
+    app.state.origenes_pedidos.registrar("w1:p1", {"session_id": "madre-sid", "pane_id": "w0:p1"}, "Yo", "/r", "")
+    _aprobar_abrir(c, app, tmp_path, monkeypatch, "w6:p1", "w1:p1", relacion="hermana")
+    e = app.state.origenes_pedidos.get("w6:p1")
+    assert e["pedida_por"] == {"pane_id": "w1:p1", "nombre": "Pide"}
+    texto = texto_aviso_hija(e, "w6:p1", {"hizo": "x"})
+    assert "que pidió «Pide» (una abeja tuya)" in texto and "que pediste" not in texto
+    app.state.origenes_pedidos.registrar("w6:p9", {"session_id": "s", "pane_id": "w1:p1"}, "Hija", "/r", "")
+    assert "que pediste" in texto_aviso_hija(app.state.origenes_pedidos.get("w6:p9"), "w6:p9", {"hizo": "x"})
+
+
+def test_hermana_de_una_hermana_termina_en_la_misma_madre(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    app.state.origenes_pedidos.registrar("w1:p1", {"session_id": "madre-sid", "pane_id": "w0:p1"}, "Yo", "/r", "")
+    _aprobar_abrir(c, app, tmp_path, monkeypatch, "w6:p1", "w1:p1", relacion="hermana")
+    app.state.pedidos_sesion.store._ultimo.clear()
+    _aprobar_abrir(c, app, tmp_path, monkeypatch, "w6:p2", "w6:p1", relacion="hermana")
+    assert app.state.origenes_pedidos.get("w6:p2")["origen"]["pane_id"] == "w0:p1"
+
+
+def test_hermana_con_varias_pestanas_registra_cada_fila_claude(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    app.state.origenes_pedidos.registrar("w1:p1", {"session_id": "madre-sid", "pane_id": "w0:p1"}, "Yo", "/r", "")
+
+    async def abrir(ctx, it, **kw):
+        kw["al_crear"]()
+        return {"ok": True, "pane_id": "w7:p1", "pane_ids": ["w7:p1", "w7:p2"],
+                "detalle": [{"pane_id": "w7:p1", "tipo": "claude", "mensaje": None, "pegado": True, "nombre": "A"},
+                            {"pane_id": "w7:p2", "tipo": "claude", "mensaje": None, "pegado": True, "nombre": "B"}]}
+
+    async def grupo(pane):
+        return None
+
+    monkeypatch.setattr(app.state.tacciones, "abrir_desde_pedido_pestana", abrir)
+    monkeypatch.setattr(app.state.tacciones, "grupo_de_sesion", grupo)
+    from orquestador.colmena_pestana import pedido_desde_dict
+    payload = pedido_desde_dict({"carpeta": _carpeta(tmp_path), "relacion": "hermana", "tarjeta": "T", "pestanas": [
+        {"nombre": "A", "tipo": "claude", "mensaje": "a"}, {"nombre": "B", "tipo": "claude", "mensaje": "b"}]})
+    item, motivo = app.state.pedidos_sesion.abrir(payload, "w1:p1", SID, "Pide", via="mcp")
+    assert motivo is None
+    assert c.post(f"/api/pedidos-pestana/{item['id']}/abrir").status_code == 200
+    for p in ("w7:p1", "w7:p2"):
+        assert app.state.origenes_pedidos.get(p)["origen"]["pane_id"] == "w0:p1"
+
+
+def test_tarea_hermana_de_punta_a_punta(apagada_app, tmp_path, monkeypatch):
+    c, app, _, _, _ = apagada_app
+    app.state.origenes_pedidos.registrar("w1:p1", {"session_id": "madre-sid", "pane_id": "w0:p1"}, "Yo", "/r", "")
+
+    async def nueva_tarea(ctx, body, permiso=None, nota_ajena=False, copia_de=None):
+        return {"pane_id": "w8:p1", "ruta": "/r/copia", "rama": "feature/x", "tarea": body.tarea, "detalle": []}
+
+    monkeypatch.setattr(app.state.tacciones, "nueva_tarea", nueva_tarea)
+    from orquestador.colmena_pestana import pedido_desde_dict
+    payload = pedido_desde_dict({"accion": "tarea", "carpeta": _carpeta(tmp_path), "mensaje": "hacé x",
+                                 "relacion": "hermana"})
+    item, motivo = app.state.pedidos_sesion.tarea_libre(payload, "w1:p1", SID, "Pide", via="mcp")
+    assert motivo is None and item["relacion"] == "hermana"
+    assert c.post(f"/api/pedidos-pestana/{item['id']}/abrir").status_code == 200
+    assert app.state.origenes_pedidos.get("w8:p1")["origen"]["pane_id"] == "w0:p1"
+
+
+def test_pedido_desde_dict_relacion():
+    from orquestador.colmena_pestana import pedido_desde_dict
+    base = {"carpeta": "/x", "mensaje": "m"}
+    assert pedido_desde_dict({**base, "relacion": "hermana"})["relacion"] == "hermana"
+    assert "relacion" not in pedido_desde_dict({**base, "relacion": "hija"})
+    assert "relacion" not in pedido_desde_dict({**base, "relacion": None})
+    assert pedido_desde_dict({**base, "relacion": "prima"}) is None
+    pest = {"carpeta": "/x", "tarjeta": "T", "pestanas": [{"nombre": "A", "tipo": "claude", "mensaje": "a"}]}
+    assert pedido_desde_dict({**pest, "relacion": "hermana"})["relacion"] == "hermana"
+    assert "relacion" not in pedido_desde_dict({**pest, "relacion": "hija"})
+    assert pedido_desde_dict({**pest, "relacion": "prima"}) is None
+    tarea = {"accion": "tarea", "carpeta": "/x", "mensaje": "m"}
+    assert pedido_desde_dict({**tarea, "relacion": "hermana"})["relacion"] == "hermana"
+
+
+def test_listar_pendientes_expone_la_relacion(apagada_app, tmp_path):
+    _, app, _, _, _ = apagada_app
+    item, _ = app.state.pedidos_sesion.abrir({"carpeta": _carpeta(tmp_path), "mensaje": "x", "relacion": "hermana"},
+                                             "w1:p1", SID, "Pide", via="mcp")
+    fila = next(f for f in app.state.pedidos_pestana.listar_pendientes() if f["id"] == item["id"])
+    assert fila["relacion"] == "hermana"
 
 
 def test_la_app_conecta_el_aviso_de_hijas_al_fin_de_turno(apagada_app):

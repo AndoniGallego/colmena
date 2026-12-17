@@ -53,7 +53,7 @@ export function blockerHint(status: string): string {
 }
 
 /**
- * In a protected workspace only a tab without Claude (marked by Herdr or seen by process) can close, and never
+ * In a protected workspace only a tab without Claude (marked by the guardian or seen by process) can close, and never
  * the last one (it would take the workspace with it). Just whether to offer the button: the server decides.
  */
 export function protectedTabClosable(ws: Workspace, tab: Tab): boolean {

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-// Las animaciones infinitas corren mientras la pantalla está prendida: si animan algo que no compone la GPU
-// (sombras, posición de fondo, tamaños, filtros) obligan a repintar en cada cuadro y gastan batería en el celu.
+// Las animaciones infinitas corren mientras la pantalla está prendida: si animan sombras, posición de fondo,
+// tamaños o filtros obligan a repintar en cada cuadro y gastan batería. Dentro de un SVG no hay composición
+// en GPU garantizada: acá solo se evita lo que seguro repinta; el resto lo cuida el repaso a ojo.
 const rawVue = import.meta.glob('../**/*.vue', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const rawCss: Record<string, string> = Object.fromEntries(
   ['base.css', 'ui.css'].map((f) => [`./${f}`, readFileSync(new URL(`./${f}`, import.meta.url).pathname, 'utf8')]),

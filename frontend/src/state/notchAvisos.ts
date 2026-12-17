@@ -159,15 +159,12 @@ function intentarCierreAutomaticoTeToca(): void {
 
 function mostrarAviso(aviso: AvisoNotch): void {
   avisoActual.value = aviso
-  // Con la captura de notas abierta el aviso queda en pausa; sale al cerrarla (watch de modo).
-  if (modo.value === 'notas') return
   modo.value = 'aviso'
   puente().aviso(aviso.kind === 'done' ? 'termino' : 'te-toca')
   programarGraciaVisible(aviso)
 }
 
 function mostrarSiguiente(): void {
-  if (modo.value === 'notas') return
   const mostrando = avisoActual.value
   const { aviso, resto, descartados } = siguienteAviso(cola, teTocaSids(), esResuelto, {
     ahora: Date.now(),
@@ -189,8 +186,6 @@ function encolar(nuevos: AvisoNotch[]): void {
   registrarMeta(nuevos)
   cola.push(...nuevos)
   marcarVistoTeToca()
-  // Mientras se escribe una nota, los avisos esperan en la cola y salen al cerrar la captura.
-  if (modo.value === 'notas') return
 
   const reemplazo = debeReemplazarAvisoActual(avisoActual.value, nuevos, teTocaSids(), esResuelto)
   if (reemplazo) {
@@ -255,7 +250,7 @@ export function cerrarAviso(): void {
   if (avisoActual.value) metaPorId.delete(avisoActual.value.id)
   retenerRespuestaAviso.value = false
   avisoActual.value = null
-  if (modo.value !== 'notas') modo.value = 'cerrado'
+  modo.value = 'cerrado'
   const delay = isSoft() ? 0 : 750
   cerrarTimer = setTimeout(() => {
     if (modo.value === 'cerrado') mostrarSiguiente()
@@ -317,18 +312,6 @@ export function iniciarAvisosNotch(deps?: { sonar?: () => void }): void {
 
   watch(avisoEvent, () => {
     void onAvisoEvent()
-  })
-
-  // Al cerrar la captura de notas vuelve el aviso que tapó o sale el siguiente de la cola.
-  watch(modo, (m, prev) => {
-    if (prev !== 'notas' || m !== 'cerrado') return
-    if (!avisoActual.value && !cola.length) return
-    clearTimeout(cerrarTimer)
-    cerrarTimer = setTimeout(() => {
-      if (modo.value !== 'cerrado') return
-      if (avisoActual.value) mostrarAviso(avisoActual.value)
-      else mostrarSiguiente()
-    }, isSoft() ? 0 : 750)
   })
 
   watch(pedidoPestanaEvent, () => {

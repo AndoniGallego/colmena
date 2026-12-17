@@ -18,7 +18,7 @@ import {
 } from '../lib/stepper'
 import { autosizeArea } from '../lib/autosize'
 import { t } from '../i18n'
-import { finePointer, gsap, haptic, isSoft, ring, useGsap } from '../motion'
+import { finePointer, gsap, haptic, isSoft, ring, useGsap, desdeSiHay } from '../motion'
 import { capturandoAtajo, comboDe, etiquetaDe } from '../state/atajosEstado'
 import Icon from './Icon.vue'
 
@@ -249,10 +249,8 @@ function onEnter(el: Element, done: () => void) {
   }
   if (v) gsap.to(v, { height: target, duration: 0.5, ease: 'orq.spring', clearProps: 'height' })
   const sel = gsap.utils.selector(el)
-  gsap
-    .timeline({ onComplete: done })
-    .fromTo(el, { x: dir.value * 56, opacity: 0 }, { x: 0, opacity: 1, duration: 0.3, ease: 'power3.out', clearProps: 'transform' })
-    .from(sel('.opt, .row'), { y: 12, opacity: 0, scale: 0.97, duration: 0.3, ease: 'power3.out', stagger: 0.045, clearProps: 'transform,opacity' }, 0.06)
+  const tl = gsap.timeline({ onComplete: done }).fromTo(el, { x: dir.value * 56, opacity: 0 }, { x: 0, opacity: 1, duration: 0.3, ease: 'power3.out', clearProps: 'transform' })
+  desdeSiHay(tl, sel('.opt, .row'), { y: 12, opacity: 0, scale: 0.97, duration: 0.3, ease: 'power3.out', stagger: 0.045, clearProps: 'transform,opacity' }, 0.06)
 }
 
 defineExpose({

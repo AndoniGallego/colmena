@@ -101,26 +101,6 @@ Anotá qué paso falló, el mensaje de error y una captura, y pasáselo a quien 
 
 ---
 
-## Prueba de la Danza (antes de seguir)
-
-Prueba de lectura de controles con UI Automation. No manda nada a la notebook: escribe un archivo en la PC.
-
-1. Compilá e instalá la app (pasos 1 a 5).
-2. Cerrá Colmena (bandeja → Salir). En una ventana de `cmd`: `set COLMENA_NUDO_DIAG=1` y después el programa instalado (`Colmena.exe`) desde esa misma ventana.
-3. En la bandeja aparece "Danza: diagnóstico (3 s)". Tocalo y, en esos 3 segundos, traé al frente la ventana a probar.
-4. El resultado queda en `%APPDATA%\app.colmena.notch\nudo-diagnostico.txt` (la misma carpeta de `config.json`). Cada tanda pisa el archivo: guardá una copia con otro nombre antes de la siguiente.
-
-Casos y qué mirar:
-
-- **Bloc de notas**: al menos 5 controles (menús Archivo/Editar/Ver y el área de texto) y "vuelta 1" en menos de 1500 ms.
-- **Chrome con la tienda local** (abierta desde Entornos): al menos 20 controles de la página (enlaces del menú, el buscador, "Agregar al carrito"), con o sin vuelta 2, total menos de 4,5 s.
-- **Chrome otra vez con la escala de Windows en 125% y 150%** (Configuración → Pantalla): la columna "lógico" × escala + la posición del monitor tiene que dar la "físico".
-- **Privacidad**: ninguna línea trae lo que hay escrito en un campo, y un campo de contraseña de la tienda no aparece.
-
-Mandá a la sesión el `nudo-diagnostico.txt` de cada caso. Si Chrome trae solo la barra del navegador (pestañas, dirección), avisá: se prueba una vez con Chrome abierto con `--force-renderer-accessibility` en el acceso directo.
-
----
-
 ## Prueba de subtítulos (antes de seguir)
 
 Prueba de lectura de los Subtítulos en vivo de Windows 11 con UI Automation. No manda nada a la notebook: escribe dos archivos en la PC.
@@ -145,6 +125,8 @@ Mandá a la sesión los dos archivos. Ojo: tienen lo que se habló, así que us�
 ---
 
 ## Verificación manual
+
+Nota: se soltaron las Notas, la Danza (nudo), la Exploradora por atajo (Ctrl+Alt+V, abejita) y Mostrame. Los ítems de abajo que las mencionan (y el vuelo de la abejita al guardar la ventana Reunión, que ahora guarda y saca la ventana directo) ya no aplican: se saltean. Siguen vigentes la Piquera, la bandeja, los atajos Piquera/Colmena/Escribir, la Reunión y el Navegador.
 
 **Ronda corta del 2026-11-28 (app 0.20261128.1331, todo bien):** 3, 6 (abrir sesión desde la Piquera), 25, 34 (Ctrl+Alt+C), 36 (Abrir; el No sin probar), 70, 71, 79, 89, 90, 98, 105, 111, 112, 113, 120, 121, 124, 129, 131, 132, 170, 172. El registro de la app confirma en el uso real el actualizador, los túneles y los atajos.
 
@@ -173,35 +155,31 @@ Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defe
 - [ ] **21.** Build de depuración, DevTools de la Piquera: `__TAURI__.core.invoke('entornos_estado')` falla. En la ventana grande: `invoke('entorno_abrir', { nombre: 'x', puertos: [8770], principal: 8770 })` da "el puerto 8770 está bloqueado por seguridad"; `invoke('guardar_notebook', { host: '1.2.3.4', usuario: 'cc' })` y `invoke('plugin:opener|open_url', { url: 'https://example.com' })` fallan. Lo mismo con los comandos de la ventana Atajos, desde la Piquera y desde la ventana grande: `invoke('leer_atajos')`, `invoke('pausar_atajos')`, `invoke('reanudar_atajos')`, `invoke('probar_atajo', { accion: 'notas', ctrl: true, alt: true, shift: false, code: 'KeyN' })` e `invoke('guardar_atajo', { accion: 'notas', atajo: 'Ctrl+Alt+N' })` fallan con "no permitido".
 - [ ] **22.** En Chrome, fuera de la app, la dirección de Colmena seguida de `/entornos`: lista sin botones y con "Para abrir entornos usá la app de Windows". Con Entornos abierto, cerrar sesión (PIN) y volver a entrar: Entornos no reaparece solo.
 - [ ] **23.** Pedido de pestaña en la Piquera: cuando una sesión pide abrir otra pestaña, la Piquera muestra el pedido con **Abrir** y **No**. "Abrir" abre la pestaña y el pedido desaparece; "No" lo descarta. Un pedido sin decidir vence a los 10 minutos.
-- [ ] **24.** Atajo de notas: **Ctrl+Alt+N** muestra la Piquera y abre el modo notas (el cuadro para escribir). Probalo también recién arrancada la app, apretando el atajo enseguida, antes de que la Piquera termine de cargar: el modo notas tiene que abrirse igual apenas cargue.
-- [ ] **25.** Desde la Piquera, guardar un apunte y un recordatorio: los dos quedan guardados y aparecen en el panal de notas de la ventana grande.
-- [ ] **26.** En el panal, marcar una nota como hecha y apretar **Deshacer**: la nota vuelve a pendiente y el contador de la Piquera acompaña.
-- [ ] **27.** Bandeja → **Atajos**: tres renglones grises ("Notas: Ctrl+Alt+N", "Piquera: Ctrl+Alt+M", "Colmena: Ctrl+Alt+C") y **Cambiar atajos…**, que abre la ventana Atajos (no se puede agrandar). Con la ventana abierta, los tres atajos siguen andando.
-- [ ] **28.** Grabar y guardar: en la ventana, **Cambiar** en Notas: la fila dice "Apretá la combinación…" y los tres atajos globales dejan de andar mientras graba. Apretá `Ctrl+Shift+Space`: muestra la combinación con **Guardar** y **Cancelar**. Guardar: la fila queda con el atajo nuevo, ese abre las notas, el anterior ya no, y los atajos globales vuelven. El renglón de la bandeja se actualiza. Reiniciá la app: sigue el nuevo.
+- [ ] **27.** Bandeja → **Atajos**: dos renglones grises ("Piquera: Ctrl+Alt+M", "Colmena: Ctrl+Alt+C") y **Cambiar atajos…**, que abre la ventana Atajos (no se puede agrandar). Con la ventana abierta, los atajos siguen andando.
+- [ ] **28.** Grabar y guardar: en la ventana, **Cambiar** en Piquera: la fila dice "Apretá la combinación…" y los atajos globales dejan de andar mientras graba. Apretá `Ctrl+Shift+Space`: muestra la combinación con **Guardar** y **Cancelar**. Guardar: la fila queda con el atajo nuevo, ese abre la Piquera, el anterior ya no, y los atajos globales vuelven. El renglón de la bandeja se actualiza. Reiniciá la app: sigue el nuevo.
 - [ ] **29.** Cancelar: **Cambiar** y después **Cancelar** (o Esc, o cerrar la ventana a mitad de la grabación): el atajo queda como estaba y los tres atajos globales vuelven a andar.
 - [ ] **30.** Inválido: grabando, probá `Ctrl+K` (un solo modificador), `Ctrl+Alt+Q` y `Ctrl+Alt+2` (AltGr) y `Ctrl+Shift+Enter` (tecla no permitida). Cada uno muestra en la misma fila un error en castellano claro y deja seguir grabando. `Alt+F4`, `Ctrl+Esc` y la tecla Windows no sirven para esta prueba: Windows las atrapa antes (cierra la ventana o abre Inicio). Alcanza con que no se guarde nada y los atajos sigan andando al volver.
-- [ ] **31.** Duplicado: poné en Piquera el atajo que tiene Notas. Error "Ya lo usa Notas" en la fila, sin guardar.
+- [ ] **31.** Duplicado: poné en Piquera el atajo que tiene Colmena. Error "Ya lo usa Colmena" en la fila, sin guardar.
 - [ ] **32.** Ocupado: con otro programa usando `Ctrl+Shift+Space`, grabalo y guardalo. Error "Lo usa otro programa: queda …" en la fila, y el atajo anterior sigue andando (también tras reiniciar la app). Arrancá la app con un atajo guardado que otro programa ya usa: en Atajos de la bandeja aparece la línea gris "El atajo de X lo usa otro programa" y la ventana lo avisa en la fila.
 - [ ] **33.** **Volver al de fábrica** (aparece solo en la fila que cambió): vuelve a `Ctrl+Alt+N`, `Ctrl+Alt+M` o `Ctrl+Alt+C` y desaparece el enlace.
 - [ ] **34.** Los atajos nuevos: **Ctrl+Alt+M** oculta la Piquera si está visible y la muestra si estaba oculto. **Ctrl+Alt+C** trae la ventana grande de Colmena al frente (también si está minimizada o escondida) sin recargarla, y si no estaba abierta, la abre.
-- [ ] **35.** Migración: con un `config.json` de una versión anterior que tenga `"atajo_notas": "Ctrl+Shift+Space"`, al arrancar Notas usa ese atajo y Piquera y Colmena usan los de fábrica.
 - [ ] **36.** Pedidos en la Piquera: desde una sesión de Claude, pedí abrir una pestaña (`[colmena-pestana]`). La sesión aparece en **Te toca** de la Piquera con **Abrir** y **No**; Abrir la abre y el pedido desaparece también del chat y de la campana. Repetí pidiendo cerrar una sesión de prueba (`{"accion":"cerrar","sesion":"…"}`): el renglón muestra el id y el espacio de lo que se va a cerrar, y si esa sesión está trabajando el botón dice **Cerrar igual**. **No** lo descarta sin cerrar nada.
 - [ ] **37.** Sin notebook guardada: con un `config.json` sin la clave `notebook`, Entornos muestra "Configurá la notebook" arriba y, al apretar Abrir en un entorno, dice "Configurá la notebook primero…" sin lanzar ningún `ssh` (`Get-Process ssh` no muestra nada). "cambiar" abre la ventana Notebook con los campos vacíos; tras guardar la dirección y el usuario, Entornos los muestra y Abrir anda.
-- [ ] **38.** Danza, con `COLMENA_NUDO_DIAG=1` (ver "Prueba de la Danza"): bandeja → "Danza: dibujo de prueba". La línea sale de abajo a la derecha y llega al recuadro del centro en menos de un segundo; con "Efectos de animación" apagado en Windows aparece entera de una. El globo "Prueba de la Danza" queda junto al recuadro, con **Listo** y **Salir**.
+- [ ] **38.** Danza, con `COLMENA_NUDO_DIAG=1` (ver "Prueba de la Danza"): bandeja → "Danza: dibujo de prueba". La línea sale de abajo a la derecha y llega al recuadro del centro en menos de un segundo; con "Efectos de animación" apagado en Windows aparece entera de una. El globo "Prueba del nudo" queda junto al recuadro, con la ✕ (sin **Listo** ni **Salir**); a los 20 s aparece "¿Ya está?" y tocarlo saca el dibujo.
 - [ ] **39.** Con la línea a la vista, escribí en el Bloc de notas: el texto sigue entrando (la Danza no robó el foco) y un clic sobre la línea llega al Bloc.
-- [ ] **40.** Clic en **Listo**: el dibujo se va, `nudo-diagnostico.txt` dice `listo` y el foco sigue en el Bloc. Repetí con **Salir**: dice `salir`.
+- [ ] **40.** Clic en "¿Ya está?" (a los 20 s): el dibujo se va, `nudo-diagnostico.txt` dice `listo` y el foco sigue en el Bloc. Repetí con la ✕: dice `salir`.
 - [ ] **41.** Con `"nudo": {"se_ve_al_compartir": false}` en `config.json`, compartí pantalla en Meet: la Danza no aparece en lo compartido ni en una captura con Recortes. Con `true`, sí aparece (y el globo dice "Se ve al compartir").
 - [ ] **42.** Build de depuración, DevTools de la Piquera: `__TAURI__.core.invoke('nudo_listo')`, `invoke('nudo_salir')` e `invoke('nudo_pagina_estado')` fallan con "no permitido".
 - [ ] **43.** Build de depuración, DevTools de la Piquera: `__TAURI__.event.emit('nudo-globo', { visible: true, texto: 'x', sesion: 'x', esperando: true, se_ve: true })` y `emit('nudo-dibujo', { modo: 'senalar', generacion: 999999999 })` no dibujan ni muestran nada; después "Danza: dibujo de prueba" sigue funcionando normal.
-- [ ] **44.** Con el dibujo de prueba en pantalla, el Bloc de notas sigue con el foco (la barra de título no se apaga) aunque se haga clic en **Listo**; vale también después de que el dibujo se oculta y se vuelve a mostrar.
+- [ ] **44.** Con el dibujo de prueba en pantalla, el Bloc de notas sigue con el foco (la barra de título no se apaga) aunque se haga clic en la ✕ o en "¿Ya está?"; vale también después de que el dibujo se oculta y se vuelve a mostrar.
 
 Ítems 45 a 53: con "Danza: dejar que las sesiones me señalen" marcado en la bandeja y build de depuración, desde DevTools de la Piquera (`const { invoke } = __TAURI__.core`).
 
 - [ ] **45.** Con el Bloc de notas al frente y después un clic en Colmena (Piquera o ventana grande), `await invoke('nudo_controles')` lista los controles del Bloc (`ventana.proceso` = `notepad.exe`), no los de Colmena, y trae `foto`, `monitor` y `controles` con `n`, `tipo` y `nombre`. La Danza destella ámbar abajo a la derecha y se apaga solo.
-- [ ] **46.** `await invoke('nudo_senalar', { foto, n, texto: 'Tocá Archivo', sesion: 'Prueba', esperar: 30 })` con la `foto` de arriba y el `n` de "Archivo": la línea llega a "Archivo" y el globo dice "Tocá Archivo" con **Listo** y **Salir**. Repetí con la escala de Windows en 100%, 125% y 150% (pidiendo `nudo_controles` de nuevo cada vez). Con la línea a la vista, mové la ventana del Bloc: la línea la sigue en menos de medio segundo, sin volver a desplegarse desde la Danza, y el globo acompaña sin parpadear.
-- [ ] **47.** Señalando "Archivo" con `esperar: 30`, tocá "Archivo" en el Bloc: devuelve `usado` (si no llega, anotalo: **Listo** es el camino garantizado). Repetí y tocá **Listo**: devuelve `listo`. Repetí sin hacer nada 30 s: devuelve `vencido`. En los tres casos el dibujo se va solo. Con **Salir**: `salir`.
-- [ ] **48.** Diálogo que se cierra: en el Bloc abrí "Guardar como…", `nudo_controles`, y `nudo_senalar` a "Cancelar" con `esperar: 60`. Cerrá el diálogo con Esc: en menos de medio segundo la línea se va y el globo queda; la espera sigue. Tocá **Listo**: devuelve `listo`.
-- [ ] **49.** Sin `esperar`, `nudo_senalar` devuelve `ok` enseguida y el globo trae solo **Salir**. Un `nudo_senalar` nuevo mientras otro espera: el primero devuelve `salir` y queda solo el dibujo nuevo. `await invoke('nudo_marcar', { foto, marcas: [{ n: 1, etiqueta: 'Uno' }, { n: 2, etiqueta: 'Dos' }], sesion: 'Prueba' })` devuelve `ok` y dibuja dos recuadros con etiqueta. `await invoke('nudo_limpiar')` devuelve `ok` y saca todo.
+- [ ] **46.** `await invoke('nudo_senalar', { foto, n, texto: 'Tocá Archivo', sesion: 'Prueba', esperar: 30 })` con la `foto` de arriba y el `n` de "Archivo": la línea llega a "Archivo" y el globo dice "Tocá Archivo" con la ✕ (sin **Listo** ni **Salir**). Repetí con la escala de Windows en 100%, 125% y 150% (pidiendo `nudo_controles` de nuevo cada vez). Con la línea a la vista, mové la ventana del Bloc: la línea la sigue en menos de medio segundo, sin volver a desplegarse desde la Danza, y el globo acompaña sin parpadear.
+- [ ] **47.** Señalando "Archivo" con `esperar: 30`, tocá "Archivo" en el Bloc: devuelve `usado` (si no llega, anotalo: "¿Ya está?", a los 20 s, es el camino garantizado). Repetí y tocá "¿Ya está?": devuelve `listo`. Repetí sin hacer nada 30 s: devuelve `vencido`. En los tres casos el dibujo se va solo. Con la ✕: `salir`.
+- [ ] **48.** Diálogo que se cierra: en el Bloc abrí "Guardar como…", `nudo_controles`, y `nudo_senalar` a "Cancelar" con `esperar: 60`. Cerrá el diálogo con Esc: en menos de medio segundo la línea se va y el globo queda; la espera sigue. Esperá a "¿Ya está?" (20 s) y tocalo: devuelve `listo`.
+- [ ] **49.** Sin `esperar`, `nudo_senalar` devuelve `ok` enseguida y el globo trae la ✕ y, a los 20 s, también "¿Ya está?". Un `nudo_senalar` nuevo mientras otro espera: el primero devuelve `salir` y queda solo el dibujo nuevo. `await invoke('nudo_marcar', { foto, marcas: [{ n: 1, etiqueta: 'Uno' }, { n: 2, etiqueta: 'Dos' }], sesion: 'Prueba' })` devuelve `ok` y dibuja dos recuadros con etiqueta. `await invoke('nudo_limpiar')` devuelve `ok` y saca todo.
 - [ ] **50.** Errores: con la `foto` anterior (pedí `nudo_controles` de nuevo y usá la vieja) → `foto_vieja`. Con `n: 999` → `sin_control`. Con `texto` de 121 caracteres o con `\n` → `invalido` (y `marcas` con 9 elementos, con `n` repetido o una etiqueta de 41 caracteres → `invalido`). Ninguno de estos cambia lo que estaba dibujado.
 - [ ] **51.** Con `"prendido": false`: `nudo_controles`, `nudo_senalar`, `nudo_marcar` y `nudo_limpiar` devuelven `apagado` y no destella nada; `await invoke('nudo_estado')` responde `{ prendido: false, se_ve_al_compartir: … }`.
 - [ ] **52.** PC bloqueada (Win+L) y volver, con solo Colmena abierta (cerrá el Bloc antes): `nudo_controles` → `sin_ventana`. Lo mismo después de un clic en el escritorio o en la barra de tareas.
@@ -214,7 +192,7 @@ Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defe
 
 Ítems 59 a 67: de punta a punta, desde una sesión de Claude en una terminal de Colmena, con la Danza prendida en la bandeja.
 
-- [ ] **59.** Bloc de notas al frente: `orquestador nudo controles` lista Archivo/Editar/Ver; `orquestador nudo senalar <n de Archivo> "Tocá Archivo" --esperar` dibuja y devuelve `usado` o `listo`. El globo dice el nombre de la sesión.
+- [ ] **59.** Bloc de notas al frente: `orquestador nudo controles` lista Archivo/Editar/Ver; `orquestador nudo senalar <n de Archivo> "Tocá Archivo" --esperar` dibuja y devuelve `usado`, o `listo` si tocás "¿Ya está?". El globo dice el nombre de la sesión.
 - [ ] **60.** Chrome con la tienda local: `controles` trae enlaces y botones de la página; `marcar 3:"Buscador" 5:"Carrito"` pone dos recuadros con etiqueta, sin esperar; `limpiar` los saca. Un campo de contraseña no aparece y ningún nombre trae lo escrito.
 - [ ] **61.** Con la escala de Windows en 125% y 150%: la línea llega al borde del control.
 - [ ] **62.** Dos sesiones: A señala; B pide `controles` y recibe `Ocupado por <A>.` (exit 9); B hace `limpiar` y dice `no había nada tuyo`, y lo de A sigue; A hace `limpiar` y B ya puede.
@@ -277,7 +255,7 @@ Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defe
 Ítems 89 a 112: Exploradora por atajo. Sin reunión, Danza prendida en la bandeja, salvo que el ítem diga otra cosa.
 
 - [ ] **89.** Chrome al frente, **Ctrl+Alt+V**: la Piquera abre la cajita "¿Qué querés hacer?" con el foco en el campo; escribí "¿cómo exporto a PDF?" y Enter: "Preparando…", después "Mirando la ventana…" con destello, y la Danza marca el paso 1 con "Paso 1 de N" y **Hecho, siguiente** / **Salir**.
-- [ ] **90.** Hacé el paso y tocá **Hecho, siguiente**: el dibujo se borra antes del destello, se marca el paso 2. Repetí con **Ctrl+Alt+V** en vez del botón: hace lo mismo. En el último paso el globo muestra solo **Listo**; tocarlo limpia todo y la cajita dice "Terminado".
+- [ ] **90.** Sin hacer el paso, tocá **Hecho, siguiente** (el botón es el respaldo si el paso no avanza solo, ítems 306 a 310): el dibujo se borra antes del destello, se marca el paso 2. Repetí con **Ctrl+Alt+V** en vez del botón: hace lo mismo. En el último paso el globo muestra solo **Listo**; tocarlo limpia todo y la cajita dice "Terminado".
 - [ ] **91.** Tocá **Hecho, siguiente** dos veces seguidas rápido: una sola captura y la cajita dice "Todavía estoy mirando".
 - [ ] **92.** Segunda vuelta de la Exploradora antes de los 10 min: arranca sin "Preparando…". Después de 10 min sin uso: vuelve a decir "Preparando…".
 - [ ] **93.** Preguntá algo que no está en la ventana: la cajita dice que no lo ve y no se marca nada; abrí lo que pide y tocá **Hecho, siguiente**.
@@ -288,7 +266,7 @@ Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defe
 - [ ] **98.** Con la pantalla al 150 % y la ventana en el segundo monitor, repetí el 89: la marca cae en su lugar. Antivirus: sin alertas nuevas tras 10 recorridos seguidos.
 - [ ] **99.** La app compila sin advertencias nuevas. Con la app recién abierta (antes de que cargue la Piquera), **Ctrl+Alt+V** igual abre la cajita cuando la Piquera termina de cargar. Mientras la Piquera mira la ventana, el foco no le roba la ventana de adelante a la captura.
 - [ ] **100.** Durante un paso, mové o redimensioná la ventana: la marca la sigue y el globo sigue diciendo "Paso N de M" (no vuelve a "Exploradora"). En un paso que pide esperar, **Listo** termina la Exploradora igual que **Salir**.
-- [ ] **101.** Sin la Exploradora, "Señalar" y el diagnóstico de la Danza se ven como antes (sin **Hecho, siguiente**; **Listo** solo cuando espera), y Mostrame dentro de una reunión sigue igual que en los ítems 81 a 88.
+- [ ] **101.** Sin la Exploradora, "Señalar" y el diagnóstico de la Danza se ven como antes (sin **Hecho, siguiente**; la guía conserva sus botones **Hecho, siguiente** / **Salir** y el "Listo" del último paso; el `senalar` común solo trae la ✕ y, a los 20 s, "¿Ya está?"), y Mostrame dentro de una reunión sigue igual que en los ítems 81 a 88.
 - [ ] **102.** Tocá **Hecho, siguiente** en el globo a los 2 segundos de que aparece la flecha, sin esperar: llega el paso siguiente igual (no se pierde el toque ni desaparece el dibujo).
 - [ ] **103.** Dejá un paso abierto 3 minutos sin tocar nada: la flecha y el globo siguen en pantalla.
 - [ ] **104.** Empezá una reunión con un paso en pantalla: la flecha y los botones de la Exploradora desaparecen.
@@ -314,7 +292,7 @@ Marcá cuando pruebes cada ítem. Aviso: la app ya no trae una notebook por defe
 Ítems 114 a 119: foco de la cajita, manito, animaciones del globo y de la cajita, y salidas. Sin reunión, Danza prendida en la bandeja.
 
 - [ ] **114.** Con Chrome al frente, **Ctrl+Alt+V**: la cajita abre con el cursor titilando en el campo y podés escribir sin hacer clic. Repetí tres veces seguidas (cerrando con Escape) y una vez con la Piquera ya abierto en otro modo: siempre toma el teclado. Mientras una guía de la Exploradora está en un paso, la Piquera no le roba el foco a la ventana de adelante.
-- [ ] **115.** Pasá el mouse por todo lo que se toca en la Piquera (botones de la pastilla, Zumbido, Mostrame, Notas, la cajita de la Exploradora, enlaces) y por los botones del globo: aparece la manito. Lo deshabilitado no la muestra. Si ves el cambio de color del hover pero no la manito, anotá en qué ventana y si la ventana de adelante era otra (puede ser un límite de Windows con ventanas que no se activan).
+- [ ] **115.** Pasá el mouse por todo lo que se toca en la Piquera (botones de la pastilla, Zumbido, Mostrame, la cajita de la Exploradora, enlaces) y por los botones del globo: aparece la manito. Lo deshabilitado no la muestra. Si ves el cambio de color del hover pero no la manito, anotá en qué ventana y si la ventana de adelante era otra (puede ser un límite de Windows con ventanas que no se activan).
 - [ ] **116.** Globo de la Exploradora: entra desde el lado de la abejita, creciendo un poco y apareciendo (rápido, sin rebote); el borde lima se enciende al llegar y queda tenue. Los puntitos de panal muestran los pasos hechos en miel y el actual en lima. Al tocar **Hecho, siguiente**, el texto nuevo reemplaza al anterior con un fundido y el globo no salta de tamaño ni de lugar. Los botones se achican un poco al apretarlos.
 - [ ] **117.** Cajita de la Exploradora en la Piquera: al abrir con **Ctrl+Alt+V** aparece con un leve crecimiento y el borde lima se enciende; el botón principal es lima.
 - [ ] **118.** Salidas: al tocar **Salir** o **Listo**, el globo se encoge y se desvanece hacia la abejita, la abejita vuelve un poco hacia el reloj desvaneciéndose con su rastro y el recuadro lima se achica y se apaga (en menos de un cuarto de segundo; nada desaparece de golpe). Al cerrar la cajita con Escape, se encoge y se desvanece mientras la pastilla se achica. Si justo llega otro paso durante la salida, el globo y la abejita vuelven y no quedan ocultos.
@@ -521,10 +499,9 @@ Chequeos extra de la revisión de la tanda E (sin número propio, mismo grupo):
 
 ### Atajos desde Ajustes
 
-- [ ] **273.** Ajustes → Atajos en la ventana grande de la PC: grupo «App de Windows» con Notas, Notch, Abrir Colmena y Guía y sus combinaciones reales.
-- [ ] **274.** Cambiar Notas a `Ctrl+Alt+K`: queda en la fila, el atajo nuevo abre Notas, el viejo ya no; la bandeja → Atajos muestra el nuevo.
+- [ ] **273.** Ajustes → Atajos en la ventana grande de la PC: grupo «App de Windows» con Notch, Abrir Colmena y Escribir y sus combinaciones reales.
 - [ ] **275.** Cambiar a una combinación que usa otro programa (por ejemplo una que tenga tomada otra app abierta): «Lo usa otro programa: queda …» y el anterior sigue andando.
-- [ ] **276.** Poner a Notas la combinación de Guía: «Ya lo usa Guía», sin pedido a la PC.
+- [ ] **276.** Poner a Notch la combinación de Colmena: «Ya lo usa Colmena», sin pedido a la PC.
 - [ ] **277.** `Ctrl+Alt+Q` o `Alt+F4`: «Esa combinación no sirve».
 - [ ] **278.** «Volver al original» deja `Ctrl+Alt+N` y el botón desaparece.
 - [ ] **279.** Desde el celu con un teclado (o desde el navegador de la notebook): el cambio llega a la PC y anda.
@@ -536,3 +513,102 @@ Chequeos extra de la revisión de la tanda E (sin número propio, mismo grupo):
 - [ ] **285.** Con la ventana de reunión abierta (reunión en curso), cambiar un atajo desde Ajustes: el cambio llega a la PC (no sale «La PC no contestó») y el informe se actualiza. Cerrar la reunión: los atajos siguen andando.
 - [ ] **286.** Con la ventana «Atajos» de la bandeja abierta (sin grabar), cambiar un atajo desde Ajustes: la lista de la ventana se actualiza sola, sin reabrirla. Si estaba grabando, no se pisa la grabación.
 - [ ] **287.** En el celu (iPhone), Ajustes → App de Windows → Cambiar: aparece solo el armado en pantalla (Ctrl, Alt, Shift y la tecla). Armar Ctrl+Alt+K, Aplicar: la PC lo toma. Una combinación inválida o repetida muestra el error sin cerrar el panel. Con teclado físico, «Elegir sin teclado» abre lo mismo. Revisar a 390 px que los botones midan 44 px y la lista de teclas se lea.
+
+### La Danza sale del notch
+
+- [ ] **288.** `senalar` común: la abeja de la pastilla desaparece, sale volando con una estela de miel que se desvanece, se posa al lado del control y recién ahí aparece el globo, con la ✕ y sin Listo.
+- [ ] **289.** Tocá el control: la abeja da una vueltita, vuelve al notch y el notch muestra "terminó" unos 2 s. Con `--esperar`, la sesión recibe `usado`.
+- [ ] **290.** Sin `--esperar`: la CLI devuelve `ok` enseguida, el globo trae la ✕ y a los 20 s también "¿Ya está?"; la abeja igual se va sola al usar el control.
+- [ ] **291.** `--urgente`: al llegar, la abeja da una vuelta pegada al control soltando gotitas de miel una atrás de otra; cuando cierra el anillo se posa, las gotitas se desvanecen y recién ahí aparece el globo.
+- [ ] **292.** `--urgente` sobre un botón en forma de píldora (por ejemplo, un botón redondeado de una página web): el anillo de gotitas es una píldora más grande que lo rodea con el mismo aire en todo el borde, sin puntas y sin gotas encima del botón.
+- [ ] **293.** Una sesión trabada (aviso de "parece trabada") que señala sin `--urgente` hace igual el anillo de gotitas.
+- [ ] **294.** Un control que no avisa (una web): a los 20 s aparece "¿Ya está?"; al tocarlo, `--esperar` devuelve `listo` y la abeja vuelve.
+- [ ] **295.** ✕: devuelve `salir`, la abeja vuelve sin vueltita y no queda nada dibujado.
+- [ ] **296.** Con el control en otro monitor que el notch: la abeja sale de la esquina como antes y la abeja del notch no se esconde.
+- [ ] **297.** Un `senalar` nuevo mientras la abeja vuelve: despega desde donde está, sin saltos, y la capa no desaparece.
+- [ ] **298.** "Efectos de animación" apagado en Windows: la abeja aparece posada y quieta, el globo enseguida y no hay gotitas ni vueltita.
+- [ ] **299.** La Danza en curso no roba el foco (escribí en el Bloc), los clics pasan y la abeja sigue a la ventana movida. Con "se ve al compartir" apagado, no sale en Meet.
+- [ ] **300.** Bandeja → apagar la Danza con la abeja afuera: la abeja del notch vuelve.
+- [ ] **301.** La Exploradora (Ctrl+Alt+V): la abeja sale del notch y el globo de guía sigue con "Hecho, siguiente" / "Salir"; usar el control señalado avanza al paso siguiente (ítems 306 a 310), no cierra la guía.
+- [ ] **302.** Antivirus: un rato de uso de la Danza sin alertas nuevas atribuidas a `colmena.exe`.
+- [ ] **303.** El color de la abeja del overlay: amarillo miel mientras va y está posada, y verde (el de "terminó") cuando vuelve al notch, tanto después de usar el control como al cerrarlo con la ✕ (es así por diseño).
+- [ ] **304.** Mientras la abeja vuela y el globo todavía no apareció, hacé clic al lado del control (en un texto o en otro botón): el clic llega a lo que está ahí, como si no hubiera nada encima (también en la Danza urgente, que tarda casi 2 s en mostrar el globo). Cuando el globo aparece, sus botones responden.
+- [ ] **305.** Mirá la abeja posada unos segundos: se mueve de una sola forma, un vaivén suave, sin otro movimiento encima.
+
+### La Exploradora avanza sola
+
+Con una guía de varios pasos de la Exploradora (**Ctrl+Alt+V**) en Chrome.
+
+- [ ] **306.** Paso de tocar (por ejemplo "Tocá Suscribirme" o el botón ⋮): tocá el control señalado sin tocar **Hecho, siguiente**: la abeja da la vueltita, vuelve al notch, el globo dice "Mirando la pantalla…" y llega el paso siguiente. Pasar el mouse por encima sin tocar no avanza.
+- [ ] **307.** Paso de escribir en YouTube ("Tocá la barra Buscar y escribí josedeodo"): hacé clic en la barra y esperá 3 s sin escribir: el paso no avanza. Escribí "josedeodo" (aunque el paso diga "josedeodo_") y dejá de escribir: alrededor de 1 s después de la última tecla la abeja da la vueltita y llega el paso siguiente. Escribir despacio, con pausas cortas, no lo corta a la mitad de la palabra. Si la abeja señala la lupa en vez de la barra, anotalo (la lupa es un botón: ese paso avanza al tocarla, no al escribir). Si escribís y no avanza nunca, la causa a mirar es la lectura del valor del campo: cada tecla tiene que llegar como "texto" y no como "vacío" (la app lee el valor actual del control, no el que trae el aviso).
+- [ ] **308.** En el mismo paso de escribir, escribí algo y borralo todo antes de 1 s: no avanza; volvé a escribir: avanza al dejar de escribir. Si la barra ya tenía texto de antes y no la tocás, tampoco avanza.
+- [ ] **309.** Respaldo: en un sitio o control que no avisa (si el 307 no avanza solo, anotá en qué página), **Hecho, siguiente** avanza igual que siempre y **Salir** termina la guía sin vueltita; tocar **Hecho, siguiente** justo cuando el paso avanza solo no saltea un paso ni deja dos dibujos. En el último paso, usar el control termina la guía igual que **Listo**. Límites conocidos, que avanzan solo con el botón: los editores ricos (Document o Group, por ejemplo el cuerpo de un mail) quedan como paso de tocar y avanzan al hacer clic; un campo que no avisa los cambios de valor no avanza al escribir; y si la PC tarda más de 3 s en preparar la vigilancia del paso, ese paso queda como de tocar.
+- [ ] **310.** Con "Efectos de animación" apagado, el paso avanza solo sin vueltita. En los pasos de escribir el foco queda en la barra mientras escribís (la abeja y el globo no lo roban) y los clics pasan a través de la abeja.
+
+### Notch abierto
+
+Con la notebook conectada y al menos dos sesiones de Claude andando (una que te pregunte algo).
+
+- [ ] **311.** Abrí el notch con clic: cabecera con la abeja, el resumen y los íconos Reunión y Abrir Colmena; ya no hay "Alerts" ni texto de ayuda. Abre sin demora aunque la notebook tarde.
+- [ ] **312.** Una sesión pregunta con opciones: aparece la tarjeta con sus botones; tocá uno: spinner, "Enviado ✓", y la tarjeta se va sin que lo de abajo salte; la pastilla se achica a la par y la ventana después.
+- [ ] **313.** Respondé dos tarjetas seguidas rápido: la segunda dice "En cola" y sale después; ninguna se manda dos veces.
+- [ ] **314.** Contestá la misma pregunta desde el celular con el notch abierto: la tarjeta se va con "Ya contestada".
+- [ ] **315.** Un formulario de hasta 3 campos se contesta en la tarjeta; uno de 4 dice "Responder en Colmena".
+- [ ] **316.** Un permiso: Permitir lo aprueba igual que el aviso; si Claude no ofrece "sí", solo está "Ver en Colmena".
+- [ ] **317.** Trabajando muestra el paso real ("corre los tests (3/5)", "edita X.php") y cambia con un fundido, sin parpadeos.
+- [ ] **318.** Hoy muestra un MR con pipeline rojo; tocarlo abre Colmena en la bandeja con ese MR resaltado. Un ticket abre el navegador.
+- [ ] **319.** "ver ayer" con la pantalla casi llena: el bloque se despliega, el cuerpo scrollea y la barra queda fija abajo.
+- [ ] **320.** La barra manda a la última sesión que miraste en Colmena; el toast aparece y se va.
+- [ ] **321.** Escribile a una sesión que te está preguntando: no manda, avisa, lleva la tarjeta a la vista y la resalta; el texto queda.
+- [ ] **322.** **Ctrl+Alt+B** abre el notch con el cursor en la barra; con el notch abierto, solo enfoca la barra. Con AltGr (teclado latinoamericano) no escribe ningún carácter.
+- [ ] **323.** **Buen día:** a la mañana, la primera vez que Colmena queda a la vista, el notch se abre solo con "Buen día" y Ayer desplegado, **sin sacarte el foco** (seguí escribiendo en el Bloc). No se cierra solo por el blur; se cierra con clic en la pastilla o Esc después de tocarlo. No se repite ese día, ni tras reiniciar.
+- [ ] **324.** Abrí y cerrá el notch con clics rápidos: sin tirones ni la ventana recortando la pastilla.
+- [ ] **325.** "Efectos de animación" apagado en Windows: no hay desplazamientos ni morphs, solo cambios instantáneos o fundidos cortos; todo sigue funcionando.
+- [ ] **326.** Sin conexión con la notebook: el panel muestra lo último atenuado y la barra deshabilitada.
+- [ ] **327.** Antivirus: un rato de uso del panel sin alertas nuevas atribuidas a `colmena.exe`.
+
+### Enjambre (publicá el front; los ítems de la Danza necesitan la app nueva)
+
+Con la notebook conectada y varias sesiones de Claude andando.
+
+- [ ] **328.** Notch cerrado con 5 sesiones o más: se ven 5 círculos de color, sin alas ni cara, con brillo arriba, sombra abajo y un resplandor suave; cada uno del color de su sesión (celeste trabajando, miel te toca, verde terminó, gris quieta). Con 2 sesiones, 2 círculos. Sin sesiones, el hueco vacío y el resumen "Todo en orden".
+- [ ] **329.** Abrí una sesión nueva con 5 andando: entra un círculo en el lugar del que salió; los otros no cambian de lugar. Poné a trabajar una sesión de la punta: no se mueve de lugar.
+- [ ] **330.** Una sesión te pregunta algo: su círculo se pone miel, se adelanta hacia el texto y de vez en cuando tira y los demás lo siguen un poco. Con dos que esperan, el que espera hace más va más adelante. Una que espera entra al enjambre aunque no esté entre las 5 más recientes.
+- [ ] **331.** Una sesión termina: verde, se mueve un rato y se posa mientras el verde se apaga hacia el gris en unos segundos.
+- [ ] **332.** Una sesión trabada que te espera: su círculo tiembla y late. Los otros siguen tranquilos.
+- [ ] **333.** "Efectos de animación" apagado en Windows: el enjambre queda quieto, cada círculo en su lugar y con su color; los cambios de estado se ven sin movimiento. El logo de la barra de Colmena también queda quieto.
+- [ ] **334.** Con la app nueva y la Danza prendida, dos sesiones que te esperan; la más vieja señala un botón: sale **solo** el círculo de la que espera hace más, desde su lugar en la pastilla. Vuela hasta el botón, en miel, y al terminar vuelve a su mismo lugar y se asienta. Los otros no se mueven de lugar. Sin nadie que espere, sale el de la sesión que pidió la Danza.
+- [ ] **335.** Repetí el 334 al 100 %, 125 % y 150 % de escala, y con la Piquera en otro monitor: el despegue sale del círculo correcto (o de la esquina, como hoy, si el notch está en otro monitor).
+- [ ] **336.** El viaje de la ventana Reunión a la Piquera y de vuelta usa el círculo nuevo y se ve bien.
+- [ ] **337.** La pastilla cerrada es unos 55 px más ancha que antes: no recorta círculos ni su resplandor, la pastilla de Reunión no se pisa y no aparece ningún destello alrededor al abrir y cerrar.
+- [ ] **338.** Consumo: con 5 sesiones trabajando una hora, el Administrador de tareas no muestra a Colmena por encima de lo que gastaba antes. Con todo quieto, el WebView del notch queda en 0 %.
+- [ ] **339.** Logo: en la barra de arriba de Colmena (escritorio y celular) y en el login, el logo son siete círculos en panal; con sesiones trabajando el anillo se pone celeste y respira, con alguien que espera aparece uno miel, sin conexión todo gris. El ícono de la app, el del tray y el favicon siguen con el panal de antes.
+- [ ] **340.** Antivirus: un rato de uso con el enjambre y la Danza, sin alertas nuevas atribuidas a `colmena.exe`.
+
+### Avatares-anillo y notch circular (compilá `src-tauri`: la firma de la Danza cambió)
+
+`src-tauri` no se compiló en Linux (faltan glib/gtk): el cambio de `nudo.rs` (la firma en `nudo_senalar`) se prueba recién acá.
+
+- [ ] **341.** Compilá la app: `nudo.rs` compila y los tests de `nucleo` pasan (`cargo test`).
+- [ ] **342.** Notch cerrado: un círculo de 56 px con la colmena de hasta 7 anillos (uno al centro y seis alrededor), sin texto. Con sesiones que te tocan, el círculo se estira a la derecha con el número en miel. Login, sin conexión y confirmaciones siguen mostrando su texto.
+- [ ] **343.** Cada anillo parece un agujero negro chiquito: centro negro, aro fino de neón del color de su estado (celeste trabajando, miel te toca, verde terminó). En reposo es un aro gris tenue, de frente, sin brillo; nunca una raya de canto. Trabajando, un lado del aro brilla más y va girando.
+- [ ] **344.** La ventana del notch recorta bien el círculo cerrado y el panel abierto: sin esquinas ni destellos de más al abrir y cerrar, a 100 %, 125 % y 150 %.
+- [ ] **345.** Abrí el notch: la colmena queda centrada arriba como logo y el resumen debajo, centrado. Colmena (izquierda) y Meet (derecha) salen de adentro de un anillo y llegan con un rebote chico; al cerrar vuelven a entrar. Cada botón abre lo suyo.
+- [ ] **346.** Las filas del notch (Te toca, Trabajando y el aviso) y las de Colmena (lista, cabecera del chat, tarjeta de una sola sesión y ayudantes) llevan el anillo de su sesión: el mismo anillo para la misma sesión en todos lados.
+- [ ] **347.** La Danza: sale el anillo de la sesión (no un círculo genérico), con su forma, y vuelve a su lugar en la colmena.
+- [ ] **348.** Tema claro en Colmena: los anillos de la lista se ven en grises oscuros, sin brillo; el notch sigue negro y con neón.
+- [ ] **349.** "Efectos de animación" apagado: anillos quietos, los botones del panel aparecen sin viaje.
+- [ ] **350.** Consumo: con 7 sesiones trabajando, el WebView del notch no supera lo que gastaba el enjambre de círculos; con todo quieto, 0 %.
+- [ ] **351.** Hexágonos en vez de anillos: cada sesión es un hexágono hueco con borde neón sin halo (celeste trabajando, miel te toca, verde terminó, gris tenue en reposo). Trabajando, una luz recorre el borde; te toca, late. Igual en el notch, la lista, el chat, el logo y la Danza.
+- [ ] **352.** Notch cerrado y logo: los 7 hexágonos encajan como panal, con una junta fina pareja; al aparecer una sesión nueva no se pisan con los vecinos.
+- [ ] **353.** La Danza sale del notch cerrado y vuelve sin salto de tamaño.
+- [ ] **354.** Idioma: al instalar esta versión, el notch y la bandeja quedan en el idioma de Windows (formato regional), sin tocar Ajustes. Si elegís Español o English en Ajustes, el notch lo toma al toque; si volvés a Automático, vuelve al de Windows. El notch no arranca un instante en otro idioma.
+- [ ] **355.** Notch abierto: rótulos de sección en texto común (sin mayúsculas espaciadas), pedidos en tarjetas neutras con el botón principal en miel suave, Trabajando sin título repetido, Hoy sin caja y con el texto completo al pasar el puntero, barra de abajo en un solo campo. Todos los botones hacen lo mismo que antes y tienen foco visible con Tab.
+- [ ] **356.** Tema claro: los hexágonos de la lista se leen sobre fondo claro (tono más hondo, sin brillo).
+- [ ] **357.** Vuelve el logo del panal (una celda al centro y seis alrededor) en la barra de Colmena, el login, la pantalla de carga y la cara del notch mientras carga. En Ajustes no hay elección de logo.
+- [ ] **358.** Notch cerrado: el círculo negro muestra el panal del logo, quieto y sin números ni nada al costado (tampoco el de notas pendientes). Las celdas de las sesiones activas se encienden en pastel (celeste trabajando, verde terminó); las de reposo quedan en gris tenue.
+- [ ] **359.** Notch cerrado con sesiones trabajando: una luz suave recorre en ronda las celdas encendidas. Si alguien te espera, el centro del panal se pone miel y late (la celda de esa sesión no se pinta aparte).
+- [ ] **360.** Notch cerrado con todo en reposo o con la pestaña tapada: nada se mueve y el WebView del notch queda en 0 % de CPU. Con "Efectos de animación" apagado, el panal queda quieto aunque haya trabajo (sin luz ni latido).
+- [ ] **361.** Notch abierto: arriba el mismo panal, cada sesión en su celda como avatar (hexágono lleno pastel con brillo suave; gris sólido en reposo). Colmena, Meet y Notas salen de una celda ocupada; sin sesiones, salen del centro y el centro late.
+- [ ] **362.** Avatares en toda la app (lista, chat, tarjetas, filas del notch y la Danza): hexágono lleno con la punta arriba, como las celdas del logo, pastel del color de su estado y con un brillo suave del mismo color, sin borde de neón. Te toca late, trabajando respira apenas. En tema claro, tono más hondo y sin brillo.
+- [ ] **363.** La Danza sale de la celda de la sesión en el notch cerrado y vuelve a ella sin salto de tamaño.

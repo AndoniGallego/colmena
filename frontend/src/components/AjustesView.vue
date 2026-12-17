@@ -15,9 +15,10 @@ import { armarCombo, EDITABLES, partesCombo, validarCombo } from '../lib/teclas'
 import { atajosError, cambiarAtajo, capturandoAtajo, comboDe, efectivos, restaurarAtajo } from '../state/atajos'
 import { soltarCaptura, tomarCaptura } from '../state/atajosEstado'
 import Icon from './Icon.vue'
+import { registrarUso } from '../state/usoRegistro'
+import type { DetalleVista } from '../lib/usoVistas'
 import SegControl from './SegControl.vue'
 import ClaudePanel from './ClaudePanel.vue'
-import AtajosPcSection from './AtajosPcSection.vue'
 import NotificationsSection from './NotificationsSection.vue'
 import MemoriaSection from './MemoriaSection.vue'
 import RendimientoSection from './RendimientoSection.vue'
@@ -157,6 +158,9 @@ const recordada = (): string => {
 }
 const recordar = (id: string) => void guardarTexto(CLAVES.ajustesPestana, id)
 active.value = sections.value.find((x) => x.id === recordada())?.id ?? sections.value[0].id
+// Cuenta cada sección que se mira (al abrir y al cambiar), no el título ni lo que hay dentro.
+const MEDIDAS = new Set(['apariencia', 'ias', 'memoria', 'permisos', 'avisos', 'atajos', 'rendimiento', 'mantenimiento', 'sesion'])
+watch(active, (id) => MEDIDAS.has(id) && registrarUso('ajustes', id as DetalleVista), { immediate: true })
 
 function goTo(id: string, focus = false) {
   active.value = id
@@ -316,7 +320,6 @@ onMounted(async () => {
                   </li>
                 </ul>
               </div>
-              <AtajosPcSection />
             </div>
 
             <div v-else-if="current.id === 'mantenimiento'" class="ui-card rows">

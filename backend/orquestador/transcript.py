@@ -9,37 +9,16 @@ from . import kit_trabajo
 from .comando_sesion import bloques_comando, cwd_de, puede_tener_comando
 from .captura_rutas import local_paths_en_markdown, quitar_imagenes_locales
 from .contexto import _boundary
-from .digest import DigestService, _clip, is_system_text, queued_prompt, sin_envoltorio_pegado
+from .digest import DigestService, _clip, _tool_summary, is_system_text, queued_prompt, sin_envoltorio_pegado
 from .jsonl_incremental import read_new_lines
 from .statusline import build, ctx_dir, parse_timestamp, read_snapshot, read_ticket, used_tokens
 
 MAX_ITEM_CHARS = 20000
-SUMMARY_CHARS = 160
 DEFAULT_LIMIT = 60
 TAIL_OVERLAP = 5  # mensajes que se repiten en una cola parcial para recoger lib_ids tardíos
 MAX_LIMIT = 200
 CACHE_SIZE = 16
-SUMMARY_KEYS = ("file_path", "path", "notebook_path", "pattern", "command", "url", "query", "description", "prompt")
-SPACES = re.compile(r"\s+")
 MR_URL_RE = re.compile(r"https://[^/\s\"']+/([A-Za-z0-9][A-Za-z0-9._/-]{0,300})/-/merge_requests/(\d{1,9})\b")
-
-
-COLMENA_KEYS = {"leer_sesion": ("pane_id",), "dialogo": ("pane_id",), "encargo_crear": ("titulo",),
-                "encargo_actualizar": ("id",), "encargo_cerrar": ("id",), "mandar": ("pane_id", "texto")}
-
-
-def _tool_summary(data, name: str = "") -> str:
-    if not isinstance(data, dict):
-        return ""
-    keys = COLMENA_KEYS.get(name.removeprefix("mcp__colmena__")) if name.startswith("mcp__colmena__") else None
-    if keys:
-        parts = [SPACES.sub(" ", data[k]).strip() for k in keys if isinstance(data.get(k), str) and data[k].strip()]
-        return ": ".join(parts)[:SUMMARY_CHARS]
-    for key in SUMMARY_KEYS:
-        value = data.get(key)
-        if isinstance(value, str) and value.strip():
-            return SPACES.sub(" ", value).strip()[:SUMMARY_CHARS]
-    return ""
 
 
 def _user_text(content) -> str:
@@ -89,6 +68,16 @@ def _note_meta(obj: dict, meta: dict) -> None:
         meta["tokens"] = tokens
 
 
+# Inyecciones a mitad de turno (recordatorios, skills, salida de comandos locales): no abren un turno nuevo.
+_NO_ABRE_TURNO = ("<system-reminder", "<local-command")
+
+
+def _abre_turno(obj: dict, text: str) -> bool:
+    """Un mensaje de rol usuario que arranca trabajo: de Ando o automático (aviso de tarea, otra sesión, despertador)."""
+    t = text.lstrip()
+    return bool(t) and not obj.get("isMeta") and not obj.get("isCompactSummary") and not t.startswith(_NO_ABRE_TURNO)
+
+
 def _transcript_ctx(session_id: str, captura_ruta: Optional[Callable[[str], Optional[str]]]) -> dict:
     return {"items": [], "meta": {}, "boundary": None, "foto_buf": [], "session_id": session_id,
             "captura_ruta": captura_ruta}
@@ -124,6 +113,8 @@ def _apply_transcript_line(ctx: dict, obj: dict) -> None:
     content = (obj.get("message") or {}).get("content")
     if obj["type"] == "user":
         text = sin_envoltorio_pegado(_user_text(content))
+        if ts and _abre_turno(obj, text):
+            meta["turno_ts"] = ts
         if obj.get("isCompactSummary"):
             if text.strip():
                 _flush_fotos(items, foto_buf, ts)
@@ -514,4 +505,5 @@ class TranscriptService:
             if d is not None:
                 shown.append({**d, "idx": pos})
         return {"items": shown, "before": start if start > 0 else None,
-                "status_line": build(meta, ticket, self._snapshot(session_id, meta))}
+                "status_line": build(meta, ticket, self._snapshot(session_id, meta)),
+                "turno_ts": meta.get("turno_ts", "")}

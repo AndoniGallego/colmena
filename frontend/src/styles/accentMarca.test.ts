@@ -6,8 +6,6 @@ const leer = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url)
 const indicadores: Array<[string, string[]]> = [
   ['components/MobileTabs.vue', ['.slider::after', '.badge.dot']],
   ['components/TopBar.vue', ['.sec-dot']],
-  ['components/WorkspaceCard.vue', ['.new-dot']],
-  ['components/AgentRow.vue', ['.new-chip i']],
   ['components/LoginScreen.vue', ['.accepted .dot', '.pin-caret']],
   ['components/PlanBarra.vue', ['.prog i']],
   ['components/TabLine.vue', ['.fill']],
@@ -16,8 +14,6 @@ const indicadores: Array<[string, string[]]> = [
   ['components/SegmentsView.vue', ['.segs :deep(.caret)']],
   ['components/PreguntasDock.vue', ['.dot']],
   ['components/QuestionStepper.vue', ['.seg i::after']],
-  ['components/NotasView.vue', ['.anotar-sello', '.dk-sello.apunte']],
-  ['components/NotaTarjeta.vue', ['.nota-sello']],
   ['components/CambiosCabecera.vue', ['.punto']],
   ['components/DiagramaCard.vue', ['.notas li::before']],
   ['components/ReunionCard.vue', ['.puntos li::before']],

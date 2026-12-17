@@ -9,7 +9,6 @@ import json
 import logging
 import os
 import re
-import secrets
 import shutil
 import subprocess
 import time
@@ -51,6 +50,10 @@ from .copiloto import PuenteCopiloto, relacionada
 from .cursor_runner import CursorRunner, texto_fin
 from .despertadores import SIN_TABLERO, Despertadores, FiltroStop
 from .dialogos import PUSH_TEXTS, DialogService
+from .dialogos_desconocidos import GuardaDesconocidos
+from .diario import (DiarioService, fuente_colmena, fuente_engram, fuente_mrs,
+                     fuente_ramas, redactor_claude)
+from .diario_jira import fuente_diario as fuente_diario_jira
 from .digest import DigestService
 from .dominio import TraspasoError
 from .enchufe import NoDisponible, crear_terminales, sesion_propia
@@ -63,9 +66,7 @@ from .fondo import FondoService
 from .ganchos import ajustes as ganchos_ajustes
 from .ganchos.enrutador import Enrutador
 from .guardado import GuardadoService
-from .guardian.lanzador import CARPETA_COPILOTO, CARPETA_GUIA, _CONTENEDOR_RE, ConfigInvalida, ajustes_de, rutas_protegidas
-from .guia import GuiaStore
-from .guia_puente import PuenteGuia
+from .guardian.lanzador import CARPETA_COPILOTO, _CONTENEDOR_RE, ConfigInvalida, ajustes_de, rutas_protegidas
 from .hook_andokit import DetectorHookAndokit
 from .ias_config import IasConfig
 from .indice import IndiceService
@@ -73,18 +74,16 @@ from .internas import predicado_de_carpetas
 from .ir_a_pc import IrAPc
 from .limpieza import LimpiezaService
 from .locks import PaneLocks
-from .mcp_ops import OpsAcciones, OpsCommit, OpsLectura, buscador_memoria_trabajo
+from .mcp_ops import OpsAcciones, OpsCommit, OpsLectura, OpsProblemas, buscador_memoria_trabajo
+from .problemas import ProblemasStore
+from .regla_error import ReglaError
 from .memoria import MemoriaService
 from .mensaje import MAX_TEXT, MensajeBody, MensajeService
 from .mrs import GitlabError, MrsService, ajustes_desde_config, parse_ref
 from .mrs_api import Redactor
 from .mrs_auto import EnvioAutomatico
-from .mudanza import MudanzaService, MudanzaStore, pid_vivo_proc, remapear_en
-from .notas import NotasStore
-from .atajos_pc import AtajosPcStore
 from .navegador_pc import NavegadorStore, guardar_captura
-from .nudo import NudoStore
-from .nueva_tarea import Worktrees, cabeza_de, rama_para
+from .nueva_tarea import Worktrees, cabeza_de
 from .nueva_terminal import validar_carpeta
 from .papelera_git import Papelera
 from .pedidos_pestana import PedidosPestanaStore
@@ -92,7 +91,6 @@ from .pedidos_sesion import PedidosSesion
 from .permisos import AuditoriaPermisos, PermisosService
 from .pregunta_sesion import PreguntaSesionService
 from .preparar_copia import ConfianzaPreparar
-from .programadas import Programadas
 from .pedidos_resueltos import PedidosResueltos
 from .push import PushService, agentes_por_pane
 from .recarga import RecargaService, sesiones_desde_board
@@ -102,7 +100,6 @@ from .reunion import ReunionStore, ajustes_reunion
 from .reunion_detector import Detector
 from .textos import Textos
 from .sesiones_viejas import SesionesViejas
-from .sombra import Sombra
 from .state import StateStore
 from .statusline import ctx_dir
 from .subagentes import ConteoSubagentes, SubagentService
@@ -116,26 +113,24 @@ from .terminales import Terminales
 from .trabas import Umbrales as UmbralesTrabas
 from .trabas_vigia import VigiaTrabas
 from .transcript import TranscriptService
-from .traspaso import TraspasoService
-from .uso import UsoStore
+from .uso import UsoStore, valid_modelo, valid_tope
 from .uso_claude import ClaudeUso, nombres_herdr, project_key
 from .vigilancia import VigilanciaPipelines, es_comando_de_push
 
 log = logging.getLogger(__name__)
 _MEMORIA_TRABAJO_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-REUNION_ACTIVA = frozenset({"escuchando", "pausada", "sin_pc", "llena", "terminando"})
 REPOS_REUNION_MAX = 60
 DEV_ESCANEO_MAX = 200
 
 # Lo que queda colgado de app.state: los routers y los tests lo leen de ahí.
 ESTADO_APP = (
-    "cupos_vivo", "library", "notas", "telemetria", "telemetria_handler", "locks", "terminales", "dialogos",
+    "cupos_vivo", "library", "telemetria", "telemetria_handler", "locks", "terminales", "dialogos",
     "secret", "hub", "state", "limpieza", "guardado", "memoria", "orden_memorias", "mrs", "envio_auto", "enchufe",
-    "sombra", "estados", "uso_claude", "recarga", "nudo", "navegador_pc", "atajos_pc", "permisos", "mudanzas", "ir_a_pc", "epoch", "tacciones",
-    "comando_sesion", "pedidos_pestana", "mensajes", "pregunta_sesion", "reunion", "reunion_tareas", "guia",
-    "puente_guia", "despertadores", "pedir_sesion_mr", "vigilancia", "agendar_programada_unica", "vigia_trabas",
+    "estados", "uso_claude", "recarga", "navegador_pc", "permisos", "ir_a_pc", "epoch", "tacciones",
+    "comando_sesion", "pedidos_pestana", "mensajes", "pregunta_sesion", "reunion", "reunion_tareas",
+    "despertadores", "pedir_sesion_mr", "vigilancia", "agendar_programada_unica", "vigia_trabas",
     "pedidos_sesion", "pestana_desde_bash", "vigilar_si_empujo", "mcp_ops", "cursor_runner", "avisos_copia",
-    "programadas", "ias", "textos", "vigilante_back", "propuestas", "resumen_semanal", "origenes_pedidos", "aviso_hija", "archivos_sesion", "comandos_sesion",
+    "problemas", "regla_error", "ias", "textos", "diario", "vigilante_back", "propuestas", "resumen_semanal", "origenes_pedidos", "aviso_hija", "archivos_sesion", "comandos_sesion",
 )
 
 
@@ -198,11 +193,10 @@ def orden_memorias(cfg, memoria: MemoriaService, data_directory: Path, textos=No
                          habilitada=lambda: memoria.habilitada, textos=textos)
 
 
-def carpetas_internas(data_directory: Path, carpeta_copiloto: Path, carpeta_guia: Path) -> tuple[str, ...]:
-    """Carpetas de sesiones que no son trabajo de Ando: detector, Copiloto y guía (fuera del uso y de las viejas)."""
+def carpetas_internas(data_directory: Path, carpeta_copiloto: Path) -> tuple[str, ...]:
+    """Carpetas de sesiones que no son trabajo de Ando: detector y Copiloto (fuera del uso y de las viejas)."""
     return (project_key(data_directory / "context"), project_key(data_directory / "mrs-claude"),
-            project_key(data_directory / "reunion-claude"), project_key(carpeta_copiloto),
-            project_key(carpeta_guia))
+            project_key(data_directory / "reunion-claude"), project_key(data_directory / "diario-claude"), project_key(carpeta_copiloto))
 
 
 def panes_en_carpeta(snapshot: dict, carpeta: Path) -> list[str]:
@@ -222,59 +216,6 @@ def panes_en_carpeta(snapshot: dict, carpeta: Path) -> list[str]:
         except (OSError, ValueError):
             continue
     return out
-
-
-def _armar_mudanzas(enchufe, cierres, locks, data_directory, estados, digests, push, permisos, emit_all, spawn,
-                    hub) -> MudanzaService:
-    backends = {getattr(b, "nombre", ""): b for b in getattr(enchufe, "backends", ())}
-    herdr = next((b for n, b in backends.items() if n != "guardian"), enchufe)
-
-    def estado_ganchos(pane: str):
-        reg = estados.estado_de(pane)
-        return getattr(reg, "estado", None) if reg is not None else None
-
-    def en_store(objs, guardar):
-        def fn(viejo: str, nuevo: str) -> int:
-            n = sum(remapear_en(o, viejo, nuevo) for o in objs())
-            if n:
-                guardar()
-            return n
-        return fn
-
-    def en_permisos(viejo: str, nuevo: str) -> int:
-        n = 0
-        for ped in list(permisos._por_id.values()):
-            if ped.pane_id == viejo:
-                ped.pane_id = nuevo
-                n += 1
-        return n
-
-    def en_estados(viejo: str, nuevo: str) -> int:
-        return 1 if estados._registros.pop(viejo, None) is not None else 0
-
-    remapeos = [
-        ("avisos", en_store(lambda: (push.avisos.items,), push.avisos._save)),
-        ("permisos", en_permisos),
-        ("estados", en_estados),
-    ]
-
-    def al_mudar(entry: dict) -> None:
-        emit_all("mudanza", {"pane_viejo": entry.get("pane_viejo"), "pane_nuevo": entry.get("pane_nuevo"),
-                             "session_id": entry.get("session_id")})
-        spawn(hub.refresh(force=True))
-
-    return MudanzaService(
-        herdr=herdr,
-        guardian=lambda: backends.get("guardian"),
-        cierre=cierres,
-        locks=locks,
-        store=MudanzaStore(data_directory / "mudanzas.json"),
-        estado_ganchos=estado_ganchos,
-        transcript=digests.find,
-        pid_vivo=pid_vivo_proc,
-        remapeos=remapeos,
-        al_mudar=al_mudar,
-    )
 
 
 def armar_servicios(cfg: Config, secret: bytes, state: StateStore, *, app_state, hub: Optional[BoardHub],
@@ -297,14 +238,15 @@ def armar_servicios(cfg: Config, secret: bytes, state: StateStore, *, app_state,
     _permisos(s)
     s.ias = IasConfig(s.data_directory)
     s.textos = Textos(s.ias, s.data_directory / "ias-texto")
-    _mudanzas_mrs_y_cambios(s, mrs=mrs, redactor=redactor)
+    _mrs_y_cambios(s, mrs=mrs, redactor=redactor)
     _terminales(s)
-    _reunion_y_guia(s)
+    _reunion(s)
     _despertadores(s)
     _cierre_dia_y_vigias(s)
+    _diario(s)
     _ganchos_y_mcp(s)
     _cursor(s)
-    _programadas_y_telemetria(s, registro_dir=registro_dir)
+    _telemetria(s, registro_dir=registro_dir)
     return s
 
 
@@ -335,10 +277,9 @@ def _nucleo(s: Servicios, *, hub, digests, enchufe, env_pane_id, telemetria, reu
     uso = UsoStore(data_directory)
     reunion_opts = reunion_opts or {}
     carpeta_copiloto = Path(reunion_opts.get("carpeta") or CARPETA_COPILOTO)
-    carpeta_guia = Path(reunion_opts.get("carpeta_guia") or CARPETA_GUIA)
-    # Las sesiones del detector, del Copiloto y de la guía no son trabajo de Ando: fuera del uso y de las viejas.
-    internas = carpetas_internas(data_directory, carpeta_copiloto, carpeta_guia)
-    destinos_internos = {os.path.realpath(c) for c in (carpeta_copiloto, carpeta_guia)}
+    # Las sesiones del detector y del Copiloto no son trabajo de Ando: fuera del uso y de las viejas.
+    internas = carpetas_internas(data_directory, carpeta_copiloto)
+    destinos_internos = {os.path.realpath(c) for c in (carpeta_copiloto,)}
     hub.interna = predicado_de_carpetas(destinos_internos)
     uso_claude = ClaudeUso(cfg.projects_dir(), data_directory, excluir=internas, limits_dir=ctx_dir())
     memoria = memoria or MemoriaService(cfg, data_directory)
@@ -365,10 +306,8 @@ def _nucleo(s: Servicios, *, hub, digests, enchufe, env_pane_id, telemetria, reu
         task.add_done_callback(tasks.discard)
         vigilar(task, getattr(coro, "__qualname__", None) or repr(coro))
 
-    traspasos = TraspasoService(enchufe, state, s.handoffs_dir, locks, cfg.protected_workspaces, propios,
-                                lambda event, data: emit_all(event, data), al_escribir=seguidor.escribio_colmena)
     mensajes = MensajeService(enchufe, state, lambda: hub.self_pane_id, s.uploads_dir, locks, cfg.protected_workspaces,
-                              propios, al_escribir=seguidor.escribio_colmena)
+                              propios, al_escribir=seguidor.escribio_colmena, al_fallar=seguidor.retirar_escritura)
     pregunta_sesion = PreguntaSesionService(hub.current, digests, mensajes, cfg.protected_workspaces, propios,
                                             lambda: hub.refresh(force=True))
     worktrees_nt = Worktrees(data_directory)
@@ -377,7 +316,7 @@ def _nucleo(s: Servicios, *, hub, digests, enchufe, env_pane_id, telemetria, reu
                             fondo=fondo, worktrees=worktrees_nt)
     guardado = GuardadoService(cierres, enchufe, locks, call_later=lambda d, fn: asyncio.get_running_loop().call_later(d, fn),
                                emit=lambda event, data: emit_all(event, data), spawn=lambda coro: spawn(coro),
-                               al_escribir=seguidor.escribio_colmena)
+                               al_escribir=seguidor.escribio_colmena, al_fallar=seguidor.retirar_escritura)
     limpieza = LimpiezaService(enchufe, hub, propios, cfg.protected_workspaces, data_directory, lambda: cfg.limpieza_dias)
     transcripts = TranscriptService(digests)
     subagentes = SubagentService(digests.projects_dir, digests.find)
@@ -410,9 +349,9 @@ def _nucleo(s: Servicios, *, hub, digests, enchufe, env_pane_id, telemetria, reu
     s.__dict__.update(
         enchufe=enchufe, digests=digests, fondo=fondo, hub=hub, data_directory=data_directory, env_pane=env_pane,
         epoch_ref=epoch, epoch=lambda: epoch[0], telemetria=telemetria, propios=propios, uso=uso,
-        reunion_opts=reunion_opts, carpeta_copiloto=carpeta_copiloto, carpeta_guia=carpeta_guia, internas=internas,
+        reunion_opts=reunion_opts, carpeta_copiloto=carpeta_copiloto, internas=internas,
         uso_claude=uso_claude, memoria=memoria, locks=locks, terminales=terminales, seguidor=seguidor,
-        emit_all=emit_all, spawn=spawn, traspasos=traspasos, mensajes=mensajes, pregunta_sesion=pregunta_sesion,
+        emit_all=emit_all, spawn=spawn, mensajes=mensajes, pregunta_sesion=pregunta_sesion,
         worktrees_nt=worktrees_nt, confianza_preparar=confianza_preparar, cierres=cierres, guardado=guardado,
         limpieza=limpieza, transcripts=transcripts, subagentes=subagentes, library=library, loop_ref=loop_ref,
     )
@@ -445,12 +384,9 @@ def _avisos_y_estados(s: Servicios, *, voz, push) -> None:
 
     hub.observers.append(seguidor_al_tablero)
 
-    nudo = NudoStore(lambda queue, item: hub._offer(queue, item))
     navegador_pc = NavegadorStore(lambda queue, item: hub._offer(queue, item),
                                   auditar=lambda e: s.tacciones.audit.write(e),
                                   guardar_captura=lambda img: guardar_captura(s.data_directory, img))
-    atajos_pc = AtajosPcStore(lambda queue, item: hub._offer(queue, item), emit_all, s.data_directory / "atajos-pc.json")
-    notas = NotasStore(s.data_directory)
 
     pedidos_pestana = PedidosPestanaStore()
     pedidos_pestana.on_change(lambda pid, estado: emit_all("pedido_pestana", {"id": pid, "estado": estado}))
@@ -474,8 +410,10 @@ def _avisos_y_estados(s: Servicios, *, voz, push) -> None:
     limiter = auth.LoginLimiter()
     dialogos = DialogService(s.enchufe, state, s.locks, s.transcripts, s.propios,
                              limiter, cfg.pin, verify_pin, lambda: hub.refresh(force=True), sleep=s.dialog_sleep)
+    dialogos.guarda_desconocidos = GuardaDesconocidos(s.data_directory / "dialogos-desconocidos")
     push.describe_blocked = dialogos.push_text
     estados = EstadoSesiones(hook_instalado=DetectorHookAndokit())
+    vincular_prompts_de_colmena(estados, s.seguidor)
     if hasattr(s.enchufe, "conectar_estados"):
         s.enchufe.conectar_estados(estados)
     hub.estados = estados
@@ -487,7 +425,7 @@ def _avisos_y_estados(s: Servicios, *, voz, push) -> None:
     pedidos_pestana.on_final(pedidos_resueltos.al_final)
     pedidos_resueltos.on_change(lambda pid, estado: emit_all("pedidos_resueltos", {"id": pid}))
 
-    s.__dict__.update(voz=voz, push=push, nudo=nudo, navegador_pc=navegador_pc, atajos_pc=atajos_pc, notas=notas, pedidos_pestana=pedidos_pestana,
+    s.__dict__.update(voz=voz, push=push, navegador_pc=navegador_pc, pedidos_pestana=pedidos_pestana,
                       avisos_origen=avisos_origen, limiter=limiter, dialogos=dialogos, estados=estados,
                       pedidos_resueltos=pedidos_resueltos)
 
@@ -497,7 +435,7 @@ def _recarga(s: Servicios) -> None:
     recarga = RecargaService(
         sesiones=lambda: sesiones_desde_board(hub.board),
         mandar=s.enchufe.mandar_prompt,
-        al_escribir=s.seguidor.escribio_colmena,
+        al_escribir=s.seguidor.escribio_colmena_sin_prompt,
         marcar_silencio=silencio.marcar,
         self_pane=lambda: hub.self_pane_id,
         protected_panes=s.propios,
@@ -597,15 +535,13 @@ def _permisos(s: Servicios) -> None:
                       nombre_sesion_permiso=nombre_sesion_permiso)
 
 
-def _mudanzas_mrs_y_cambios(s: Servicios, *, mrs, redactor) -> None:
+def _mrs_y_cambios(s: Servicios, *, mrs, redactor) -> None:
     cfg, hub, push, data_directory = s.cfg, s.hub, s.push, s.data_directory
-    mudanzas = _armar_mudanzas(s.enchufe, s.cierres, s.locks, data_directory, s.estados, s.digests, push, s.permisos,
-                               s.emit_all, s.spawn, hub)
     if mrs is None:
         mrs = MrsService(data_directory, ajustes=ajustes_desde_config(cfg))
     mrs.board = lambda: hub.board
     mrs.presente = push.presencia.present
-    envio_auto = EnvioAutomatico(mrs, avisar_mr=lambda t, c, ref: push.dispatch_mr(t, c, ref))
+    envio_auto = EnvioAutomatico(mrs, avisar_mr=lambda t, c, ref, urgente=True: push.dispatch_mr(t, c, ref, urgente))
     mrs.avisar = envio_auto.manejar
     mrs.find_transcript = s.digests.find
 
@@ -634,8 +570,6 @@ def _mudanzas_mrs_y_cambios(s: Servicios, *, mrs, redactor) -> None:
             hub._offer(queue, ("mrs", {"version": version}))
 
     mrs.listeners.append(mrs_broadcast)
-    sombra = Sombra(data_directory)
-    hub.sombra = sombra
     cupos_vivo = terminal_vivo.Cupos()
     orden = orden_memorias(cfg, s.memoria, data_directory, s.textos)
     # El tablero no escanea transcripts: lee lo último y el loop del ciclo de vida los escanea.
@@ -653,8 +587,8 @@ def _mudanzas_mrs_y_cambios(s: Servicios, *, mrs, redactor) -> None:
 
     mrs.enviar_origen = mrs_enviar_origen
 
-    s.__dict__.update(mudanzas=mudanzas, mrs=mrs, envio_auto=envio_auto, redactor=redactor, cambios_svc=cambios_svc,
-                      indice_svc=indice_svc, propuestas_commit=propuestas_commit, sombra=sombra,
+    s.__dict__.update(mrs=mrs, envio_auto=envio_auto, redactor=redactor, cambios_svc=cambios_svc,
+                      indice_svc=indice_svc, propuestas_commit=propuestas_commit,
                       cupos_vivo=cupos_vivo, orden_memorias=orden, ir_a_pc=IrAPc())
 
 
@@ -684,6 +618,9 @@ def _terminales(s: Servicios) -> None:
 
     async def tnotify(title: str, body: str, tag: str, pane_id: str = "") -> None:
         await asyncio.wait_for(s.push.dispatch_terminal(title, body, tag, pane_id), 3)
+
+    async def tproblema(nombre: str, tipo: str, detalle: str, tag: str, pane_id: str = "") -> None:
+        await asyncio.wait_for(s.push.dispatch_problema(nombre, tipo, detalle, tag, pane_id), 3)
 
     def escritura() -> bool:
         # Solo un `true` de TOML: un "false" entre comillas o cualquier otro valor deja la escritura apagada.
@@ -765,15 +702,15 @@ def _terminales(s: Servicios) -> None:
     archivos_sesion = ArchivosSesionService(tablero_reciente, s.propios, protected_workspaces=cfg.protected_workspaces)
     comandos_sesion = ComandosSesionService(tablero_reciente, tacciones.audit, s.propios,
                                             protected_workspaces=cfg.protected_workspaces)
-    s.__dict__.update(vivo_habilitado=vivo_habilitado, abrir_vivo=abrir_vivo, tnotify=tnotify, escritura=escritura,
+    s.__dict__.update(vivo_habilitado=vivo_habilitado, abrir_vivo=abrir_vivo, tnotify=tnotify, tproblema=tproblema, escritura=escritura,
                       tacciones=tacciones, comando_sesion=comando_sesion, archivos_sesion=archivos_sesion, comandos_sesion=comandos_sesion,
                       pegar_mensajes_nuevos=pegar_mensajes_nuevos)
 
 
-def _reunion_y_guia(s: Servicios) -> None:
-    cfg, hub, nudo, reunion_opts, data_directory = s.cfg, s.hub, s.nudo, s.reunion_opts, s.data_directory
+def _reunion(s: Servicios) -> None:
+    cfg, hub, reunion_opts, data_directory = s.cfg, s.hub, s.reunion_opts, s.data_directory
     tacciones, terminales, cierres = s.tacciones, s.terminales, s.cierres
-    carpeta_copiloto, carpeta_guia = s.carpeta_copiloto, s.carpeta_guia
+    carpeta_copiloto = s.carpeta_copiloto
 
     # ---- copiloto de reuniones
     reunion_tareas: set = set()
@@ -807,32 +744,9 @@ def _reunion_y_guia(s: Servicios) -> None:
         programar=reunion_opts.get("programar") or (lambda d, fn: asyncio.get_running_loop().call_later(d, fn)),
         lanzar=lanzar_reunion, clock=time.time, detector=detector_reu, puente=puente_reu,
         biblioteca=SimpleNamespace(guardar=s.library.agregar_reunion), journal_dir=data_directory / "reuniones",
-        ajustes=ajustes_reu, registrar_foto=nudo.registrar_foto, notas=s.notas,
+        ajustes=ajustes_reu,
         guardar_memoria=reunion_opts.get("guardar_memoria") or guardador_memoria_trabajo(cfg))
     s.estados.al_stop.append(reunion.al_stop)
-
-    # ---- guía por atajo
-    puente_guia = PuenteGuia(tacciones, s.pegar_mensajes_nuevos, s.mensajes,
-                             ctx=lambda: tacc.Ctx(ip="127.0.0.1", device="guia"), carpeta=carpeta_guia,
-                             cerrar_pane=cerrar_pane_copiloto, protegidos=protegidos_copiloto,
-                             transcripts=cfg.projects_dir(),
-                             regla=reunion_opts.get("regla_guia", REPO_ROOT / "kit" / "reglas" / "guia" / "guia.md"))
-
-    def soltar_nudo_guia(pane: str) -> None:
-        """Suelta el nudo solo si lo tiene el ayudante de la guía (no le saca el nudo a otra sesión)."""
-        dueno = nudo.dueno()
-        if dueno is not None and dueno[0] == pane:
-            nudo.soltar(limpiar=True)
-
-    guia = GuiaStore(
-        puente=puente_guia, ofrecer=lambda q, item: hub._offer(q, item),
-        programar=reunion_opts.get("programar") or (lambda d, fn: asyncio.get_running_loop().call_later(d, fn)),
-        lanzar=lanzar_reunion, pc_objetivo=nudo.pc_objetivo,
-        reunion_activa=lambda: (reunion.snapshot() or {}).get("estado") in REUNION_ACTIVA,
-        registrar_foto=nudo.registrar_foto, soltar_nudo=soltar_nudo_guia, anotar=s.telemetria.anotar)
-    nudo.es_guia = guia.es_guia
-    nudo.al_dibujo_guia = guia.al_senalar
-    s.estados.al_stop.append(guia.al_stop)
 
     def repos_reunion() -> list[dict]:
         out: list[dict] = []
@@ -868,8 +782,22 @@ def _reunion_y_guia(s: Servicios) -> None:
         return out
 
     s.__dict__.update(reunion_tareas=reunion_tareas, lanzar_reunion=lanzar_reunion, ctx_reunion=ctx_reunion,
-                      puente_reu=puente_reu, reunion=reunion, puente_guia=puente_guia, guia=guia,
+                      puente_reu=puente_reu, reunion=reunion,
                       repos_reunion=repos_reunion)
+
+
+def vincular_prompts_de_colmena(estados, seguidor) -> None:
+    """Cada UserPromptSubmit se atribuye al llegar: si Colmena tiene escrituras sin prompt para ese pane, es suyo."""
+    estados.prompt_de_colmena = seguidor.consumir_escritura
+
+
+def actividad_humana_desde(estados) -> Callable[[str, float], bool]:
+    """¿Ando escribió en el pane después de `desde`? `prompt_humano_en` ya excluye avisos marcados y lo que Colmena
+    misma mandó (despertadores, pipelines), atribuido prompt a prompt (ver `vincular_prompts_de_colmena`)."""
+    def actividad(pane_id: str, desde: float) -> bool:
+        t = getattr(estados.estado_de(pane_id), "prompt_humano_en", None)
+        return t is not None and t > desde
+    return actividad
 
 
 def _despertadores(s: Servicios) -> None:
@@ -912,7 +840,7 @@ def _despertadores(s: Servicios) -> None:
 
     despertadores = Despertadores(s.data_directory, mandar=_mandar_despertador, estado_de=_estado_para_despertar,
                                   avisar=_avisar_despertador, emit=lambda: s.emit_all("despertadores", {}),
-                                  destino_prohibido=_destino_prohibido)
+                                  destino_prohibido=_destino_prohibido, actividad_desde=actividad_humana_desde(s.estados))
     filtro_stop = FiltroStop(s.estados)
 
     vigilancia = VigilanciaPipelines(mrs, al_terminar=despertadores.pipeline_termino)
@@ -1030,6 +958,38 @@ def _cierre_dia_y_vigias(s: Servicios) -> None:
                       vigia_trabas=vigia_trabas)
 
 
+DIARIO_TIMEOUTS = {"colmena": 5.0, "engram": 10.0, "ramas": 20.0, "mrs": 10.0, "jira": 60.0}
+
+
+def _diario(s: Servicios) -> None:
+    """El diario del notch. La fuente `jira` es de solo lectura (`diario_jira`): sin el conector, `sin_configurar`."""
+    cfg, hub, state = s.cfg, s.hub, s.state
+    ahora = lambda: datetime.now().astimezone()  # noqa: E731
+
+    def tope() -> int:
+        propio = cfg.diario_tope_diario_tokens
+        if isinstance(propio, int) and not isinstance(propio, bool) and propio >= 0:
+            return valid_tope(propio, 0)
+        return valid_tope(cfg.dios_tope_diario_tokens, 0)
+
+    def args() -> list:
+        binary = cfg.claude_bin or shutil.which("claude") or "claude"
+        usd = cfg.dios_tope_mensaje_usd
+        budget = float(usd) if isinstance(usd, (int, float)) and not isinstance(usd, bool) and usd > 0 else 0.0
+        return [*args_headless(binary, valid_modelo(cfg.dios_modelo), budget), "--no-session-persistence"]
+
+    fuentes = {
+        "colmena": fuente_colmena(lambda: hub.board, state.messages, ahora),
+        "engram": fuente_engram(s.memoria._engram_params),
+        "ramas": fuente_ramas(lambda: hub.board, state.messages, ahora),
+        "mrs": fuente_mrs(s.mrs),
+        "jira": fuente_diario_jira(cfg, run_claude, workdir=s.data_directory / "diario-claude"),
+    }
+    redactor = redactor_claude(args, s.data_directory / "diario-claude", cfg.nombre_display)
+    s.diario = DiarioService(s.data_directory, fuentes, redactor, s.emit_all, tope, ahora, dict(DIARIO_TIMEOUTS),
+                             jira_host=lambda: cfg.jira_host)
+
+
 def _ganchos_y_mcp(s: Servicios) -> None:
     """Lo que hacen los ganchos de Claude al llegar (marcas de pestaña, push, trabas, cierres) y las operaciones
     del MCP. Los canales (sockets) se abren y cierran en el ciclo de vida."""
@@ -1113,24 +1073,30 @@ def _ganchos_y_mcp(s: Servicios) -> None:
                              es_interna=hub.interna)
     ops_acciones = OpsAcciones(pedidos_sesion, s.pedidos_pestana, tablero_mcp,
                               runner=lambda: getattr(s, "cursor_runner", None), ias=lambda: s.ias)
-    mcp_ops = {**ops_lectura.handlers(), **ops_acciones.handlers(), **OpsCommit(s.propuestas_commit).handlers()}
+    problemas = ProblemasStore(s.data_directory)
+    regla_error = ReglaError(s.cfg, s.uso, s.data_directory / "regla-error-claude", REPO_ROOT / "kit",
+                             lambda pane: str((s.agente_del_board(pane) or ("", {}))[1].get("cwd") or ""))
+    ops_problemas = OpsProblemas(problemas, s.tproblema, lambda: s.emit_all("problemas", {}))
+    mcp_ops = {**ops_lectura.handlers(), **ops_acciones.handlers(), **OpsCommit(s.propuestas_commit).handlers(),
+               **ops_problemas.handlers()}
 
     s.__dict__.update(pedidos_sesion=pedidos_sesion, pestana_desde_bash=pestana_desde_bash,
                       vigilar_si_empujo=vigilar_si_empujo, enrutador=enrutador, tablero_mcp=tablero_mcp,
-                      mcp_ops=mcp_ops)
+                      mcp_ops=mcp_ops, problemas=problemas, regla_error=regla_error)
 
 
 def _cursor(s: Servicios) -> None:
     hub, tacciones = s.hub, s.tacciones
     cursor_runner = CursorRunner(s.data_directory, s.worktrees_nt, lambda: s.cfg.plan_cwds, spawn=s.spawn,
                                  emit=s.emit_all, avisar=lambda t, b: s.tnotify(t, b, "cursor-fin"),
-                                 contexto=lambda ia: s.ias.contexto(ia))
+                                 contexto=lambda ia: s.ias.contexto(ia), telemetria=s.telemetria.anotar)
     aviso_libre = AvisoLibre(lambda body: s.mensajes.execute(body), lambda: hub.board, s.spawn)
     hub.observers.append(aviso_libre.al_tablero)
     aviso_libre.al_entregar = s.push.marcar_aviso_colmena
     s.estados.observadores.append(s.push.al_evento_estado)
     origenes_pedidos = OrigenesPedidos(s.data_directory)
     hub.origen_de = origenes_pedidos.origen_de
+    s.pedidos_sesion.origen_de = origenes_pedidos.origen_de
     hub.panes_vistos = origenes_pedidos.observar_tablero
     aviso_hija = AvisoHija(origenes_pedidos, aviso_libre.encolar_aunque_pregunte, FiltroStop(s.estados))
     s.estados.al_stop.append(aviso_hija.al_mensaje)
@@ -1139,30 +1105,14 @@ def _cursor(s: Servicios) -> None:
                                lambda: hub.board, aviso_libre.encolar, s.spawn, excluir=aviso_hija.registrada)
     cursor_runner.al_terminar.append(lambda t: aviso_libre.encolar(t["origen"], texto_fin(t))
                                      if t["origen"].get("tipo") == "claude" else None)
+    s.hub.trabajadores_de = cursor_runner.de_origen
     s.__dict__.update(cursor_runner=cursor_runner, aviso_libre=aviso_libre, avisos_copia=avisos_copia,
                       origenes_pedidos=origenes_pedidos, aviso_hija=aviso_hija)
 
 
-def _programadas_y_telemetria(s: Servicios, *, registro_dir) -> None:
-    cfg, app_state, library, telemetria, data_directory = s.cfg, s.app_state, s.library, s.telemetria, s.data_directory
+def _telemetria(s: Servicios, *, registro_dir) -> None:
+    cfg, library, telemetria, data_directory = s.cfg, s.library, s.telemetria, s.data_directory
 
-    async def lanzar_programada_claude(repo: str, mensaje: str, nombre: str, ident: str) -> dict:
-        # Claude programado: Nueva tarea en modo `default` (cada herramienta pide aprobación a Ando); Colmena no aprueba nada.
-        ctx = tacc.Ctx(ip="programada", user="colmena", device="tarea programada")
-        # La rama sale del texto y se repetiría cada día: fecha y sufijo al azar como hace Cursor.
-        rama = f"{rama_para(os.path.basename(repo), mensaje)}-{time.strftime('%y%m%d')}-{secrets.token_hex(2)}"
-        creado = await s.tacciones.nueva_tarea(ctx, tacc.NuevaTareaBody(id=ident, repo=repo, tarea=mensaje, nombre=nombre,
-                                                                        rama=rama), permiso="default")
-        sin_pegar = await s.pegar_mensajes_nuevos(creado, f"ntm-{ident[:40]}", nombre, origen="programada")
-        return {**creado, "pegado": not sin_pegar}
-
-    def pane_abierto(pane_id: str) -> bool:
-        return any(a.get("pane_id") == pane_id for a in agentes_del_tablero(s.hub.board or {}))
-
-    programadas = Programadas(data_directory, lanzar_claude=lanzar_programada_claude,
-                              cursor_runner=lambda: getattr(app_state, "cursor_runner", None), ias=s.ias,
-                              plan_cwds=lambda: cfg.plan_cwds, sesion_abierta=pane_abierto,
-                              emit=s.emit_all, avisar=s.tnotify)
     medidor_back = MedidorBack()
     vigilante_back = VigilanteBack(medidor_back)
     registro_app = RegistroApp(registro_dir or carpeta_registro_app(os.environ))
@@ -1200,6 +1150,6 @@ def _programadas_y_telemetria(s: Servicios, *, registro_dir) -> None:
                                      lambda: cfg.telemetria_resumen_dias, ejecutar_resumen)
     s.push.avisos.registrar_kind("resumen")
 
-    s.__dict__.update(programadas=programadas, medidor_back=medidor_back, vigilante_back=vigilante_back,
+    s.__dict__.update(medidor_back=medidor_back, vigilante_back=vigilante_back,
                       registro_app=registro_app, propuestas=propuestas,
                       metrica_actual_propuesta=metrica_actual_propuesta, resumen_semanal=resumen_semanal)

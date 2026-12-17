@@ -15,6 +15,7 @@ from .almacen import leer_json, private_write
 
 log = logging.getLogger(__name__)
 STATE_FILE = "resumen-semanal.json"
+DIAS_USO = 14
 
 
 def semana_iso(d: date) -> str:
@@ -208,6 +209,52 @@ def calcular(eventos_semana: list[dict], eventos_previa: list[dict], eventos_90:
             "comandos": _comandos(eventos_semana),
             "cierres": _cierres(eventos_semana),
             "app": _app(eventos_semana)}
+
+
+def _por(eventos: list[dict], campo: str) -> dict:
+    return dict(Counter(e.get(campo) or "otro" for e in eventos))
+
+
+def uso(eventos: list[dict]) -> dict:
+    """Ranking de vistas y uso de abejas de fondo/Revisores sobre un rango de eventos."""
+    por_vista: dict[str, Counter] = {}
+    for v in _de(eventos, "vista"):
+        n = v.get("n")
+        if isinstance(n, int) and not isinstance(n, bool) and n > 0:
+            por_vista.setdefault(v.get("nombre") or "otro", Counter())[v.get("detalle")] += n
+    vistas = [{"nombre": nombre, "n": sum(c.values()), "detalle": {d: n for d, n in c.most_common() if d}}
+              for nombre, c in por_vista.items()]
+    vistas.sort(key=lambda v: (-v["n"], v["nombre"]))
+    pedidos = [p for p in _de(eventos, "pedido") if p.get("tipo") == "cursor"]
+    obreras = _de(eventos, "obrera")
+    lanzadas = [o for o in obreras if o.get("fase") == "lanzada"]
+    fines = [o for o in obreras if o.get("fase") == "fin"]
+    return {"vistas": vistas,
+            "obreras": {"pedidos_cursor": {"total": len(pedidos), "por_estado": _por(pedidos, "estado")},
+                        "lanzadas": _por(lanzadas, "tipo"), "por_ia": _por(lanzadas, "ia"),
+                        "por_origen": _por(lanzadas, "origen"), "terminadas": _por(fines, "estado"),
+                        "mediana_s": mediana(_segundos(fines))}}
+
+
+def _cuentas(d: dict) -> str:
+    return ", ".join(f"{k} {v}" for k, v in d.items()) or "ninguna"
+
+
+def texto_uso(datos: dict, dias: int) -> str:
+    """Salida de `orquestador telemetria resumen`: qué pantallas se usan y cuánto se usan las abejas de fondo."""
+    lineas = [f"Uso de los últimos {dias} días", "Vistas más abiertas:"]
+    for v in datos["vistas"]:
+        extra = f" ({_cuentas(v['detalle'])})" if v["detalle"] else ""
+        lineas.append(f"  {v['n']:>5}  {v['nombre']}{extra}")
+    if not datos["vistas"]:
+        lineas.append("  (sin datos todavía)")
+    o = datos["obreras"]
+    lineas.append("Abejas de fondo y Revisores:")
+    lineas.append(f"  pedidos por MCP (cursor): {o['pedidos_cursor']['total']} ({_cuentas(o['pedidos_cursor']['por_estado'])})")
+    lineas.append(f"  lanzadas: {_cuentas(o['lanzadas'])} · motor: {_cuentas(o['por_ia'])} · origen: {_cuentas(o['por_origen'])}")
+    mediana_s = f" · mediana {round(o['mediana_s'])} s" if o["mediana_s"] is not None else ""
+    lineas.append(f"  terminadas: {_cuentas(o['terminadas'])}{mediana_s}")
+    return "\n".join(lineas)
 
 
 REGLAS = {

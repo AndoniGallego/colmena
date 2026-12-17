@@ -82,3 +82,31 @@ AskUserQuestion (`auq-*`):
 - Aceptar el diálogo de confianza de carpeta hizo que Claude Code escribiera el proyecto temporal en `~/.claude.json`, y los transcripts quedaron en `~/.claude/projects/-tmp-claude-1000--home-usuario-proyectos-acme-...-scratchpad-fase0-proj/`. No se borró nada ahí.
 - La regla `Bash(git commit *)` se guardó en el `.claude/settings.local.json` del proyecto temporal, dentro del scratchpad, no en la configuración del usuario.
 - Quedó un directorio de sesión detenido `~/.config/herdr/sessions/pruebas` (solo el log del servidor).
+
+## Claude Code 2.1.347 y 2.1.348 (`v347-*`, `v348-*`)
+
+Capturadas el 2026-12-15 con **el binario real instalado** (`~/.local/share/claude/versions/2.1.347` y `2.1.348`), no reconstruidas a mano ni sacadas de Herdr: Claude Code corrió en una pty propia (no un pane de Herdr) contra una **API de Anthropic falsa en 127.0.0.1** que devuelve un `tool_use` fijo, con `HOME` y `CLAUDE_CONFIG_DIR` temporales (sin los ajustes ni los hooks del usuario), `--setting-sources project,local`, `--permission-mode default` y el sandbox apagado. La pantalla se dibujó con `pyte` a 120x45. Nada salió a internet. La ruta del proyecto se cambió por `/tmp/fixture/proj`; el `.transcript.json` de cada una es el `tool_use` que mandó la API falsa (ids inventados).
+
+Las strings del binario no alcanzan para armar el diálogo: el texto está partido en átomos sueltos (`"Esc to cancel"` y `"Tab to amend"` ya no aparecen enteros) y el orden y las mayúsculas solo se ven al dibujarlo.
+
+Casos: `v347-bash-1` (Opus: 4 opciones, con auto mode), `v347-bash-3` y `v348-bash-1` (Sonnet: sin auto mode, 3 opciones), `v347-bash-2` (redirección, "always allow access" en una sola línea), `v347-write-1`, `v347-edit-1`, `v348-edit-1`, `v347-auq-1` y `v347-auq-2` (AskUserQuestion, todavía sin soporte).
+
+Diferencias con 2.1.316:
+- **Pie de permisos**: `tab to amend · esc to cancel` (minúsculas y en otro orden). Era lo que dejaba todo como "formato no reconocido".
+- Hay una línea en blanco entre la descripción y el primer `╌`, y otra entre el segundo `╌` y la pregunta. No apareció la línea "Tip: auto mode…" ni "This command requires approval" en estos casos.
+- Las opciones son las mismas (`Yes`, `Yes, and don’t ask again for: …`, `Yes, and switch to auto mode · …`, `Yes, and switch to accept edits …`, `No`). Auto mode sale o no según el modelo.
+- **Teclas** (verificado en 2.1.348 en la misma pty): el dígito sigue eligiendo y confirmando; `3` (No) interrumpe ("Interrupted · What should Claude do instead?").
+- En el binario existe "No, and tell Claude what to do differently", pero no salió en ningún diálogo capturado. No se acepta como "No": no se sabe si el dígito rechaza directo o abre un campo de texto.
+- **AskUserQuestion cambió entero**: cabecera `Ask · Color` (o `Ask  Lenguajes   Editor   Submit`), la opción libre es `Type something else`, ya no está "Chat about this" debajo de una separadora, multiSelect muestra `Next` y los pies son `↑/↓ to navigate · enter to select · esc to cancel` y `↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel`. El parser lo deja en `desconocido` (falla cerrado) hasta verificar las teclas.
+
+## Claude Code 2.1.351 (`v351-*`)
+
+`v351-bash-hook-dialog` es la pantalla real que guardó `data/dialogos-desconocidos/` el 2026-12-17 (ya redactada y con las líneas cortadas unidas), sin la cabecera `# Claude Code …`. El `.transcript.json` se reconstruyó del comando que muestra la pantalla (id inventado).
+
+- Es el diálogo que sale cuando un PreToolUse contesta `ask` (el piso de Colmena): debajo del segundo `╌` aparece `│ Hook PreToolUse:Bash requires confirmation for this command:` y el motivo del gancho; las opciones son solo `1. Yes` / `2. No`.
+- El comando de varias líneas va en una caja: cada línea empieza con `│ `. El parser la saca solo si todas las líneas la traen.
+- Pie nuevo: `tab to amend · ctrl+x r to report unwanted prompt · esc to cancel`.
+- `TESTED_VERSION` sigue en 2.1.348: de 2.1.351 solo hay este caso; los diálogos comunes (Bash sin gancho, Edit, Write) no se capturaron.
+- El piso también pide `ask` para Write/Edit (por ejemplo sobre `.git/hooks` o `.git/config`): ese diálogo no está capturado y queda `desconocido` (se contesta en la terminal).
+- Un comando tan largo que la terminal recorta el diálogo (`↑ N more lines`) sigue como "diálogo recortado en pantalla": la tarjeta dice que se responde en la terminal.
+- Las teclas (`1` = Yes) no se verificaron a mano en este diálogo; se asume lo mismo que en 2.1.348.

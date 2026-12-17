@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { alPerderSesion, pedir, pedirCrudo, request } from './cliente'
 import { getUsoLimites } from './usoPlanApi'
-import { listarMudanza } from './mudanzaApi'
 import { ApiError } from './types'
 import { seCorto } from '../lib/errores'
 import { isWorking } from '../lib/update'
@@ -18,7 +17,7 @@ describe('clientes por área: 401 lleva al PIN', () => {
     const alPin = vi.fn()
     alPerderSesion(alPin)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resp(401, {})))
-    await expect(listarMudanza()).rejects.toMatchObject({ status: 401, detail: 'La sesión venció, volvé a entrar' })
+    await expect(getUsoLimites()).rejects.toMatchObject({ status: 401, detail: 'La sesión venció, volvé a entrar' })
     expect(alPin).toHaveBeenCalledTimes(1)
   })
 

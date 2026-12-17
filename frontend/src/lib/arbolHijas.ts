@@ -1,5 +1,5 @@
 import type { Agent, AgentStatus, Workspace } from '../api/types'
-import { estadoDeFila } from './estadoVisual'
+import { estadoDeFila, type FilaEstado } from './estadoVisual'
 
 export interface NodoHija {
   agent: Agent
@@ -14,7 +14,6 @@ export interface ArbolTablero {
   hijasDe: ReadonlyMap<string, NodoHija[]>
   clavesMadres: ReadonlySet<string>
 }
-export interface ResumenAyudantes { total: number; preguntan: number; terminaron: number }
 
 export function claveMadre(a: Pick<Agent, 'session_id' | 'pane_id'>): string {
   return a.session_id || `pane:${a.pane_id}`
@@ -165,21 +164,10 @@ export function descendientes(nodos: readonly NodoHija[]): Agent[] {
   return nodos.flatMap((n) => [n.agent, ...descendientes(n.hijas)])
 }
 
-/** Igual que AvisoHija en el back: 'done', o quieta con un bloque estado sin falta ni pide ('done' pasa a 'idle' al verla). */
-export function hijaTerminada(a: Pick<Agent, 'status' | 'fondo' | 'asks_user' | 'estado'>): boolean {
+/** Una abeja (sesión) que volvió: Terminó, o quieta con un bloque estado sin pide. Igual que AvisoHija en el back. */
+export function hijaTerminada(a: FilaEstado): boolean {
   const e = estadoDeFila(a)
-  if (e === 'done') return true
-  if (e === 'working' || e === 'fondo' || e === 'pregunta' || e === 'blocked') return false
-  return !!a.estado && !a.estado.falta && !a.estado.pide
-}
-
-export function resumenAyudantes(nodos: readonly NodoHija[]): ResumenAyudantes {
-  const r: ResumenAyudantes = { total: 0, preguntan: 0, terminaron: 0 }
-  for (const a of descendientes(nodos)) {
-    const e = estadoDeFila(a)
-    r.total++
-    if (e === 'pregunta' || e === 'blocked') r.preguntan++
-    else if (hijaTerminada(a)) r.terminaron++
-  }
-  return r
+  if (e === 'termino') return true
+  if (e !== 'quieta') return false
+  return !!a.estado && Object.keys(a.estado).length > 0 && !a.estado.pide
 }

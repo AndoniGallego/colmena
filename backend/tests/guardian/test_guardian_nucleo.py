@@ -354,7 +354,8 @@ def test_arrancar_claude_sin_modo_usa_el_global(tmp_path):
         g = _guardian(tmp_path)
         esp = await g.crear_espacio("e", str(tmp_path))
         res = await g.arrancar_claude(esp["sesion_id"], "manual")
-        assert res["modo"] is None
+        # El global queda escrito en la sesión (no baja sola si después cambia el global).
+        assert res["modo"] == "auto"
         args = json.loads((tmp_path / ".falso_args.json").read_text())
         assert _modo_en(args["argv"]) == "auto"
         await g.apagar_ordenado(espera=2)
@@ -433,7 +434,7 @@ def test_copiloto_en_su_carpeta_lanza_con_args_de_solo_lectura_y_los_conserva_al
         assert res["modo"] == "copiloto"
         args = json.loads((destino / ".falso_args.json").read_text())["argv"]
         assert args[args.index("--permission-mode") + 1] == "dontAsk"
-        assert args[args.index("--tools") + 1] == "Read,Grep,Glob,Bash"
+        assert args[args.index("--tools") + 1] == "Read,Grep,Glob"
         await g1.apagar_ordenado(espera=2)
         g2 = _guardian(tmp_path, registro=reg)
         await g2.retomar()
@@ -505,13 +506,12 @@ def test_dirs_extra_con_otro_modo_se_rechaza(tmp_path):
     asyncio.run(run())
 
 
-def test_modo_guia_fuera_de_su_carpeta_se_rechaza(tmp_path, monkeypatch):
+def test_modo_guia_ya_no_existe(tmp_path, monkeypatch):
     from orquestador.guardian import lanzador as lz
 
     cop = tmp_path / "reunion-copiloto"
     cop.mkdir()
     monkeypatch.setattr(lz, "CARPETA_COPILOTO", cop)
-    monkeypatch.setattr(lz, "CARPETA_GUIA", tmp_path / "guia")
 
     async def run():
         g = _guardian(tmp_path)
@@ -521,29 +521,6 @@ def test_modo_guia_fuera_de_su_carpeta_se_rechaza(tmp_path, monkeypatch):
             await g.arrancar_claude(sid, "x", modo="guia")
         assert exc.value.codigo == INVALIDO and "modo inválido" in str(exc.value)
         assert g._registro.sesiones[sid].programa == "shell"
-        await g.apagar_ordenado(espera=2)
-
-    asyncio.run(run())
-
-
-def test_modo_guia_en_su_carpeta_arranca_sin_dirs_extra(tmp_path, monkeypatch):
-    from orquestador.guardian import lanzador as lz
-
-    destino = tmp_path / "guia"
-    destino.mkdir()
-    monkeypatch.setattr(lz, "CARPETA_GUIA", destino)
-
-    async def run():
-        g = _guardian(tmp_path)
-        esp = await g.crear_espacio("e", str(destino))
-        sid = esp["sesion_id"]
-        with pytest.raises(ErrorProtocolo):
-            await g.arrancar_claude(sid, "g", modo="guia", dirs_extra=[str(tmp_path)])
-        res = await g.arrancar_claude(sid, "guia", modo="guia")
-        assert res["modo"] == "guia"
-        args = json.loads((destino / ".falso_args.json").read_text())["argv"]
-        assert args[args.index("--tools") + 1] == "Read,Grep,Glob,Bash"
-        assert "--add-dir" not in args
         await g.apagar_ordenado(espera=2)
 
     asyncio.run(run())
@@ -737,6 +714,8 @@ def test_subir_a_auto_oserror_conserva_estado(tmp_path, monkeypatch):
 def test_conversacion_nueva_no_hereda_auto_de_la_sesion(tmp_path):
     async def run():
         g = _guardian(tmp_path)
+        # Con global Supervisada se ve que el auto con PIN no viaja a la conversación nueva.
+        g._ajustes = AjustesGuardian(**{**g._ajustes.__dict__, "permission_mode": "default"})
         sid = await _claude_default(g, tmp_path)
         await g.subir_a_auto(sid)
         uid = g._registro.sesiones[sid].claude_session_id
@@ -838,6 +817,8 @@ def test_subir_a_auto_si_tampoco_relanza_dice_que_claude_quedo_cerrado(tmp_path,
 def test_retomar_otra_conversacion_no_hereda_auto_de_la_sesion(tmp_path):
     async def run():
         g = _guardian(tmp_path)
+        # Con global Supervisada se ve que el auto con PIN no viaja a la conversación nueva.
+        g._ajustes = AjustesGuardian(**{**g._ajustes.__dict__, "permission_mode": "default"})
         sid = await _claude_default(g, tmp_path)
         await g.subir_a_auto(sid)
         await g._sesiones[sid].proceso.terminar(((signal.SIGHUP, 1.0), (signal.SIGTERM, 1.0)))
@@ -1096,7 +1077,7 @@ def test_cerrar_espacio_bloquea_la_elevacion_de_todas_sus_lineas(tmp_path):
         await g.arrancar_claude(sid1, "c", modo="default")
         sid2 = (await g.crear_linea(r["espacio_id"], "l2", str(tmp_path), programa="claude"))["sesion_id"]
         await asyncio.wait_for(g._sesiones[sid2].listo.wait(), 10)
-        res = await asyncio.gather(g.cerrar(r["espacio_id"]), g.subir_a_auto(sid2), return_exceptions=True)
+        res = await asyncio.gather(g.cerrar(r["espacio_id"]), g.cambiar_modo(sid2, "default"), return_exceptions=True)
         assert res[0] is None
         assert isinstance(res[1], ErrorProtocolo) and res[1].codigo == OCUPADA
         assert not g._sesiones and r["espacio_id"] not in g._registro.espacios
@@ -1221,5 +1202,150 @@ def test_si_leer_el_contexto_falla_la_pestana_abre_igual(tmp_path):
         args = json.loads((tmp_path / ".falso_args.json").read_text())
         assert args["ctx_env"] == {} and not args["argv"][args["argv"].index("--settings") + 1].startswith("{")
         await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+# --- Selector de autonomía: cambiar_modo entre los tres niveles ---
+
+
+@pytest.mark.parametrize("nivel", ["acceptEdits", "default"])
+def test_cambiar_modo_desde_auto_relanza_con_resume_y_persiste(tmp_path, nivel):
+    ruta = tmp_path / "registro.json"
+    reg = Registro(ruta)
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        await g.subir_a_auto(sid)
+        uid = reg.sesiones[sid].claude_session_id
+        pid_antes = g._sesiones[sid].proceso.pid
+        res = await g.cambiar_modo(sid, nivel)
+        assert res["modo"] == nivel and res["relanzado"] is True
+        argv = _leer_argv(tmp_path)
+        assert argv[argv.index("--resume") + 1] == uid and _modo_en(argv) == nivel
+        assert g._sesiones[sid].proceso.pid != pid_antes
+        disco = Registro(ruta)
+        disco.cargar()
+        assert disco.sesiones[sid].modo_permisos == nivel and disco.modo_de_claude(uid) == nivel
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cambiar_modo_a_accept_edits_sobrevive_a_un_reinicio(tmp_path):
+    ruta = tmp_path / "registro.json"
+    reg = Registro(ruta)
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        await g.cambiar_modo(sid, "acceptEdits")
+        await g.apagar_ordenado(espera=2)
+        disco = Registro(ruta)
+        disco.cargar()
+        (tmp_path / ".falso_args.json").unlink()
+        g2 = _guardian(tmp_path, registro=disco)
+        await g2.retomar()
+        await asyncio.wait_for(g2._sesiones[sid].listo.wait(), 10.0)
+        assert _modo_en(_leer_argv(tmp_path)) == "acceptEdits"
+        await g2.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cambiar_modo_al_mismo_no_relanza(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        pid = g._sesiones[sid].proceso.pid
+        assert await g.cambiar_modo(sid, "default") == {"modo": "default", "relanzado": False}
+        assert g._sesiones[sid].proceso.pid == pid
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("modo", ["bypassPermissions", "dontAsk", "plan", "copiloto", "guia", "manual", "", None, 3])
+def test_cambiar_modo_rechaza_lo_que_no_es_un_nivel(tmp_path, modo):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        pid = g._sesiones[sid].proceso.pid
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.cambiar_modo(sid, modo)
+        assert exc.value.codigo == INVALIDO
+        assert g._sesiones[sid].proceso.pid == pid and g._registro.sesiones[sid].modo_permisos == "default"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cambiar_modo_ocupada_si_blocked(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = await _claude_default(g, tmp_path)
+        g._sesiones[sid].estado = "blocked"
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.cambiar_modo(sid, "acceptEdits")
+        assert exc.value.codigo == OCUPADA
+        assert g._registro.sesiones[sid].modo_permisos == "default"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cambiar_modo_si_muere_vuelve_al_modo_previo(tmp_path, monkeypatch):
+    reg = Registro(tmp_path / "registro.json")
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = await _claude_default(g, tmp_path)
+        await g.subir_a_auto(sid)
+        uid = reg.sesiones[sid].claude_session_id
+        llamadas = _contar_lanzamientos(monkeypatch, {1})
+        with pytest.raises(ErrorProtocolo) as exc:
+            await g.cambiar_modo(sid, "default")
+        assert exc.value.codigo == NO_DISPONIBLE and "volvió al modo anterior" in exc.value.mensaje
+        assert reg.sesiones[sid].modo_permisos == "auto" and reg.modo_de_claude(uid) == "auto"
+        assert _modo_en(llamadas[1]) == "auto"
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_sesion_nueva_guarda_el_nivel_global_explicito(tmp_path):
+    async def run():
+        g = _guardian(tmp_path)
+        sid = (await g.crear_espacio("e", str(tmp_path)))["sesion_id"]
+        await g.arrancar_claude(sid, "c")
+        assert g._registro.sesiones[sid].modo_permisos == "auto"
+        assert _modo_en(_leer_argv(tmp_path)) == "auto"
+        uid = g._registro.sesiones[sid].claude_session_id
+        # La conversación no queda marcada como elevada: en otra terminal toma el global.
+        assert g._registro.modo_de_claude(uid) is None
+        await g.apagar_ordenado(espera=2)
+
+    asyncio.run(run())
+
+
+def test_cambiar_el_global_no_baja_una_sesion_existente(tmp_path):
+    ruta = tmp_path / "registro.json"
+    reg = Registro(ruta)
+
+    async def run():
+        g = _guardian(tmp_path, registro=reg)
+        sid = (await g.crear_espacio("e", str(tmp_path)))["sesion_id"]
+        await g.arrancar_claude(sid, "c")
+        await g.apagar_ordenado(espera=2)
+        disco = Registro(ruta)
+        disco.cargar()
+        (tmp_path / ".falso_args.json").unlink()
+        g2 = _guardian(tmp_path, registro=disco)
+        g2._ajustes = AjustesGuardian(**{**g2._ajustes.__dict__, "permission_mode": "acceptEdits"})
+        await g2.retomar()
+        await asyncio.wait_for(g2._sesiones[sid].listo.wait(), 10.0)
+        assert _modo_en(_leer_argv(tmp_path)) == "auto"
+        await g2.apagar_ordenado(espera=2)
 
     asyncio.run(run())

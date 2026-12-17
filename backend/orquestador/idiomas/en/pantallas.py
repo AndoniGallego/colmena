@@ -30,6 +30,7 @@ TEXTOS = {
     "Error inesperado en el servidor": "Unexpected server error",
     # Copia aparte
     "La copia ya no está": "The copy is gone",
+    "Ese problema ya no está": "That problem is gone",
     "Tiene cambios sin guardar": "It has unsaved changes",
     "La rama no está mergeada": "The branch isn't merged",
     # Cambios
@@ -55,7 +56,6 @@ TEXTOS = {
     "Está trabajando o esperando una respuesta": "It's working or waiting for an answer",
     "Comparte el tab con otras terminales: cerralas primero": "It shares the tab with other terminals: close them first",
     "Frené: la terminal propia falló con la anterior": "I stopped: the own terminal failed on the previous one",
-    "No pude confirmar que Claude terminó en Herdr": "I couldn't confirm Claude finished in Herdr",
     # Visor en vivo (websocket)
     "El visor en vivo está desactivado.": "The live viewer is turned off.",
     "Esta sesión no es una terminal propia.": "This session isn't an own terminal.",

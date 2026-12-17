@@ -112,7 +112,7 @@ describe('aplicarEvento', () => {
   })
 })
 
-describe('descartar y anotar', () => {
+describe('descartar', () => {
   const dosLineas = () => aplicarEvento(aplicarEvento(activa(), 'reunion-linea', linea('l1')), 'reunion-linea', linea('l2'))
   it('reunion-descartada saca la línea', () => {
     const e = aplicarEvento(dosLineas(), 'reunion-descartada', { reunion: 'r1', linea: 'l1' })
@@ -122,24 +122,6 @@ describe('descartar y anotar', () => {
     const e = dosLineas()
     expect(aplicarEvento(e, 'reunion-descartada', { reunion: 'r1', linea: 'l9' })).toBe(e)
     expect(aplicarEvento(e, 'reunion-descartada', { reunion: 'r2', linea: 'l1' })).toBe(e)
-  })
-  it('reunion-anotada marca la línea con su nota y la deja en la lista', () => {
-    const e = aplicarEvento(dosLineas(), 'reunion-anotada', { reunion: 'r1', linea: 'l1', nota: 'n_1' })
-    expect(e.lineas.map((l) => l.id)).toEqual(['l2', 'l1'])
-    expect(e.lineas.find((l) => l.id === 'l1')?.nota).toBe('n_1')
-    expect(e.lineas.find((l) => l.id === 'l2')?.nota).toBeUndefined()
-  })
-  it('reunion-anotada sin nota válida no cambia nada', () => {
-    const e = dosLineas()
-    expect(aplicarEvento(e, 'reunion-anotada', { reunion: 'r1', linea: 'l1' })).toBe(e)
-  })
-  it('el snapshot trae la nota de las líneas anotadas', () => {
-    const e = desdeSnapshot(
-      { reunion: 'r1', estado: 'escuchando', lineas: [{ id: 'l1', texto: 'a', tipo: 'pregunta', nota: 'n_1' }, { id: 'l2', texto: 'b', tipo: 'pregunta', nota: null }] },
-      'escuchando',
-    )
-    expect(e.lineas.find((l) => l.id === 'l1')?.nota).toBe('n_1')
-    expect(e.lineas.find((l) => l.id === 'l2')?.nota).toBeUndefined()
   })
 })
 
@@ -318,7 +300,7 @@ describe('acciones', () => {
   })
 })
 
-describe('acciones descartar y anotar', () => {
+describe('acciones descartar', () => {
   const lineasBase = () => [
     { id: 'l1', texto: 'x', tipo: 'pregunta' as const },
     { id: 'l2', texto: 'y', tipo: 'requerimiento' as const },
@@ -350,31 +332,16 @@ describe('acciones descartar y anotar', () => {
     expect(m.reunion.value.lineas).toHaveLength(2)
     expect(m.errorReunion.value).toBe('El Zumbido está buscando esa línea. Esperá que termine para descartarla.')
   })
-  it('anotar marca la línea con la nota que devuelve el back', async () => {
-    const llamadas: unknown[] = []
-    fetchFalso(202, { nota: 'n_7' }, llamadas)
-    preparar()
-    await m.anotar('l2')
-    expect(llamadas[0]).toEqual(['/api/reunion/anotar', JSON.stringify({ reunion: 'r1', linea: 'l2' })])
-    expect(m.reunion.value.lineas.find((l) => l.id === 'l2')?.nota).toBe('n_7')
-  })
-  it('anotar que falla muestra un aviso y no marca la línea', async () => {
-    fetchFalso(503, {})
-    preparar()
-    await m.anotar('l2')
-    expect(m.reunion.value.lineas.find((l) => l.id === 'l2')?.nota).toBeUndefined()
-    expect(m.errorReunion.value).toBe('No pude anotar la línea.')
-  })
 })
 
 describe('guardar en la memoria de trabajo', () => {
-  const conNota = () => {
+  const conLinea = () => {
     m.reunion.value = {
       ...inicial(),
       reunion: 'r1',
       estado: 'escuchando',
       memoriaTrabajo: true,
-      lineas: [{ id: 'l1', texto: 'x', tipo: 'pregunta' as const, nota: 'n_1' }],
+      lineas: [{ id: 'l1', texto: 'x', tipo: 'pregunta' as const }],
     }
     m.errorReunion.value = null
   }
@@ -388,7 +355,7 @@ describe('guardar en la memoria de trabajo', () => {
     )
   it('el snapshot trae memoria_trabajo y la marca de cada línea', () => {
     const e = desdeSnapshot(
-      { reunion: 'r1', estado: 'escuchando', memoria_trabajo: true, lineas: [{ id: 'l1', texto: 'x', tipo: 'pregunta', nota: 'n', memoria: true }] },
+      { reunion: 'r1', estado: 'escuchando', memoria_trabajo: true, lineas: [{ id: 'l1', texto: 'x', tipo: 'pregunta', memoria: true }] },
       'escuchando',
     )
     expect(e.memoriaTrabajo).toBe(true)
@@ -396,7 +363,7 @@ describe('guardar en la memoria de trabajo', () => {
   })
   it('el evento reunion-memoria marca la línea', () => {
     const e = aplicarEvento(
-      { ...inicial(), reunion: 'r1', lineas: [{ id: 'l1', texto: 'x', tipo: 'pregunta' as const, nota: 'n' }] },
+      { ...inicial(), reunion: 'r1', lineas: [{ id: 'l1', texto: 'x', tipo: 'pregunta' as const }] },
       'reunion-memoria',
       { reunion: 'r1', linea: 'l1' },
     )
@@ -405,7 +372,7 @@ describe('guardar en la memoria de trabajo', () => {
   it('guardarEnMemoria pide al back y marca la línea', async () => {
     const llamadas: unknown[] = []
     fetchFalso(202, { memoria: true }, llamadas)
-    conNota()
+    conLinea()
     await m.guardarEnMemoria('l1')
     expect(llamadas[0]).toEqual(['/api/reunion/memoria', JSON.stringify({ reunion: 'r1', linea: 'l1' })])
     expect(m.reunion.value.lineas[0].memoria).toBe(true)
@@ -413,7 +380,7 @@ describe('guardar en la memoria de trabajo', () => {
   })
   it('si falla avisa con un mensaje simple y no marca', async () => {
     fetchFalso(502, { detail: 'No pude guardar' })
-    conNota()
+    conLinea()
     await m.guardarEnMemoria('l1')
     expect(m.reunion.value.lineas[0].memoria).toBeUndefined()
     expect(m.errorReunion.value).toBe('No pude guardar en tu memoria de trabajo.')
@@ -421,108 +388,12 @@ describe('guardar en la memoria de trabajo', () => {
   })
 })
 
-describe('Mostrame: estado', () => {
-  it('acepta una línea tipo mostrar y ocupado: true', () => {
-    let e = aplicarEvento(activa(), 'reunion-linea', { reunion: 'r1', id: 'l1', texto: 'Mostrame', tipo: 'mostrar' })
-    expect(e.lineas[0].tipo).toBe('mostrar')
-    e = aplicarEvento(e, 'reunion-estado', { reunion: 'r1', estado: 'escuchando', tope: false, solo_a_mano: false, detecciones: 0, tope_detecciones: 1, copiloto: 'listo', ocupado: true })
+describe('ocupado', () => {
+  it('lo trae el evento de estado y el snapshot', () => {
+    const e = aplicarEvento(activa(), 'reunion-estado', { reunion: 'r1', estado: 'escuchando', tope: false, solo_a_mano: false, detecciones: 0, tope_detecciones: 1, copiloto: 'listo', ocupado: true })
     expect(e.ocupado).toBe(true)
     expect(desdeSnapshot({ reunion: 'r1', estado: 'escuchando', ocupado: true, lineas: [] }, 'escuchando').ocupado).toBe(true)
     expect(inicial().ocupado).toBe(false)
-  })
-
-  describe('puedeMostrar', () => {
-    const listo = (extra: Partial<EstadoReunionFront> = {}) => activa({ copiloto: 'listo', ...extra })
-    it('todo bien', () => {
-      expect(m.puedeMostrar(listo(), true, null)).toEqual({ ok: true })
-      expect(m.puedeMostrar(listo({ estado: 'pausada' }), null, null).ok).toBe(true)
-    })
-    it('nudo apagado', () => {
-      expect(m.puedeMostrar(listo(), false, null)).toEqual({ ok: false, motivo: 'Prendé la Danza en la bandeja' })
-    })
-    it('ocupado', () => {
-      expect(m.puedeMostrar(listo({ ocupado: true }), true, null)).toEqual({ ok: false, motivo: 'El Zumbido está ocupado' })
-    })
-    it('línea buscando o en cola', () => {
-      for (const estado of ['buscando', 'en_cola'] as const) {
-        const l = [{ id: 'l1', texto: 'x', tipo: 'pregunta' as const, respuesta: { estado, texto: '', archivos: [] } }]
-        expect(m.puedeMostrar(listo({ lineas: l }), true, null).ok).toBe(false)
-      }
-    })
-    it('copiloto abriendo', () => {
-      expect(m.puedeMostrar(activa({ copiloto: 'abriendo' }), true, null)).toEqual({ ok: false, motivo: 'El Zumbido todavía no está listo' })
-    })
-    it('en espera', () => {
-      expect(m.puedeMostrar(listo(), true, 'l3').ok).toBe(false)
-      expect(m.puedeMostrar(listo(), true, 'capturando').ok).toBe(false)
-    })
-    it('estado no activo da motivo', () => {
-      expect(m.puedeMostrar(listo({ estado: 'llena' }), true, null)).toEqual({ ok: false, motivo: 'La reunión está llena: tocá Terminar' })
-      expect(m.puedeMostrar(listo({ estado: 'sin_pc' }), true, null)).toEqual({ ok: false, motivo: 'Perdí la conexión con la PC' })
-      expect(m.puedeMostrar(listo({ estado: 'terminando' }), true, null).motivo).toBe('La reunión se está guardando')
-    })
-  })
-
-  describe('mirando', () => {
-    beforeEach(() => {
-      m.reunion.value = activa({ lineas: [{ id: 'l7', texto: 'x', tipo: 'mostrar' }, { id: 'l8', texto: 'y', tipo: 'pregunta' }] })
-      m.mirando.value = 'l7'
-    })
-    afterEach(() => {
-      m.mirando.value = null
-      m.reunion.value = inicial()
-    })
-    it('lista o error de la línea en espera limpia mirando', () => {
-      m.aplicarServidor('reunion-respuesta', { reunion: 'r1', linea: 'l7', estado: 'lista', texto: 'ok', archivos: [] })
-      expect(m.mirando.value).toBeNull()
-      m.mirando.value = 'l7'
-      m.aplicarServidor('reunion-respuesta', { reunion: 'r1', linea: 'l7', estado: 'error', texto: '', archivos: [] })
-      expect(m.mirando.value).toBeNull()
-    })
-    it('carrera: la respuesta llega antes del 202 y no queda trabado', async () => {
-      m.mirando.value = null
-      vi.stubGlobal('fetch', vi.fn(async () => {
-        // La respuesta lista llega mientras el POST sigue en vuelo.
-        m.aplicarServidor('reunion-respuesta', { reunion: 'r1', linea: 'l9', estado: 'lista', texto: 'ok', archivos: [] })
-        return { ok: true, status: 202, json: async () => ({ linea: 'l9', estado: 'buscando' }) }
-      }))
-      vi.stubGlobal('window', {
-        __TAURI__: {
-          core: {
-            invoke: async () => ({
-              foto: 1,
-              ventana: { titulo: 't', proceso: 'p' },
-              controles: [],
-              imagen: { tipo: 'png', ancho: 10, alto: 10, b64: 'AAAA' },
-            }),
-          },
-        },
-      })
-      await m.mostrarAhora('x')
-      vi.unstubAllGlobals()
-      expect(m.mirando.value).toBeNull()
-    })
-    it('se limpia al terminar la reunión o cambiar de id', () => {
-      m.aplicarServidor('reunion-estado', { reunion: 'r1', estado: 'terminando', tope: false, solo_a_mano: false, detecciones: 0, tope_detecciones: 1, copiloto: 'listo' })
-      expect(m.mirando.value).toBeNull()
-    })
-    it('se limpia si el snapshot no tiene la línea pendiente', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ reunion: 'r1', estado: 'escuchando', copiloto: 'listo', lineas: [{ id: 'l7', texto: 'x', tipo: 'mostrar' }] }) })))
-      await m.cargarEstado()
-      vi.unstubAllGlobals()
-      expect(m.mirando.value).toBeNull()
-    })
-    it('el snapshot con la línea todavía buscando la conserva', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ reunion: 'r1', estado: 'escuchando', copiloto: 'listo', lineas: [{ id: 'l7', texto: 'x', tipo: 'mostrar', respuesta: { estado: 'buscando', texto: '', archivos: [] } }] }) })))
-      await m.cargarEstado()
-      vi.unstubAllGlobals()
-      expect(m.mirando.value).toBe('l7')
-    })
-    it('otra línea o un estado intermedio no lo limpian', () => {
-      m.aplicarServidor('reunion-respuesta', { reunion: 'r1', linea: 'l8', estado: 'lista', texto: 'ok', archivos: [] })
-      m.aplicarServidor('reunion-respuesta', { reunion: 'r1', linea: 'l7', estado: 'buscando', texto: '', archivos: [] })
-      expect(m.mirando.value).toBe('l7')
-    })
   })
 })
 
@@ -587,36 +458,15 @@ describe('aviso de cajita al reconectar', () => {
   })
 })
 
-describe('errores de Mostrame y de la reunión en el registro', () => {
+describe('errores de la reunión en el registro', () => {
   beforeEach(() => {
     anotarNotch.mockClear()
     m.errorReunion.value = null
-    m.mirando.value = null
     m.reunion.value = { ...inicial(), reunion: 'r1', estado: 'escuchando' }
   })
   afterEach(() => {
     vi.unstubAllGlobals()
     m.reunion.value = inicial()
-  })
-
-  it('Mostrame con error se anota con el código y sin la pregunta', async () => {
-    vi.stubGlobal('window', { __TAURI__: { core: { invoke: async () => Promise.reject('sin_ventana') } } })
-    await m.mostrarAhora('pregunta-secreta-77')
-    expect(anotarNotch).toHaveBeenCalledWith('aviso', 'mostrar: sin_ventana')
-    expect(JSON.stringify(anotarNotch.mock.calls)).not.toContain('pregunta-secreta-77')
-  })
-
-  it('un texto libre del invoke se anota como código fijo', async () => {
-    vi.stubGlobal('window', { __TAURI__: { core: { invoke: async () => Promise.reject('texto libre de la ventana') } } })
-    await m.mostrarAhora('x')
-    expect(anotarNotch).toHaveBeenCalledWith('aviso', 'mostrar: fallo')
-    expect(JSON.stringify(anotarNotch.mock.calls)).not.toContain('texto libre')
-  })
-
-  it('sin invoke se anota mostrar: fallo', async () => {
-    vi.stubGlobal('window', {})
-    await m.mostrarAhora('x')
-    expect(anotarNotch).toHaveBeenCalledWith('aviso', 'mostrar: fallo')
   })
 
   it('un catch de la reunión anota el error sin el mensaje en castellano', async () => {

@@ -1,24 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { LogoVariant } from '../lib/colmena'
-import { logoVariant } from '../state/logo'
+// La marca de Colmena es el panal (decisión de Ando, 16/12): una sola versión en la barra, el login y el cargador.
 import { MARK_DEFAULTS, type MarkProps } from './logo/marca'
 import LogoPanal from './logo/LogoPanal.vue'
-import LogoAbeja from './logo/LogoAbeja.vue'
-import LogoMonograma from './logo/LogoMonograma.vue'
 
-const props = withDefaults(defineProps<MarkProps & { variant?: LogoVariant }>(), MARK_DEFAULTS)
-
-const COMPS = { panal: LogoPanal, abeja: LogoAbeja, monograma: LogoMonograma }
-const comp = computed(() => COMPS[props.variant ?? logoVariant.value])
-const pass = computed(() => {
-  const { variant: _v, ...rest } = props
-  return rest
-})
+const props = withDefaults(defineProps<MarkProps>(), MARK_DEFAULTS)
 </script>
 
 <template>
-  <component :is="comp" :key="variant ?? logoVariant" v-bind="pass" class="brand-mark" :class="{ off: !live, glow: size >= 40 }" />
+  <LogoPanal v-bind="props" class="brand-mark" :class="{ off: !live, glow: size >= 40 }" />
 </template>
 
 <style>
@@ -28,8 +17,7 @@ const pass = computed(() => {
   --mark-dim: color-mix(in srgb, var(--text) 15%, transparent);
   --mark-alert: var(--st-blocked);
 }
-:root[data-theme='dark'] .brand-mark.glow .lit,
-:root[data-theme='dark'] .brand-mark.glow .bee {
+:root[data-theme='dark'] .brand-mark.glow .lit {
   filter: drop-shadow(0 0 2.2px color-mix(in srgb, var(--mark-lit) 55%, transparent));
 }
 .brand-mark.off {

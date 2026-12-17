@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./app', async () => {
   const { shallowRef } = await import('vue')
-  return { boardState: shallowRef({ connection: 'live' }) }
+  return { boardState: shallowRef({ connection: 'live' }), diarioEvent: shallowRef(null), confirmarBuenDia: async () => undefined }
 })
 
 vi.mock('../lib/viewport', async () => {
@@ -24,7 +24,7 @@ describe('iniciarEscuchaNotas', () => {
     delete (window as { __TAURI__?: unknown }).__TAURI__
   })
 
-  it('notch-listo se emite recién después de registrar notas-abrir y guia-abrir', async () => {
+  it('notch-listo se emite recién después de registrar barra-abrir y app-actualizada', async () => {
     const orden: string[] = []
     const registros: Record<string, () => void> = {}
     const listen = vi.fn((nombre: string) => {
@@ -41,11 +41,8 @@ describe('iniciarEscuchaNotas', () => {
     const { iniciarEscuchaNotas } = await import('./notch')
     iniciarEscuchaNotas()
     await Promise.resolve()
-    expect(Object.keys(registros).sort()).toEqual(['app-actualizada', 'guia-abrir', 'guia-listo', 'guia-siguiente', 'notas-abrir', 'nudo-salir'])
-    registros['notas-abrir']()
-    await new Promise((r) => setTimeout(r, 0))
-    expect(emit).not.toHaveBeenCalled()
-    registros['guia-abrir']()
+    expect(Object.keys(registros).sort()).toEqual(['app-actualizada', 'barra-abrir'])
+    registros['barra-abrir']()
     await new Promise((r) => setTimeout(r, 0))
     expect(emit).not.toHaveBeenCalled()
     registros['app-actualizada']()
@@ -54,7 +51,7 @@ describe('iniciarEscuchaNotas', () => {
     expect(emit).toHaveBeenCalledTimes(1)
   })
 
-  it('con guia-abrir registrada primero también espera a notas-abrir', async () => {
+  it('con barra-abrir registrada primero también espera a app-actualizada', async () => {
     const registros: Record<string, () => void> = {}
     const listen = vi.fn((nombre: string) => new Promise<unknown>((r) => {
       registros[nombre] = () => r(() => undefined)
@@ -63,10 +60,9 @@ describe('iniciarEscuchaNotas', () => {
     ;(window as { __TAURI__?: Tauri }).__TAURI__ = { event: { listen, emit } }
     const { iniciarEscuchaNotas } = await import('./notch')
     iniciarEscuchaNotas()
-    registros['guia-abrir']()
+    registros['barra-abrir']()
     await new Promise((r) => setTimeout(r, 0))
     expect(emit).not.toHaveBeenCalled()
-    registros['notas-abrir']()
     registros['app-actualizada']()
     await vi.waitFor(() => expect(emit).toHaveBeenCalledWith('notch-listo'))
   })
@@ -86,6 +82,26 @@ describe('iniciarEscuchaNotas', () => {
     callbacks['app-actualizada']({ payload: 'Se actualizó a la versión 0.2.0\u0000' })
     await vi.waitFor(() => expect(mostrarAvisoApp).toHaveBeenCalledTimes(1))
     expect(mostrarAvisoApp.mock.calls[0][0]).toMatchObject({ kind: 'done', titulo: 'Se actualizó a la versión 0.2.0 terminó' })
+  })
+
+  it('barra-abrir con el panel cerrado lo abre y sube enfocarBarra; abierto, solo enfoca', async () => {
+    const callbacks: Record<string, (e: { payload: unknown }) => void> = {}
+    const listen = vi.fn((nombre: string, cb: (e: { payload: unknown }) => void) => {
+      callbacks[nombre] = cb
+      return Promise.resolve(() => undefined)
+    })
+    ;(window as { __TAURI__?: Tauri }).__TAURI__ = { event: { listen, emit: vi.fn(() => Promise.resolve()) } }
+    const { iniciarEscuchaNotas, modo, enfocarBarra } = await import('./notch')
+    iniciarEscuchaNotas()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(modo.value).toBe('cerrado')
+    const antes = enfocarBarra.value
+    callbacks['barra-abrir']({ payload: null })
+    expect(modo.value).toBe('panel')
+    expect(enfocarBarra.value).toBe(antes + 1)
+    callbacks['barra-abrir']({ payload: null })
+    expect(modo.value).toBe('panel')
+    expect(enfocarBarra.value).toBe(antes + 2)
   })
 
   it('fuera de Windows no rompe ni avisa', async () => {

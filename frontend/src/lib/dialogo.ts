@@ -18,6 +18,7 @@ export const MAX_OTRO = 500
 export const PIN_WRONG = 'PIN incorrecto'
 const CHOICES: DialogChoice[] = ['si', 'si_siempre', 'si_auto', 'si_ediciones', 'no']
 const TOOLS = ['Bash', 'Write', 'Edit']
+const MAX_AVISO = 200
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
@@ -38,6 +39,7 @@ function toPermiso(raw: Record<string, unknown> | null): PermisoView | null {
     mas_en_terminal: raw.mas_en_terminal === true,
     archivo: str(raw.archivo),
     replace_all: raw.replace_all === true,
+    aviso: str(raw.aviso).trim().slice(0, MAX_AVISO),
   }
 }
 
@@ -77,6 +79,7 @@ function toPedido(raw: Record<string, unknown> | null): PedidoPermiso | null {
     estado: estado as EstadoPedido,
     creado,
     regla,
+    piso: typeof raw.piso === 'string' && raw.piso.trim() ? raw.piso.trim().slice(0, 80) : null,
   }
 }
 
@@ -88,10 +91,16 @@ function toPregunta(raw: Record<string, unknown> | null): PreguntaView | null {
 }
 
 /** Anything the UI cannot show with certainty falls back to the read-only view; it never invents an answerable card. */
+const MAX_REINTENTO_S = 30
+
 export function normalizeDialog(raw: unknown): DialogView {
   const d = obj(raw)
   if (!d) return opaque()
-  if (d.tipo === 'ninguno') return { tipo: 'ninguno' }
+  if (d.tipo === 'ninguno') {
+    // El servidor esconde un rato el diálogo que la app acaba de decidir: dice cuándo volver a mirar.
+    const r = d.reintentar_en
+    return typeof r === 'number' && r > 0 && r <= MAX_REINTENTO_S ? { tipo: 'ninguno', reintentarEn: r } : { tipo: 'ninguno' }
+  }
   const paneId = str(d.pane_id)
   if (d.tipo === 'permiso' && str(d.huella) && paneId) {
     const permiso = toPermiso(obj(d.permiso))

@@ -247,7 +247,6 @@ fn senales(app: &AppHandle) -> Senales {
         quieto_s,
         reunion: crate::reunion::escuchando(app) || app.get_webview_window("reunion").is_some(),
         pantalla_ocupada: ocupada,
-        nudo_activo: crate::nudo::dibujando(app),
     }
 }
 

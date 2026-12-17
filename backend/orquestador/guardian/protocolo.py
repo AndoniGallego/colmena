@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import json
+import re
 
 VERSION = 1
 MAX_LINEA = 1 << 20
+
+# Claude pone un spinner (braille o medio círculo) al principio del título mientras trabaja.
+TITULO_TRABAJANDO = re.compile(r"^[\u2800-\u28ff\u25d0-\u25d3]")
 
 NO_EXISTE = "no_existe"
 NO_DISPONIBLE = "no_disponible"
@@ -13,8 +17,8 @@ NO_TOMADO = "no_tomado"
 INTERNO = "interno"
 OCUPADA = "ocupada"
 
-MSG_VOLVIO_MODO_ANTERIOR = "no se pudo pasar a automático: la sesión volvió al modo anterior"
-MSG_CLAUDE_CERRADO = "no se pudo pasar a automático: Claude quedó cerrado"
+MSG_VOLVIO_MODO_ANTERIOR = "no se pudo cambiar de nivel: la sesión volvió al modo anterior"
+MSG_CLAUDE_CERRADO = "no se pudo cambiar de nivel: Claude quedó cerrado"
 
 OPERACIONES = frozenset(
     {
@@ -24,6 +28,7 @@ OPERACIONES = frozenset(
         "crear_linea",
         "arrancar_claude",
         "subir_a_auto",
+        "cambiar_modo",
         "renombrar",
         "cerrar",
         "leer",

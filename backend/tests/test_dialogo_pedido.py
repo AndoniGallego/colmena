@@ -121,3 +121,34 @@ def test_lock_compartido_sin_deadlock(app, cliente, herd, pedido):
                 pass
 
     cliente.portal.call(esc)
+
+
+def test_pedido_vencido_del_piso_se_sigue_contestando_desde_la_app(cliente, herd, pedido, app):
+    """A los 120 s el pedido vence pero la terminal sigue con el diálogo del gancho: la app lo contesta por teclas."""
+    herd.set_dialog("v351-bash-hook-dialog", "v351-bash-hook-dialog", 21)
+    app.state.permisos.espera = lambda: 0.3
+    p, _ = pedido(pr())
+    assert cliente.get(f"/api/sessions/{SID}/dialog").json()["tipo"] == "pedido"
+
+    async def vencer():
+        await asyncio.gather(*list(app.state.permisos._vigilancias))
+
+    cliente.portal.call(vencer)
+    assert p.estado == "vencido"
+    vista = cliente.get(f"/api/sessions/{SID}/dialog").json()
+    assert vista["tipo"] == "permiso" and vista["permiso"]["opciones"] == ["si", "no"]
+    herd.script = [{"status": "working", "seq": 22, "resolve": True}]
+    res = post(cliente, vista["huella"])
+    assert res.status_code == 200, res.text
+    assert [tuple(c[2]) for c in herd.calls_of("teclas")] == [("1",)]
+
+
+def test_aprobar_justo_cuando_vence_no_traba_la_tarjeta(cliente, herd, pedido, app):
+    """Si Ando aprueba el pedido cuando ya venció, el servidor dice 409 y el diálogo del gancho se contesta desde la app."""
+    herd.set_dialog("v351-bash-hook-dialog", "v351-bash-hook-dialog", 21)
+    p, _ = pedido(pr())
+    cliente.portal.call(app.state.permisos._finalizar_pedido_resuelto, p, "vencido", "vencido")
+    r = cliente.post(f"/api/permisos/{p.id}/decidir", json={"accion": "permitir"})
+    assert r.status_code == 409
+    vista = cliente.get(f"/api/sessions/{SID}/dialog").json()
+    assert vista["tipo"] == "permiso" and vista["permiso"]["aviso"].startswith("Colmena siempre te pregunta esto")

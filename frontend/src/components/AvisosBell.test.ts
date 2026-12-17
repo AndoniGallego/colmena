@@ -1,4 +1,4 @@
-import { createSSRApp, h, reactive } from 'vue'
+import { computed, createSSRApp, h, reactive, ref } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Aviso } from '../api/types'
@@ -48,6 +48,20 @@ vi.mock('../state/avisos', () => ({
   refrescarAvisos: vi.fn(),
 }))
 
+const centro = reactive({ items: [] as unknown[] })
+const pestana = ref<'ahora' | 'historial'>('historial')
+vi.mock('../state/centroActividad', () => ({
+  pestanaCentro: pestana,
+  necesitanAndo: computed(() => centro.items.filter((i) => (i as { nivel: string }).nivel === 'necesita')),
+  informativos: computed(() => centro.items.filter((i) => (i as { nivel: string }).nivel === 'info')),
+  cuentaCampana: computed(() => centro.items.filter((i) => (i as { nivel: string; tipo: string }).nivel === 'necesita' && (i as { tipo: string }).tipo !== 'despertador').length),
+  prepararCentro: vi.fn(),
+  prepararCentroUnaVez: vi.fn(),
+  permisoAprobable: () => null,
+  permitirDesdeCentro: vi.fn(),
+  abrirItemCentro: vi.fn(),
+}))
+
 const pedidoCierre = {
   id: '550e8400-e29b-41d4-a716-446655440000',
   accion: 'cerrar',
@@ -72,6 +86,14 @@ const pedidosPestanaMock = reactive({
   listoTxt: '',
   porId: {} as Record<string, { vista?: unknown; enviando?: boolean; error?: string }>,
 })
+vi.mock('../state/foco', async () => {
+  const { reactive: r } = await import('vue')
+  return {
+    foco: r({ activo: false, hasta: null, retenidos: 0, loaded: true, busy: false, error: '', resumen: null }),
+    alternarFoco: vi.fn(), cargarFoco: vi.fn(), descartarResumenFoco: vi.fn(), horaFoco: () => '', textoResumenFoco: () => '',
+  }
+})
+
 vi.mock('../state/pedidosPestana', () => ({
   pedidosPestana: pedidosPestanaMock,
   pedidoPestanaPorId: () => pedidoCierre,
@@ -106,6 +128,8 @@ const render = async () => {
 
 describe('AvisosBell', () => {
   beforeEach(() => {
+    pestana.value = 'historial'
+    centro.items = []
     av.open = true
     av.loaded = true
     av.loading = false
@@ -154,5 +178,42 @@ describe('AvisosBell', () => {
     expect(tag).not.toBe('')
     expect(tag).not.toContain('title=')
     expect(tag).toContain('aria-description="Lo que pidieron o terminaron las sesiones"')
+  })
+
+  it('«Ahora» ordena lo que te necesita arriba y lo informativo debajo; la campana cuenta lo que espera', async () => {
+    pestana.value = 'ahora'
+    centro.items = [
+      { id: 'permiso:s1', tipo: 'permiso', nivel: 'necesita', titulo: 'PS9 · Entorno', detalle: '', ms: 1_800_000_000_000, sid: 's1' },
+      { id: 'mr:1:1', tipo: 'mr', nivel: 'necesita', titulo: 'repo !1 · feat', detalle: 'Falló el pipeline', ms: 1_800_000_000_000, ref: '1:1' },
+      { id: 'terminada:s2', tipo: 'terminada', nivel: 'info', titulo: 'Colmena · tab 2', detalle: '', ms: 1_800_000_000_000, sid: 's2' },
+      { id: 'despertador:z', tipo: 'despertador', nivel: 'necesita', titulo: 'X', detalle: 'mirá', ms: 1_800_000_000_000, pane: 'p' },
+    ]
+    const html = await render()
+    expect(html).toContain('Te necesita')
+    expect(html.indexOf('Pide permiso')).toBeLessThan(html.indexOf('Falló el pipeline'))
+    expect(html.indexOf('Falló el pipeline')).toBeLessThan(html.indexOf('Para saber'))
+    expect(html).toContain('Ver MR')
+    const { default: AvisosBell } = await import('./AvisosBell.vue')
+    const campana = await renderToString(createSSRApp({ render: () => h(AvisosBell) }))
+    // El despertador está en la lista pero la campana no lo cuenta: lo recibe una sesión.
+    expect(campana).toMatch(/class="pip num"[^>]*>2</)
+    expect(html).toMatch(/role="tab"[^>]*aria-controls="centro-panel"/)
+  })
+
+  it('sin nada pendiente, «Ahora» lo dice en vez de quedar vacío', async () => {
+    pestana.value = 'ahora'
+    expect(await render()).toContain('Nada te espera')
+  })
+})
+
+describe('AvisosBell historial', () => {
+  it('explica los «terminó» juntados y los guardados por el foco', async () => {
+    pestana.value = 'historial'
+    av.items = [mk({ kind: 'done', entregado: false, motivo: 'agrupado' }), mk({ id: 2, kind: 'done', entregado: false, motivo: 'en foco', titulo: 'Otro' })]
+    const html = await render()
+    expect(html).toContain('Se junta con otros «terminó»')
+    expect(html).toContain('Guardado por el modo foco')
+    av.items = [mk({ kind: 'done', entregado: false, motivo: 'siguió' })]
+    expect(await render()).toContain('La sesión siguió antes de avisar')
   })
 })

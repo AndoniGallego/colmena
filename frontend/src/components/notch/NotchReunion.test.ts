@@ -8,15 +8,12 @@ const h = vi.hoisted(() => ({
     escuchar: vi.fn(async (_r: string[], _t: boolean, _tema?: string) => undefined),
     tocar: vi.fn(async (_id: string) => undefined),
     descartar: vi.fn(async (_id: string) => undefined),
-    anotar: vi.fn(async (_id: string) => undefined),
     guardarEnMemoria: vi.fn(async (_id: string) => undefined),
     preguntarUltimo: vi.fn(async () => undefined),
     pausar: vi.fn(async () => undefined),
     seguir: vi.fn(async () => undefined),
     terminar: vi.fn(async () => undefined),
     nuevaReunion: vi.fn(),
-    mostrarAhora: vi.fn(async (_p: string) => undefined),
-    cargarNudo: vi.fn(async () => undefined),
   },
   abrirColmena: vi.fn(),
   abrirBiblioteca: vi.fn(),
@@ -35,20 +32,11 @@ vi.mock('../../state/reunion', async () => {
     ]),
     errorReunion: ref<string | null>(null),
     guardandoMemoria: ref<string[]>([]),
-    mirando: ref<string | null>(null),
-    nudoPrendido: ref<boolean | null>(true),
-    puedeMostrar: real.puedeMostrar,
   }
 })
 vi.mock('../../state/notch', () => ({
   iniciarContadorBandeja: () => () => {}, abrirColmena: h.abrirColmena, abrirBiblioteca: h.abrirBiblioteca }))
-vi.mock('../../state/app', async () => {
-  const { ref } = await import('vue')
-  return { pcNudoActivo: ref(true) }
-})
-
-import { pcNudoActivo } from '../../state/app'
-import { inicial, reunion, errorReunion, guardandoMemoria, mirando, nudoPrendido, type EstadoReunionFront } from '../../state/reunion'
+import { inicial, reunion, errorReunion, guardandoMemoria, type EstadoReunionFront } from '../../state/reunion'
 import NotchReunion from './NotchReunion.vue'
 
 const poner = (extra: Partial<EstadoReunionFront>) => {
@@ -61,9 +49,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   reunion.value = inicial()
   errorReunion.value = null
-  mirando.value = null
-  nudoPrendido.value = true
-  pcNudoActivo.value = true
 })
 
 describe('NotchReunion', () => {
@@ -148,45 +133,43 @@ describe('NotchReunion', () => {
 
   describe('guardar en mi memoria de trabajo', () => {
     const memo = (w: ReturnType<typeof mount>) => w.findAll('button[aria-label="Guardar en mi memoria de trabajo"]')
-    it('aparece solo en líneas anotadas y con la memoria configurada', () => {
-      poner({ memoriaTrabajo: true, lineas: [linea('l2'), linea('l1', { nota: 'n_1' })] })
+    it('aparece en cada línea detectada con la memoria configurada', () => {
+      poner({ memoriaTrabajo: true, lineas: [linea('l2', { tipo: 'requerimiento' }), linea('l1')] })
       const w = mount(NotchReunion)
-      expect(memo(w)).toHaveLength(1)
+      expect(memo(w)).toHaveLength(2)
       expect(memo(w)[0].text()).toBe('Guardar en mi memoria')
     })
     it('sin memoria configurada no aparece', () => {
-      poner({ memoriaTrabajo: false, lineas: [linea('l1', { nota: 'n_1' })] })
+      poner({ memoriaTrabajo: false, lineas: [linea('l1')] })
       expect(memo(mount(NotchReunion))).toHaveLength(0)
     })
     it('al tocarlo llama a guardarEnMemoria sin disparar tocar', async () => {
-      poner({ memoriaTrabajo: true, lineas: [linea('l1', { nota: 'n_1' })] })
+      poner({ memoriaTrabajo: true, lineas: [linea('l1')] })
       const w = mount(NotchReunion)
       await memo(w)[0].trigger('click')
       expect(h.acciones.guardarEnMemoria).toHaveBeenCalledWith('l1')
       expect(h.acciones.tocar).not.toHaveBeenCalled()
     })
     it('mientras guarda queda deshabilitado', () => {
-      poner({ memoriaTrabajo: true, lineas: [linea('l1', { nota: 'n_1' })] })
+      poner({ memoriaTrabajo: true, lineas: [linea('l1')] })
       guardandoMemoria.value = ['l1']
       expect(memo(mount(NotchReunion))[0].attributes('disabled')).toBeDefined()
       guardandoMemoria.value = []
     })
     it('ya guardada muestra "En tu memoria" y no el botón', () => {
-      poner({ memoriaTrabajo: true, lineas: [linea('l1', { nota: 'n_1', memoria: true })] })
+      poner({ memoriaTrabajo: true, lineas: [linea('l1', { memoria: true })] })
       const w = mount(NotchReunion)
       expect(memo(w)).toHaveLength(0)
       expect(w.find('.en-memoria').text()).toBe('En tu memoria')
     })
   })
 
-  describe('descartar y anotar por línea', () => {
+  describe('descartar por línea', () => {
     const por = (w: ReturnType<typeof mount>, etiqueta: string) => w.findAll(`button[aria-label="${etiqueta}"]`)
-    it('cada línea detectada lleva Descartar y Anotar, las de Mostrame no', () => {
-      poner({ lineas: [linea('l3', { tipo: 'mostrar' }), linea('l2', { tipo: 'requerimiento' }), linea('l1')] })
+    it('cada línea detectada lleva Descartar', () => {
+      poner({ lineas: [linea('l3', { tipo: 'clave' }), linea('l2', { tipo: 'requerimiento' }), linea('l1')] })
       const w = mount(NotchReunion)
-      expect(por(w, 'Descartar')).toHaveLength(2)
-      expect(por(w, 'Anotar')).toHaveLength(2)
-      expect(w.findAll('li.linea')[0].find('button.acc').exists()).toBe(false)
+      expect(por(w, 'Descartar')).toHaveLength(3)
     })
     it('Descartar llama a descartar sin disparar tocar', async () => {
       poner({ lineas: [linea('l1')] })
@@ -194,20 +177,6 @@ describe('NotchReunion', () => {
       await por(w, 'Descartar')[0].trigger('click')
       expect(h.acciones.descartar).toHaveBeenCalledWith('l1')
       expect(h.acciones.tocar).not.toHaveBeenCalled()
-    })
-    it('Anotar llama a anotar sin disparar tocar', async () => {
-      poner({ lineas: [linea('l1')] })
-      const w = mount(NotchReunion)
-      await por(w, 'Anotar')[0].trigger('click')
-      expect(h.acciones.anotar).toHaveBeenCalledWith('l1')
-      expect(h.acciones.tocar).not.toHaveBeenCalled()
-    })
-    it('una línea anotada muestra el sello y no se puede anotar de nuevo', () => {
-      poner({ lineas: [linea('l1', { nota: 'n_1' })] })
-      const w = mount(NotchReunion)
-      expect(w.find('.sello').text()).toBe('Anotada')
-      expect(w.find('button[aria-label="Anotar"]').exists()).toBe(false)
-      expect(por(w, 'Descartar')).toHaveLength(1)
     })
     it('una línea que el Copiloto está buscando no se puede descartar', () => {
       poner({ lineas: [linea('l1', { respuesta: { estado: 'buscando', texto: '', archivos: [] } })] })
@@ -228,7 +197,7 @@ describe('NotchReunion', () => {
     expect(w.findAll('li.linea')).toHaveLength(2)
     await w.findAll('button.texto')[0].trigger('click')
     expect(h.acciones.tocar).toHaveBeenCalledWith('l2')
-    expect(w.text()).toContain('buscando…')
+    expect(w.text()).toContain('Buscando…')
   })
 
   it('una respuesta muestra el texto y los archivos como chips', () => {
@@ -328,63 +297,13 @@ describe('NotchReunion', () => {
     expect(h.acciones.seguir).toHaveBeenCalled()
   })
 
-  describe('Mostrame', () => {
-    it('al montar consulta el estado del nudo', () => {
-      poner({})
-      mount(NotchReunion)
-      expect(h.acciones.cargarNudo).toHaveBeenCalled()
-    })
-    it('con el nudo apagado el botón está deshabilitado y dice por qué', () => {
-      poner({})
-      nudoPrendido.value = false
-      const w = mount(NotchReunion)
-      expect(boton(w, 'Mostrame')!.attributes('disabled')).toBeDefined()
-      expect(w.text()).toContain('Prendé la Danza en la bandeja')
-    })
-    it('con el Copiloto ocupado, deshabilitado', () => {
-      poner({ ocupado: true })
-      const w = mount(NotchReunion)
-      expect(boton(w, 'Mostrame')!.attributes('disabled')).toBeDefined()
-      expect(w.text()).toContain('El Zumbido está ocupado')
-    })
-    it('el click refresca el nudo y llama a mostrarAhora con el texto del campo', async () => {
-      poner({})
-      const w = mount(NotchReunion)
-      h.acciones.cargarNudo.mockClear()
-      const campo = w.find('input[type="text"]')
-      expect(campo.attributes('maxlength')).toBe('300')
-      expect(campo.attributes('placeholder')).toBe('¿Qué querés que te muestre?')
-      await campo.setValue('¿cómo exporto esto?')
-      await boton(w, 'Mostrame')!.trigger('click')
-      expect(h.acciones.cargarNudo).toHaveBeenCalled()
-      expect(h.acciones.mostrarAhora).toHaveBeenCalledWith('¿cómo exporto esto?')
-    })
-    it('con mirando se ve "Mirando la ventana…" y el botón queda deshabilitado', () => {
-      poner({})
-      mirando.value = 'capturando'
-      const w = mount(NotchReunion)
-      expect(w.find('[role="status"].mirando').text()).toContain('Mirando la ventana…')
-      expect(boton(w, 'Mostrame')!.attributes('disabled')).toBeDefined()
-    })
-    it('una línea mostrar lleva la etiqueta Mostrame y no es tocable', () => {
-      poner({ lineas: [linea('l1', { tipo: 'mostrar' })] })
-      const w = mount(NotchReunion)
-      const t = w.find('button.texto')
-      expect(t.find('.tipo').text()).toBe('Mostrame')
-      expect(t.attributes('disabled')).toBeDefined()
-    })
-    it('una línea clave lleva la etiqueta Clave, no es tocable y se puede anotar', () => {
+  describe('tipos de línea', () => {
+    it('una línea clave lleva la etiqueta Clave, no es tocable', () => {
       poner({ lineas: [linea('l1', { tipo: 'clave' })] })
       const w = mount(NotchReunion)
       const t = w.find('button.texto')
       expect(t.find('.tipo').text()).toBe('Clave')
       expect(t.attributes('disabled')).toBeDefined()
-      expect(w.findAll('button[aria-label="Anotar"]')).toHaveLength(1)
-    })
-    it('sin pcNudo no hay botón', () => {
-      pcNudoActivo.value = false
-      poner({})
-      expect(boton(mount(NotchReunion), 'Mostrame')).toBeUndefined()
     })
   })
 

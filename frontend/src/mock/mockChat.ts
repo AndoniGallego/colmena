@@ -274,29 +274,6 @@ const digestEntornos = () => [
   { role: 'claude' as const, text: tx('Hecho. Dos compose, uno para la tienda y otro para la API, cada uno con su red. Levanté los dos y responden; el puerto 8082 sirve la web y el 8080 la API.\n\nQuedan dos decisiones tuyas:\n1. ¿Dejamos un solo comando para levantar todo?\n2. ¿Dominio local propio o `localhost`?', 'Done. Two compose files, one for the store and one for the API, each with its own network. I started both and they answer; port 8082 serves the web and 8080 the API.\n\nTwo decisions are left for you:\n1. Do we keep a single command to start everything?\n2. A local domain of its own or `localhost`?') },
 ]
 
-export const altTraspaso = (tipo: string) => {
-  const nuevo = tipo.includes('workspace')
-  const existente = tipo.includes('existente')
-  const dest = nuevo ? tx('un workspace nuevo', 'a new workspace') : existente ? tx('una sesión existente', 'an existing session') : tx('una pestaña nueva', 'a new tab')
-  const traspaso = {
-    origen: `${tx('Entornos', 'Environments')} (w5:pF)`,
-    destino_tipo: nuevo ? 'workspace_nuevo' : existente ? 'existente' : 'tab_nuevo',
-    destino: nuevo ? tx('workspace nuevo: Entornos aparte', 'new workspace: Separate environments') : `${tx('Reintentos del cliente de pasarela', 'Payment gateway client retries')} (wP:p1)`,
-    por_que: tx('Pedido tuyo: queda aislado del resto.', 'Your request: it stays apart from the rest.'),
-    brief_path: '/home/usuario/.local/share/colmena/handoffs/2026-10-30-entornos-locales.md',
-    resumen_brief: tx('Mismo brief, sin referencias al hilo original.', 'Same brief, with no references to the original thread.'),
-    pane_id: 'wP:p1',
-    workspace_id: 'wP',
-    label: tx('Entornos aparte', 'Separate environments'),
-    cwd: '/home/usuario/proyectos/tienda-demo',
-    agent_name: 'entornos-aparte',
-  }
-  return tx(
-    `Ok, lo cambio a ${dest}. Ajusto el brief para que no asuma el contexto de la pestaña actual.\n\n${fence('traspaso', traspaso)}`,
-    `Ok, I am switching it to ${dest}. I will adjust the brief so it does not assume the context of the current tab.\n\n${fence('traspaso', traspaso)}`,
-  )
-}
-
 const digestRecetas = () => [
   { role: 'user' as const, text: tx('armá el filtro de recetas por ingrediente', 'build the recipe filter by ingredient') },
   { role: 'claude' as const, text: tx('Revisé la lista: hoy se arma toda junta, sin filtros. Propongo un filtro por ingrediente que se aplique sobre la lista ya cargada.\n\nArchivos tocados: `/home/usuario/proyectos/app-recetas/src/recetas/Lista.vue` y `/home/usuario/proyectos/app-recetas/src/recetas/filtro.ts`.', 'I checked the list: today it is built all at once, with no filters. I suggest an ingredient filter applied over the already loaded list.\n\nFiles touched: `/home/usuario/proyectos/app-recetas/src/recetas/Lista.vue` and `/home/usuario/proyectos/app-recetas/src/recetas/filtro.ts`.') },

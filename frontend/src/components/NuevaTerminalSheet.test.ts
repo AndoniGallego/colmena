@@ -107,7 +107,7 @@ describe('NuevaTerminalSheet: nueva tarea', () => {
   it('cambiar de modo se recuerda', async () => {
     await montar()
     expect(q('textarea.tarea')).toBeNull()
-    const btn = [...document.body.querySelectorAll('.modo button')].find((b) => b.textContent === 'Nueva Obrera Claude') as HTMLButtonElement
+    const btn = [...document.body.querySelectorAll('.modo button')].find((b) => b.textContent === 'Nueva abeja Claude') as HTMLButtonElement
     btn.click()
     await tick()
     expect(q('textarea.tarea')).not.toBeNull()

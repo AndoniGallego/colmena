@@ -68,7 +68,7 @@ describe('IasSection', () => {
     const w = await montar()
     const filas = w.findAll('[data-trabajo]')
     expect(filas.map((f) => f.attributes('data-trabajo'))).toEqual(['obrera', 'revisor', 'reunion', 'mrs', 'memorias'])
-    expect(filas[0].text()).toContain('Obrera de fondo (por defecto)')
+    expect(filas[0].text()).toContain('Abeja de fondo (por defecto)')
     expect(filas[3].text()).toContain('Texto de MRs')
     expect((fila(w, 'obrera').find('select').element as HTMLSelectElement).value).toBe('cursor')
     expect(fila(w, 'mrs').text()).toContain('Lista')
@@ -78,7 +78,7 @@ describe('IasSection', () => {
     const w = await montar()
     const gem = fila(w, 'obrera').find('option[value="gemini"]')
     expect(gem.attributes('disabled')).toBeDefined()
-    expect(gem.text()).toContain('Sin aislamiento: no sirve para Obreras')
+    expect(gem.text()).toContain('Sin aislamiento: no sirve para abejas')
     expect(fila(w, 'mrs').find('option[value="cursor"]').exists()).toBe(false)
   })
 

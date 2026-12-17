@@ -30,10 +30,6 @@ def socket_recarga(environ: Optional[Mapping[str, str]] = None) -> Optional[Path
     return _socket("colmena", "recarga.sock", environ)
 
 
-def socket_nudo(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
-    return _socket("colmena", "nudo.sock", environ)
-
-
 def socket_navegador(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
     return _socket("colmena", "navegador.sock", environ)
 

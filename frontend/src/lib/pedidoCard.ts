@@ -10,8 +10,17 @@ function bloqueAntesDespues(antes: unknown, despues: unknown): string {
   return `${t('tarjetas.pedido.antes')}\n${asText(antes)}\n\n${t('tarjetas.pedido.despues')}\n${asText(despues)}`
 }
 
+/** Bash, o lo que la política o el clasificador de Colmena ya marcaron: no se acepta con teclado. */
+export function permisoRiesgoso(p: Pick<PedidoPermiso, 'herramienta' | 'categoria' | 'regla_politica' | 'motivo_politica'>): boolean {
+  return p.herramienta === 'Bash' || p.categoria === 'gris' || p.categoria === 'usuario' || !!p.regla_politica || !!p.motivo_politica
+}
+
 export function detalleEntrada(pedido: Pick<PedidoPermiso, 'herramienta' | 'entrada'>): string {
   const { herramienta, entrada } = pedido
+
+  if (entrada.recortada === true) {
+    return `${t('tarjetas.pedido.recortada')}\n\n${asText(entrada.texto ?? '')}`
+  }
 
   if (herramienta === 'Edit') {
     const path = entrada.file_path != null ? asText(entrada.file_path) : ''

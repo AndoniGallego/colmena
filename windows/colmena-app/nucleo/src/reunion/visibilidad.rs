@@ -1,10 +1,9 @@
 //! Qué ventanas se ocultan al compartir pantalla mientras se escucha una reunión.
 
-/// Etiqueta de ventana y si se ve al compartir, en orden `notch`, `reunion`, `nudo`, `nudo-globo`.
-pub fn afinidades(escuchando: bool, se_ve_al_compartir: bool) -> [(&'static str, bool); 4] {
-    let nudo = se_ve_al_compartir;
+/// Etiqueta de ventana y si se ve al compartir, en orden `notch`, `reunion`.
+pub fn afinidades(escuchando: bool, se_ve_al_compartir: bool) -> [(&'static str, bool); 2] {
     let reunion_o_notch = !escuchando || se_ve_al_compartir;
-    [("notch", reunion_o_notch), ("reunion", reunion_o_notch), ("nudo", nudo), ("nudo-globo", nudo)]
+    [("notch", reunion_o_notch), ("reunion", reunion_o_notch)]
 }
 
 /// Aplica `f` a todas las ventanas aunque alguna falle (una que falla no deja a las demás a medias)
@@ -28,10 +27,10 @@ mod tests {
         let mut tocadas = Vec::new();
         let r = aplicar_todas(afinidades(true, false), |(label, _)| {
             tocadas.push(label);
-            if label == "notch" || label == "nudo" { Err(label) } else { Ok(()) }
+            if label == "notch" { Err(label) } else { Ok(()) }
         });
         assert_eq!(r, Err("notch"));
-        assert_eq!(tocadas, ["notch", "reunion", "nudo", "nudo-globo"]);
+        assert_eq!(tocadas, ["notch", "reunion"]);
         assert_eq!(aplicar_todas([1, 2], |_| Ok::<(), ()>(())), Ok(()));
     }
 
@@ -50,17 +49,13 @@ mod tests {
 
     #[test]
     fn afinidades_mientras_escucha_siguen_el_interruptor() {
-        assert_eq!(afinidades(true, false), [("notch", false), ("reunion", false), ("nudo", false), ("nudo-globo", false)]);
-        assert_eq!(afinidades(true, true), [("notch", true), ("reunion", true), ("nudo", true), ("nudo-globo", true)]);
+        assert_eq!(afinidades(true, false), [("notch", false), ("reunion", false)]);
+        assert_eq!(afinidades(true, true), [("notch", true), ("reunion", true)]);
     }
 
     #[test]
-    fn afinidades_sin_reunion_dejan_el_notch_como_hoy() {
-        assert_eq!(afinidades(false, false), [("notch", true), ("reunion", true), ("nudo", false), ("nudo-globo", false)]);
-    }
-
-    #[test]
-    fn afinidades_sin_reunion_el_nudo_sigue_el_interruptor() {
-        assert_eq!(afinidades(false, true), [("notch", true), ("reunion", true), ("nudo", true), ("nudo-globo", true)]);
+    fn afinidades_sin_reunion_dejan_el_notch_visible() {
+        assert_eq!(afinidades(false, false), [("notch", true), ("reunion", true)]);
+        assert_eq!(afinidades(false, true), [("notch", true), ("reunion", true)]);
     }
 }

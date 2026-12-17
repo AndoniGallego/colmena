@@ -9,7 +9,7 @@ import zlib
 
 import pytest
 
-from orquestador.mostrar import Imagen
+from orquestador.imagen_pc import Imagen
 from orquestador.navegador_pc import (
     CAPTURAS_MAX,
     INACTIVIDAD_DUENO_S,

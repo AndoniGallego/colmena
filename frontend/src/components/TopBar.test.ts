@@ -31,6 +31,8 @@ vi.mock('../state/app', () => ({
   revokeAllSessions: vi.fn(async () => true),
 }))
 
+vi.mock('../state/session', () => ({ openSessionChat: vi.fn() }))
+
 vi.mock('../state/biblioteca', () => ({ lib: { newCount: 0 }, libVisible: ref(false) }))
 const demoVisible = vi.hoisted(() => ({ v: null as null | { value: boolean } }))
 vi.mock('../piezas', async () => {
@@ -87,7 +89,7 @@ describe('TopBar', () => {
   it('en escritorio todo va al menú de puntos, también Ajustes y el tema', async () => {
     const html = await renderBar({ compact: false })
     expect(html).toContain('aria-label="Más opciones"')
-    for (const n of ['Ajustes', 'Tema oscuro', 'Tema claro', 'Entornos', 'Kit', 'Tareas programadas', 'Limpiar sesiones', 'Salir de Colmena']) {
+    for (const n of ['Ajustes', 'Tema oscuro', 'Tema claro', 'Entornos', 'Kit', 'Obreras de fondo', 'Limpiar sesiones', 'Salir de Colmena']) {
       expect(html, n).not.toContain(`aria-label="${n}"`)
     }
     expect(html).toMatch(/class="conn"[^>]*aria-description="Conexión en vivo con la notebook"/)
@@ -99,10 +101,10 @@ describe('TopBar', () => {
     expect(html).not.toContain('aria-label="Limpiar sesiones"')
   })
 
-  it('las secciones de piezas van entre MRs y Notas, y apagan el Tablero', async () => {
+  it('las secciones de piezas van entre MRs y Biblioteca, y apagan el Tablero', async () => {
     const html = await renderBar({ compact: false })
     const titulos = [...html.matchAll(/class="sec[^"]*"[^>]*title="([^"]+)"|title="([^"]+)"[^>]*class="sec/g)].map((m) => m[1] ?? m[2])
-    expect(titulos.indexOf('Demo')).toBe(titulos.indexOf('Notas') - 1)
+    expect(titulos.indexOf('Demo')).toBe(titulos.indexOf('Biblioteca') - 1)
     expect(html).toMatch(/title="Tablero"[^>]*aria-current="page"|aria-current="page"[^>]*title="Tablero"/)
     demoVisible.v!.value = true
     const conPieza = await renderBar({ compact: false })

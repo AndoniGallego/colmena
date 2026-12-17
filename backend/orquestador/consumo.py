@@ -19,6 +19,10 @@ DIAS = 30
 MIN_MUESTRAS = 6
 FACTOR_NUM, FACTOR_DEN = 3, 2  # 1,5 veces
 METRICAS = ("ram_mb", "cpu_pm")
+# Salto mínimo en valor absoluto: 160 -> 250 MB o 1 -> 4 por mil superan 1,5 veces pero son ruido.
+SALTO_MINIMO = {"ram_mb": 150, "cpu_pm": 30}
+# Tras un arranque la memoria sube sola: no se compara hasta pasar estas ventanas (media hora).
+VENTANAS_CALENTAMIENTO = 3
 VENTANA = 10  # muestras: una por minuto, se reporta cada diez
 INTERVALO_S = 60
 
@@ -46,7 +50,7 @@ def regresion_ventana(anterior: Optional[dict], actual: dict) -> Optional[dict]:
         return None
     for m in METRICAS:
         antes, ahora = anterior.get(f"{m}_mediana", 0), actual.get(f"{m}_mediana", 0)
-        if antes > 0 and ahora * FACTOR_DEN > antes * FACTOR_NUM:
+        if antes > 0 and ahora * FACTOR_DEN > antes * FACTOR_NUM and ahora - antes >= SALTO_MINIMO[m]:
             return {"metrica": m, "antes": antes, "ahora": ahora}
     return None
 
@@ -115,6 +119,7 @@ class VigilanteBack:
         self.ventana: list = []
         self.ultimo: Optional[dict] = None
         self._desde_reporte = 0
+        self._ventanas = 0
 
     def tomar_muestra(self) -> None:
         m = self._medidor.medir()
@@ -127,7 +132,8 @@ class VigilanteBack:
         self._desde_reporte = 0
         r = resumir_ventana(self.ventana)
         r["ts"] = self._wall().isoformat(timespec="seconds")
-        g = regresion_ventana(self.ultimo, r)
+        self._ventanas += 1
+        g = regresion_ventana(self.ultimo, r) if self._ventanas > VENTANAS_CALENTAMIENTO else None
         self.ultimo = r
         log.info("Consumo del back, últimos %d min: CPU mediana %d y máx %d por mil, memoria mediana %d y máx %d MB",
                  r["muestras"], r["cpu_pm_mediana"], r["cpu_pm_max"], r["ram_mb_mediana"], r["ram_mb_max"])

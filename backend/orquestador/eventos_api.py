@@ -12,7 +12,7 @@ from .sse_gzip import acepta_gzip, comprimir, sse
 MAX_SUBSCRIBERS = 10
 
 
-def build_router(*, atajos_pc, build_cache, build_id, cfg, dist, guia, hub, keepalive, navegador_pc, nudo, push, reunion) -> APIRouter:
+def build_router(*, build_cache, build_id, cfg, dist, hub, keepalive, navegador_pc, push, reunion) -> APIRouter:
     router = APIRouter()
 
 
@@ -34,12 +34,9 @@ def build_router(*, atajos_pc, build_cache, build_id, cfg, dist, guia, hub, keep
             if device:
                 push.presencia.connect(device)
             if es_pc:
-                nudo.pc_conectada(device, queue)
                 if atiende:
                     navegador_pc.pc_conectada(device, queue)
-                    atajos_pc.pc_conectada(device, queue)
                 reunion.pc_volvio(device, queue)
-                guia.pc_conectada(device, queue)
             try:
                 yield sse("build", {"id": build_id(dist, build_cache)})
                 try:
@@ -70,12 +67,9 @@ def build_router(*, atajos_pc, build_cache, build_id, cfg, dist, guia, hub, keep
                         seen = current
             finally:
                 if es_pc:
-                    nudo.pc_desconectada(device, queue)
                     if atiende:
                         navegador_pc.pc_desconectada(device, queue)
-                        atajos_pc.pc_desconectada(device, queue)
                     reunion.pc_caida(device, queue)
-                    guia.pc_desconectada(device, queue)
                 if device:
                     push.presencia.disconnect(device)
                 hub.unsubscribe(queue)

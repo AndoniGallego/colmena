@@ -41,7 +41,7 @@ class Motor:
     nombre: str
     binarios: tuple[str, ...]
     prohibidos: frozenset[str]
-    aislamiento: bool  # sirve para Obreras con escritura
+    aislamiento: bool  # sirve para abejas con escritura
     probada: bool  # probada en vivo
     texto: bool  # sirve para trabajos de texto
 
@@ -52,8 +52,8 @@ MOTORES: dict[str, Motor] = {
     "codex": Motor("codex", "Codex", ("codex",), _FLAGS_CODEX, True, False, True),
     "gemini": Motor("gemini", "Gemini", ("gemini",), _FLAGS_GEMINI, False, False, True),
 }
-_NOMBRES_OBRERA = {"claude": "Obrera Claude (de fondo)", "cursor": "Obrera Cursor", "codex": "Obrera Codex",
-                   "gemini": "Obrera Gemini"}
+_NOMBRES_OBRERA = {"claude": "abeja Claude (de fondo)", "cursor": "abeja Cursor", "codex": "abeja Codex",
+                   "gemini": "abeja Gemini"}
 _LOGIN = {"codex": (".codex", "auth.json"), "gemini": (".gemini", "oauth_creds.json")}
 
 
@@ -127,7 +127,7 @@ def _gemini(binario: str, modelo: str) -> list[str]:
 def argv_obrera(ia: str, binario: str, ruta: str, modelo: str, salida_dir: Path,
                 contexto: Optional[dict] = None) -> list[str]:
     if not motor(ia).aislamiento:
-        raise ValueError(f"{motor(ia).nombre} no sirve para Obreras con escritura")
+        raise ValueError(f"{motor(ia).nombre} no sirve para abejas con escritura")
     if ia == "cursor":
         return _cursor(binario, ruta, modelo, [])
     contexto = contexto or {}
@@ -210,7 +210,7 @@ def env_filtrado(base: Optional[dict] = None) -> dict:
 
 
 def env_obrera(ia: str, contexto: Optional[dict] = None) -> dict:
-    env = {k: v for k, v in env_filtrado().items() if not k.startswith(kit_trabajo.nombre_variable("CTX_"))}
+    env = {k: v for k, v in env_filtrado().items() if not k.startswith((kit_trabajo.nombre_variable("CTX_"), "COLMENA_CTX_"))}
     if ia == "claude":
         env["COLMENA_OBRERA_FONDO"] = "1"
         contexto = contexto or {}

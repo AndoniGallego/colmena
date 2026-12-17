@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_PREFS, deviceName, normalizePrefs, resolveSupport, subscribeRequest, urlBase64ToBytes, type PushEnv } from './push'
+import { DEFAULT_PREFS, deviceName, migrarPolitica, normalizePrefs, resolveSupport, subscribeRequest, urlBase64ToBytes, type PushEnv } from './push'
 
 const env = (over: Partial<PushEnv> = {}): PushEnv => ({
   ios: false, standalone: false, secure: true, hasWorker: true, hasPush: true, hasNotification: true, permission: 'default', ...over,
@@ -42,6 +42,21 @@ describe('normalizePrefs', () => {
   })
   it('el interruptor de entornos arranca prendido', () => expect(normalizePrefs(null).entornos).toBe(true))
   it('completa con los valores por defecto', () => expect(normalizePrefs(null)).toEqual(DEFAULT_PREFS))
+  it('por defecto suena lo que bloquea (también los pedidos de una sesión) y el «terminó»; terminal, MRs no urgentes y horas van a la lista', () => {
+    const p = normalizePrefs(null, ['horas'])
+    expect([p.asks, p.blocked, p.done, p.trabada, p.mrs, p.pestana]).toEqual([true, true, true, true, true, true])
+    expect([p.terminal, p.mrsinfo, p.horas]).toEqual([false, false, false])
+  })
+  it('migrarPolitica desde antes de la v2 apaga lo que pasó a la lista y prende los pedidos de pestaña', () => {
+    const viejas = normalizePrefs({ pestana: false, horas: true, asks: true }, ['horas'])
+    const m = migrarPolitica(viejas, null)
+    expect([m.pestana, m.horas, m.terminal, m.mrsinfo, m.asks]).toEqual([true, false, false, false, true])
+  })
+  it('migrarPolitica desde la v2 solo prende los pedidos de pestaña', () => {
+    const v2 = normalizePrefs({ pestana: false, horas: true, terminal: true }, ['horas'])
+    const m = migrarPolitica(v2, 2)
+    expect([m.pestana, m.horas, m.terminal]).toEqual([true, true, true])
+  })
   it('respeta solo booleanos conocidos', () => {
     expect(normalizePrefs({ asks: false, done: 'no', otro: false })).toEqual({ ...DEFAULT_PREFS, asks: false })
   })

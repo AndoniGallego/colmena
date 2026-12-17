@@ -387,3 +387,36 @@ def test_mark_read_kind_registrado_por_una_pieza(aclient):
     push.avisos.registrar_kind("demo")
     push.avisos.add("demo", "d", "", True)
     assert c.post("/api/avisos/leidos", json={"kind": "demo"}).json() == {"ok": True, "no_leidos": 0}
+
+
+def _sub_en(svc, **prefs):
+    svc.store.upsert({"endpoint": APPLE, "keys": KEYS, "device": "x", "idioma": "en", "prefs": {"texto": True, **prefs}})
+
+
+def test_problema_titulo_con_etiqueta_legible_y_traducido(svc, sender):
+    _sub_en(svc)
+    asyncio.run(svc.dispatch_problema("Uno", "falta_archivo", "No está el archivo", "problema-x", "pane:1"))
+    [m] = sender.sent
+    assert m["title"] == "Problem in Uno: Missing file" and m["body"] == "No está el archivo" and m["kind"] == "terminal"
+    [e] = svc.avisos.items
+    assert e["titulo"] == "Problema en Uno: Falta un archivo" and e["pane_id"] == "pane:1"
+
+
+@pytest.mark.parametrize("tipo,es,en", [("credencial", "Credencial", "Credential"), ("herramienta", "Herramienta", "Tool"),
+                                         ("entorno", "Entorno", "Environment"), ("otro", "Otro", "Other")])
+def test_problema_etiquetas_por_tipo(svc, sender, tipo, es, en):
+    _sub_en(svc)
+    asyncio.run(svc.dispatch_problema("Uno", tipo, "algo", "t", ""))
+    assert sender.sent[0]["title"] == f"Problem in Uno: {en}" and svc.avisos.items[0]["titulo"] == f"Problema en Uno: {es}"
+
+
+def test_problema_con_texto_apagado_no_filtra_ni_habla_de_terminales(svc, sender):
+    sub(svc, texto=False)
+    asyncio.run(svc.dispatch_problema("Uno", "credencial", "token privado", "t", "pane:1"))
+    [m] = sender.sent
+    assert "Uno" not in m["title"] and "privado" not in m["body"] and "terminales" not in m["body"]
+    assert m["body"] == "Revisá los problemas reportados en Colmena."
+    _sub_en(svc, texto=False)
+    sender.sent.clear()
+    asyncio.run(svc.dispatch_problema("Uno", "credencial", "token privado", "t", "pane:1"))
+    assert sender.sent[0]["body"] == "Check the problems reported in Colmena."

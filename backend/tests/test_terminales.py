@@ -4,7 +4,7 @@ import json
 import pytest
 
 from orquestador.enchufe import TerminalesError
-from orquestador.enchufe.herdr import info_de_process_json
+from orquestador.enchufe.snapshot import info_de_process_json
 from orquestador.terminales import cortar, huella_de, parse_process, short_cwd
 from terminales_support import ANSI, aplicar_snapshot, info_proceso, make_terminales, snap_de
 

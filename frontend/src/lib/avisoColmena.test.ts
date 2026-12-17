@@ -41,6 +41,7 @@ describe('aviso de Colmena', () => {
       ['Actualizá el MR !8 con los últimos cambios de la rama: push y descripción si hace falta. Avisame antes del push.', 'Aviso: actualizar el MR !8'],
       ['Colmena: tu pedido de pestaña no se abrió porque ya tenías 3 pendientes. Esperá a que Ando los responda.', 'Aviso: tu pedido no siguió'],
       ['Colmena: tu pedido de pestaña venció sin respuesta de Ando y no se abrió.', 'Aviso: tu pedido no siguió'],
+      ['Colmena: tu pedido de abeja no le llegó a Ando porque esa IA no tiene aislamiento en la notebook y no sirve para abejas. Pedila con cursor, codex o claude.', 'Aviso: tu pedido no siguió'],
       ['Colmena: tu pedido de tarea no le llegó a Ando porque tu sesión no está parada en una rama del repo. Pedila sin base "mi_rama" o ponete en una rama primero.', 'Aviso: tu pedido no siguió'],
       ['Colmena: tu pedido para cerrar no le llegó a Ando porque no encontré nada con ese id o nombre.', 'Aviso: tu pedido no siguió'],
       ['Colmena: no se puede cerrar Colmena ni un espacio protegido; el pedido no le llegó a Ando.', 'Aviso: tu pedido no siguió'],
@@ -48,7 +49,7 @@ describe('aviso de Colmena', () => {
       ['Colmena: eso no se puede cerrar desde un pedido (por ejemplo, es el único espacio abierto). Ando lo puede cerrar desde el tablero.', 'Aviso: tu pedido no siguió'],
       ['Colmena: no cerré lo que pediste porque cambió desde que lo pediste.', 'Aviso: tu pedido no siguió'],
       ['Colmena: no se cerró lo que pediste (falló o no terminó de guardar a tiempo). Si hace falta, Ando lo cierra desde el tablero.', 'Aviso: tu pedido no siguió'],
-      ['Colmena: es el repo de Colmena y ahí no acepta una Obrera Cursor, una tarea programada ni una Obrera Claude con ticket.', 'Aviso: tu pedido no siguió'],
+      ['Colmena: es el repo de Colmena y ahí no acepta una Obrera Cursor ni una Obrera Claude con ticket.', 'Aviso: tu pedido no siguió'],
       ['Colmena: esa carpeta no está entre las que permite. No pruebes otra por tu cuenta: decile a Ando cuál querías.', 'Aviso: tu pedido no siguió'],
     ]
     it.each(casos)('pliega %s', (texto, resumen) => {

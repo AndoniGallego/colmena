@@ -13,6 +13,7 @@ from typing import Awaitable, Callable, Optional
 from .avisos_origen import texto_mcp
 from .dominio import TraspasoError
 from .mcp_canal import MODOS_NO_PERMITIDOS, ErrorCanal
+from .problemas import ProblemaError
 from .redaccion import redactar
 from .transcript import parse_items
 
@@ -176,7 +177,7 @@ def buscador_memoria_trabajo(cfg) -> Optional[BuscarMemoria]:
 
 # --- Acciones y estado de los pedidos ---
 
-_ABRIR_CLAVES = ("carpeta", "mensaje", "nombre", "tarjeta", "pestanas")
+_ABRIR_CLAVES = ("carpeta", "mensaje", "nombre", "tarjeta", "pestanas", "relacion")
 _CERRAR_CLAVES = ("sesion", "pestana", "tarjeta", "terminal")
 _CURSOR_CLAVES = ("carpeta", "nombre", "pedido", "modelo", "ia")
 _MAX_REVISOR = {"carpeta": 4096, "pedido": 2000, "base": 200, "tests": 2000}
@@ -212,6 +213,11 @@ def _solo(args: dict, claves: tuple) -> dict:
     if sobran:
         raise ErrorCanal("argumentos_invalidos", f"Argumentos no admitidos: {', '.join(sorted(sobran))}.")
     return dict(args)
+
+
+_SUBAGENTE = "No reintentes: lanzá un subagente nuevo directo (modelo más capaz, en segundo plano) con el mismo pedido."
+_REINTENTAR = "Corregí lo que dice el mensaje y reintentá una vez; si vuelve a fallar, lanzá un subagente nuevo."
+_SIN_RONDA_3 = "No hay ronda 3: no reintentes ni lances un subagente. Contale a Ando lo que quede sin arreglar, con el porqué."
 
 
 class OpsAcciones:
@@ -253,8 +259,19 @@ class OpsAcciones:
             raise ErrorCanal("argumentos_invalidos", "Los argumentos no forman un pedido válido.")
         return self._respuesta(await self.ps.desde_mcp(payload, *self._quien(ident)))
 
+    @staticmethod
+    def _relacion(datos: dict) -> str | None:
+        """Saca `relacion` de los argumentos: None (o ausente) es hija; devuelve "hermana" solo si lo es."""
+        relacion = datos.pop("relacion", None) or "hija"
+        if relacion not in ("hija", "hermana"):
+            raise ErrorCanal("argumentos_invalidos", "`relacion` tiene que ser hija o hermana.", que_hacer=_REINTENTAR)
+        return "hermana" if relacion == "hermana" else None
+
     async def abrir(self, ident: dict, args: dict) -> dict:
-        return await self._desde_payload(ident, _solo(args, _ABRIR_CLAVES))
+        datos = _solo(args, _ABRIR_CLAVES)
+        if relacion := self._relacion(datos):
+            datos["relacion"] = relacion
+        return await self._desde_payload(ident, datos)
 
     async def cerrar(self, ident: dict, args: dict) -> dict:
         return await self._desde_payload(ident, {"accion": "cerrar", **_solo(args, _CERRAR_CLAVES)})
@@ -265,19 +282,19 @@ class OpsAcciones:
     async def revisor(self, ident: dict, args: dict) -> dict:
         _solo(args, _REVISOR_CLAVES)
         if ident.get("modo") in MODOS_NO_PERMITIDOS:
-            raise ErrorCanal("sesion_no_permitida", "Esa sesión no puede lanzar un Revisor.")
+            raise ErrorCanal("sesion_no_permitida", "Esa sesión no puede lanzar un Revisor.", que_hacer=_SUBAGENTE)
         for k, maximo in _MAX_REVISOR.items():
             _texto(args, k, maximo)
         ias = self._ias() if callable(self._ias) else self._ias
         de_ajustes = ias.de("revisor") if ias is not None else ("claude", "")
         ia = args.get("ia", de_ajustes[0])
         if ia not in ("cursor", "codex", "gemini", "claude"):
-            raise ErrorCanal("argumentos_invalidos", "`ia` tiene que ser cursor, codex o gemini.")
+            raise ErrorCanal("argumentos_invalidos", "`ia` tiene que ser cursor, codex o gemini.", que_hacer=_REINTENTAR)
         if ia == "claude":
-            raise ErrorCanal("usar_subagente", "El Revisor de esta sesión no corre en Colmena con Claude: usá un subagente.")
+            raise ErrorCanal("usar_subagente", "El Revisor de esta sesión no corre en Colmena con Claude.", que_hacer=_SUBAGENTE)
         runner = self._runner()
         if runner is None:
-            raise ErrorCanal("no_disponible", "El Revisor de fondo no está disponible.")
+            raise ErrorCanal("no_disponible", "El Revisor de fondo no está disponible.", que_hacer=_SUBAGENTE)
         modelo = de_ajustes[1] if ia == de_ajustes[0] else ""
         _, sid, _ = self._quien(ident)
         origen = {"tipo": "claude", "pane_id": ident["pane_id"], "session_id": sid}
@@ -285,12 +302,15 @@ class OpsAcciones:
             t = await runner.lanzar_revisor(carpeta=args["carpeta"].strip(), pedido=args["pedido"], base=args["base"],
                                             tests=args["tests"], origen=origen, ia=ia, modelo=modelo)
         except TraspasoError as exc:
+            if exc.status == 423:
+                raise ErrorCanal("tope_alcanzado", exc.detail, que_hacer=_SIN_RONDA_3) from exc
             if exc.status == 429:
-                raise ErrorCanal("tope_alcanzado", exc.detail, retry_after=int(exc.extra.get("retry_after", 60))) from exc
+                raise ErrorCanal("tope_alcanzado", exc.detail, retry_after=int(exc.extra.get("retry_after", 60)),
+                                 que_hacer=_SUBAGENTE) from exc
             if exc.status == 503:
-                raise ErrorCanal("no_disponible", exc.detail) from exc
-            raise ErrorCanal("argumentos_invalidos", exc.detail) from exc
-        return {"revisor_id": t["id"], "ia": t["ia"], "estado": "corriendo"}
+                raise ErrorCanal("no_disponible", exc.detail, que_hacer=_SUBAGENTE) from exc
+            raise ErrorCanal("argumentos_invalidos", exc.detail, que_hacer=_REINTENTAR) from exc
+        return {"revisor_id": t["id"], "ia": t["ia"], "estado": "corriendo", "ronda": t.get("ronda", 1)}
 
     async def _destino(self, ident: dict, sel) -> dict:
         if not isinstance(sel, str) or not sel.strip() or len(sel) > 64:
@@ -381,17 +401,20 @@ class OpsAcciones:
         return {"despertador_id": d["id"], "estado": d["estado"]}
 
     async def tarea_ticket(self, ident: dict, args: dict) -> dict:
-        _solo(args, ("ticket", "carpeta", "nota"))
+        datos = _solo(args, ("ticket", "carpeta", "nota", "relacion"))
+        relacion = self._relacion(datos)
         ticket = _texto(args, "ticket", 40)
         carpeta = _texto(args, "carpeta", 4096)
         nota = args.get("nota") or ""
         if not isinstance(nota, str) or len(nota) > 2000:
             raise ErrorCanal("argumentos_invalidos", "`nota` tiene que ser un texto de hasta 2000 caracteres.")
-        return self._respuesta(self.ps.tarea(ticket, carpeta, nota, *self._quien(ident), via="mcp"))
+        return self._respuesta(self.ps.tarea(ticket, carpeta, nota, *self._quien(ident), via="mcp", relacion=relacion))
 
     async def tarea(self, ident: dict, args: dict) -> dict:
-        _solo(args, ("carpeta", "tarea", "nombre", "base"))
+        datos = _solo(args, ("carpeta", "tarea", "nombre", "base", "relacion"))
         data = {"accion": "tarea", "carpeta": _texto(args, "carpeta", 4096), "mensaje": _texto(args, "tarea", 3500)}
+        if relacion := self._relacion(datos):
+            data["relacion"] = relacion
         if args.get("nombre") is not None:
             data["nombre"] = args["nombre"]
         if args.get("base") is not None:
@@ -466,3 +489,37 @@ class OpsCommit:
 
     def handlers(self) -> dict:
         return {"proponer_commit": self.proponer_commit}
+
+
+class OpsProblemas:
+    """La sesión avisa un problema del entorno o de la tarea que no puede resolver. No pide aprobación: se anota,
+    se avisa a Ando (una sola vez por reporte repetido) y la sesión sigue."""
+
+    def __init__(self, store, avisar, emit) -> None:
+        self.store = store
+        self.avisar = avisar
+        self.emit = emit
+
+    async def reportar_problema(self, ident: dict, args: dict) -> dict:
+        _solo(args, ("tipo", "detalle"))
+        sid = ident["sesion_id"]
+        nombre = _sanear_nombre(ident.get("nombre") or sid)
+        try:
+            item, nuevo = self.store.reportar(sid, nombre, args.get("tipo"), args.get("detalle"))
+        except ProblemaError as exc:
+            extra = {"retry_after": exc.reintentar_en} if exc.reintentar_en else {}
+            raise ErrorCanal(exc.codigo, exc.mensaje, **extra) from None
+        log.info("mcp: %s reportó un problema (%s)", sid, item["tipo"])
+        if nuevo:
+            try:
+                await self.avisar(nombre, item["tipo"], item["detalle"], f"problema-{item['id']}", sid)
+            except Exception as exc:
+                log.info("mcp: el aviso del problema falló (%s)", type(exc).__name__)
+        try:
+            self.emit()
+        except Exception:
+            log.debug("mcp: emit de problemas falló", exc_info=True)
+        return {"ok": True, "detalle": "anotado; seguí si podés"}
+
+    def handlers(self) -> dict:
+        return {"reportar_problema": self.reportar_problema}

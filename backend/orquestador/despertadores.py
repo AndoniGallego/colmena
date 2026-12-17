@@ -1,7 +1,7 @@
 """Despertadores: un mensaje de una sola vez a una sesión viva, a una hora, en N minutos o cuando pasa algo.
 
 Persisten en `despertadores.json`, así que sobreviven a un reinicio. Un solo bucle asyncio duerme hasta el próximo
-vencimiento (siesta máxima de 15 min y chequeo contra el reloj de pared, como `programadas.py`). Los de evento
+vencimiento (siesta máxima de 15 min y chequeo contra el reloj de pared, al despertar, por si la notebook se suspendió). Los de evento
 (termina una sesión, termina un pipeline) no tienen temporizador: los dispara quien ve el evento.
 
 La entrega no hace polling: si la sesión trabaja, queda «por entregar» y sale con su próximo Stop. Un despertador
@@ -12,19 +12,30 @@ import json
 import logging
 import re
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from datetime import time as hora_del_dia
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
+from zoneinfo import ZoneInfo
 
 from .almacen import apartar_roto, leer_json, private_write
-from .programadas import A_TIEMPO, SIESTA_MAX, _a_local
 from .dominio import PREFIJO_PEDIDO, TraspasoError
 
 log = logging.getLogger(__name__)
 
+
+def _a_local(naive: datetime, ref: datetime) -> datetime:
+    """Instante de una hora de pared local. Hora inexistente: se corre a la válida siguiente; repetida: la primera."""
+    zona = ref.tzinfo
+    if isinstance(zona, ZoneInfo):
+        return naive.replace(tzinfo=zona, fold=0).astimezone(timezone.utc).astimezone(zona)
+    return naive.astimezone()
+
+
 ESTADO_FILE = "despertadores.json"
 MAX_TEXTO = 3800
+A_TIEMPO = 10 * 60
+SIESTA_MAX = 900
 MAX_POR_SESION = 5
 MAX_TOTAL = 30
 MAX_TERMINADOS = 100
@@ -159,11 +170,13 @@ class Despertadores:
     def __init__(self, directorio, *, mandar: Mandar, estado_de: Callable[[str], Optional[str]],
                  avisar: Optional[Avisar] = None, emit: Callable[[], None] = lambda: None,
                  ahora: Callable[[], datetime] = lambda: datetime.now().astimezone(),
-                 destino_prohibido: Callable[[str], Optional[str]] = lambda pane: None):
+                 destino_prohibido: Callable[[str], Optional[str]] = lambda pane: None,
+                 actividad_desde: Callable[[str, float], bool] = lambda pane, desde: False):
         self.dir = Path(directorio)
         self.mandar = mandar
         self.estado_de = estado_de
         self.destino_prohibido = destino_prohibido
+        self.actividad_desde = actividad_desde
         self.avisar = avisar
         self.emit = emit
         self._ahora = ahora
@@ -192,6 +205,9 @@ class Despertadores:
             if not isinstance(destino, dict) or not isinstance(destino.get("pane_id"), str) \
                     or not _PANE_RE.match(destino["pane_id"]):
                 continue
+            desde = it.get("cancelar_si_actividad_desde")
+            if isinstance(desde, bool) or not isinstance(desde, (int, float)):
+                it.pop("cancelar_si_actividad_desde", None)
             if it.get("estado") in VIVOS + TERMINADOS and isinstance(it.get("texto"), str):
                 out.append(it)
         return out
@@ -251,7 +267,8 @@ class Despertadores:
             raise _invalido("La hora no es válida.")
         return None
 
-    def crear(self, *, destino: dict, texto: str, disparo: dict, origen: dict, ident: Optional[str] = None) -> dict:
+    def crear(self, *, destino: dict, texto: str, disparo: dict, origen: dict, ident: Optional[str] = None,
+              cancelar_si_actividad_desde: Optional[int] = None) -> dict:
         if ident is not None and _IDENT_RE.match(ident):
             previo = next((d for d in self._items if d.get("ident") == ident), None)
             if previo is not None:
@@ -280,6 +297,8 @@ class Despertadores:
             d["vence_evento"] = ahora + VENCE_EVENTO
         if ident is not None and _IDENT_RE.match(ident):
             d["ident"] = ident
+        if cancelar_si_actividad_desde is not None:
+            d["cancelar_si_actividad_desde"] = int(cancelar_si_actividad_desde)
         self._items.append(d)
         self._cambio()
         return self._publico(d)
@@ -365,6 +384,11 @@ class Despertadores:
             return
         pane = d["destino"]["pane_id"]
         nombre = d["destino"].get("nombre") or pane
+        desde = d.get("cancelar_si_actividad_desde")
+        if desde is not None and self.actividad_desde(pane, desde):
+            d["motivo"] = "actividad"
+            self._terminar(d, "cancelado")  # Ando ya retomó la sesión: el «seguí» llegaría después de su turno
+            return
         estado = self.estado_de(pane)
         if estado == SIN_TABLERO:
             return  # todavía no se sabe si la sesión está: el próximo tick vuelve a probar

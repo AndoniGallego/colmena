@@ -10,21 +10,22 @@ vi.mock('./Icon.vue', () => ({
 const { default: StatusPill } = await import('./StatusPill.vue')
 
 describe('StatusPill usa el mapa único de estados', () => {
-  it('"pregunta" se ve con el icono de pregunta, el tono ámbar y su texto', () => {
-    const w = mount(StatusPill, { props: { status: 'pregunta' } })
-    expect(w.text()).toBe('Te pregunta')
-    expect(w.get('.icon').attributes('data-name')).toBe('ask')
+  it('«Te necesita» lleva el aviso y el tono ámbar; trabada, en rojo', () => {
+    const w = mount(StatusPill, { props: { status: 'necesita' } })
+    expect(w.text()).toBe('Te necesita')
+    expect(w.get('.icon').attributes('data-name')).toBe('warn')
     expect(w.get('.pill').attributes('data-st')).toBe('blocked')
+    expect(mount(StatusPill, { props: { status: 'trabada' } }).get('.pill').attributes('data-st')).toBe('danger')
   })
 
-  it('bloqueado lleva el aviso', () => {
-    const w = mount(StatusPill, { props: { status: 'blocked' } })
-    expect(w.text()).toBe('Bloqueado')
-    expect(w.get('.icon').attributes('data-name')).toBe('warn')
+  it('Terminó lleva el tilde', () => {
+    const w = mount(StatusPill, { props: { status: 'termino' } })
+    expect(w.text()).toBe('Terminó')
+    expect(w.get('.icon').attributes('data-name')).toBe('check')
   })
 
   it('trabajando lleva una celda que late y no icono ni punto', () => {
-    const w = mount(StatusPill, { props: { status: 'working' } })
+    const w = mount(StatusPill, { props: { status: 'trabajando' } })
     expect(w.text()).toBe('Trabajando')
     expect(w.find('.icon').exists()).toBe(false)
     expect(w.find('.dot').exists()).toBe(false)
@@ -32,6 +33,6 @@ describe('StatusPill usa el mapa único de estados', () => {
   })
 
   it('respeta un texto propio', () => {
-    expect(mount(StatusPill, { props: { status: 'fondo', label: 'Esperándote' } }).text()).toBe('Esperándote')
+    expect(mount(StatusPill, { props: { status: 'trabajando', label: 'Retomando…' } }).text()).toBe('Retomando…')
   })
 })

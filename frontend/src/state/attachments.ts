@@ -4,6 +4,7 @@ import { ApiError } from '../api/types'
 import { checkFile, kindOf, type AttachKind } from '../lib/attachments'
 import { getVideoEstado, uploadFile } from './app'
 import { esperarVideo } from './videoPrep'
+import { registrarUso } from './usoRegistro'
 
 export interface Attachment {
   key: string
@@ -62,6 +63,7 @@ export function useAttachments() {
 
   function add(files: FileList | File[] | null) {
     notice.value = null
+    if (files && files.length) registrarUso('adjuntos')
     for (const file of Array.from(files ?? [])) {
       const problem = checkFile(file, items.value.length)
       if (problem) {

@@ -1,7 +1,7 @@
 """Rutas de los trabajadores Cursor. Se incluyen en el router `api` (sesión + CSRF).
 
-Estas rutas no lanzan trabajadores. Salen de un pedido que Ando aprueba o de una tarea programada, que lanza con
-el texto que Ando escribió (autenticado y con CSRF).
+Estas rutas no lanzan trabajadores. Salen de un pedido que Ando aprueba, que lanza con el texto que Ando escribió
+(autenticado y con CSRF).
 """
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
@@ -18,7 +18,7 @@ def build_router(runner) -> APIRouter:
     def _tid(tid: str) -> dict:
         t = runner.get(tid) if TID_RE.fullmatch(tid or "") else None
         if not t:
-            raise HTTPException(status_code=404, detail="Obrera no encontrada")
+            raise HTTPException(status_code=404, detail="Abeja no encontrada")
         return t
 
     @router.get("/cursor/estado")
@@ -41,7 +41,7 @@ def build_router(runner) -> APIRouter:
     async def cursor_cancelar(tid: str):
         _tid(tid)
         if not runner.cancelar(tid):
-            raise HTTPException(status_code=409, detail="la Obrera ya no está corriendo")
+            raise HTTPException(status_code=409, detail="la abeja ya no está corriendo")
         return JSONResponse({"ok": True}, headers=NO_STORE)
 
     return router

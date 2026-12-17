@@ -204,6 +204,7 @@ def test_preguntar_ultimo_sigue_andando_con_tope(tmp_path):
 def test_tope_cero_es_solo_a_mano_y_no_detecta(tmp_path):
     s, ev, progs, det, drenar = store(tmp_path, 0)
     rid = asyncio.run(s.empezar("pc", ["r"], False))["reunion"]
+    drenar()
     s.texto(rid, "pc", "algo que se dice")
     assert progs == [] and det.n == 0
     snap = s.snapshot()

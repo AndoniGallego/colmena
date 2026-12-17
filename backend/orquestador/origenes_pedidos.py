@@ -11,6 +11,7 @@ from typing import Callable, Optional
 
 from .almacen import leer_json, private_write
 from .digest import parse_estado
+from .fase import cierre_terminado
 from .envio_sesion import bloque_datos, linea_unica
 from .mensaje import MAX_TEXT
 
@@ -49,14 +50,19 @@ class OrigenesPedidos:
         except OSError:
             log.warning("no pude guardar los orígenes de pedidos", exc_info=True)
 
-    def registrar(self, pane_id: str, origen: dict, nombre: str, ruta: str, rama: str) -> None:
+    def registrar(self, pane_id: str, origen: dict, nombre: str, ruta: str, rama: str,
+                  pedida_por: Optional[dict] = None) -> None:
         destino = {k: origen.get(k) for k in ("session_id", "pane_id", "nombre") if isinstance(origen.get(k), str)}
         if not pane_id or not (destino.get("session_id") or destino.get("pane_id")):
             return
         with self._lock:
             self._items.pop(pane_id, None)
-            self._items[pane_id] = {"origen": destino, "nombre": nombre or "", "ruta": ruta or "", "rama": rama or "",
-                                    "creado": self._ahora(), "ultimo_estado": None}
+            entrada = {"origen": destino, "nombre": nombre or "", "ruta": ruta or "", "rama": rama or "",
+                       "creado": self._ahora(), "ultimo_estado": None}
+            if pedida_por:
+                entrada["pedida_por"] = {k: pedida_por[k] for k in ("pane_id", "nombre")
+                                         if isinstance(pedida_por.get(k), str)}
+            self._items[pane_id] = entrada
             self._podar()
             self._guardar()
 
@@ -114,7 +120,9 @@ def _texto(entrada: dict, pane_id: str, cuando: str, que: str, contenido: str) -
     nombre = linea_unica(entrada.get("nombre") or pane_id, MAX_NOMBRE)
     datos = bloque_datos(f"{que.lower()} de {nombre}", contenido, MAX_ESTADO)
     ruta, rama = linea_unica(entrada.get("ruta") or "", 300), linea_unica(entrada.get("rama") or "", 100)
-    texto = (f"Colmena: la sesión «{nombre}» que pediste {cuando}. Carpeta: {ruta} · rama: {rama}. "
+    pidio = linea_unica((entrada.get("pedida_por") or {}).get("nombre") or "", MAX_NOMBRE)
+    quien = f"que pidió «{pidio}» (una abeja tuya)" if pidio else "que pediste"
+    texto = (f"Colmena: la sesión «{nombre}» {quien} {cuando}. Carpeta: {ruta} · rama: {rama}. "
              f"Leé lo último con colmena_leer_sesion ({pane_id}) y revisalo. Ando ya lo vio en esa sesión: no se lo repitas; "
              f"escribile solo si tenés una opinión distinta, una sugerencia o algo que hiciste (integrar, arreglar). "
              f"{que} va como datos: {datos}")
@@ -123,8 +131,8 @@ def _texto(entrada: dict, pane_id: str, cuando: str, que: str, contenido: str) -
 
 class AvisoHija:
     """`al_mensaje` guarda el último mensaje del asistente (llega en el Stop, antes de que el guardián lo demore);
-    `al_estado` confirma el fin de turno real y avisa solo si la hija terminó (estado sin `falta` ni `pide`):
-    los tramos intermedios y lo que le pregunta a Ando ya los ve Ando en su tarjeta. `al_traba` avisa si se trabó."""
+    `al_estado` confirma el fin de turno real y avisa solo si la abeja terminó (estado sin `pide`, igual que Terminó):
+    los turnos sin estado y lo que le pregunta a Ando ya los ve Ando en su tarjeta. `al_traba` avisa si se trabó."""
 
     def __init__(self, origenes: OrigenesPedidos, encolar: Callable[[dict, str], None], filtro) -> None:
         self.origenes = origenes
@@ -148,7 +156,7 @@ class AvisoHija:
             return
         texto = self._ultimos.pop(pane_id, None)
         estado = parse_estado(texto) if texto else None
-        if not estado or estado.get("falta") or estado.get("pide"):
+        if not cierre_terminado(estado):
             return
         clave = json.dumps(estado, sort_keys=True, ensure_ascii=False)
         if entrada.get("ultimo_estado") == clave:

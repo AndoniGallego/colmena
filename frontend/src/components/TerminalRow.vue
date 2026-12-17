@@ -105,7 +105,7 @@ const cerrando = computed(() => act.kind === 'cerrar' && act.paneId === props.te
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.chip .dot { flex: none; width: 6px; height: 6px; border-radius: var(--r-circulo); background: var(--st-idle); }
+.chip .dot { flex: none; width: 7px; height: 8px; clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%); background: var(--st-idle); }
 .chip.corriendo { color: var(--st-working); background: var(--st-working-soft); }
 .chip.corriendo .dot { background: var(--st-working); animation: tpulse 1.6s var(--ease-in-out) infinite; }
 .chip.prompt .dot { background: var(--st-done); }

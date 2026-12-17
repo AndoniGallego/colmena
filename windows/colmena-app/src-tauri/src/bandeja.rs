@@ -55,26 +55,24 @@ pub(crate) fn guardar_nudo(estado: &Estado, nudo: ConfigNudo) -> Result<(), Stri
     crate::escribir_config_archivo(&estado.ruta_config, &escribir_config(&cfg)).map_err(|e| e.to_string())
 }
 
-/// Deja los dos checks y el tooltip de la bandeja iguales a lo guardado en la config.
-pub fn sincronizar_nudo(app: &AppHandle) {
+/// Deja el check "se ve al compartir" y el tooltip de la bandeja iguales a lo guardado en la config.
+pub fn sincronizar_se_ve(app: &AppHandle) {
     let estado = app.state::<Estado>();
     let nudo = leer_cfg(&estado).nudo;
-    if let Some((prendido, se_ve)) = estado.nudo_checks.lock().unwrap().as_ref() {
-        let _ = prendido.set_checked(nudo.prendido);
+    if let Some(se_ve) = estado.se_ve_check.lock().unwrap().as_ref() {
         let _ = se_ve.set_checked(nudo.se_ve_al_compartir);
     }
     actualizar_tooltip(app);
 }
 
-/// Única escritura del tooltip: junta el aviso de atajo ocupado, el estado del nudo y si se escucha una reunión.
+/// Única escritura del tooltip: junta el aviso de atajo ocupado, las sesiones que esperan y si se escucha una reunión.
 pub(crate) fn actualizar_tooltip(app: &AppHandle) {
     let estado = app.state::<Estado>();
-    let prendido = leer_cfg(&estado).nudo.prendido;
     let aviso = estado.aviso_atajo.lock().unwrap().clone();
     let esperan = *estado.bandeja_contador.lock().unwrap();
     if let Some(tray) = app.tray_by_id("colmena") {
         let _ = tray.set_tooltip(
-            tooltip_bandeja(aviso.as_deref(), prendido, crate::reunion::escuchando(app), esperan).as_deref(),
+            tooltip_bandeja(aviso.as_deref(), crate::reunion::escuchando(app), esperan).as_deref(),
         );
     }
 }
@@ -106,32 +104,6 @@ pub(crate) fn sincronizar_reunion(app: &AppHandle) {
     actualizar_tooltip(app);
 }
 
-fn alternar_prendido(app: &AppHandle) {
-    let estado = app.state::<Estado>();
-    let mut nudo = leer_cfg(&estado).nudo;
-    nudo.prendido = !nudo.prendido;
-    if guardar_nudo(&estado, nudo).is_ok() {
-        if !nudo.prendido {
-            crate::nudo::apagar(app);
-        }
-        registro::anotar(
-            Nivel::Info,
-            Origen::Nudo,
-            if nudo.prendido { "nudo prendido" } else { "nudo apagado" },
-        );
-        registro::anotar_evento(
-            "nudo",
-            if nudo.prendido { "nudo_prendido" } else { "nudo_apagado" },
-            true,
-            None,
-            None,
-        );
-    } else {
-        registro::anotar(Nivel::Aviso, Origen::Nudo, "no pude guardar el estado");
-    }
-    sincronizar_nudo(app);
-}
-
 /// Corre fuera del hilo principal (el evento de la bandeja llega ahí): toma el candado de la visibilidad.
 fn alternar_se_ve(app: &AppHandle) {
     let app = app.clone();
@@ -142,14 +114,13 @@ fn alternar_se_ve_en_hilo(app: &AppHandle) {
     let estado = app.state::<Estado>();
     let antes = leer_cfg(&estado).nudo.se_ve_al_compartir;
     let nuevo = !antes;
-    let valor = if crate::nudo::cambiar_visibilidad(app, &estado, nuevo).is_ok() { nuevo } else { antes };
-    crate::nudo::actualizar_se_ve(app, valor);
+    let valor = if ventanas::cambiar_visibilidad(app, &estado, nuevo).is_ok() { nuevo } else { antes };
     registro::anotar(
         Nivel::Info,
-        Origen::Nudo,
+        Origen::App,
         if valor { "se ve al compartir" } else { "no se ve al compartir" },
     );
-    sincronizar_nudo(app);
+    sincronizar_se_ve(app);
 }
 
 fn guardar_monitor(estado: &Estado, nombre: &str) -> Result<(), String> {
@@ -311,15 +282,6 @@ fn construir_menu(app: &AppHandle, estado: &Estado) -> Result<Menu<Wry>, String>
     let cfg = leer_cfg(estado);
     let arranque_item = CheckMenuItem::with_id(app, "arranque", t("menu.arranque"), true, cfg.arranque, None::<&str>)
         .map_err(|e| e.to_string())?;
-    let nudo_prendido = CheckMenuItem::with_id(
-        app,
-        "nudo_prendido",
-        t("menu.nudo_prendido"),
-        true,
-        cfg.nudo.prendido,
-        None::<&str>,
-    )
-    .map_err(|e| e.to_string())?;
     let nudo_se_ve = CheckMenuItem::with_id(
         app,
         "nudo_se_ve",
@@ -329,7 +291,7 @@ fn construir_menu(app: &AppHandle, estado: &Estado) -> Result<Menu<Wry>, String>
         None::<&str>,
     )
     .map_err(|e| e.to_string())?;
-    *estado.nudo_checks.lock().unwrap() = Some((nudo_prendido.clone(), nudo_se_ve.clone()));
+    *estado.se_ve_check.lock().unwrap() = Some(nudo_se_ve.clone());
     let toasts_item = CheckMenuItem::with_id(
         app,
         "toasts",
@@ -384,7 +346,6 @@ fn construir_menu(app: &AppHandle, estado: &Estado) -> Result<Menu<Wry>, String>
             &navegador_item,
             &registro_item,
             &arranque_item,
-            &nudo_prendido,
             &nudo_se_ve,
             &toasts_item,
             &PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?,
@@ -406,23 +367,11 @@ fn construir_menu(app: &AppHandle, estado: &Estado) -> Result<Menu<Wry>, String>
     *estado.reunion_bandeja.lock().unwrap() = Some((menu.clone(), reunion_parar));
 
     #[cfg(windows)]
-    if std::env::var("COLMENA_NUDO_DIAG").as_deref() == Ok("1") {
-        let diag = MenuItem::with_id(app, "nudo_diag", "Nudo: diagnóstico (3 s)", true, None::<&str>)
-            .map_err(|e| e.to_string())?;
-        menu.append(&diag).map_err(|e| e.to_string())?;
-    }
-    #[cfg(windows)]
     if std::env::var("COLMENA_REUNION_DIAG").as_deref() == Ok("1") {
         let diag = MenuItem::with_id(app, "reunion_diag", "Reunión: diagnóstico (60 s)", true, None::<&str>)
             .map_err(|e| e.to_string())?;
         menu.append(&diag).map_err(|e| e.to_string())?;
     }
-    if std::env::var("COLMENA_NUDO_DIAG").as_deref() == Ok("1") {
-        let dibujo = MenuItem::with_id(app, "nudo_dibujo", "Nudo: dibujo de prueba", true, None::<&str>)
-            .map_err(|e| e.to_string())?;
-        menu.append(&dibujo).map_err(|e| e.to_string())?;
-    }
-
     Ok(menu)
 }
 
@@ -436,7 +385,7 @@ pub fn rearmar_menu(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id("colmena") {
         let _ = tray.set_menu(Some(menu));
     }
-    sincronizar_nudo(app);
+    sincronizar_se_ve(app);
     sincronizar_reunion(app);
 }
 
@@ -544,8 +493,6 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
                     let _ = ventanas::crear_origen(app);
                 }
                 #[cfg(windows)]
-                "nudo_diag" => crate::uia::diagnostico_en_hilo(app.clone()),
-                #[cfg(windows)]
                 "reunion_diag" => app.state::<crate::reunion::LectorReunion>().diagnostico(),
                 ID_REUNION_PARAR => {
                     let app = app.clone();
@@ -553,10 +500,8 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
                         let _ = crate::reunion::terminar(&app, Some("bandeja"));
                     });
                 }
-                "nudo_prendido" => alternar_prendido(app),
                 "toasts" => alternar_toasts(app),
                 "nudo_se_ve" => alternar_se_ve(app),
-                "nudo_dibujo" => crate::nudo::dibujo_de_prueba(app.clone()),
                 crate::actualizador::ID_ITEM => crate::actualizador::tocar(app),
                 "diagnostico" => {
                     let _ = ventanas::crear_diagnostico(app);
@@ -594,6 +539,6 @@ pub fn inicializar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
         .build(app)
         .map_err(|e| e.to_string())?;
 
-    sincronizar_nudo(app);
+    sincronizar_se_ve(app);
     Ok(())
 }

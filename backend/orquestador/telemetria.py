@@ -31,6 +31,14 @@ _FECHA = TS_RE
 _PROYECTO = "proyecto"
 
 
+VISTAS = ("board", "chat", "mrs", "biblioteca", "ajustes", "kit", "entornos", "tareas", "cambios", "ctrlk",
+          "ctrlk_accion", "notch", "dictado", "adjuntos", "despertador", "retomar", "limpieza", "memoria", "autonomia")
+DETALLES_VISTA = ("apariencia", "ias", "memoria", "permisos", "avisos", "atajos", "rendimiento", "mantenimiento",
+                  "sesion", "seccion", "accion", "terminal", "pane", "pedido", "biblioteca", "aviso", "panel", "barra",
+                  "supervisada", "ediciones", "automatica")
+_MOTORES = ("cursor", "codex", "gemini", "claude")
+
+
 def _c(tipos: tuple, marca=None) -> tuple:
     return (tipos, marca)
 
@@ -81,7 +89,7 @@ ESQUEMA: dict[str, dict[str, tuple]] = {
         "ultima": _c(_S, _FECHA),
     },
     "app": {
-        "origen": _c(_S, ("app", "nudo", "atajos", "guia", "mostrar", "reunion", "tuneles", "notch", "navegador")),
+        "origen": _c(_S, ("app", "atajos", "reunion", "tuneles", "notch", "navegador")),
         "evento": _c(_S, _TOKEN),
         "ok": _c(_B),
         "codigo": _c((str, _NULL), _TOKEN),
@@ -95,19 +103,22 @@ ESQUEMA: dict[str, dict[str, tuple]] = {
         "procesos": _c(_I),
         "version": _c((str, _NULL), _VERSION),
     },
-    "guia_paso": {
-        "turno": _c(_I),
-        "arranque": _c(_B),
-        "controles": _c(_I),
-        "estado": _c(_S, ("paso", "fin", "no_encontrado", "sin_respuesta")),
-        "captura_ms": _c((int, _NULL)),
-        "pegar_ms": _c((int, _NULL)),
-        "senalar_ms": _c((int, _NULL)),
-        "stop_ms": _c((int, _NULL)),
-    },
     "resumen": {
         "semana": _c(_S, _SEMANA),
         "propuestas": _c(_I),
+    },
+    "vista": {
+        "nombre": _c(_S, VISTAS),
+        "detalle": _c((str, _NULL), DETALLES_VISTA),
+        "n": _c(_I),
+    },
+    "obrera": {
+        "fase": _c(_S, ("lanzada", "fin")),
+        "tipo": _c(_S, ("obrera", "revisor")),
+        "ia": _c(_S, _MOTORES),
+        "origen": _c(_S, ("claude", "programada", "manual")),
+        "estado": _c((str, _NULL), ("ok", "error", "cancelado", "vencido", "interrumpido")),
+        "segundos": _c((int, _NULL)),
     },
     "propuesta": {
         "regla": _c(_S, _TOKEN),

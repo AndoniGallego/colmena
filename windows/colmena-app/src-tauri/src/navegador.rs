@@ -17,10 +17,12 @@ use colmena_nucleo::navegador::url::{
     completar_url, es_local, mismo_documento, puede_atras, puede_ir_desde, puede_manejar, validar_url,
 };
 use colmena_nucleo::navegador::{
-    ERR_FALLO_PC, ERR_FRENADO, ERR_LECTURA_VIEJA, ERR_NO_LOCAL, ERR_PASSWORD, ERR_SIN_ELEMENTO, ERR_SIN_FOCO,
+    ERR_FALLO_PC, ERR_FRENADO, ERR_INVALIDO, ERR_LECTURA_VIEJA, ERR_NO_LOCAL, ERR_PASSWORD, ERR_SIN_ELEMENTO, ERR_SIN_FOCO,
     ERR_SIN_VENTANA,
 };
+use colmena_nucleo::registro::{Nivel, Origen};
 use colmena_nucleo::textos::t;
+use colmena_nucleo::validar::es_url_local;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
@@ -30,8 +32,38 @@ use tauri::{
 };
 
 use crate::navegador_cdp::{self, VENTANA};
-use crate::nudo::{anotado, exige_local};
-use crate::{exige_ventana, ventanas, Estado};
+use crate::{exige_ventana, registro, ventanas, Estado};
+
+const CODIGOS: [&str; 9] = [
+    ERR_SIN_VENTANA, ERR_FRENADO, ERR_NO_LOCAL, ERR_PASSWORD, ERR_LECTURA_VIEJA, ERR_SIN_FOCO, ERR_SIN_ELEMENTO,
+    ERR_INVALIDO, ERR_FALLO_PC,
+];
+
+fn codigo_de_error(e: &str) -> String {
+    CODIGOS.iter().find(|c| **c == e).unwrap_or(&ERR_FALLO_PC).to_string()
+}
+
+/// Solo la ventana local de la barra puede llamar a estos comandos (nunca una página remota).
+pub(crate) fn exige_local(window: &WebviewWindow, etiquetas: &[&str]) -> Result<(), String> {
+    if !etiquetas.contains(&window.label()) {
+        return Err("no permitido".into());
+    }
+    let url = window.url().map_err(|_| "no permitido".to_string())?;
+    if !es_url_local(url.as_str()) {
+        return Err("no permitido".into());
+    }
+    Ok(())
+}
+
+/// Anota solo el código del error (nunca su texto) y devuelve el resultado sin tocarlo.
+pub(crate) fn anotado<T>(comando: &str, origen: &str, r: Result<T, String>) -> Result<T, String> {
+    if let Err(e) = &r {
+        let codigo = codigo_de_error(e);
+        registro::anotar(Nivel::Aviso, Origen::App, &format!("{comando}: {codigo}"));
+        registro::anotar_evento(origen, "error", false, Some(&codigo), None);
+    }
+    r
+}
 
 pub const BARRA: &str = "navegador-barra";
 const ALTO_BARRA: f64 = 48.0;
@@ -390,7 +422,7 @@ async fn escribir(app: &AppHandle, texto: &str) -> Result<Value, String> {
 }
 
 async fn tecla(app: &AppHandle, nombre: &str) -> Result<Value, String> {
-    let par = cdp::tecla(nombre).ok_or_else(|| colmena_nucleo::navegador::ERR_INVALIDO.to_string())?;
+    let par = cdp::tecla(nombre).ok_or_else(|| ERR_INVALIDO.to_string())?;
     for ll in par {
         llamar(app, ll).await?;
     }
@@ -458,7 +490,7 @@ pub async fn navegador_mover(app: AppHandle, window: WebviewWindow, a: String) -
         let paso: isize = match a.as_str() {
             "atras" => -1,
             "adelante" => 1,
-            _ => return Err(colmena_nucleo::navegador::ERR_INVALIDO.to_string()),
+            _ => return Err(ERR_INVALIDO.to_string()),
         };
         let (_, _, entradas, i) = historial(&app).await?;
         let destino = i.checked_add_signed(paso).and_then(|j| entradas.get(j));

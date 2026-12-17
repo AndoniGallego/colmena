@@ -13,7 +13,6 @@ vi.mock('../motion', () => ({
 }))
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/time', () => ({ useNow: () => ref(Date.now()), ago: () => 'hace 1 min' }))
-vi.mock('../state/mudanza', () => ({ iniciarMudanza: vi.fn() }))
 vi.mock('../state/ordenTablero', () => ({
   ordenGuardado: ref(Array.from({ length: 40 }, (_, i) => `s${i}`)),
   ordenError: ref(''),
@@ -40,8 +39,6 @@ vi.mock('./WorkspaceCard.vue', () => ({
   },
 }))
 vi.mock('./LimpiezaChip.vue', () => ({ default: { render: () => null } }))
-vi.mock('./MudanzaChip.vue', () => ({ default: { render: () => null } }))
-vi.mock('./MudanzaSheet.vue', () => ({ default: { render: () => null } }))
 vi.mock('./NuevaTerminalSheet.vue', () => ({ default: { render: () => null } }))
 vi.mock('./RetomarSesionSheet.vue', () => ({ default: { render: () => null } }))
 vi.mock('./Icon.vue', () => ({ default: { render: () => null } }))
@@ -94,7 +91,7 @@ describe('BoardPanel plegado', () => {
   })
 
   it('las tarjetas con algo pendiente siempre se ven, aunque pasen del tope', async () => {
-    const ws = Array.from({ length: 40 }, (_, i) => (i >= 4 && i < 37 ? mk(i, [{ asks_user: true }, { status: 'blocked' as const }, { unread: true }][i % 3]) : mk(i)))
+    const ws = Array.from({ length: 40 }, (_, i) => (i >= 4 && i < 37 ? mk(i, [{ asks_user: true }, { status: 'blocked' as const }, { termino: true }][i % 3]) : mk(i)))
     poner(ws)
     const { html, ids } = await render()
     for (let i = 4; i < 37; i++) expect(ids).toContain(`s${i}`)
@@ -103,7 +100,7 @@ describe('BoardPanel plegado', () => {
   })
 
   it('"Ver N más" no aparece si lo que sobra ya se ve por pendiente', async () => {
-    poner(Array.from({ length: 31 }, (_, i) => mk(i, { unread: true })))
+    poner(Array.from({ length: 31 }, (_, i) => mk(i, { termino: true })))
     const { html, ids } = await render()
     expect(ids).toHaveLength(31)
     expect(html).not.toContain('Ver ')

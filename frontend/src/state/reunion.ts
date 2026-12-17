@@ -2,7 +2,6 @@ import { ref } from 'vue'
 import { pedirCrudo } from '../api/cliente'
 import { ApiError } from '../api/types'
 import type { EstadoLector, LectorConectado } from '../lib/reunionPuente'
-import { mostrar, MENSAJE_MOSTRAR } from '../lib/mostrarPuente'
 import { emitir } from '../lib/notchPuente'
 import { anotarInvokeFallido, anotarNotch, mensajeDeError } from '../lib/registroPuente'
 import { t } from '../i18n'
@@ -15,10 +14,8 @@ type EstadoRespuesta = 'buscando' | 'en_cola' | 'lista' | 'error'
 export interface LineaReunion {
   id: string
   texto: string
-  tipo: 'pregunta' | 'requerimiento' | 'clave' | 'manual' | 'mostrar'
+  tipo: 'pregunta' | 'requerimiento' | 'clave' | 'manual'
   respuesta?: { estado: EstadoRespuesta; texto: string; archivos: string[] }
-  /** Id de la nota en que se anotó la línea. */
-  nota?: string
   /** Ya se guardó en la memoria de trabajo. */
   memoria?: boolean
   /** Cuándo llegó (epoch en segundos); un back viejo no lo manda. */
@@ -40,7 +37,7 @@ export interface EstadoReunionFront {
   copiloto: 'abriendo' | 'listo' | 'sin_copiloto'
   /** Pasaron 2 minutos escuchando y no llegó nada de texto. */
   sinTexto: boolean
-  /** El Copiloto está atendiendo una pregunta o un Mostrame. */
+  /** El Copiloto está atendiendo una pregunta. */
   ocupado: boolean
   /** Hay memoria de trabajo configurada: se puede guardar lo anotado. */
   memoriaTrabajo: boolean
@@ -52,7 +49,7 @@ export interface EstadoReunionFront {
 
 const ESTADOS = ['inactiva', 'escuchando', 'pausada', 'sin_pc', 'llena', 'terminando', 'guardada'] as const
 const COPILOTO = ['abriendo', 'listo', 'sin_copiloto'] as const
-const TIPOS = ['pregunta', 'requerimiento', 'clave', 'manual', 'mostrar'] as const
+const TIPOS = ['pregunta', 'requerimiento', 'clave', 'manual'] as const
 const RESPUESTAS: readonly string[] = ['buscando', 'en_cola', 'lista', 'error']
 
 export function inicial(): EstadoReunionFront {
@@ -95,14 +92,12 @@ function lineaDe(raw: unknown): LineaReunion | null {
   const l = obj(raw)
   if (!l || typeof l.id !== 'string' || !l.id || typeof l.texto !== 'string' || !enLista(TIPOS, l.tipo)) return null
   const respuesta = respuestaDe(l.respuesta)
-  const nota = typeof l.nota === 'string' && l.nota ? l.nota : undefined
   const ts = epoch(l.ts)
   return {
     id: l.id,
     texto: l.texto,
     tipo: l.tipo,
     ...(respuesta ? { respuesta } : {}),
-    ...(nota ? { nota } : {}),
     ...(l.memoria === true ? { memoria: true } : {}),
     ...(ts !== null ? { ts } : {}),
   }
@@ -176,15 +171,6 @@ export function aplicarEvento(e: EstadoReunionFront, evento: string, data: unkno
     return { ...e, lineas: e.lineas.filter((l) => l.id !== d.linea) }
   }
 
-  if (evento === 'reunion-anotada') {
-    if (typeof d.linea !== 'string' || typeof d.nota !== 'string' || !d.nota) return e
-    const i = e.lineas.findIndex((l) => l.id === d.linea)
-    if (i < 0) return e
-    const lineas = e.lineas.slice()
-    lineas[i] = { ...lineas[i], nota: d.nota }
-    return { ...e, lineas }
-  }
-
   if (evento === 'reunion-memoria') {
     const i = typeof d.linea === 'string' ? e.lineas.findIndex((l) => l.id === d.linea) : -1
     if (i < 0) return e
@@ -250,7 +236,8 @@ function mensajeDe(e: unknown, porDefecto: string): string {
   if (e instanceof ApiError) {
     if (e.status === 409) return t('notch.reunion.error.yaHay')
     if (e.status === 422) return t('notch.reunion.error.repos')
-    if (e.status === 401 || e.status === 403) return t('notch.reunion.error.sesion')
+    if (e.status === 401) return t('notch.reunion.error.sesion')
+    if (e.status === 403) return t('compartido.errores.sinPermiso')
   }
   return porDefecto
 }
@@ -262,86 +249,6 @@ export function enCurso(e: EstadoReunionFront): boolean {
 
 export function aplicarServidor(evento: string, data: unknown) {
   reunion.value = aplicarEvento(reunion.value, evento, data)
-  // aplicarEvento es pura: el fin de la espera del Mostrame se limpia acá.
-  const d = obj(data)
-  if (evento === 'reunion-respuesta' && d && (d.estado === 'lista' || d.estado === 'error') && typeof d.linea === 'string') {
-    if (mirando.value === d.linea) mirando.value = null
-    // La respuesta pudo llegar antes del 202 del POST: se recuerda para cuando llegue.
-    else if (mirando.value === 'capturando') terminadasEnVuelo.add(d.linea)
-  }
-  soltarMirando()
-}
-
-/** Id de la línea Mostrame en espera, o `'capturando'` entre el toque y el 202. */
-export const mirando = ref<string | null>(null)
-export const nudoPrendido = ref<boolean | null>(null)
-
-let mirandoDe: string | null = null
-const terminadasEnVuelo = new Set<string>()
-
-/** Suelta `mirando` si la reunión cambió o ya no está en curso. */
-function soltarMirando() {
-  if (mirando.value === null) return
-  if (!enCurso(reunion.value) || reunion.value.estado === 'terminando' || (mirandoDe !== null && reunion.value.reunion !== mirandoDe)) mirando.value = null
-}
-
-/** Con un snapshot del back: la línea en espera tiene que seguir buscando o en cola. */
-function soltarMirandoSegunSnapshot() {
-  soltarMirando()
-  const id = mirando.value
-  if (id === null || id === 'capturando') return
-  const l = reunion.value.lineas.find((x) => x.id === id)
-  if (!l || (l.respuesta?.estado !== 'buscando' && l.respuesta?.estado !== 'en_cola')) mirando.value = null
-}
-
-export async function cargarNudo(): Promise<void> {
-  try {
-    const d = obj(await invocar('nudo_estado'))
-    nudoPrendido.value = typeof d?.prendido === 'boolean' ? d.prendido : null
-  } catch {
-    nudoPrendido.value = null
-  }
-}
-
-export function puedeMostrar(e: EstadoReunionFront, prendido: boolean | null, enEspera: string | null): { ok: boolean; motivo?: string } {
-  if (prendido === false) return { ok: false, motivo: t('notch.reunion.motivo.nudo') }
-  if (e.ocupado || e.lineas.some((l) => l.respuesta?.estado === 'buscando' || l.respuesta?.estado === 'en_cola')) {
-    return { ok: false, motivo: t('notch.reunion.motivo.ocupado') }
-  }
-  if (e.copiloto !== 'listo') return { ok: false, motivo: t('notch.reunion.motivo.noListo') }
-  if (e.estado === 'sin_pc') return { ok: false, motivo: t('notch.reunion.motivo.sinPc') }
-  if (e.estado === 'llena') return { ok: false, motivo: t('notch.reunion.motivo.llena') }
-  if (e.estado !== 'escuchando' && e.estado !== 'pausada') return { ok: false, motivo: t('notch.reunion.motivo.guardando') }
-  if (enEspera !== null) return { ok: false }
-  return { ok: true }
-}
-
-export async function mostrarAhora(pregunta: string): Promise<void> {
-  const id = reunion.value.reunion
-  const invoke = window.__TAURI__?.core?.invoke
-  if (!id || mirando.value !== null) return
-  errorReunion.value = null
-  terminadasEnVuelo.clear()
-  mirandoDe = id
-  mirando.value = 'capturando'
-  if (typeof invoke !== 'function') {
-    anotarNotch('aviso', 'mostrar: fallo')
-    errorReunion.value = MENSAJE_MOSTRAR.fallo
-    mirando.value = null
-    return
-  }
-  const r = await mostrar({ invoke, post: (url, body) => pedir('POST', url, body), reunion: id, device, pregunta })
-  const yaTermino = r.ok && terminadasEnVuelo.has(r.linea)
-  terminadasEnVuelo.clear()
-  if (r.ok) {
-    // Si la reunión cambió o terminó mientras tanto, o la respuesta ya llegó, no queda esperando.
-    mirando.value = yaTermino || mirandoDe !== id || reunion.value.reunion !== id || !enCurso(reunion.value) ? null : r.linea
-    return
-  }
-  anotarNotch('aviso', `mostrar: ${r.error}`)
-  errorReunion.value = MENSAJE_MOSTRAR[r.error]
-  mirando.value = null
-  if (r.error === 'apagado') nudoPrendido.value = false
 }
 
 /** Reunión que todavía espera un Terminar: en curso o llena (que el back guarda al cerrarla). */
@@ -361,7 +268,6 @@ export function alLector(estado: EstadoLector, motivo?: string) {
 /** Después de guardar: vuelve al selector para empezar otra. */
 export function nuevaReunion() {
   reunion.value = { ...inicial(), lector: reunion.value.lector }
-  mirando.value = null
   errorReunion.value = null
   void cargarRepos()
 }
@@ -386,13 +292,11 @@ export async function cargarEstado(): Promise<void> {
     const nuevo = desdeSnapshot(snap, reunion.value.lector)
     // Tras guardar, el back ya no tiene la reunión: el aviso de "guardada" se queda hasta la próxima.
     if (nuevo.reunion === null && reunion.value.estado === 'guardada') {
-      soltarMirando()
       return
     }
     // El lector avisa de la cajita acoplada una sola vez: si es la misma reunión, el aviso sigue.
     if (nuevo.reunion !== null && nuevo.reunion === reunion.value.reunion) nuevo.cajitaAcoplada = reunion.value.cajitaAcoplada
     reunion.value = nuevo
-    soltarMirandoSegunSnapshot()
   } catch {
     // Offline: queda el estado anterior.
   }
@@ -476,18 +380,6 @@ export async function descartar(linea: string): Promise<void> {
       e instanceof ApiError && e.status === 409
         ? t('notch.reunion.error.buscando')
         : t('notch.reunion.error.descartar')
-  }
-}
-
-export async function anotar(linea: string): Promise<void> {
-  const id = reunion.value.reunion
-  if (!id) return
-  errorReunion.value = null
-  try {
-    const d = obj(await pedir('POST', '/api/reunion/anotar', { reunion: id, linea }))
-    reunion.value = aplicarEvento(reunion.value, 'reunion-anotada', { reunion: id, linea, nota: d?.nota })
-  } catch {
-    errorReunion.value = t('notch.reunion.error.anotar')
   }
 }
 

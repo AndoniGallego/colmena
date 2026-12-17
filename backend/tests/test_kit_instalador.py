@@ -643,7 +643,7 @@ def test_perfil_de_chrome_enlace_simbolico_avisa_y_no_toca_el_destino(tmp_path):
 
 
 def _kit_con_reglas(kit: Path) -> None:
-    for rel in ("reglas/colmena/x.md", "reglas/copiloto/c.md", "reglas/guia/g.md"):
+    for rel in ("reglas/colmena/x.md", "reglas/copiloto/c.md"):
         p = kit / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("x\n", encoding="utf-8")
@@ -657,12 +657,11 @@ def test_reglas_colmena_no_van_a_rules(entorno):
     assert not os.path.lexists(d.rules / "x.md")
 
 
-def test_copiloto_y_guia_no_van_a_rules(entorno):
+def test_copiloto_no_va_a_rules(entorno):
     kit, _, _, d = entorno
     _kit_con_reglas(kit)
     _instalar(kit, d)
     assert not os.path.lexists(d.rules / "c.md")
-    assert not os.path.lexists(d.rules / "g.md")
 
 
 def test_reglas_trabajo_van_a_rules(entorno):

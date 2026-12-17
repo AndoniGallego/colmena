@@ -54,13 +54,13 @@ class Enrutador:
                 except Exception as exc:
                     _LOG.warning("telemetría de cierres falló: %s", type(exc).__name__)
             if msg.evento != "PermissionRequest" and msg.ids.claude:
-                await self.permisos.senal(msg.ids.claude, msg.evento, msg.tool_use_id)
+                await self.permisos.senal(msg.ids.claude, msg.evento, msg.tool_use_id, mensaje=msg)
             pedido = None
             if msg.evento == "PermissionRequest":
                 if nuevo:
                     pedido = await self.permisos.atender(msg, pane, conexion)
                 else:
-                    conexion.cerrar()
+                    self.permisos.descartar(msg, conexion, "duplicado (mismo tool_use_id)")
             if nuevo:
                 self.hub.reaplicar()
             if pedido is not None:

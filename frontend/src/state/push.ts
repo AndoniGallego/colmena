@@ -3,7 +3,7 @@ import { reactive, watch } from 'vue'
 import { httpPushApi, type AvisoPruebaDestino } from '../api/pushApi'
 import { enAppWindows } from '../lib/appWindows'
 import { detalleTecnico, ErrorUsuario, mensajeError } from '../lib/errores'
-import { detectEnv, deviceName, normalizePrefs, resolveSupport, subscribeRequest, urlBase64ToBytes, type PushPrefs } from '../lib/push'
+import { detectEnv, deviceName, migrarPolitica, normalizePrefs, POLITICA, resolveSupport, subscribeRequest, urlBase64ToBytes, type PushPrefs } from '../lib/push'
 import { piezas } from '../piezas'
 import { DEMO } from '../lib/demoActual'
 import { usarMock } from '../lib/modoDemo'
@@ -24,7 +24,15 @@ const scenario = DEMO ? 'unsupported' : MOCK ?(new URLSearchParams(location.sear
 
 function loadPrefs(): PushPrefs {
   const extras = piezas().flatMap((p) => (p.notificaciones ? [p.notificaciones.pref.key] : []))
-  return normalizePrefs(leerJson(CLAVES.pushPrefs) ?? null, extras)
+  const guardadas = leerJson(CLAVES.pushPrefs) ?? null
+  const prefs = normalizePrefs(guardadas, extras)
+  const politica = leerJson(CLAVES.pushPolitica)
+  if (politica === POLITICA) return prefs
+  // Prefs de una política vieja: se ajustan una vez y queda anotada la nueva.
+  const migradas = guardadas ? migrarPolitica(prefs, politica) : prefs
+  guardarJson(CLAVES.pushPrefs, migradas)
+  guardarJson(CLAVES.pushPolitica, POLITICA)
+  return migradas
 }
 
 function savePrefs(p: PushPrefs) {

@@ -176,6 +176,8 @@ class PedidosPestanaStore:
         cooldown: bool = True,
         via: str | None = None,
         colmena: bool = False,
+        relacion: str | None = None,
+        origen_hermana: dict | None = None,
         **datos: dict,
     ) -> tuple[dict | None, str | None]:
         """`cooldown=False` cuando el que llama ya lo consumió con `permitir`. `via="mcp"` marca los pedidos del
@@ -230,6 +232,10 @@ class PedidosPestanaStore:
             item["via"] = quien["via"]
         if colmena:
             item["colmena"] = True
+        if relacion == "hermana":
+            item["relacion"] = relacion
+            if origen_hermana:
+                item["origen_hermana"] = dict(origen_hermana)
         if leyo := self._lectura_para_pedido(sid, ts):
             item["leyo_otra_sesion"] = leyo
         if sid:
@@ -359,6 +365,8 @@ class PedidosPestanaStore:
                 fila["leyo_otra_sesion"] = dict(it["leyo_otra_sesion"])
             if it.get("via"):
                 fila["via"] = it["via"]
+            if it.get("relacion"):
+                fila["relacion"] = it["relacion"]
             if it.get("colmena"):
                 fila["colmena"] = True
             out.append(fila)

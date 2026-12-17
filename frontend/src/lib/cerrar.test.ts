@@ -56,12 +56,12 @@ describe('paneLine', () => {
 describe('targetLine', () => {
   const base = { tipo: 'tab' as const, target_id: 'w3:t2', label: '1', workspace_label: 'Login', cierra_workspace: false, tab_count: 1, panes: [], bloqueantes: [], huella: 'h' }
   it('muestra workspace, tab e id del servidor', () => {
-    expect(targetLine(base)).toBe('Workspace Login · tab 1 (w3:t2)')
-    expect(targetLine({ ...base, tipo: 'workspace', target_id: 'w3', label: 'Login' })).toBe('Workspace Login (w3)')
+    expect(targetLine(base)).toBe('Espacio Login · pestaña 1 (w3:t2)')
+    expect(targetLine({ ...base, tipo: 'workspace', target_id: 'w3', label: 'Login' })).toBe('Espacio Login (w3)')
   })
   it('sin label cae al id, nunca a lo que dijo Centinela', () => {
-    expect(targetLine({ ...base, label: '', workspace_label: 'Login' })).toBe('Workspace Login · tab w3:t2 (w3:t2)')
-    expect(targetLine({ ...base, tipo: 'workspace', target_id: 'w3', label: '', workspace_label: '' })).toBe('Workspace w3 (w3)')
+    expect(targetLine({ ...base, label: '', workspace_label: 'Login' })).toBe('Espacio Login · pestaña w3:t2 (w3:t2)')
+    expect(targetLine({ ...base, tipo: 'workspace', target_id: 'w3', label: '', workspace_label: '' })).toBe('Espacio w3 (w3)')
   })
 })
 

@@ -30,6 +30,13 @@ export default {
     descartar: 'Discard',
     enCola: 'Queued',
     trabajando: 'Working',
+    turno: {
+      termino: 'Done',
+      trabajo: 'Worked {d}',
+      h: '{n}h',
+      m: '{n}m',
+      s: '{n}s',
+    },
     irAlFinal: 'Jump to the end',
     bloqueado: 'It is waiting for an approval in the terminal',
     msg: {
@@ -46,13 +53,8 @@ export default {
       avisoTermino: 'Notice: «{n}» finished',
       avisoTrabo: 'Notice: «{n}» got stuck',
       sinSalida: 'No output',
-      nota: 'NOTE',
-      yaEnNotas: 'Already in notes',
-      guardarNota: 'Save as note',
       seguirAria: 'Continue from here in a new tab',
       seguirTitulo: 'Continue from here',
-      errorNota: 'Could not save the note. Try again.',
-      notaRecortada: 'Saved the note trimmed: it was too long.',
     },
     composer: {
       esperando: 'Waiting for approval…',
@@ -140,13 +142,10 @@ export default {
       uso: 'Used {que}',
     },
     subs: {
-      aria: 'Agents',
+      aria: 'Bees of this session',
+      estaSesion: 'this session',
       verMenos: 'Show less',
       verTodos: 'Show all ({n})',
-      agentes: '1 agent | {n} agents',
-      trabajando: '{a} working',
-      termino: '{a} finished | {a} finished',
-      sinActividad: '{a} idle',
       pasoSinActividad: 'No activity for a while',
     },
     dock: {

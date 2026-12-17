@@ -1,0 +1,40 @@
+● Sacar estilos sin uso y correr tests
+  ⎿  $ python3 -I - <<'EOF'
+     from pathlib import Path
+     p=Path("components/AgentRow.vue"); t=p.read_text()
+     t=t.replace(""".modo-chip--auto {
+     border-color: color-mix(in srgb, var(--miel) 40%, transparent);…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Sacar estilos sin uso y correr tests
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ python3 -I - <<'EOF'
+ │ from pathlib import Path
+ │ p=Path("components/AgentRow.vue"); t=p.read_text()
+ │ t=t.replace(""".modo-chip--auto {
+ │   border-color: color-mix(in srgb, var(--miel) 40%, transparent);
+ │   color: var(--miel);
+ │   background: var(--miel-soft);
+ │ }
+ │ ""","",1); p.write_text(t)
+ │ p=Path("components/notch/NotchFila.vue"); t=p.read_text()
+ │ t=t.replace(""".row.need .nivel--auto {
+ │   color: var(--miel);
+ │ }
+ │ ""","",1); p.write_text(t)
+ │ EOF
+ │ cd .. && npx vitest run modoPermisos AgentRow NotchFila notch Autonomia 2>&1 | grep -E "×|Tests |Test Files" | head;
+ │  npx vue-tsc --noEmit 2>&1 | tail -3
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ Hook PreToolUse:Bash requires confirmation for this command:
+ │ Colmena siempre te pregunta esto: comando que no se puede revisar [settings]
+ settings.json to update hooks
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

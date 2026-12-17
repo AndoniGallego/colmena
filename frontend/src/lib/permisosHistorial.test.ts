@@ -38,4 +38,9 @@ describe('filasHistorial', () => {
     expect(f[1].hora).toBe('03/11 15:05')
     expect(f[0].decision).toBe('Sin decisión')
   })
+
+  it('un pedido descartado sale como Colmena y "Fue a la terminal"', () => {
+    const [f] = filasHistorial([{ quien: 'colmena', decision: 'descartado', herramienta: 'Bash', entrada: { command: 'glab mr note 1' }, hora: h }])
+    expect(f).toMatchObject({ quien: 'Colmena', decision: 'Fue a la terminal', detalle: 'glab mr note 1' })
+  })
 })

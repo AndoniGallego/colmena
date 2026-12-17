@@ -142,6 +142,7 @@ def test_programada_valida_la_hora_y_crea_pedido(tmp_path):
                                   "disparo": {"tipo": "hora", "hora": "09:30"}, "cuando_texto": "a las 09:30"}
     item2, _ = ps.programada("seguí", None, {"pane_id": PANE, "nombre": NOMBRE}, "w9:p9", "s-otra", "Otra",
                              disparo={"tipo": "en", "minutos": 30})
+    _correr_tareas(tareas)
     assert item2["programada"]["disparo"] == {"tipo": "en", "minutos": 30}
     assert item2["programada"]["cuando_texto"] == "en 30 min" and "cuando" not in item2["programada"]
     assert ps.programada("x", None, {"pane_id": PANE, "nombre": NOMBRE}, PANE, SID, NOMBRE,

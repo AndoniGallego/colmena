@@ -14,9 +14,8 @@ TEXTOS = {
     "El Zumbido está buscando esa línea. Esperá que termine para descartarla.":
         "The Buzz is looking into that line. Wait for it to finish before dismissing it.",
     "Esa línea no se puede anotar.": "That line can't be noted.",
-    "Las notas no están disponibles.": "Notes aren't available.",
     "La memoria de trabajo no está configurada.": "Working memory isn't set up.",
-    "Primero anotá la línea.": "Note the line first.",
+    "Esa línea no se puede guardar.": "That line can't be saved.",
     "El Zumbido está ocupado.": "The Buzz is busy.",
     "Escribí qué querés que te muestre.": "Write what you'd like me to show you.",
     "Hay demasiadas líneas en la reunión.": "There are too many lines in the meeting.",

@@ -13,8 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from .mostrar import PREGUNTA_MOSTRAR_MAX, Imagen
-from .notas import NotasNoDisponibles
 
 log = logging.getLogger(__name__)
 
@@ -164,7 +162,6 @@ class _Linea:
     respuesta: Optional[dict] = None
     tramo: str = ""
     descartada: bool = False
-    nota_id: Optional[str] = None
     memoria: bool = False
 
 
@@ -204,14 +201,11 @@ class ReunionStore:
 
     def __init__(self, *, emitir: Callable, programar: Callable, lanzar: Callable, clock: Callable[[], float],
                  detector, puente, biblioteca, journal_dir: Path, ajustes: AjustesReunion,
-                 registrar_foto: Optional[Callable[[str, int, int, int], None]] = None, notas=None,
                  guardar_memoria: Optional[Callable[[str, str], None]] = None):
         self._emitir, self._programar, self._lanzar, self._clock = emitir, programar, lanzar, clock
         self._detector, self._puente, self._biblioteca = detector, puente, biblioteca
         self._dir = Path(journal_dir)
         self._ajustes = ajustes
-        self._registrar_foto = registrar_foto
-        self._notas = notas
         self._guardar_memoria = guardar_memoria
         self._r: Optional[_Reunion] = None
         self._pcs: list[tuple[str, object]] = []
@@ -244,7 +238,7 @@ class ReunionStore:
             return {}
         return {**self._estado_ev(r), "device": r.device, "repos": list(r.repos), "todos": r.todos,
                 "charla_chars": r.chars,
-                "lineas": [{"id": x.id, "texto": x.texto, "tipo": x.tipo, "ts": x.ts, "respuesta": x.respuesta, "nota": x.nota_id,
+                "lineas": [{"id": x.id, "texto": x.texto, "tipo": x.tipo, "ts": x.ts, "respuesta": x.respuesta,
                             "memoria": x.memoria}
                            for x in r.lineas if not x.descartada]}
 
@@ -453,8 +447,6 @@ class ReunionStore:
             raise ReunionError(404, "No hay una línea con ese id.")
         if lin.descartada:
             raise ReunionError(409, "Esa línea ya se descartó.")
-        if lin.tipo == "mostrar":
-            raise ReunionError(409, "Volvé a tocar Mostrame.")
         if lin.tipo == "clave":
             raise ReunionError(409, "Un punto clave no se le pregunta al Zumbido.")
         estado = (lin.respuesta or {}).get("estado")
@@ -492,32 +484,6 @@ class ReunionStore:
         self._emitir("reunion-descartada", {"reunion": r.id, "linea": lin.id})
         return "descartada"
 
-    def _origen_nota(self, r: _Reunion) -> dict:
-        return {"nombre": f"Reunión de las {time.strftime('%H:%M', time.localtime(r.inicio))}"}
-
-    async def anotar(self, rid: str, linea: str) -> dict:
-        r = self._get(rid)
-        lin = self._linea(r, linea)
-        if lin.descartada:
-            raise ReunionError(409, "Esa línea ya se descartó.")
-        if lin.tipo == "mostrar":
-            raise ReunionError(409, "Esa línea no se puede anotar.")
-        if lin.nota_id:
-            return {"nota": lin.nota_id}
-        if self._notas is None:
-            raise ReunionError(503, "Las notas no están disponibles.")
-        tipo = "recordatorio" if lin.tipo == "requerimiento" else "apunte"
-        try:
-            nota = self._notas.crear(tipo, lin.texto, self._origen_nota(r))
-        except NotasNoDisponibles:
-            raise ReunionError(503, "Las notas no están disponibles.") from None
-        except ValueError:
-            raise ReunionError(422, "No pude armar la nota con esa línea.") from None
-        lin.nota_id = nota["id"]
-        self._diario(r.id, "anotada", linea=lin.id, nota=lin.nota_id)
-        self._emitir("reunion-anotada", {"reunion": r.id, "linea": lin.id, "nota": lin.nota_id})
-        return {"nota": lin.nota_id}
-
     async def guardar_en_memoria(self, rid: str, linea: str) -> dict:
         r = self._get(rid)
         lin = self._linea(r, linea)
@@ -525,8 +491,6 @@ class ReunionStore:
             raise ReunionError(503, "La memoria de trabajo no está configurada.")
         if lin.descartada:
             raise ReunionError(409, "Esa línea ya se descartó.")
-        if lin.tipo == "mostrar" or not lin.nota_id:
-            raise ReunionError(409, "Primero anotá la línea.")
         if lin.memoria:
             return {"memoria": True}
         hora = time.strftime("%H:%M", time.localtime(lin.ts or r.inicio))
@@ -563,48 +527,6 @@ class ReunionStore:
             self._siguiente(r)
             return "error"
         return "buscando"
-
-    async def mostrar(self, rid: str, device: str, pregunta: str, foto: dict, imagen: Imagen) -> dict:
-        r = self._get(rid)
-        if device != r.device:
-            raise ReunionError(409, "Esa reunión es de otro dispositivo.")
-        if r.estado in TERMINADAS - {"llena"}:
-            raise ReunionError(409, "La reunión ya terminó.")
-        if not r.copiloto_pane:
-            raise ReunionError(409, "El Zumbido no está listo.")
-        if r.en_curso is not None or r.cola:
-            raise ReunionError(409, "El Zumbido está ocupado.")
-        texto = _limpio(pregunta if isinstance(pregunta, str) else "")[:PREGUNTA_MOSTRAR_MAX]
-        charla = r.tandas[-1][1][:400] if r.tandas else ""
-        if not texto and not charla.strip():
-            raise ReunionError(422, "Escribí qué querés que te muestre.")
-        if len(r.lineas) >= LINEAS_MAX:
-            raise ReunionError(429, "Hay demasiadas líneas en la reunión.")
-        lin = self._crear_linea(r, texto or "Mostrame", "mostrar")
-        r.en_curso = lin.id
-        self._emitir_estado(r)
-        self._poner_respuesta(r, lin, "buscando")
-        try:
-            lista = foto["controles"]
-            captura, ctl = await self._puente.guardar_captura(imagen.datos, imagen.extension,
-                                                              self._puente.texto_controles(lista))
-            if self._r is not r or r.estado in TERMINADAS - {"llena"}:
-                self._puente.borrar_archivos(captura, ctl)
-                raise ReunionError(409, "La reunión ya terminó.")
-            if self._registrar_foto is not None:
-                self._registrar_foto(r.copiloto_pane, foto["foto"], imagen.ancho, imagen.alto)
-            msg = self._puente.armar_mostrar(lin.id, texto, charla, foto["ventana"], captura, ctl, len(lista),
-                                             imagen.ancho, imagen.alto)
-            await self._puente.preguntar(r.copiloto_pane, lin.id, msg)
-        except Exception:
-            log.exception("no pude mandarle la captura al Copiloto (reunión %s)", r.id)
-            if r.en_curso == lin.id:
-                r.en_curso = None
-                self._emitir_estado(r)
-            self._poner_respuesta(r, lin, "error")
-            self._siguiente(r)
-            return {"linea": lin.id, "estado": "error"}
-        return {"linea": lin.id, "estado": "buscando"}
 
     def _siguiente(self, r: _Reunion) -> None:
         while r.en_curso is None and r.cola and r.estado not in TERMINADAS - {"llena"}:
@@ -647,8 +569,6 @@ class ReunionStore:
             self._poner_respuesta(r, lin, "error")
         else:
             crudos = [a for a in (bloque.get("archivos") or []) if isinstance(a, str)]
-            if lin.tipo == "mostrar":
-                crudos = [a for a in crudos if "/capturas/" not in a.replace("\\", "/")]
             archivos = [a[:ARCHIVO_MAX] for a in crudos][:ARCHIVOS_MAX]
             self._poner_respuesta(r, lin, "lista", bloque["texto"][:RESPUESTA_MAX], archivos)
             self._diario(r.id, "respuesta", linea=lin.id, texto=lin.respuesta["texto"], archivos=archivos)
@@ -841,12 +761,10 @@ class ReunionStore:
                 lin = next((x for x in r.lineas if x.id == ev.get("linea")), None)
                 if lin is not None:
                     lin.memoria = True
-            elif tipo in ("descartada", "anotada"):
+            elif tipo == "descartada":
                 lin = next((x for x in r.lineas if x.id == ev.get("linea")), None)
-                if lin is not None and tipo == "descartada":
+                if lin is not None:
                     lin.descartada = True
-                elif lin is not None and isinstance(ev.get("nota"), str):
-                    lin.nota_id = ev["nota"]
             elif tipo == "respuesta":
                 lin = next((x for x in r.lineas if x.id == ev.get("linea")), None)
                 if lin is not None:

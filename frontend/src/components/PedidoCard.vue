@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { PedidoPermiso } from '../api/types'
-import { detalleEntrada } from '../lib/pedidoCard'
+import { detalleEntrada, permisoRiesgoso } from '../lib/pedidoCard'
 import { t } from '../i18n'
+import { TECLAS_ACEPTAR, atajoPedido, hayAtajosPedido } from '../lib/atajosPedido'
+import { etiquetaCombo } from '../lib/teclas'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ pedido: PedidoPermiso; busy?: boolean; done?: boolean; changed?: boolean }>()
@@ -16,14 +18,32 @@ const ESTADOS_AVISO = ['enviando', 'permitido', 'rechazado', 'siempre', 'termina
 const aviso = computed(() => (ESTADOS_AVISO.includes(props.pedido.estado) ? t(`tarjetas.pedido.estado.${props.pedido.estado}`) : ''))
 const puede = computed(() => abierto.value && !props.busy && !props.done && !props.changed)
 
+/** El botón que se tocó: el spinner va adentro de ese. */
+const tocado = ref<'si' | 'no' | null>(null)
+const girando = (b: 'si' | 'no') => !!props.busy && tocado.value === b
+
 function onPermitir() {
   if (!puede.value) return
+  tocado.value = 'si'
   emit('permitir', props.pedido.id)
 }
 
 function onRechazar() {
   if (!puede.value) return
+  tocado.value = 'no'
   emit('rechazar', props.pedido.id, motivo.value)
+}
+
+// Atajos solo en PC y con el foco en la tarjeta; escribiendo el motivo, las teclas son del textarea.
+const atajosPc = hayAtajosPedido()
+const atajos = computed(() => atajosPc && !permisoRiesgoso(props.pedido))
+const kbdAceptar = etiquetaCombo('mod+enter')
+function onTecla(e: KeyboardEvent) {
+  if (!atajos.value || !puede.value || mostrarRegla.value) return
+  if (atajoPedido(e, { aceptarConAtajo: true }) !== 'aceptar') return
+  e.preventDefault()
+  e.stopPropagation()
+  onPermitir()
 }
 
 function onSiempre() {
@@ -37,7 +57,7 @@ function onSiempre() {
 </script>
 
 <template>
-  <div class="pc stagger">
+  <div class="pc stagger" tabindex="-1" @keydown="onTecla">
     <div class="top">
       <span class="kicker">{{ t('tarjetas.pedido.permiso') }}</span>
       <span class="tool mono">{{ pedido.herramienta }}</span>
@@ -45,6 +65,7 @@ function onSiempre() {
     </div>
     <h2 class="title">{{ t('tarjetas.pedido.quiereUsar', { herramienta: pedido.herramienta }) }}</h2>
     <pre v-if="detalle" class="code mono">{{ detalle }}</pre>
+    <p v-if="pedido.piso" class="piso" role="note"><Icon name="lock" :size="13" />{{ t('tarjetas.pedido.piso', { motivo: pedido.piso }) }}</p>
 
     <p v-if="aviso" class="info">{{ aviso }}</p>
 
@@ -61,9 +82,13 @@ function onSiempre() {
           <textarea v-model="motivo" rows="2" :placeholder="t('tarjetas.pedido.porQueNo')" :disabled="!puede" />
         </label>
         <div class="actions">
-          <button type="button" class="btn primary" :disabled="!puede" @click="onPermitir">{{ t('tarjetas.pedido.permitir') }}</button>
-          <button type="button" class="btn ghost" :disabled="!puede" @click="onRechazar">{{ t('tarjetas.pedido.rechazar') }}</button>
-          <button v-if="pedido.regla" type="button" class="btn always" :disabled="!puede" @click="onSiempre">{{ t('tarjetas.pedido.permitirSiempre') }}</button>
+          <button type="button" class="btn primary" data-aceptar :disabled="!puede" :aria-busy="girando('si') || undefined" :aria-keyshortcuts="atajos ? TECLAS_ACEPTAR : undefined" @click="onPermitir">
+            <span v-if="girando('si')" class="spin" aria-hidden="true" />{{ t('tarjetas.pedido.permitir') }}<kbd v-if="atajos" class="kbd" aria-hidden="true">{{ kbdAceptar }}</kbd>
+          </button>
+          <button type="button" class="btn ghost" :disabled="!puede" :aria-busy="girando('no') || undefined" @click="onRechazar">
+            <span v-if="girando('no')" class="spin" aria-hidden="true" />{{ t('tarjetas.pedido.rechazar') }}
+          </button>
+          <button v-if="pedido.regla && !pedido.piso" type="button" class="btn always" :disabled="!puede" @click="onSiempre">{{ t('tarjetas.pedido.permitirSiempre') }}</button>
         </div>
       </template>
     </template>
@@ -75,6 +100,35 @@ function onSiempre() {
   display: grid;
   gap: 10px;
   min-width: 0;
+}
+.pc:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+.btn .spin {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+/* Pistas de teclado: solo con mouse y teclado; en el celu no existen. */
+.kbd {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pc:focus-within .kbd {
+    display: inline-block;
+  }
+  .kbd {
+    padding: 0 5px;
+    border-radius: var(--r-xs);
+    font-family: var(--font-ui);
+    font-size: var(--t-xs);
+    font-weight: 500;
+    line-height: 1.5;
+    opacity: 0.72;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
 }
 .top {
   display: flex;
@@ -160,6 +214,15 @@ function onSiempre() {
   border: 1px solid var(--line-2);
   outline: none;
 }
+.piso {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--t-md);
+  color: var(--text-2);
+}
+.piso :deep(svg) { flex: none; margin-top: 3px; color: var(--accent); }
 .regla {
   display: grid;
   gap: 8px;

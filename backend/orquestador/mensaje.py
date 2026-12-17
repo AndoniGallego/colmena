@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from .enchufe import TerminalesError, como_snapshot
+from .enchufe import TerminalesError, como_snapshot, no_se_entrego
 from .locks import PaneLocks
 from .dominio import ahora_iso, CONTROL_RE, exigir_id, FALLO_TERMINAL, TraspasoError
 from .uploads import con_adjuntos, resolve_adjuntos
@@ -33,7 +33,7 @@ class MensajeBody(BaseModel):
     texto: str = Field("", max_length=20000)
     adjuntos: list[str] = Field(default_factory=list, max_length=MAX_ATTACHMENTS)
     origen: Literal["manual", "jefe", "usuario", "pedido-pestana", "pedido-pestana-aviso", "pedido-mr",
-                    "comentario-diff", "mr-job", "mr-hilo", "mr-conflicto", "cursor-aviso", "programada", "copiloto", "guia"]
+                    "comentario-diff", "mr-job", "mr-hilo", "mr-conflicto", "cursor-aviso", "programada", "copiloto"]
     destino: str = Field("", max_length=200)
     por_que: str = Field("", max_length=2000)
 
@@ -54,8 +54,10 @@ class MensajeService:
     def __init__(self, enchufe, state, self_pane: Callable[[], Optional[str]] = lambda: None,
                  uploads_dir: Optional[Path] = None, locks: Optional[PaneLocks] = None,
                  protected_workspaces: Optional[list] = None, protected_panes: Callable[[], set] = lambda: set(),
-                 al_escribir: Callable[[str], None] = lambda pane: None):
+                 al_escribir: Callable[[str], None] = lambda pane: None,
+                 al_fallar: Callable[[str], None] = lambda pane: None):
         self.al_escribir = al_escribir
+        self.al_fallar = al_fallar
         # Tras un Esc que llegó: Claude Code corta el turno sin Stop y el estado tiene que enterarse.
         self.al_frenar: Callable[[str], object] = lambda pane: None
         self.enchufe = enchufe
@@ -117,7 +119,8 @@ class MensajeService:
             raise TraspasoError(400, "esa sesión está en el workspace protegido")
         if agent.get("agent_status") == "blocked":
             raise TraspasoError(409, "la sesión espera una aprobación tuya en la terminal")
-        if body.origen not in ORIGENES_DE_ANDO:
+        anotada = body.origen not in ORIGENES_DE_ANDO
+        if anotada:
             try:
                 self.al_escribir(pane)
             except Exception:
@@ -125,8 +128,16 @@ class MensajeService:
         try:
             await self.enchufe.mandar_prompt(pane, text)
         except TerminalesError as exc:
+            if anotada and no_se_entrego(exc):
+                self._retirar_escritura(pane)
             self._record(body, text, ok=False, error=str(exc)[:300], incierto=True, auditoria=auditoria)
             raise TraspasoError(502, f"{FALLO_TERMINAL}: {exc}")
+
+    def _retirar_escritura(self, pane: str) -> None:
+        try:
+            self.al_fallar(pane)
+        except Exception:
+            log.warning("al_fallar falló", exc_info=True)
 
     async def stop(self, body: StopBody) -> dict:
         pane = exigir_id(body.pane_id, "pane_id")

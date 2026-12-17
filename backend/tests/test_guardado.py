@@ -564,3 +564,18 @@ def test_guardado_marca_el_pane_antes_de_mandar_el_prompt(tmp_path):
     m.t.mandar_prompt = espiado
     run(m.confirmar())
     assert orden == ["w1:p2", "mandar"]
+
+
+@pytest.mark.parametrize("error,retira", [("Ocupada", True), ("Tiempo", False), ("TerminalesError", False)])
+def test_guardado_que_falla_retira_solo_si_seguro_no_se_entrego(tmp_path, error, retira):
+    from orquestador import enchufe as modulo
+    retiradas = []
+    m = Mundo(tmp_path)
+    m.svc.al_fallar = retiradas.append
+
+    async def roto(*a, **k):
+        raise getattr(modulo, error)("x")
+
+    m.t.mandar_prompt = roto
+    run(m.confirmar())
+    assert retiradas == (["w1:p2"] if retira else [])

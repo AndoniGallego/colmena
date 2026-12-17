@@ -242,19 +242,15 @@ def test_units_sin_servicios(tmp_path, repo_falso, monkeypatch):
     assert "%h/Proyectos/orquestador" not in orq
     assert "/home/" + "cc" not in orq
     assert "/opt/node/bin" in orq
-    assert not (units_dir / "herdr-server.service").exists()
     systemctl = [c for c, _ in ctx.comandos if c and c[0] == "systemctl"]
     assert systemctl == []
 
 
-def test_units_con_herdr_y_systemctl(tmp_path, repo_falso, monkeypatch):
+def test_units_y_systemctl(tmp_path, repo_falso, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     data = home / "data"
     uv = _uv_fake(repo_falso)
-    herdr = str(repo_falso / "herdr")
-    Path(herdr).write_text("#!/bin/sh\n", encoding="utf-8")
-    os.chmod(herdr, 0o755)
     ctx = FakeCtx(
         home=home,
         repo_root=repo_falso,
@@ -262,13 +258,12 @@ def test_units_con_herdr_y_systemctl(tmp_path, repo_falso, monkeypatch):
         respuestas=_respuestas_solo_local(),
         secretos=["pinlargo1", "pinlargo1"],
         confirmaciones=[False, False],
-        which_map={"uv": uv, "node": "/usr/bin/node", "npm": "/usr/bin/npm", "herdr": herdr},
+        which_map={"uv": uv, "node": "/usr/bin/node", "npm": "/usr/bin/npm"},
     )
     monkeypatch.setenv("ORQ_DATA_DIR", str(data))
     ejecutar_instalador(ctx, ensayo=False, sin_servicios=False)
     unit = home / ".config" / "systemd" / "user" / "orquestador.service"
     assert unit.exists()
-    assert (home / ".config" / "systemd" / "user" / "herdr-server.service").exists()
     cmds = [c for c, _ in ctx.comandos if c and c[0] == "systemctl"]
     flat = " ".join(" ".join(c) for c in cmds)
     assert "daemon-reload" in flat
@@ -290,7 +285,7 @@ def test_idempotencia_pin_y_tabla_desconocida(tmp_path, repo_falso, monkeypatch)
             pin=pin_viejo,
             nombre="Viejo",
             entrada={"modos": ["solo-local"], "solo-local": {"puerto_app": 8774}},
-            terminales={"nuevas_en": "herdr", "vivo": False},
+            terminales={"vivo": False},
             mrs={"usuario": "x"},
         ),
         data,
@@ -311,7 +306,7 @@ def test_idempotencia_pin_y_tabla_desconocida(tmp_path, repo_falso, monkeypatch)
     assert despues.pin == pin_viejo
     assert despues.nombre == "Viejo"
     assert despues.mrs.get("usuario") == "x"
-    assert despues.terminales.get("nuevas_en") == "herdr"
+    assert despues.terminales.get("vivo") is False
     raw = (data / "config.toml").read_text(encoding="utf-8")
     assert "custom" in raw or "secreta" in raw
 

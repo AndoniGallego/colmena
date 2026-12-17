@@ -41,6 +41,10 @@ if (DEMO) {
   usarFabricaSocket(crearSocketDemo)
 }
 if (usarMock({ demo: DEMO, dev: import.meta.env.DEV, search: location.search })) {
+  if (!DEMO) {
+    const { crearFetchMock } = await import('./mock/rutasDemo')
+    bloquearRedEnDemo(window, crearFetchMock(window.fetch.bind(window)))
+  }
   for (const p of piezas()) await correrGancho(p, 'mock')
   const { createMockApi } = await import('./mock/mockApi')
   api = createMockApi(onUnauthorized)

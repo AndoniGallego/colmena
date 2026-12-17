@@ -236,7 +236,7 @@ export async function mockAuditoria(): Promise<TerminalAuditoria[]> {
   if (!audit.length) {
     const now = Date.now()
     for (const [i, a] of ([['ctrl_c', 'npm run dev', ''], ['repetir_ejecutar', 'bash', 'docker compose ps'], ['rechazo', 'bash', '']] as const).entries())
-      audit.push({ ts: new Date(now - (i + 1) * 3_600_000).toISOString(), accion: a[0], dispositivo: 'iPhone', workspace: tx('Tienda demo', 'Demo store'), proceso: a[1], comando: a[2], ok: a[0] !== 'rechazo', error: a[0] === 'rechazo' ? tx('workspace protegido', 'protected workspace') : '' })
+      audit.push({ ts: new Date(now - (i + 1) * 3_600_000).toISOString(), accion: a[0], dispositivo: 'iPhone', workspace: tx('Tienda demo', 'Demo store'), proceso: a[1], comando: a[2], ok: a[0] !== 'rechazo', error: a[0] === 'rechazo' ? tx('espacio protegido', 'protected workspace') : '' })
   }
   return audit.slice(0, 20)
 }

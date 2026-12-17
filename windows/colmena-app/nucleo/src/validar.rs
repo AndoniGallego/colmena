@@ -95,6 +95,39 @@ pub fn url_biblioteca(origen: &str, item: &str) -> Option<String> {
     validar_item_biblioteca(item).then(|| format!("{origen}/?biblioteca={item}&app=windows"))
 }
 
+/// Referencia de un MR de GitLab: `proyecto:iid`, los dos numéricos.
+pub fn validar_ref_mr(r: &str) -> bool {
+    let Some((proyecto, iid)) = r.split_once(':') else {
+        return false;
+    };
+    let ok = |n: &str, max: usize| (1..=max).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+    ok(proyecto, 12) && ok(iid, 9)
+}
+
+/// URL de Colmena abierta en un MR; `None` si la referencia no es válida.
+pub fn url_mr(origen: &str, r: &str) -> Option<String> {
+    validar_ref_mr(r).then(|| format!("{origen}/?mr={r}&app=windows"))
+}
+
+/// Enlace que se puede abrir en el navegador del sistema: https (puerto 443), sin credenciales y con un host
+/// de la lista permitida (coincidencia exacta). La lista sale de la config local, nunca de la página.
+pub fn validar_url_externa(u: &str, hosts: &[String]) -> bool {
+    if u.len() > 2048 {
+        return false;
+    }
+    let Ok(url) = Url::parse(u) else {
+        return false;
+    };
+    let Some(url::Host::Domain(host)) = url.host() else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && hosts.iter().any(|h| h == host)
+}
+
 pub fn url_notch(origen: &str) -> String {
     format!("{origen}/notch")
 }
@@ -355,5 +388,42 @@ mod tests {
                 "{u}"
             );
         }
+    }
+
+    #[test]
+    fn url_de_mr() {
+        assert_eq!(url_mr("http://x", "12:41"), Some("http://x/?mr=12:41&app=windows".into()));
+        for m in ["!41", "12:41&x=1", "", "12:", ":41", "1234567890123:1", "1:1234567890", "a:1"] {
+            assert_eq!(url_mr("http://x", m), None, "{m}");
+        }
+    }
+
+    #[test]
+    fn url_externa() {
+        let hosts = vec!["ejemplo.atlassian.net".to_string()];
+        assert!(validar_url_externa("https://ejemplo.atlassian.net/browse/PS9-1", &hosts));
+        assert!(validar_url_externa("https://ejemplo.atlassian.net:443/browse/PS9-1", &hosts));
+        for u in [
+            "https://localhost/",
+            "https://x.local/",
+            "https://x.atlassian.net/browse/A-1",
+            "https://ejemplo.atlassian.net:8443/",
+            "https://ejemplo.atlassian.net.evil.com/",
+            "https://evil.com/?ejemplo.atlassian.net",
+            "https://\u{430}per.atlassian.net/",
+            "http://ejemplo.atlassian.net/",
+            "https://u:p@ejemplo.atlassian.net/",
+            "https://u@ejemplo.atlassian.net/",
+            "https://127.0.0.1/",
+            "https://[::1]/",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "",
+            "no es url",
+        ] {
+            assert!(!validar_url_externa(u, &hosts), "{u}");
+        }
+        assert!(!validar_url_externa(&format!("https://ejemplo.atlassian.net/{}", "a".repeat(2048)), &hosts));
+        assert!(!validar_url_externa("https://ejemplo.atlassian.net/", &[]));
     }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent, Workspace } from '../api/types'
 import { wsFlags } from './order'
-import { armarArbol, claveMadre, descendientes, hijaTerminada, resolverMadres, resumenAyudantes } from './arbolHijas'
+import { armarArbol, claveMadre, descendientes, hijaTerminada, resolverMadres } from './arbolHijas'
 
 function ag(pane: string, extra: Partial<Agent> = {}): Agent {
   return { pane_id: pane, kind: 'claude', status: 'idle', session_id: null, ...extra } as Agent
@@ -197,40 +197,6 @@ describe('casos borde', () => {
   })
 })
 
-describe('resumenAyudantes', () => {
-  it('cuenta preguntan y terminaron sobre todas las descendientes', () => {
-    const w = [
-      ws('w1', [{ id: 'w1:t1', agents: [ag('w1:p1', { session_id: 's-m' })] }]),
-      ws('w2', [{ id: 'w2:t1', agents: [
-        hija('w2:p1', 's-m', 'w1:p1', { asks_user: true, session_id: 's-h' }),
-        hija('w2:p2', 's-m', 'w1:p1', { status: 'working' }),
-        hija('w2:p3', 's-m', 'w1:p1', { status: 'done' }),
-        hija('w2:p4', 's-h', 'w2:p1', { status: 'working' }),
-      ] }]),
-    ]
-    const a = armarArbol(w)
-    expect(resumenAyudantes(a.hijasDe.get('w1:p1')!)).toEqual({ total: 4, preguntan: 1, terminaron: 1 })
-  })
-
-  it('una idle con estado cerrado (sin falta ni pide) cuenta en terminaron', () => {
-    const w = [
-      ws('w1', [{ id: 'w1:t1', agents: [
-        ag('w1:p1', { session_id: 's-m' }),
-        hija('w1:p2', 's-m', 'w1:p1', { status: 'idle', estado: { hizo: 'Migró la columna' } }),
-        hija('w1:p3', 's-m', 'w1:p1', { status: 'idle', estado: { hizo: 'A medias', falta: 'Tests' } }),
-      ] }]),
-    ]
-    expect(resumenAyudantes(armarArbol(w).hijasDe.get('w1:p1')!)).toEqual({ total: 2, preguntan: 0, terminaron: 1 })
-  })
-
-  it('una blocked cuenta en preguntan', () => {
-    const w = [
-      ws('w1', [{ id: 'w1:t1', agents: [ag('w1:p1', { session_id: 's-m' }), hija('w1:p2', 's-m', 'w1:p1', { status: 'blocked' })] }]),
-    ]
-    expect(resumenAyudantes(armarArbol(w).hijasDe.get('w1:p1')!).preguntan).toBe(1)
-  })
-})
-
 describe('claveMadre', () => {
   it('usa session_id o, sin él, el pane', () => {
     expect(claveMadre({ session_id: 's', pane_id: 'w1:p1' })).toBe('s')
@@ -239,14 +205,15 @@ describe('claveMadre', () => {
 })
 
 describe('hijaTerminada', () => {
-  it('done es terminada', () => {
-    expect(hijaTerminada(ag('p', { status: 'done' }))).toBe(true)
+  it('Terminó es terminada; done sin estado limpio no', () => {
+    expect(hijaTerminada(ag('p', { status: 'done', termino: true }))).toBe(true)
+    expect(hijaTerminada(ag('p', { status: 'done' }))).toBe(false)
   })
-  it('idle con estado sin falta ni pide es terminada (Ando ya la vio y done pasó a idle)', () => {
+  it('idle con estado sin pide es terminada (Ando ya la vio y done pasó a idle)', () => {
     expect(hijaTerminada(ag('p', { status: 'idle', estado: { hizo: 'Listo' } }))).toBe(true)
   })
-  it('idle con estado que trae falta o pide no es terminada', () => {
-    expect(hijaTerminada(ag('p', { status: 'idle', estado: { hizo: 'A medias', falta: 'Tests' } }))).toBe(false)
+  it('idle con estado que trae pide no es terminada; con falta sí', () => {
+    expect(hijaTerminada(ag('p', { status: 'idle', estado: { hizo: 'Listo', falta: 'Probar en el celu' } }))).toBe(true)
     expect(hijaTerminada(ag('p', { status: 'idle', estado: { pide: '¿Sigo?' } }))).toBe(false)
   })
   it('idle sin estado no es terminada', () => {

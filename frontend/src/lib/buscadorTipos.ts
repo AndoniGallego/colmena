@@ -1,3 +1,4 @@
+import type { Tono } from './estadoVisual'
 // Tipos del buscador aparte, así comandos.ts los usa sin importar buscador.ts (sin ciclo).
 export type GrupoId = 'pendiente' | 'reciente' | 'ir' | 'accion' | 'sesion' | 'tablero' | 'biblioteca' | 'aviso'
 
@@ -27,5 +28,5 @@ export interface Entrada {
   claves: string
   destino: Destino
   /** Matiz del ícono (estado de la sesión). */
-  tono?: 'working' | 'blocked' | 'done' | 'idle' | 'fondo'
+  tono?: Tono
 }

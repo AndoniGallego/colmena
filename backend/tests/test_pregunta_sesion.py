@@ -221,12 +221,23 @@ def test_status_done_funciona_como_idle(authed, projects, enchufe):
     assert authed.post(URL + "/responder", json=body(sig_de(UNA))).status_code == 200
 
 
-def test_marcada_leida_sigue_vigente_para_contestar(authed, projects, enchufe):
-    decir(projects, UNA)
-    assert authed.get(URL).status_code == 200
-    assert authed.post(f"/api/sessions/{SID}/pregunta-vista").status_code == 204
+FORM = ('Necesito datos.\n\n```formulario\n{"titulo": "Datos", "campos": [{"id": "base", "pregunta": "¿Rama? sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789", '
+        '"opciones": [{"label": "main", "recomendada": true}]}, {"id": "nota", "pregunta": "Algo más", "texto": true, "opcional": true}]}\n```')
+
+
+def test_pregunta_con_formulario(authed, projects):
+    decir(projects, FORM)
     r = authed.get(URL)
-    assert r.status_code == 200 and r.json()["sig"] == sig_de(UNA)
-    r = authed.post(URL + "/responder", json=body(sig_de(UNA)))
     assert r.status_code == 200
-    assert len(prompts(enchufe)) == 1
+    data = r.json()
+    assert data["preguntas"] == []
+    assert data["bloques"][0]["tipo"] == "formulario"
+    assert data["bloques"][0]["campos"][1]["opcional"] is True
+    assert "sk-ant" not in json.dumps(data["bloques"])
+
+
+def test_bloques_mezclados_y_preguntas_no_cambia(authed, projects):
+    decir(projects, UNA + "\n\n" + FORM.split("\n\n", 1)[1])
+    data = authed.get(URL).json()
+    assert [b["tipo"] for b in data["bloques"]] == ["opciones", "formulario"]
+    assert len(data["preguntas"]) == 1 and data["preguntas"][0]["pregunta"] == "Uno"

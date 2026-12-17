@@ -1,7 +1,7 @@
 """Chequeo de requisitos de Colmena antes de instalar.
 
 Solo mira (which y comandos de versión). Lo único que puede correr es el instalador
-oficial de lo que va sin sudo (uv, Herdr), y solo con confirmación explícita.
+oficial de lo que va sin sudo (uv), y solo con confirmación explícita.
 """
 from __future__ import annotations
 
@@ -27,7 +27,6 @@ class InstaladorCtx(Protocol):
     def imprimir(self, linea: str) -> None: ...
 
 UV_OFICIAL = "curl -LsSf https://astral.sh/uv/install.sh | sh"
-HERDR_OFICIAL = "curl -fsSL https://herdr.dev/install.sh | sh"
 NODE_MINIMO = 20
 PYTHON_MINIMO = (3, 10)
 
@@ -64,8 +63,6 @@ REQUISITOS: tuple[Requisito, ...] = (
               "viene con Node; reinstalá Node si no está", binario="npm"),
     Requisito("claude", "Claude Code", True, "las sesiones que Colmena muestra y maneja",
               "curl -fsSL https://claude.ai/install.sh | bash", binario="claude"),
-    Requisito("herdr", "Herdr", False, "terminales con Herdr además del guardián propio",
-              HERDR_OFICIAL, instalar=HERDR_OFICIAL, binario="herdr"),
     Requisito("tailscale", "Tailscale", False, "entrar a Colmena desde el celu u otra compu",
               "https://tailscale.com/download (pide sudo; Colmena no lo instala ni lo corre)",
               binario="tailscale", args_version=("version",)),
@@ -123,7 +120,7 @@ def chequear(ctx: InstaladorCtx) -> list[Resultado]:
     py = ".".join(str(n) for n in ctx.version_python)
     py_ok = tuple(ctx.version_python[:2]) >= PYTHON_MINIMO
     out.append(Resultado(reqs["python"], py_ok, py, "" if py_ok else "hace falta 3.10 o más"))
-    for clave in ("uv", "node", "npm", "claude", "herdr", "tailscale", "glab"):
+    for clave in ("uv", "node", "npm", "claude", "tailscale", "glab"):
         out.append(_binario(ctx, reqs[clave]))
     return out
 

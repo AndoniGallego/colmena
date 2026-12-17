@@ -32,10 +32,21 @@ function aplicarLang() {
   if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = idioma.value
 }
 
-export function cambiarPreferencia(p: PreferenciaIdioma) {
+/** Aplica una preferencia sin guardarla (otra ventana ya la guardó). */
+export function tomarPreferencia(p: PreferenciaIdioma) {
   preferenciaIdioma.value = p
   global.locale.value = resolverIdioma(p, navegador())
+  aplicarLang()
+}
+
+export function cambiarPreferencia(p: PreferenciaIdioma) {
+  tomarPreferencia(p)
   guardarTexto(CLAVES.idioma, p)
+}
+
+/** Usa un idioma resuelto afuera (la app de Windows) sin tocar la preferencia. */
+export function usarIdioma(i: Idioma) {
+  global.locale.value = i
   aplicarLang()
 }
 

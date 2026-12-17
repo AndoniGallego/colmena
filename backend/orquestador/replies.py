@@ -4,11 +4,11 @@ from typing import Callable, Optional
 
 from .digest import fin_de_turno
 from .estado_sesiones import agentes_del_tablero
+from .fase import QUIETOS, termino_real
 from .state import StateStore
 
 KEEP_DAYS = 7
 TOUCH_EVERY = timedelta(hours=1)
-FINISHED = ("idle", "done")
 # Margen para deshacer un "respondió" cuando el transcript confirma tarde que fue un comando local.
 LATE_LOCAL = timedelta(seconds=30)
 
@@ -60,7 +60,7 @@ class ReplyTracker:
                 entry["antes"] = entry.get("replied_at") or ""
                 entry["replied_at"] = now.isoformat()
                 dirty = True
-            elif agent.get("status") in FINISHED and agent.get("turno_local") and entry and "antes" in entry:
+            elif agent.get("status") in QUIETOS and agent.get("turno_local") and entry and "antes" in entry:
                 antes = entry.pop("antes")
                 if now - (_parse(entry.get("replied_at")) or now - LATE_LOCAL * 2) <= LATE_LOCAL:
                     if antes:
@@ -88,33 +88,12 @@ class ReplyTracker:
         entry.setdefault("in_board", entry["seen_at"])
         self.state.save()
 
-    def mark_pregunta_vista(self, session_id: str) -> None:
-        """El usuario dio por leída la pregunta del turno actual: pasa a pendiente hasta que haya un turno nuevo."""
-        entry = self.entries.setdefault(session_id, {})
-        now = self.clock().isoformat()
-        entry["pregunta_vista_at"] = now
-        entry["seen_at"] = now
-        entry.setdefault("in_board", now)
-        self.state.save()
-
-    def pregunta_vista(self, session_id: str) -> bool:
-        entry = self.entries.get(session_id) or {}
-        vista = _parse(entry.get("pregunta_vista_at"))
-        if vista is None:
-            return False
-        replied = _parse(entry.get("replied_at"))
-        return replied is None or vista >= replied
-
     def annotate(self, board: dict) -> dict:
+        """`termino`: el último turno cerró con un estado sin pide, sin abejas trabajando, y Ando todavía no lo miró."""
         for agent in agentes_del_tablero(board):
             sid = agent.get("session_id")
-            agent["unread"] = bool(sid) and self.is_unread(sid)
-            marcada = bool(sid) and self.pregunta_vista(sid)
-            agent["pendiente"] = marcada and bool(agent.get("asks_user") or agent.get("pendiente"))
-            if agent["pendiente"]:
-                agent["asks_user"] = False
-                agent["pregunta_real"] = False
-                agent["preguntas"] = 0
+            agent.pop("unread", None)
+            agent["termino"] = bool(sid) and termino_real(agent) and self.is_unread(sid)
         return board
 
     def annotated_copy(self, board: dict) -> dict:

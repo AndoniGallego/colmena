@@ -13,8 +13,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 use crate::{bandeja, leer_config_archivo, registro, ventanas, Estado};
 
-pub const EVENTO_NOTAS: &str = "notas-abrir";
-pub const EVENTO_GUIA: &str = "guia-abrir";
+pub const EVENTO_ESCRIBIR: &str = "barra-abrir";
 pub const EVENTO_NOTCH_LISTO: &str = "notch-listo";
 pub const EVENTO_ATAJOS_CAMBIARON: &str = "atajos-cambiaron";
 
@@ -49,61 +48,39 @@ impl EstadoAtajos {
 
     fn atajos(&self) -> Atajos {
         Atajos {
-            notas: self.activo[Accion::Notas.indice()].clone(),
             notch: self.activo[Accion::Notch.indice()].clone(),
             colmena: self.activo[Accion::Colmena.indice()].clone(),
-            guia: self.activo[Accion::Guia.indice()].clone(),
+            escribir: self.activo[Accion::Escribir.indice()].clone(),
         }
     }
 }
 
-fn abrir_notas(app: &AppHandle) {
+/// Abre el panel con el foco en la barra de escribir.
+fn abrir_barra(app: &AppHandle) {
     let Some(w) = app.get_webview_window("notch") else {
         return;
     };
     let _ = ventanas::mostrar_notch_con_foco(&w);
-    let emitir_ya = app.state::<Estado>().apertura_notas.lock().unwrap().pedir();
+    let emitir_ya = app.state::<Estado>().apertura_escribir.lock().unwrap().pedir();
     if emitir_ya {
-        let _ = app.emit_to("notch", EVENTO_NOTAS, ());
-    }
-}
-
-fn abrir_guia(app: &AppHandle) {
-    // Con un paso a la vista avanza como el botón del globo, sin mostrar ni activar ninguna ventana:
-    // darle el foco a una ventana nuestra le cierra a Ando el menú que tenga abierto.
-    if crate::nudo::atajo_guia_en_curso(app) {
-        return;
-    }
-    let Some(w) = app.get_webview_window("notch") else {
-        return;
-    };
-    // Sin paso: la cajita se abre con el foco, ahora que el atajo le da permiso a Colmena de pasar al frente.
-    let _ = ventanas::mostrar_notch_con_foco(&w);
-    let emitir_ya = app.state::<Estado>().apertura_guia.lock().unwrap().pedir();
-    if emitir_ya {
-        let _ = app.emit_to("notch", EVENTO_GUIA, ());
+        let _ = app.emit_to("notch", EVENTO_ESCRIBIR, ());
     }
 }
 
 /// El notch ya escucha: si algún atajo se apretó antes, abre ese modo ahora.
 pub fn notch_listo(app: &AppHandle) {
     let estado = app.state::<Estado>();
-    let notas = estado.apertura_notas.lock().unwrap().marcar_listo();
-    let guia = estado.apertura_guia.lock().unwrap().marcar_listo();
-    if notas {
-        let _ = app.emit_to("notch", EVENTO_NOTAS, ());
-    }
-    if guia {
-        let _ = app.emit_to("notch", EVENTO_GUIA, ());
+    let escribir = estado.apertura_escribir.lock().unwrap().marcar_listo();
+    if escribir {
+        let _ = app.emit_to("notch", EVENTO_ESCRIBIR, ());
     }
 }
 
 fn manejar(app: &AppHandle, accion: Accion) {
     match accion {
-        Accion::Notas => abrir_notas(app),
         Accion::Notch => ventanas::alternar_notch(app),
         Accion::Colmena => ventanas::traer_colmena(app),
-        Accion::Guia => abrir_guia(app),
+        Accion::Escribir => abrir_barra(app),
     }
 }
 
@@ -358,7 +335,7 @@ fn informe_actual(estado: &Estado) -> Vec<FilaInforme> {
     informe(&e.activo, &e.ocupado)
 }
 
-/// Las 4 combinaciones de ahora, para que Ajustes las muestre. Solo el notch.
+/// Las combinaciones de ahora, para que Ajustes las muestre. Solo el notch.
 #[tauri::command]
 pub fn atajos_pc_informe(window: WebviewWindow, estado: State<'_, Estado>) -> Result<Vec<FilaInforme>, String> {
     crate::exige_notch(&window, &estado)?;

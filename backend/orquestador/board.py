@@ -15,11 +15,34 @@ from .enchufe.base import Ilegible, TerminalesError
 from .estado_sesiones import EstadoSesiones, agentes_del_tablero, aplicar_fuente
 from .opciones import analizar, contar_formularios
 from .plan import plan_vigente
+from .redaccion import redactar
 from .terminales import ProcessInfoCache, terminal_panes, terminals_by_tab
 
 log = logging.getLogger(__name__)
 DEBOUNCE = 0.3
 STATUSES = {"idle", "working", "blocked", "done", "unknown"}
+
+
+PASO_MAX = 60
+
+
+def _corto(texto: str) -> str:
+    texto = redactar(texto or "")
+    return texto if len(texto) <= PASO_MAX else texto[:PASO_MAX - 1].rstrip() + "…"
+
+
+def paso_de(plan: Optional[dict], herramienta: Optional[dict], doing: str) -> dict:
+    """Qué está haciendo la sesión: el paso del plan, si no la última herramienta, si no el título."""
+    if plan:
+        total = plan["total"]
+        paso = {"texto": _corto(plan["actual"]), "fuente": "plan", "falla": plan["falla"]}
+        if total > 0:
+            paso["avance"] = f"{min(plan['hechos'] + 1, total)}/{total}"
+        return paso
+    if herramienta and (herramienta.get("resumen") or herramienta.get("nombre")):
+        return {"texto": _corto(herramienta.get("resumen") or herramienta["nombre"]), "fuente": "herramienta",
+                "herramienta": herramienta["nombre"]}
+    return {"texto": _corto(doing), "fuente": "titulo"}
 
 
 def _status(value) -> str:
@@ -87,6 +110,7 @@ def build_board(snapshot: dict, digests: DigestService, self_pane_id: Optional[s
             "pending": pending,
             "estado": estado,
             "plan": plan,
+            "paso": paso_de(plan, digest.ultima_herramienta if digest else None, doing),
             "asks_user": asks_user,
             "pregunta_id": digest.last_claude_id if asks_user and digest else "",
             "pregunta_real": pregunta_real,
@@ -184,7 +208,6 @@ class BoardHub:
         self.replies = None
         self.estados: EstadoSesiones | None = None
         self.fuente: Callable[[], str] = lambda: "herdr"
-        self.sombra = None
         self.crudo: dict | None = None
         self.interna: Callable[[str], bool] | None = None
         self.trabas: Callable[[str], Optional[dict]] | None = None
@@ -192,6 +215,7 @@ class BoardHub:
         self.subagentes_actualizar: Callable[[Iterable[str]], None] | None = None
         self._tarea_subagentes: asyncio.Task | None = None
         self.origen_de: Callable[[str], Optional[dict]] | None = None
+        self.trabajadores_de: Callable[[Optional[str], Optional[str]], list] | None = None
         self.panes_vistos: Callable[[frozenset], None] | None = None
 
     def _marcar_trabas(self, board: dict) -> None:
@@ -215,6 +239,21 @@ class BoardHub:
                 agent["subagentes_trabajando"] = n
             else:
                 agent.pop("subagentes_trabajando", None)
+
+    def _marcar_trabajadores(self, board: dict) -> None:
+        """Los trabajadores de fondo (Cursor, Codex, Gemini, Claude) cuelgan de la sesión que los lanzó."""
+        if self.trabajadores_de is None:
+            return
+        for agent in agentes_del_tablero(board):
+            try:
+                lista = self.trabajadores_de(agent.get("session_id"), agent.get("pane_id"))
+            except Exception as exc:
+                log.warning("trabajadores_de falló: %s", type(exc).__name__)
+                lista = []
+            if lista:
+                agent["trabajadores"] = lista
+            else:
+                agent.pop("trabajadores", None)
 
     def _marcar_origenes(self, board: dict, fresco: bool) -> None:
         if fresco and self.panes_vistos is not None and not board.get("caidos") and board.get("terminales") == "ok" and board.get("workspaces"):
@@ -248,6 +287,7 @@ class BoardHub:
     def _publicar(self, board: dict, force: bool = False, fresco: bool = False) -> dict:
         self._marcar_trabas(board)
         self._marcar_subagentes(board)
+        self._marcar_trabajadores(board)
         self._marcar_origenes(board, fresco)
         if self.replies is not None:
             self.replies.observe(self.board, board)
@@ -271,8 +311,6 @@ class BoardHub:
         if self.crudo is None:
             return
         board = self.crudo
-        if self.sombra is not None:
-            self.sombra.observar(board, self.estados)
         if self.estados is not None:
             board = aplicar_fuente(board, self.estados, self._fuente_efectiva())
         self._publicar(board)
@@ -289,8 +327,6 @@ class BoardHub:
         board["conflictos"] = snapshot.get("conflictos", [])
         board["caidos"] = snapshot.get("caidos", [])
         self.crudo = board if self.estados is not None else None
-        if self.sombra is not None:
-            self.sombra.observar(board, self.estados)
         if self.estados is not None:
             board = aplicar_fuente(board, self.estados, self._fuente_efectiva())
         self._contar_subagentes_de_fondo(board)
@@ -325,21 +361,6 @@ class BoardHub:
             self.crudo["terminales"] = "sin_conexion"
         for queue in list(self.subscribers):
             self._offer(queue, board)
-
-    def mark_pregunta_vista(self, session_id: str) -> None:
-        if self.replies is None:
-            return
-        self.replies.mark_pregunta_vista(session_id)
-        if self.board is None:
-            return
-        if self.crudo is None:
-            board = self.replies.annotated_copy(self.board)
-            self.board = board
-            self._fp = fingerprint(board)
-            for queue in list(self.subscribers):
-                self._offer(queue, board)
-            return
-        self.reaplicar()
 
     def mark_seen(self, session_id: str) -> None:
         if self.replies is not None:

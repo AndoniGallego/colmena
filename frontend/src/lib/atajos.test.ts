@@ -22,7 +22,7 @@ describe('ATAJOS', () => {
     expect(k?.mod).toBe(true)
   })
 
-  it('los atajos de la app de Windows no están acá: los muestra AtajosPcSection con lo que informa la PC', () => {
+  it('los atajos de la app de Windows no están acá: los atajos de la PC son fijos', () => {
     expect(ATAJOS.filter((x) => x.gid === 'windows')).toHaveLength(0)
   })
 

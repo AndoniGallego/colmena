@@ -57,7 +57,7 @@ def test_revisor_codex_solo_lectura_y_copia_borrada(tmp_path, repo):
         assert "revisor/" not in ramas(repo)
         assert env.worktrees.todas() == []
         assert "Revisor independiente (Codex)" in texto_fin(t)
-        assert "Obrera" not in env.avisos[0][0]
+        assert "abeja" not in env.avisos[0][0]
         return env
     en_loop(caso)
 
@@ -190,8 +190,8 @@ def test_cupo_del_revisor_aparte_de_las_obreras(tmp_path, repo):
 def test_cupo_por_hora_del_revisor(tmp_path, repo):
     async def caso():
         env = Entorno(tmp_path, repo)
-        for _ in range(cr.MAX_REVISORES_HORA):
-            await revisor(env, repo)
+        for i in range(cr.MAX_REVISORES_HORA):
+            await revisor(env, repo, origen={**ORIGEN, "session_id": f"s{i}", "pane_id": f"w{i}:p1"})
             await env.terminar_todo()
         with pytest.raises(TraspasoError) as e:
             await revisor(env, repo)
@@ -227,7 +227,7 @@ def test_registro_con_ia_o_tipo_desconocidos_se_normaliza(tmp_path, repo):
     assert (runner.get("a" * 32)["ia"], runner.get("a" * 32)["tipo"]) == ("cursor", "obrera")
     assert (runner.get("b" * 32)["ia"], runner.get("b" * 32)["tipo"]) == ("cursor", "obrera")
     assert (runner.get("c" * 32)["ia"], runner.get("c" * 32)["tipo"]) == ("codex", "revisor")
-    assert "Obrera" in texto_fin(runner.get("a" * 32))
+    assert "abeja" in texto_fin(runner.get("a" * 32))
 
 
 def test_revisor_con_modelo_invalido_400_sin_copia(tmp_path, repo):
@@ -300,4 +300,295 @@ def test_revisor_terminado_con_copia_en_registro_se_borra_al_arrancar(tmp_path, 
         nuevo = CursorRunner(env.data, env.worktrees, lambda: [str(tmp_path)], spawn=lambda c: None)
         await nuevo.al_arrancar()
         assert not os.path.exists(t["ruta"]) and "revisor/" not in ramas(repo) and env.worktrees.todas() == []
+    en_loop(caso)
+
+
+# ---- dos rondas: la segunda revisa solo los arreglos ----
+class FabricaRevisorCodex(Fabrica):
+    """Como codex: deja el último mensaje (los hallazgos) en --output-last-message; el texto cambia por llamada."""
+
+    def __init__(self, textos):
+        super().__init__(salida=b"")
+        self.textos = list(textos)
+
+    async def __call__(self, *argv, **kw):
+        proc = await super().__call__(*argv, **kw)
+        with open(argv[argv.index("--output-last-message") + 1], "w") as fh:
+            fh.write(self.textos.pop(0))
+        return proc
+
+
+HALLAZGO = "b.txt:1 grave: falta validar\nHALLAZGOS: graves=1 menores=2"
+LIMPIO = "Sin hallazgos\nHALLAZGOS: graves=0 menores=0"
+
+
+def _commit(repo, nombre="c.txt"):
+    (repo / nombre).write_text("arreglo")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", f"arregla {nombre}")
+
+
+async def _ronda(env, repo, **kw):
+    r = await revisor(env, repo, **kw)
+    ruta = env.runner.get(r["id"])["ruta"]
+    diff = open(os.path.join(ruta, cr.DIFF_REVISOR), encoding="utf-8").read()
+    await env.terminar_todo()
+    return r, diff
+
+
+def test_ronda_2_revisa_solo_los_arreglos_y_trae_los_hallazgos_de_la_1(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, LIMPIO]))
+        r1, diff1 = await _ronda(env, repo)
+        assert r1["ronda"] == 1 and "+++ b/b.txt" in diff1
+        assert "ronda 1" in texto_fin(env.runner.get(r1["id"])) and "pedí la ronda 2" in texto_fin(env.runner.get(r1["id"]))
+        _commit(repo)
+        r2, diff2 = await _ronda(env, repo)
+        assert r2["ronda"] == 2
+        assert "+++ b/c.txt" in diff2 and "b.txt" not in diff2
+        stdin = env.fabrica.llamadas[1]["stdin"]
+        assert "b.txt:1 grave: falta validar" in stdin and "ronda 2" in stdin and "resolvieron" in stdin
+        fin = texto_fin(env.runner.get(r2["id"]))
+        assert "no hay más rondas" in fin and "pedí la ronda 2" not in fin
+    en_loop(caso)
+
+
+def test_prompt_de_la_ronda_1_clasifica_grave_o_menor(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo)
+        await revisor(env, repo)
+        stdin = env.fabrica.llamadas[0]["stdin"]
+        assert "grave" in stdin and "menor" in stdin and "archivo:línea" in stdin and "resolvieron" not in stdin
+        await env.terminar_todo()
+    en_loop(caso)
+
+
+def test_tercera_llamada_se_rechaza_sin_ronda_3(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, HALLAZGO]))
+        await _ronda(env, repo)
+        _commit(repo, "c.txt")
+        await _ronda(env, repo)
+        antes = _git(repo, "worktree", "list")
+        with pytest.raises(TraspasoError) as e:
+            await revisor(env, repo)
+        assert e.value.status == 423 and "no hay ronda 3" in str(e.value)
+        assert _git(repo, "worktree", "list") == antes and len(env.fabrica.llamadas) == 2
+    en_loop(caso)
+
+
+def test_ronda_1_limpia_no_abre_ronda_2(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([LIMPIO, LIMPIO]))
+        r1, _ = await _ronda(env, repo, base="main")
+        fin = texto_fin(env.runner.get(r1["id"]))
+        assert "no hay más rondas" in fin and "pedí la ronda 2" not in fin
+        _commit(repo)
+        r2, diff2 = await _ronda(env, repo, base="main")
+        assert r2["ronda"] == 1 and "+++ b/b.txt" in diff2
+    en_loop(caso)
+
+
+@pytest.mark.parametrize("cambio", ["base", "rama", "24h"])
+def test_el_estado_de_rondas_se_reinicia(tmp_path, repo, cambio):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, HALLAZGO]))
+        await _ronda(env, repo)
+        kw = {}
+        if cambio == "base":
+            kw["base"] = "HEAD~2"
+        elif cambio == "rama":
+            _git(repo, "checkout", "-q", "-b", "feature/otra")
+        else:
+            for e in env.runner._rondas.values():
+                e["ts"] -= 25 * 3600
+        _commit(repo)
+        if cambio == "base":
+            kw["base"] = "main"
+        r2, _ = await _ronda(env, repo, **kw)
+        assert r2["ronda"] == 1
+    en_loop(caso)
+
+
+def test_otra_sesion_no_hereda_la_ronda(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, HALLAZGO]))
+        await _ronda(env, repo)
+        _commit(repo)
+        r2, _ = await _ronda(env, repo, origen={**ORIGEN, "session_id": "otra", "pane_id": "w9:p9"})
+        assert r2["ronda"] == 1
+    en_loop(caso)
+
+
+def test_ronda_que_fallo_no_gasta_la_2(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, ""]))
+        await _ronda(env, repo)
+        _commit(repo)
+        env.fabrica.codigo = 1
+        await _ronda(env, repo)
+        env.fabrica.codigo = 0
+        env.fabrica.textos.append(LIMPIO)
+        r3, diff = await _ronda(env, repo)
+        assert r3["ronda"] == 2 and "+++ b/c.txt" in diff
+    en_loop(caso)
+
+
+def test_linea_fija_decide_y_el_mensaje_trae_los_conteos(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, LIMPIO]))
+        r1, _ = await _ronda(env, repo)
+        fin = texto_fin(env.runner.get(r1["id"]))
+        assert "graves=1" in fin and "menores=2" in fin and "pedí la ronda 2" in fin
+        assert "HALLAZGOS: graves=N menores=M" in env.fabrica.llamadas[0]["stdin"]
+        _commit(repo)
+        r2, _ = await _ronda(env, repo)
+        fin2 = texto_fin(env.runner.get(r2["id"]))
+        assert "graves=0" in fin2 and "no hay más rondas" in fin2
+    en_loop(caso)
+
+
+@pytest.mark.parametrize("texto", ["Sin hallazgos", "todo bien\nHALLAZGOS: graves=x menores=1", "HALLAZGOS: graves=0"])
+def test_sin_linea_parseable_cuenta_como_con_hallazgos(tmp_path, repo, texto):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([texto, LIMPIO]))
+        r1, _ = await _ronda(env, repo)
+        assert "pedí la ronda 2" in texto_fin(env.runner.get(r1["id"]))
+        _commit(repo)
+        r2, _ = await _ronda(env, repo)
+        assert r2["ronda"] == 2
+    en_loop(caso)
+
+
+def test_linea_al_final_de_un_resumen_largo_no_se_pierde(tmp_path, repo):
+    largo = "x" * 6000 + "\nHALLAZGOS: graves=0 menores=0"
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([largo]))
+        r1, _ = await _ronda(env, repo)
+        assert "pedí la ronda 2" not in texto_fin(env.runner.get(r1["id"]))
+    en_loop(caso)
+
+
+def test_rondas_sobreviven_al_reinicio_y_se_podan(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, HALLAZGO]))
+        await _ronda(env, repo)
+        _commit(repo)
+
+        def reiniciado():
+            return Entorno(tmp_path, repo, fabrica=env.fabrica)
+        env2 = reiniciado()
+        r2, diff2 = await _ronda(env2, repo)
+        assert r2["ronda"] == 2 and "b.txt" not in diff2
+        env3 = reiniciado()
+        with pytest.raises(TraspasoError) as e:
+            await revisor(env3, repo)
+        assert e.value.status == 423
+        # entradas de más de 24 h se podan al cargar
+        for k in env3.runner._rondas.values():
+            k["ts"] -= 25 * 3600
+        env3.runner._guardar_rondas()
+        assert reiniciado().runner._rondas == {}
+    en_loop(caso)
+
+
+# ---- el ciclo termina con la ronda 2 ----
+def test_tramo_nuevo_despues_de_la_ronda_2_arranca_un_ciclo_nuevo(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, HALLAZGO, HALLAZGO, LIMPIO]))
+        await _ronda(env, repo, base="main")
+        _commit(repo, "c.txt")
+        await _ronda(env, repo, base="main")
+        _commit(repo, "d.txt")
+        r3, diff3 = await _ronda(env, repo, base="main")
+        assert r3["ronda"] == 1 and "+++ b/b.txt" in diff3 and "+++ b/d.txt" in diff3
+        _commit(repo, "e.txt")
+        r4, diff4 = await _ronda(env, repo, base="main")
+        assert r4["ronda"] == 2 and "+++ b/e.txt" in diff4 and "d.txt" not in diff4
+    en_loop(caso)
+
+
+def test_ronda_2_limpia_tambien_cierra_el_ciclo(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, LIMPIO, HALLAZGO]))
+        await _ronda(env, repo, base="main")
+        _commit(repo)
+        await _ronda(env, repo, base="main")
+        with pytest.raises(TraspasoError) as e:
+            await revisor(env, repo, base="main")
+        assert e.value.status == 423
+        _commit(repo, "d.txt")
+        r3, _ = await _ronda(env, repo, base="main")
+        assert r3["ronda"] == 1
+    en_loop(caso)
+
+
+def test_con_head_desprendido_la_ronda_2_existe(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, LIMPIO]))
+        _git(repo, "checkout", "-q", "--detach")
+        await _ronda(env, repo, base="main")
+        _commit(repo)
+        r2, diff2 = await _ronda(env, repo, base="main")
+        assert r2["ronda"] == 2 and "+++ b/c.txt" in diff2 and "b.txt" not in diff2
+    en_loop(caso)
+
+
+def test_rebase_o_amend_con_la_misma_base_es_ronda_2_sobre_todo_el_diff(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, LIMPIO]))
+        await _ronda(env, repo, base="main")
+        _git(repo, "reset", "-q", "--hard", "HEAD~1")
+        _commit(repo, "z.txt")
+        r2, diff2 = await _ronda(env, repo, base="main")
+        assert r2["ronda"] == 2 and "+++ b/z.txt" in diff2
+        assert "b.txt:1 grave: falta validar" in env.fabrica.llamadas[1]["stdin"]
+    en_loop(caso)
+
+
+def test_la_ronda_sigue_con_otro_session_id_y_desde_una_subcarpeta(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, LIMPIO]))
+        await _ronda(env, repo)
+        _commit(repo)
+        sub = repo / "sub"
+        sub.mkdir()
+        r2, _ = await _ronda(env, sub, origen={**ORIGEN, "session_id": "tras-clear"})
+        assert r2["ronda"] == 2
+    en_loop(caso)
+
+
+def _reiniciar(env, tmp_path):
+    return CursorRunner(env.data, env.worktrees, lambda: [str(tmp_path)], spawn=lambda c: c.close(),
+                        proceso=env.fabrica, buscar=lambda ia: "/opt/bin/x")
+
+
+def test_ronda_2_interrumpida_por_un_reinicio_permite_reintentar_la_2(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([HALLAZGO, "", LIMPIO]))
+        await _ronda(env, repo, base="main")
+        _commit(repo)
+        env.fabrica.codigo = None
+        await revisor(env, repo, base="main")
+        env.fabrica.codigo = 0
+        nuevo = _reiniciar(env, tmp_path)
+        await nuevo.al_arrancar()
+        r2 = await nuevo.lanzar_revisor(carpeta=str(repo), pedido="x", base="main", tests="", origen=ORIGEN, ia="codex")
+        assert r2["ronda"] == 2
+        await abortar(env)
+    en_loop(caso)
+
+
+def test_ronda_1_interrumpida_permite_reintentar_la_1(tmp_path, repo):
+    async def caso():
+        env = Entorno(tmp_path, repo, fabrica=FabricaRevisorCodex([""]))
+        env.fabrica.codigo = None
+        await revisor(env, repo, base="main")
+        env.fabrica.codigo = 0
+        env.fabrica.textos.append(HALLAZGO)
+        nuevo = _reiniciar(env, tmp_path)
+        await nuevo.al_arrancar()
+        r = await nuevo.lanzar_revisor(carpeta=str(repo), pedido="x", base="main", tests="", origen=ORIGEN, ia="codex")
+        assert r["ronda"] == 1
+        await abortar(env)
     en_loop(caso)

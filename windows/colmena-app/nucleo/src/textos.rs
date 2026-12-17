@@ -38,6 +38,15 @@ impl Idioma {
     }
 }
 
+/// Lo que pide el notch (`es`, `en` o `auto`): el idioma que queda activo y lo que se guarda en la config. `auto`
+/// no guarda nada (`None`) y vuelve al idioma del sistema; así un idioma viejo guardado no queda fijo para siempre.
+pub fn aplicar_preferencia(pedido: &str, sistema: Idioma) -> Option<(Idioma, Option<&'static str>)> {
+    if pedido == "auto" {
+        return Some((sistema, None));
+    }
+    Idioma::desde_codigo(pedido).map(|i| (i, Some(i.codigo())))
+}
+
 static ACTUAL: AtomicU8 = AtomicU8::new(0);
 
 pub fn idioma_actual() -> Idioma {
@@ -60,8 +69,7 @@ pub const CATALOGO: &[(&str, &str, &str)] = &[
     ("menu.entornos", "Entornos", "Environments"),
     ("menu.abrir_registro", "Abrir registro", "Open log"),
     ("menu.arranque", "Arrancar con Windows", "Start with Windows"),
-    ("menu.nudo_prendido", "Danza: dejar que las sesiones me señalen", "Dance: let sessions point things out to me"),
-    ("menu.nudo_se_ve", "Danza: que se vea al compartir pantalla", "Dance: show it when sharing my screen"),
+    ("menu.nudo_se_ve", "Que se vea al compartir pantalla", "Show it when sharing my screen"),
     ("menu.toasts", "Avisos de Windows si no atiendo la Piquera", "Windows notifications if I miss the Entrance"),
     ("menu.monitor", "Monitor de la Piquera", "Entrance monitor"),
     ("menu.monitor_rotulo", "Monitor {0} ({1}x{2})", "Monitor {0} ({1}x{2})"),
@@ -75,10 +83,9 @@ pub const CATALOGO: &[(&str, &str, &str)] = &[
     ("menu.salir", "Salir", "Quit"),
     ("menu.reunion_parar", "Reunión: dejar de escuchar", "Meeting: stop listening"),
     // Acciones con atajo
-    ("accion.notas", "Notas", "Notes"),
     ("accion.notch", "Piquera", "Entrance"),
     ("accion.colmena", "Colmena", "Colmena"),
-    ("accion.guia", "Exploradora", "Scout"),
+    ("accion.escribir", "Escribir", "Write"),
     ("atajo.ocupado", "El atajo de {0} lo usa otro programa", "The {0} shortcut is used by another program"),
     ("atajo.invalido", "Esa combinación no sirve", "That combination doesn't work"),
     ("atajo.duplicado", "Ya lo usa {0}", "{0} already uses it"),
@@ -86,7 +93,6 @@ pub const CATALOGO: &[(&str, &str, &str)] = &[
     // Tooltip de la bandeja
     ("tooltip.espera_1", "1 sesión te espera", "1 session is waiting for you"),
     ("tooltip.espera_n", "{0} sesiones te esperan", "{0} sessions are waiting for you"),
-    ("tooltip.nudo", "Colmena · Danza prendida", "Colmena · Dance on"),
     ("tooltip.reunion", "Colmena · escuchando reunión", "Colmena · listening to a meeting"),
     // Actualización
     ("act.inicial", "Buscar actualización", "Check for updates"),
@@ -112,11 +118,6 @@ pub const CATALOGO: &[(&str, &str, &str)] = &[
     ("toast.placeholder", "Escribí tu respuesta", "Type your reply"),
     ("toast.abrir", "Abrir", "Open"),
     ("toast.no", "No", "No"),
-    // Exploradora
-    ("guia.cabecera", "Exploradora", "Scout"),
-    ("guia.paso", "Paso {0} de {1}", "Step {0} of {1}"),
-    ("guia.mirando", "Mirando la pantalla…", "Looking at the screen…"),
-    ("guia.buscando", "Busco el paso que sigue", "Finding the next step"),
     // Entornos
     ("ent.sin_notebook", "Configurá la notebook primero: tocá \"cambiar\" arriba y guardá su dirección.", "Set up the laptop first: tap \"change\" above and save its address."),
     ("ent.nombre", "nombre inválido", "invalid name"),
@@ -141,7 +142,6 @@ pub const CATALOGO: &[(&str, &str, &str)] = &[
     ("diag.t.arranque", "Arranque con Windows", "Start with Windows"),
     ("diag.t.webview2", "WebView2", "WebView2"),
     ("diag.t.config", "Carpeta de configuración", "Settings folder"),
-    ("diag.t.uia", "Lectura de pantalla (Danza y reunión)", "Screen reading (Dance and meeting)"),
     ("diag.t.consumo", "Consumo", "Usage"),
     ("diag.direccion.falla", "No hay dirección de la notebook guardada", "No laptop address saved"),
     ("diag.direccion.consejo", "Abrí «Cambiar dirección…» en la bandeja y poné la de la notebook.", "Open \"Change address…\" in the tray and enter the laptop's."),
@@ -170,9 +170,6 @@ pub const CATALOGO: &[(&str, &str, &str)] = &[
     ("diag.config.ok", "Se puede escribir", "Writable"),
     ("diag.config.falla", "No se puede escribir", "Not writable"),
     ("diag.config.consejo", "Los cambios no se van a guardar: revisá los permisos de la carpeta de Colmena en AppData.", "Changes won't be saved: check the permissions of the Colmena folder in AppData."),
-    ("diag.uia.ok", "Disponible", "Available"),
-    ("diag.uia.falla", "No disponible", "Not available"),
-    ("diag.uia.consejo", "La Danza y la escucha de reuniones pueden no andar; reiniciá Colmena.", "The Dance and meeting listening may not work; restart Colmena."),
     ("diag.consumo.sin_medir", "Todavía sin medir", "Not measured yet"),
     ("diag.copia.que_hacer", "Qué hacer", "What to do"),
     ("diag.estado.ok", "ok", "ok"),
@@ -232,6 +229,16 @@ mod tests {
     }
 
     #[test]
+    fn la_preferencia_auto_vuelve_al_idioma_del_sistema_y_no_guarda_nada() {
+        assert_eq!(aplicar_preferencia("auto", Idioma::Es), Some((Idioma::Es, None)));
+        assert_eq!(aplicar_preferencia("auto", Idioma::En), Some((Idioma::En, None)));
+        assert_eq!(aplicar_preferencia("en", Idioma::Es), Some((Idioma::En, Some("en"))));
+        assert_eq!(aplicar_preferencia("es", Idioma::En), Some((Idioma::Es, Some("es"))));
+        assert_eq!(aplicar_preferencia("fr", Idioma::Es), None);
+        assert_eq!(aplicar_preferencia("", Idioma::Es), None);
+    }
+
+    #[test]
     fn claves_unicas_y_ambos_idiomas_con_texto() {
         let mut vistas = HashSet::new();
         for (k, es, en) in CATALOGO {
@@ -265,8 +272,8 @@ mod tests {
         assert_eq!(texto("menu.salir", Idioma::Es), "Salir");
         assert_eq!(texto("menu.salir", Idioma::En), "Quit");
         assert_eq!(texto("no.existe", Idioma::En), "no.existe");
-        assert_eq!(texto_con("guia.paso", Idioma::En, &["2", "4"]), "Step 2 of 4");
-        assert_eq!(texto_con("guia.paso", Idioma::Es, &["2", "4"]), "Paso 2 de 4");
+        assert_eq!(texto_con("tooltip.espera_n", Idioma::En, &["2"]), "2 sessions are waiting for you");
+        assert_eq!(texto_con("tooltip.espera_n", Idioma::Es, &["2"]), "2 sesiones te esperan");
     }
 
     #[test]

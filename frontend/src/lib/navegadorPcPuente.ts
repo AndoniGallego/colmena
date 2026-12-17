@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { ErrorUsuario } from './errores'
-import type { Invoke } from './nudoPuente'
+import type { Invoke } from './pcPuente'
 import './notchPuente'
 
 export type OpNavegador = 'estado' | 'ir' | 'leer' | 'captura' | 'clic' | 'escribir' | 'tecla' | 'atras' | 'consola'

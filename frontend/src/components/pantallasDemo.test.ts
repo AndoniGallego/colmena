@@ -6,7 +6,6 @@ import { i18n } from '../i18n'
 import { crearFetchDemo } from '../mock/rutasDemo'
 import { cargarIndice } from '../state/indice'
 import { abrirDespertar } from '../state/despertadores'
-import { abrirMudarTodas, refreshMudanza } from '../state/mudanza'
 
 vi.hoisted(() => {
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as unknown as typeof window.matchMedia
@@ -26,7 +25,6 @@ import IasSection from './IasSection.vue'
 import OrdenarMemorias from './OrdenarMemorias.vue'
 import CambiosCommit from './CambiosCommit.vue'
 import DespertarSheet from './DespertarSheet.vue'
-import MudanzaSheet from './MudanzaSheet.vue'
 
 enableAutoUnmount(afterEach)
 
@@ -65,7 +63,7 @@ describe('pantallas del menú en la demo', () => {
     const w = mount(TareasView, { attachTo: document.body })
     await flushPromises()
     sinError(texto(w))
-    expect(texto(w)).toContain('Actualizar dependencias')
+    expect(texto(w)).toContain('Arreglar el formulario de contacto')
   })
 
   it('EntornosView', async () => {
@@ -110,14 +108,5 @@ describe('pantallas del menú en la demo', () => {
     await flushPromises()
     sinError(texto(w))
     expect(texto(w)).toContain('Mirá si el pipeline terminó')
-  })
-
-  it('MudanzaSheet', async () => {
-    await refreshMudanza()
-    abrirMudarTodas()
-    const w = mount(MudanzaSheet, { attachTo: document.body })
-    await flushPromises()
-    sinError(texto(w))
-    expect(texto(w)).toContain('Portada de la tienda')
   })
 })

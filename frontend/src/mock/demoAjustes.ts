@@ -48,8 +48,28 @@ export function rutasAjustes(): RutaDemo[] {
   }
   const idDe = (m: RegExpMatchArray) => Number(m[1])
   const ruta = (resto: string) => new RegExp(`^/api/memoria/engram${resto}$`)
+  let foco: { activo: boolean; hasta: number | null; retenidos: number } = { activo: false, hasta: null, retenidos: 0 }
 
   return [
+    { metodo: 'GET', patron: /^\/api\/avisos\/foco$/, responder: () => foco },
+    {
+      metodo: 'POST', patron: /^\/api\/avisos\/foco$/,
+      responder: (_m, cuerpo) => {
+        const c = cuerpo as { activo?: unknown; hasta?: unknown }
+        const activo = c.activo === true
+        const hm = typeof c.hasta === 'string' ? /^(\d{2}):(\d{2})$/.exec(c.hasta) : null
+        let hasta: number | null = null
+        if (activo && hm) {
+          const d = new Date()
+          d.setHours(Number(hm[1]), Number(hm[2]), 0, 0)
+          if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1)
+          hasta = Math.floor(d.getTime() / 1000)
+        }
+        foco = { activo, hasta, retenidos: 0 }
+        return foco
+      },
+    },
+    { metodo: 'POST', patron: /^\/api\/avisos\/foco\/resumen-visto$/, responder: () => ({ ok: true }) },
     { metodo: 'GET', patron: /^\/api\/ias$/, responder: () => ias },
     {
       metodo: 'PUT', patron: /^\/api\/ias$/,

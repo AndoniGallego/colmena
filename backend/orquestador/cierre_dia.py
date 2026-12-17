@@ -105,8 +105,8 @@ def te_esperan(board: Optional[dict]) -> list:
             motivo = "blocked"
         elif agent.get("asks_user"):
             motivo = "asks"
-        elif agent.get("unread"):
-            motivo = "unread"
+        elif agent.get("termino"):
+            motivo = "termino"
         if motivo is None:
             continue
         info = nmap.get(sid)

@@ -11,22 +11,6 @@ describe('reducirFocoNotch', () => {
     expect(reducirFocoNotch(true, { tipo: 'modo_cambio', modo: 'panel' })).toBe(true)
   })
 
-  it("pasar a 'notas' toma el foco para poder escribir", () => {
-    expect(reducirFocoNotch(false, { tipo: 'modo_cambio', modo: 'notas' })).toBe(true)
-  })
-
-  it("pasar a 'guia' toma el foco para poder escribir la pregunta", () => {
-    expect(reducirFocoNotch(false, { tipo: 'modo_cambio', modo: 'guia' })).toBe(true)
-  })
-
-  it('perder el foco no cierra la cajita de la guía', () => {
-    expect(debeCerrarPanelAlPerderFoco('guia')).toBe(false)
-  })
-
-  it('perder el foco no cierra la captura de notas', () => {
-    expect(debeCerrarPanelAlPerderFoco('notas')).toBe(false)
-  })
-
   it('un aviso nuevo lo baja', () => {
     expect(
       reducirFocoNotch(true, {
@@ -91,7 +75,6 @@ describe('cerrarTrasBlur', () => {
   it('si el foco se fue de verdad, cierra el panel y la reunión', () => {
     expect(cerrarTrasBlur('panel', false)).toBe(true)
     expect(cerrarTrasBlur('reunion', false)).toBe(true)
-    expect(cerrarTrasBlur('guia', false)).toBe(false)
   })
   it('con la reunión en curso, la vista de la reunión queda abierta aunque mires otra ventana', () => {
     expect(cerrarTrasBlur('reunion', false, true)).toBe(false)
@@ -101,5 +84,21 @@ describe('cerrarTrasBlur', () => {
   it('espera un instante antes de decidir', () => {
     expect(GRACIA_BLUR_MS).toBeGreaterThanOrEqual(100)
     expect(GRACIA_BLUR_MS).toBeLessThanOrEqual(300)
+  })
+})
+
+describe('Buen día', () => {
+  it('escribir (atajo o tipear con el panel abierto) toma el foco para que el cursor llegue a la barra', () => {
+    expect(reducirFocoNotch(false, { tipo: 'escribir' })).toBe(true)
+    expect(reducirFocoNotch(true, { tipo: 'escribir' })).toBe(true)
+  })
+
+  it('buen_dia no toma el foco ni lo saca', () => {
+    expect(reducirFocoNotch(false, { tipo: 'buen_dia' })).toBe(false)
+    expect(reducirFocoNotch(true, { tipo: 'buen_dia' })).toBe(true)
+  })
+
+  it('pasar a panel sin foco (la apertura del Buen día) lo deja sin foco', () => {
+    expect(reducirFocoNotch(false, { tipo: 'modo_cambio', modo: 'panel' })).toBe(false)
   })
 })

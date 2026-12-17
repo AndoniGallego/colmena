@@ -29,9 +29,15 @@ def build_router(*, cierres, despertadores, guardado, mensajes, pedidos_pestana,
     router = APIRouter()
 
     def _registrar_hija(item: dict, pane_id: str, nombre: str, ruta: str, rama: str) -> None:
-        """Las sesiones abiertas a pedido de otra le avisan cuando terminan o se traban; las pedidas por Colmena, no."""
-        if origenes_pedidos is not None and pane_id:
-            origenes_pedidos.registrar(pane_id, item.get("origen") or {}, nombre, ruta, rama)
+        """Las sesiones abiertas a pedido de otra le avisan cuando terminan o se traban; las pedidas por Colmena, no.
+        Una hermana cuelga de la madre de quien la pidió, resuelta al crear el pedido (y de nadie si no tenía)."""
+        if origenes_pedidos is None or not pane_id:
+            return
+        origen, pedida_por = item.get("origen") or {}, None
+        if item.get("relacion") == "hermana":
+            pedida_por = {"pane_id": origen.get("pane_id"), "nombre": origen.get("nombre")}
+            origen = item.get("origen_hermana") or {}
+        origenes_pedidos.registrar(pane_id, origen, nombre, ruta, rama, pedida_por)
 
     @router.get("/pedidos-pestana")
     async def pedidos_pestana_listar():

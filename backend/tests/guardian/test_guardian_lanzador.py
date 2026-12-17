@@ -103,7 +103,7 @@ def test_argv_copiloto_solo_lectura():
     # El Copiloto usa su propio --settings: los hooks de siempre más el bloqueo de lecturas afuera.
     assert argv == [a.claude_bin, "--session-id", uid, "--settings", "/ajustes-copiloto.json",
                     *lz.args_memoria("copiloto", ""), *lz.ARGS_COPILOTO]
-    assert lz.ARGS_COPILOTO == ("--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob,Bash",
+    assert lz.ARGS_COPILOTO == ("--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob",
                                 "--setting-sources", "project,local", "--strict-mcp-config",
                                 "--model", "sonnet")
     junto = " ".join(argv)
@@ -116,7 +116,7 @@ def test_argv_copiloto_solo_lectura():
 
 
 def test_copiloto_es_modo_interno_y_no_de_lanzamiento():
-    assert lz.MODOS_INTERNOS == frozenset({"copiloto", "guia"})
+    assert lz.MODOS_INTERNOS == frozenset({"copiloto"})
     assert "copiloto" not in lz.MODOS_POR_LANZAMIENTO
 
 
@@ -165,34 +165,6 @@ def test_escribir_hooks_deja_los_ajustes_del_copiloto(tmp_path):
         assert all(b in datos["hooks"][evento] for b in bloques)
     assert datos["permissions"]["blockReadsOutsideWorkingDirectories"] is True
     assert datos["permissions"]["workingDirectoriesExclude"] == ["/orq", "/orq/data"]
-
-
-def test_ajustes_del_copiloto_llevan_el_hook_que_limita_bash(tmp_path):
-    import sys
-    from orquestador.ganchos.copiloto_bash import definicion
-    ruta = lz.escribir_hooks(tmp_path, 15, protegidos=[])
-    datos = json.loads(lz.ajustes_copiloto(ruta).read_text())
-    esperado = definicion(sys.executable)["PreToolUse"][0]
-    assert esperado in datos["hooks"]["PreToolUse"]
-    assert esperado not in json.loads(ruta.read_text())["hooks"]["PreToolUse"]
-
-
-def test_entorno_hijo_del_copiloto_suma_el_bin_del_venv_al_path(tmp_path, monkeypatch):
-    import sys
-    bin_dir = tmp_path / "venv" / "bin"
-    bin_dir.mkdir(parents=True)
-    (bin_dir / "orquestador").write_text("#!/bin/sh\n")
-    monkeypatch.setattr(sys, "executable", str(bin_dir / "python"))
-    a = lz.AjustesGuardian(path="/usr/bin:/bin")
-    assert lz.entorno_hijo({}, "g1:p1", a)["PATH"] == "/usr/bin:/bin"
-    assert lz.entorno_hijo({}, "g1:p1", a, copiloto=True)["PATH"] == f"/usr/bin:/bin:{bin_dir}"
-
-
-def test_entorno_hijo_del_copiloto_sin_orquestador_no_toca_el_path(tmp_path, monkeypatch):
-    import sys
-    monkeypatch.setattr(sys, "executable", str(tmp_path / "python"))
-    a = lz.AjustesGuardian(path="/usr/bin:/bin")
-    assert lz.entorno_hijo({}, "g1:p1", a, copiloto=True)["PATH"] == "/usr/bin:/bin"
 
 
 def _entorno_prot(tmp_path):
@@ -263,55 +235,30 @@ def test_dirs_extra_solo_en_modo_copiloto(tmp_path):
             lz.argv_claude(lz.AjustesGuardian(), Path("/s.json"), session_id=uid, modo=modo, dirs_extra=[str(d)])
 
 
-def test_guia_es_modo_interno():
-    assert "guia" in lz.MODOS_INTERNOS
-    assert "guia" not in lz.MODOS_POR_LANZAMIENTO
-
-
-def test_carpeta_guia_xdg_y_respaldo(tmp_path):
-    assert lz.carpeta_guia({"XDG_DATA_HOME": "/x/data", "HOME": str(tmp_path / "h")}) == Path("/x/data/orquestador/guia")
-    por_defecto = tmp_path / "h" / ".local" / "share" / "orquestador" / "guia"
-    assert lz.carpeta_guia({"XDG_DATA_HOME": "rel", "HOME": str(tmp_path / "h")}) == por_defecto
-    protegida = lz.carpeta_guia({"XDG_DATA_HOME": str(lz.REPO_ROOT / "data"), "HOME": str(tmp_path / "h")})
+def test_carpeta_copiloto_xdg_y_respaldo(tmp_path):
+    assert lz.carpeta_copiloto({"XDG_DATA_HOME": "/x/data", "HOME": str(tmp_path / "h")}) == Path("/x/data/orquestador/reunion-copiloto")
+    por_defecto = tmp_path / "h" / ".local" / "share" / "orquestador" / "reunion-copiloto"
+    assert lz.carpeta_copiloto({"XDG_DATA_HOME": "rel", "HOME": str(tmp_path / "h")}) == por_defecto
+    protegida = lz.carpeta_copiloto({"XDG_DATA_HOME": str(lz.REPO_ROOT / "data"), "HOME": str(tmp_path / "h")})
     assert protegida == por_defecto
-    assert lz.CARPETAS_INTERNAS == {"copiloto": "reunion-copiloto", "guia": "guia"}
-    assert lz.CARPETA_GUIA.name == "guia"
+    assert lz.CARPETAS_INTERNAS == {"copiloto": "reunion-copiloto"}
 
 
-def test_argv_guia_solo_lectura_sin_add_dir():
-    a = lz.AjustesGuardian()
-    uid = str(uuid.uuid4())
-    argv = lz.argv_claude(a, Path("/s.json"), session_id=uid, modo="guia")
-    assert argv == [a.claude_bin, "--session-id", uid, "--settings", "/ajustes-copiloto.json",
-                    *lz.args_memoria("guia", ""), *lz.ARGS_COPILOTO]
-    assert "--add-dir" not in argv
-
-
-def test_dirs_extra_con_guia_es_error(tmp_path):
-    a = lz.AjustesGuardian()
-    with pytest.raises(ValueError):
-        lz.argv_claude(a, Path("/s.json"), session_id=str(uuid.uuid4()), modo="guia", dirs_extra=[str(tmp_path)])
-
-
-def test_es_carpeta_interna_no_cruza_modos(tmp_path, monkeypatch):
-    cop, gui = tmp_path / "reunion-copiloto", tmp_path / "guia"
+def test_es_carpeta_interna_solo_la_del_copiloto(tmp_path, monkeypatch):
+    cop = tmp_path / "reunion-copiloto"
     cop.mkdir()
-    gui.mkdir()
     monkeypatch.setattr(lz, "CARPETA_COPILOTO", cop)
-    monkeypatch.setattr(lz, "CARPETA_GUIA", gui)
-    assert lz.es_carpeta_interna("guia", str(gui))
     assert lz.es_carpeta_interna("copiloto", str(cop))
+    assert not lz.es_carpeta_interna("copiloto", str(tmp_path))
     assert not lz.es_carpeta_interna("guia", str(cop))
-    assert not lz.es_carpeta_interna("copiloto", str(gui))
-    assert not lz.es_carpeta_interna("otro", str(gui))
-    assert lz.carpeta_de_modo("guia") == gui
+    assert lz.carpeta_de_modo("copiloto") == cop
 
 
-def test_guia_y_copiloto_corren_con_sonnet():
+def test_copiloto_corre_con_sonnet():
     """Las sesiones internas hacen tareas cortas y repetidas: no usan el modelo caro por defecto."""
     a = lz.AjustesGuardian()
     uid = str(uuid.uuid4())
-    for modo in ("guia", "copiloto"):
+    for modo in ("copiloto",):
         argv = lz.argv_claude(a, Path("/s.json"), session_id=uid, modo=modo)
         i = argv.index("--model")
         assert argv[i + 1] == "sonnet"
@@ -327,14 +274,14 @@ def _server_engram(argv):
     return config["mcpServers"]["engram"]
 
 
-def test_guia_y_copiloto_tienen_memoria_propia_en_engram():
+def test_copiloto_tiene_memoria_propia_en_engram():
     """Cada ayudante aprende en su proyecto de Engram, detrás del filtro que fuerza el proyecto."""
     import sys
 
     a = lz.AjustesGuardian(memoria_contenedor="mi-engram")
     uid = str(uuid.uuid4())
     proyectos = set()
-    for modo in ("guia", "copiloto"):
+    for modo in ("copiloto",):
         argv = lz.argv_claude(a, Path("/s.json"), session_id=uid, modo=modo)
         assert argv.count("--mcp-config") == 1 and "--strict-mcp-config" in argv
         server = _server_engram(argv)
@@ -350,12 +297,12 @@ def test_guia_y_copiloto_tienen_memoria_propia_en_engram():
         assert "--tools=mem_search,mem_save,mem_get_observation" in hijo
         assert hijo[hijo.index("--project") + 1] == propio
         proyectos.add(propio)
-    assert len(proyectos) == 2
+    assert len(proyectos) == 1
 
 
 def test_memoria_de_trabajo_se_pasa_al_filtro():
     a = lz.AjustesGuardian(memoria_contenedor="mi-engram", memoria_trabajo="mi-trabajo")
-    argv = lz.argv_claude(a, Path("/s.json"), session_id=str(uuid.uuid4()), modo="guia")
+    argv = lz.argv_claude(a, Path("/s.json"), session_id=str(uuid.uuid4()), modo="copiloto")
     args = _server_engram(argv)["args"]
     assert args[args.index("--trabajo") + 1] == "mi-trabajo"
     assert args.index("--trabajo") < args.index("--")
@@ -368,7 +315,7 @@ def test_sesion_normal_no_lleva_memoria_de_ayudante():
 
 
 def test_sin_contenedor_configurado_los_ayudantes_no_tienen_memoria():
-    argv = lz.argv_claude(lz.AjustesGuardian(), Path("/s.json"), session_id=str(uuid.uuid4()), modo="guia")
+    argv = lz.argv_claude(lz.AjustesGuardian(), Path("/s.json"), session_id=str(uuid.uuid4()), modo="copiloto")
     assert "--mcp-config" not in argv
 
 
@@ -399,10 +346,27 @@ def test_argv_claude_elevado_lleva_auto():
     assert argv[-2:] == ["--permission-mode", "auto"] and argv[argv.index("--resume") + 1] == uid
 
 
-@pytest.mark.parametrize("modo", ["dontAsk", "bypassPermissions", "default", None])
-def test_argv_claude_elevado_solo_admite_auto(modo):
+@pytest.mark.parametrize("modo", ["dontAsk", "bypassPermissions", "plan", "copiloto", "manual", None])
+def test_argv_claude_elevado_solo_admite_niveles(modo):
     with pytest.raises(ValueError):
         lz.argv_claude(lz.AjustesGuardian(), Path("/s.json"), resume=str(uuid.uuid4()), modo=modo, elevado=True)
+
+
+@pytest.mark.parametrize("nivel", ["default", "acceptEdits", "auto"])
+def test_argv_claude_por_cambio_de_nivel_lleva_el_nivel_y_nunca_bypass(nivel):
+    argv = lz.argv_claude(lz.AjustesGuardian(), Path("/s.json"), resume=str(uuid.uuid4()), modo=nivel, elevado=True)
+    assert argv[-2:] == ["--permission-mode", nivel]
+    junto = " ".join(argv)
+    assert "bypassPermissions" not in junto and "--dangerously" not in junto and "--allow-dangerously" not in junto
+
+
+def test_niveles_son_tres_y_sin_bypass():
+    assert lz.NIVELES == ("default", "acceptEdits", "auto")
+
+
+def test_el_global_por_defecto_sigue_siendo_auto():
+    assert lz.AjustesGuardian().permission_mode == "auto"
+    assert lz.ajustes_de({}, {}).permission_mode == "auto"
 
 
 def test_modo_elevado_es_auto():
@@ -412,11 +376,6 @@ def test_modo_elevado_es_auto():
 def test_entorno_copiloto_lleva_colmena_ayudante():
     env = lz.entorno_hijo({}, "g1:p1", lz.AjustesGuardian(), copiloto=True, ayudante="copiloto")
     assert env["COLMENA_AYUDANTE"] == "copiloto"
-
-
-def test_entorno_guia_lleva_colmena_ayudante():
-    env = lz.entorno_hijo({}, "g1:p1", lz.AjustesGuardian(), copiloto=True, ayudante="guia")
-    assert env["COLMENA_AYUDANTE"] == "guia"
 
 
 def test_entorno_sesion_normal_sin_colmena_ayudante():
@@ -442,7 +401,7 @@ def test_argv_claude_con_contexto_fusiona_settings_en_un_json(tmp_path):
 
 def test_argv_claude_interno_no_lleva_contexto(tmp_path):
     uid = str(uuid.uuid4())
-    argv = lz.argv_claude(lz.AjustesGuardian(), tmp_path / "s.json", session_id=uid, modo="guia",
+    argv = lz.argv_claude(lz.AjustesGuardian(), tmp_path / "s.json", session_id=uid, modo="copiloto",
                           contexto={"avisa": 40, "compacta": 60})
     assert not any("autoCompactWindow" in a for a in argv)
 

@@ -26,6 +26,8 @@ export interface Pending {
   queued: boolean
   text: string
   files: PendingFile[]
+  /** Cuándo se mandó (ISO). */
+  ts: string
   baseIdx: number
   phase: 'sending' | 'sent' | 'failed'
   error?: string
@@ -39,6 +41,7 @@ interface SessionChat {
   before: number | null
   head: { title: string; status: AgentStatus; paneId: string }
   statusLine: StatusLine | null
+  turnoTs: string
   pending: Pending[]
 }
 
@@ -93,6 +96,7 @@ function blank(): SessionChat {
     before: null,
     head: { title: '', status: 'unknown', paneId: '' },
     statusLine: null,
+    turnoTs: '',
     pending: [],
   }
 }
@@ -202,6 +206,7 @@ export async function refreshTail(): Promise<void> {
       setThread(mergeTail(thread, page))
       chat.head = { title: page.title, status: page.status, paneId: page.pane_id }
       chat.statusLine = page.status_line
+      chat.turnoTs = page.turno_ts ?? ''
       chat.loaded = true
       chat.missing = false
       chat.error = null
@@ -371,6 +376,7 @@ export function sendFromSession(paneId: string, label: string, text: string, fil
     queued: sessionWorking(),
     text: text.trim(),
     files,
+    ts: new Date().toISOString(),
     baseIdx: last?.idx ?? -1,
     phase: 'sending',
   })
@@ -429,7 +435,7 @@ export function atenderSesion(): void {
   const visible = estaALaVista(typeof document === 'undefined' ? undefined : document, desktop.value)
   if (!visible) return
   const agent = currentSession()?.agent
-  if (shouldMarkSeen({ unread: agent?.unread, status: agent?.status, sessionOpen: true, visible: true })) markSeen(id)
+  if (shouldMarkSeen({ termino: agent?.termino, status: agent?.status, sessionOpen: true, visible: true })) markSeen(id)
   const prev = sesionAtendida.value
   sesionAtendida.value = { id, n: prev?.id === id ? prev.n + 1 : 1 }
 }

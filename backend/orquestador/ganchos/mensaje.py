@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -5,7 +6,7 @@ from dataclasses import dataclass
 from ..digest import SESSION_ID
 from ..enchufe.ids import GUARDIAN_RE, ID_RE, PANE_RE, valido
 from ..redaccion import redactar
-from .colmena_gancho import EVENTOS, MODOS_VALIDOS
+from .colmena_gancho import EVENTOS, MODOS_VALIDOS, TOPE_HERRAMIENTA, recortar_json, recortar_texto
 
 _MAX_ID = 128
 _TOOL_USE_ID = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -21,6 +22,8 @@ _VALIDADORES = {
 
 
 def modo_permiso(valor: object) -> str | None:
+    if valor == "manual":
+        return "default"
     return valor if isinstance(valor, str) and valor in MODOS_VALIDOS else None
 
 
@@ -121,3 +124,20 @@ def redactar_entrada(valor: object) -> object:
     if isinstance(valor, list):
         return [redactar_entrada(v) for v in valor]
     return valor
+
+
+def huella_herramienta(agente: str | None, herramienta: str | None, tool_input: object) -> str | None:
+    """Huella de una llamada a herramienta comparable entre PermissionRequest, PreToolUse y PostToolUse.
+
+    El gancho recorta tool_input a TOPE_HERRAMIENTA en Pre/Post y a más en PermissionRequest:
+    se compara el mismo prefijo serializado para que las dos formas den igual.
+    """
+    if isinstance(tool_input, dict):
+        recortado, _ = recortar_json(tool_input, TOPE_HERRAMIENTA)
+        texto = recortado if isinstance(recortado, str) else json.dumps(recortado, ensure_ascii=False)
+    elif isinstance(tool_input, str):
+        texto, _ = recortar_texto(tool_input, TOPE_HERRAMIENTA)
+    else:
+        return None
+    crudo = "\0".join((agente or "", herramienta or "", texto))
+    return hashlib.sha256(crudo.encode("utf-8", "replace")).hexdigest()

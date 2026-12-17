@@ -507,3 +507,64 @@ def test_recarga_marca_el_pane_antes_de_mandar():
 
     asyncio.run(run())
     assert orden == ["g1:p1", "mandar"]
+
+
+def test_panes_con_fondo_del_board():
+    from orquestador.recarga import panes_con_fondo
+
+    board = {"workspaces": [{"tabs": [{"agents": [
+        {"pane_id": "g1:p1", "kind": "claude", "status": "idle", "fondo": [{"tipo": "agente"}]},
+        {"pane_id": "g1:p2", "kind": "claude", "status": "idle", "fondo": []},
+        {"pane_id": "g1:p3", "kind": "claude", "status": "idle"},
+        {"pane_id": "g1:p4", "kind": "claude", "status": "working", "fondo": [{"tipo": "comando"}]},
+    ]}]}]}
+    assert panes_con_fondo(board) == ["g1:p1", "g1:p4"]
+    assert panes_con_fondo(None) == []
+
+
+def test_servidor_recarga_op_fondo_y_cliente(tmp_path):
+    from orquestador.recarga import cliente_fondo
+
+    async def run():
+        srv = ServidorRecarga(lambda: (0, 0), verificar=lambda w: True, fondo=lambda: ["g1:p1"])
+        ruta = tmp_path / "colmena" / "recarga.sock"
+        try:
+            await srv.abrir(ruta)
+        except (PermissionError, OSError) as exc:
+            _skip_sandbox(exc)
+        try:
+            r = await _pedir_socket(ruta, b'{"op":"fondo"}\n')
+            assert r == {"ok": True, "panes": ["g1:p1"]}
+            assert await asyncio.to_thread(cliente_fondo, ruta) == ["g1:p1"]
+        finally:
+            await srv.cerrar()
+
+    asyncio.run(run())
+
+
+def test_cliente_fondo_sin_socket(tmp_path):
+    from orquestador.recarga import cliente_fondo
+
+    assert cliente_fondo(tmp_path / "no.sock") is None
+
+
+def test_recarga_no_deja_escritura_colgada_ni_roba_el_prompt_humano():
+    from orquestador.enchufe.base import NoTomado
+    from orquestador.estado_sesiones import EstadoSesiones
+    from orquestador.ganchos.mensaje import Ids, MensajeGancho
+    from orquestador.telemetria_respuesta import SeguidorRespuestas
+    t = [1000.0]
+    seg = SeguidorRespuestas(lambda *a, **k: None, wall=lambda: t[0])
+    est = EstadoSesiones(clock=lambda: t[0], wall_clock=lambda: t[0])
+    est.prompt_de_colmena = seg.consumir_escritura
+
+    async def mandar(pane, texto):
+        raise NoTomado("sin gancho")
+
+    svc = RecargaService(sesiones=lambda: [], mandar=mandar, al_escribir=seg.escribio_colmena_sin_prompt,
+                         marcar_silencio=lambda: None, self_pane=lambda: None, protected_panes=lambda: set())
+    asyncio.run(svc._mandar_recarga("g:1"))
+    t[0] += 60
+    est.recibir(MensajeGancho("UserPromptSubmit", "global", Ids(None, "g:1", None, None, "s1"),
+                              {"es_aviso_colmena": False}), "g:1")
+    assert est.estado_de("g:1").prompt_humano_en == 1060.0

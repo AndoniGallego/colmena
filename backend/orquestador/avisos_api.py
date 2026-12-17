@@ -12,11 +12,21 @@ from .avisos import MR_RE as AVISO_MR_RE
 from .avisos import PANE_RE as AVISO_PANE_RE
 from .avisos import SESSION_RE
 from .idiomas import idioma_de
-from .nudo import validar_respuesta
+from .estado_sesiones import agentes_del_tablero
 from .presencia import DEVICE_RE
-from .push import NOTCH_PRUEBA_KINDS, traducir_aviso, EndpointBody, SubscribeBody, TestBody, endpoint_allowed
+from .avisos_foco import HORA_RE, hasta_desde_hora
+from .push import POLITICA, NOTCH_PRUEBA_KINDS, traducir_aviso, EndpointBody, SubscribeBody, TestBody, endpoint_allowed
 
 log = logging.getLogger(__name__)
+
+
+class FocoBody(BaseModel):
+    """Prender el foco (con hora de fin opcional, HH:MM local) o salir de él."""
+    model_config = ConfigDict(extra="forbid")
+    activo: StrictBool
+    hasta: Optional[str] = Field(default=None, pattern=HORA_RE.pattern)
+    # Zona del navegador en minutos respecto de UTC (UTC-3 = -180): la hora de fin es la de su reloj.
+    tz_min: Optional[StrictInt] = Field(default=None, ge=-840, le=840)
 
 
 class AvisoPruebaBody(BaseModel):
@@ -52,19 +62,7 @@ class PresenciaBody(BaseModel):
     endpoint: Optional[str] = Field(None, max_length=1024)
 
 
-NUDO_PID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-
-
-class NudoRespuestaBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-    token: str = Field(..., min_length=1, max_length=64)
-    resultado: dict
-
-
-class NudoSalirBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
+PC_PID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class AbrirEnPcBody(BaseModel):
@@ -73,7 +71,7 @@ class AbrirEnPcBody(BaseModel):
     titulo: str = Field("", max_length=200)
 
 
-def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
+def build_router(*, push, hub, mrs, pc_objetivo, enviar_cierre_dia, diario=None) -> APIRouter:
     router = APIRouter()
 
     @router.get("/avisos")
@@ -84,6 +82,25 @@ def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
             pagina = {**pagina, "items": [{**a, "titulo": traducir_aviso(a["titulo"], idioma),
                                            "cuerpo": traducir_aviso(a["cuerpo"], idioma)} for a in pagina["items"]]}
         return JSONResponse(pagina, headers={"Cache-Control": "no-store"})
+
+    @router.get("/avisos/foco")
+    async def avisos_foco():
+        await push.revisar_foco()
+        return JSONResponse(push.foco.estado(), headers={"Cache-Control": "no-store"})
+
+    @router.post("/avisos/foco")
+    async def avisos_foco_poner(body: FocoBody):
+        if body.activo:
+            hasta = hasta_desde_hora(body.hasta, push.wall(), body.tz_min) if body.hasta else None
+            push.poner_foco(True, hasta)
+            return push.foco.estado()
+        resumen = await push.salir_foco()
+        return {**push.foco.estado(), "resumen": resumen}
+
+    @router.post("/avisos/foco/resumen-visto")
+    async def avisos_foco_resumen_visto():
+        push.foco.descartar_resumen()
+        return {"ok": True}
 
     @router.post("/avisos/prueba")
     async def avisos_prueba(body: AvisoPruebaBody):
@@ -119,7 +136,17 @@ def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
                               endpoint=endpoint)
         if body.visible:
             mrs.nudge()
+            # El "Buen día" solo lo dispara Colmena visible en un escritorio con el notch conectado (no el celu):
+            # el notch es el único cliente que abre el SSE con pc=1 (`navegador_pc.pc_conectada`).
+            if diario is not None and body.escritorio is True and pc_objetivo() is not None:
+                diario.al_visible()
         return {"ok": True}
+
+    @router.get("/notch/destino")
+    async def notch_destino():
+        sid = push.presencia.destino()
+        vivas = {a.get("session_id") for a in agentes_del_tablero(hub.board)}
+        return {"session_id": sid if sid and sid in vivas else None}
 
     @router.post("/abrir-en-pc")
     async def abrir_en_pc(body: AbrirEnPcBody):
@@ -128,30 +155,6 @@ def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
         payload = {"pane_id": body.pane_id, "titulo": body.titulo}
         for queue in list(hub.subscribers):
             hub._offer(queue, ("abrir_terminal", payload))
-        return {"ok": True}
-
-    @router.post("/nudo/salir")
-    async def nudo_salir(body: NudoSalirBody):
-        if nudo.pc_objetivo() != body.device:
-            raise HTTPException(status_code=403, detail="No es la PC conectada")
-        nudo.salir(body.device)
-        return {"ok": True}
-
-    @router.post("/nudo/{pid}/respuesta")
-    async def nudo_respuesta(pid: str, body: NudoRespuestaBody):
-        if not NUDO_PID_RE.match(pid):
-            raise HTTPException(status_code=404, detail="Pedido desconocido")
-        op = nudo.op_de(pid)
-        invalido = False
-        if op:
-            try:
-                validar_respuesta(op, body.resultado)
-            except ValueError:
-                invalido = True
-        if not nudo.resolver(pid, body.device, body.token, body.resultado):
-            raise HTTPException(status_code=404, detail="Pedido desconocido")
-        if invalido:
-            raise HTTPException(status_code=422, detail="Respuesta inválida")
         return {"ok": True}
 
     @router.get("/push/key")
@@ -163,7 +166,7 @@ def build_router(*, push, hub, mrs, nudo, enviar_cierre_dia) -> APIRouter:
         if not endpoint_allowed(body.subscription.endpoint):
             raise HTTPException(status_code=400, detail="endpoint de push no permitido")
         entry = {"endpoint": body.subscription.endpoint, "keys": body.subscription.keys.model_dump(),
-                 "device": body.device.strip(), "prefs": body.prefs.model_dump(), "idioma": body.idioma}
+                 "device": body.device.strip(), "prefs": body.prefs.model_dump(), "idioma": body.idioma, "politica": POLITICA}
         if not push.store.upsert(entry):
             raise HTTPException(status_code=409, detail="demasiados dispositivos suscriptos")
         hub.set_keep_alive(True)

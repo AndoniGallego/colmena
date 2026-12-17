@@ -319,7 +319,7 @@ def test_tool_input_no_dict_cierra_sin_pedido(svc):
             {
                 "tool_name": "Bash",
                 "tool_use_id": "t1",
-                "tool_input": "not-a-dict",
+                "tool_input": 42,
                 "cwd": "/home/u/p",
             },
         )
@@ -1001,4 +1001,302 @@ def test_pedido_toma_permission_mode_de_la_lista_cerrada(svc, valor, esperado):
             m.datos["permission_mode"] = valor
         p = await svc.atender(m, "w1:p1", FakeConexion())
         assert p.permission_mode == esperado
+    asyncio.run(esc())
+
+
+# --- Payload real de PermissionRequest (Claude Code 2.1.34x): sin tool_use_id ---
+
+
+def pr_real(cmd="glab mr note 12 -m hola", sid="s1", tool="Bash", agente=None):
+    """Como llega de verdad: tool_name, tool_input y permission_suggestions, sin tool_use_id."""
+    datos = {"tool_name": tool, "tool_input": {"command": cmd}, "cwd": "/home/u/p", "permission_mode": "default"}
+    if agente is not None:
+        datos["agent_id"] = agente
+    return MensajeGancho("PermissionRequest", "global", Ids(None, "w1:p1", None, None, sid), datos)
+
+
+def herr(evento, tool_use_id, cmd="glab mr note 12 -m hola", sid="s1", tool="Bash", agente=None):
+    datos = {"tool_name": tool, "tool_use_id": tool_use_id, "tool_input": {"command": cmd}}
+    if agente is not None:
+        datos["agent_id"] = agente
+    return MensajeGancho(evento, "global", Ids(None, "w1:p1", None, None, sid), datos)
+
+
+async def _senal(svc, m):
+    await svc.senal(m.ids.claude, m.evento, m.tool_use_id, mensaje=m)
+
+
+def test_pedido_sin_tool_use_id_crea_tarjeta_y_la_decision_vuelve(svc, tmp_path):
+    async def esc():
+        c = FakeConexion()
+        p = await svc.atender(pr_real(), "w1:p1", c)
+        assert p is not None and p.estado == "abierto" and p.tool_use_id
+        assert [x["id"] for x in svc.listar()] == [p.id]
+        await svc.decidir(p.id, "permitir")
+        assert c.respuestas == [{"v": 1, "decision": "allow"}]
+        tipos = [l["tipo"] for l in auditoria(tmp_path)]
+        assert tipos == ["pedido", "app-allow"]
+
+    asyncio.run(esc())
+
+
+def test_dos_pedidos_iguales_sin_tool_use_id_son_dos_tarjetas(svc):
+    async def esc():
+        p1 = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        p2 = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        assert p1 is not None and p2 is not None and p1.id != p2.id
+        assert p1.tool_use_id != p2.tool_use_id
+
+    asyncio.run(esc())
+
+
+def test_sin_tool_use_id_post_de_la_misma_herramienta_resuelve_solo_el_mas_viejo(svc):
+    async def esc():
+        p1 = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        p2 = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        svc.cambio.clear()
+        await _senal(svc, herr("PostToolUse", "toolu_A"))
+        await asyncio.wait_for(svc.cambio.wait(), 1)
+        assert p1.estado == "terminal" and p2.estado == "abierto"
+        await _senal(svc, herr("PostToolUse", "toolu_A"))
+        assert p2.estado == "abierto"
+        await _senal(svc, herr("PostToolUse", "toolu_B"))
+        assert p2.estado == "terminal"
+
+    asyncio.run(esc())
+
+
+def test_sin_tool_use_id_post_de_otra_herramienta_u_otra_sesion_no_resuelve(svc):
+    async def esc():
+        p = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        await _senal(svc, herr("PostToolUse", "toolu_X", cmd="ls"))
+        await _senal(svc, herr("PostToolUse", "toolu_Y", sid="otra"))
+        await _senal(svc, herr("PostToolUse", "toolu_Z", agente="sub1"))
+        assert p.estado == "abierto"
+
+    asyncio.run(esc())
+
+
+def test_sin_tool_use_id_adopta_el_del_pretooluse_previo(svc):
+    async def esc():
+        await _senal(svc, herr("PreToolUse", "toolu_1"))
+        p = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        assert p.tool_use_id == "toolu_1"
+        await _senal(svc, herr("PostToolUse", "toolu_2"))
+        assert p.estado == "abierto"
+        await _senal(svc, herr("PostToolUse", "toolu_1"))
+        assert p.estado == "terminal"
+
+    asyncio.run(esc())
+
+
+def test_sin_tool_use_id_adopta_el_pretooluse_que_llega_tarde(svc):
+    async def esc():
+        p = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        await _senal(svc, herr("PreToolUse", "toolu_9"))
+        await _senal(svc, herr("PostToolUse", "toolu_otro"))
+        assert p.estado == "abierto"
+        await _senal(svc, herr("PostToolUse", "toolu_9"))
+        assert p.estado == "terminal"
+
+    asyncio.run(esc())
+
+
+def test_sin_tool_use_id_de_subagente_solo_lo_resuelve_su_subagente(svc):
+    async def esc():
+        p = await svc.atender(pr_real(agente="sub1"), "w1:p1", FakeConexion())
+        await _senal(svc, herr("PostToolUse", "toolu_1"))
+        assert p.estado == "abierto"
+        await _senal(svc, herr("PostToolUse", "toolu_2", agente="sub1"))
+        assert p.estado == "terminal"
+
+    asyncio.run(esc())
+
+
+def test_sin_session_id_se_registra_en_auditoria_y_log(svc, tmp_path, caplog):
+    async def esc():
+        m = pr_real()
+        m = MensajeGancho(m.evento, m.origen, Ids(None, "w1:p1", None, None, None), m.datos)
+        c = FakeConexion()
+        assert await svc.atender(m, "w1:p1", c) is None and c.cerrada.is_set()
+
+    with caplog.at_level("WARNING", logger="orquestador.permisos"):
+        asyncio.run(esc())
+    linea = auditoria(tmp_path)[-1]
+    assert linea["tipo"] == "descartado" and "session_id" in linea["motivo"]
+    assert linea["herramienta"] == "Bash"
+    assert any("descart" in r.getMessage() for r in caplog.records)
+
+
+def test_tool_input_ilegible_se_registra_en_auditoria_y_log(svc, tmp_path, caplog):
+    async def esc():
+        m = pr_real()
+        m.datos["tool_input"] = ["no", "es", "un", "dict"]
+        assert await svc.atender(m, "w1:p1", FakeConexion()) is None
+
+    with caplog.at_level("WARNING", logger="orquestador.permisos"):
+        asyncio.run(esc())
+    linea = auditoria(tmp_path)[-1]
+    assert linea["tipo"] == "descartado" and "tool_input" in linea["motivo"]
+    assert any("descart" in r.getMessage() for r in caplog.records)
+
+
+def test_tomar_pre_usa_el_mas_nuevo_y_suelta_los_viejos(svc):
+    async def esc():
+        # El primer Pre quedó sin Post (lo frenó un hook): no puede robarle el id al pedido nuevo.
+        await _senal(svc, herr("PreToolUse", "toolu_viejo"))
+        await _senal(svc, herr("PreToolUse", "toolu_nuevo"))
+        p = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        assert p.tool_use_id == "toolu_nuevo"
+        await _senal(svc, herr("PostToolUse", "toolu_nuevo"))
+        assert p.estado == "terminal"
+        p2 = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        assert p2.tool_use_id != "toolu_viejo"
+
+    asyncio.run(esc())
+
+
+def test_pre_viejo_por_antiguedad_no_se_adopta(tmp_path):
+    reloj = [1000.0]
+    s = PermisosService(
+        AuditoriaPermisos(tmp_path / "permisos.jsonl"), PaneLocks(), espera=lambda: 120.0,
+        desde_app=lambda: True, realpath=lambda p: p, wall=lambda: reloj[0],
+    )
+
+    async def esc():
+        await _senal(s, herr("PreToolUse", "toolu_rancio"))
+        reloj[0] += 3600
+        p = await s.atender(pr_real(), "w1:p1", FakeConexion())
+        assert p.tool_use_id != "toolu_rancio"
+
+    asyncio.run(esc())
+
+
+def test_descartado_visible_en_historial_como_colmena(svc, tmp_path):
+    async def esc():
+        m = pr_real()
+        m = MensajeGancho(m.evento, m.origen, Ids(None, "w1:p1", None, None, None), m.datos)
+        await svc.atender(m, "w1:p1", FakeConexion())
+
+    asyncio.run(esc())
+    linea = auditoria(tmp_path)[-1]
+    assert linea["quien"] == "colmena"
+    items = svc.auditoria.leer_clasificados()
+    assert items and items[0]["decision"] == "descartado" and items[0]["quien"] == "colmena"
+    assert "session_id" in items[0]["motivo"]
+
+
+def test_auditoria_lleva_tool_use_id_real_adoptado(svc, tmp_path):
+    async def esc():
+        p = await svc.atender(pr_real(), "w1:p1", FakeConexion())
+        await _senal(svc, herr("PreToolUse", "toolu_tarde"))
+        await svc.decidir(p.id, "permitir")
+
+    asyncio.run(esc())
+    assert auditoria(tmp_path)[-1]["tool_use_id_real"] == "toolu_tarde"
+
+
+@pytest.mark.parametrize(
+    "tool,texto",
+    [
+        ("Edit", '{"file_path": "/a/b.py", "old_string": "' + "x" * 49000),  # replace_all quedó cortado
+        ("Write", '{"content": "' + "x" * 49000),  # file_path quedó cortado
+        ("mcp__jira__editar", '{"body": "' + "x" * 49000),  # el id del ticket quedó cortado
+    ],
+)
+def test_entrada_recortada_de_cualquier_herramienta_solo_se_rechaza(svc, tool, texto):
+    async def esc():
+        m = pr_real(tool=tool)
+        m.datos["tool_input"] = texto
+        c = FakeConexion()
+        p = await svc.atender(m, "w1:p1", c)
+        assert p is not None and p.regla is None
+        pub = p.publico()
+        assert pub["entrada"]["recortada"] is True and len(pub["entrada"]["texto"]) < 9000
+        for accion in ("permitir", "siempre"):
+            with pytest.raises(PermisoError) as e:
+                await svc.decidir(p.id, accion, huella_regla="x")
+            assert e.value.status == 409
+        await svc.decidir(p.id, "rechazar", motivo="muy largo")
+        assert c.respuestas == [{"v": 1, "decision": "deny", "mensaje": "muy largo"}]
+
+    asyncio.run(esc())
+
+
+def test_bash_mayor_a_48kb_no_se_permite_desde_la_app(svc):
+    async def esc():
+        m = pr_real()
+        m.datos["tool_input"] = '{"command": "echo ' + "x" * 49000
+        c = FakeConexion()
+        p = await svc.atender(m, "w1:p1", c)
+        assert p is not None
+        with pytest.raises(PermisoError) as e:
+            await svc.decidir(p.id, "permitir")
+        assert e.value.status == 409
+        await svc.decidir(p.id, "rechazar", motivo="muy largo")
+        assert c.respuestas[0]["decision"] == "deny"
+
+    asyncio.run(esc())
+
+
+def _svc_con_reloj(tmp_path, reloj):
+    return PermisosService(
+        AuditoriaPermisos(tmp_path / "permisos.jsonl"), PaneLocks(), espera=lambda: 120.0,
+        desde_app=lambda: True, realpath=lambda p: p, wall=lambda: reloj[0],
+    )
+
+
+@pytest.mark.parametrize("accion", ["permitir", "rechazar"])
+def test_cerrado_reciente_tras_decidir_desde_la_app(tmp_path, accion):
+    reloj = [1000.0]
+    s = _svc_con_reloj(tmp_path, reloj)
+
+    async def esc():
+        p = await s.atender(pr(), "w1:p1", FakeConexion())
+        assert s.cerrado_reciente(p.session_id, 5.0) is False
+        await s.decidir(p.id, accion)
+        reloj[0] += 4.0
+        assert s.cerrado_reciente(p.session_id, 5.0) is True
+        assert s.cerrado_reciente("otra-sesion", 5.0) is False
+        reloj[0] += 2.0
+        assert s.cerrado_reciente(p.session_id, 5.0) is False
+
+    asyncio.run(esc())
+
+
+def test_cerrado_en_la_terminal_no_cuenta_como_reciente(tmp_path):
+    reloj = [1000.0]
+    s = _svc_con_reloj(tmp_path, reloj)
+
+    async def esc():
+        p = await s.atender(pr(), "w1:p1", FakeConexion())
+        await s.resolver_en_terminal(p, "contestado en la terminal")
+        assert p.estado not in ("abierto", "enviando")
+        assert s.cerrado_reciente(p.session_id, 5.0) is False
+
+    asyncio.run(esc())
+
+
+def test_decididos_recientes_trae_el_pedido_y_lo_que_falta(tmp_path):
+    reloj = [1000.0]
+    s = _svc_con_reloj(tmp_path, reloj)
+
+    async def esc():
+        p = await s.atender(pr(tool_use_id="toolu_a"), "w1:p1", FakeConexion())
+        await s.decidir(p.id, "permitir")
+        reloj[0] += 1.5
+        assert [(q.tool_use_id, r) for q, r in s.decididos_recientes(p.session_id, 5.0)] == [("toolu_a", 3.5)]
+        assert s.decididos_recientes("otra", 5.0) == []
+        reloj[0] += 4.0
+        assert s.decididos_recientes(p.session_id, 5.0) == []
+
+    asyncio.run(esc())
+
+
+@pytest.mark.parametrize("cmd,piso", [("git push origin feature/x", "git push"), ("touch foo", None)])
+def test_pedido_del_piso_trae_el_motivo(svc, cmd, piso):
+    async def esc():
+        p = await svc.atender(pr(cmd=cmd), "w1:p1", FakeConexion())
+        assert p.publico()["piso"] == piso
+
     asyncio.run(esc())

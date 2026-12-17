@@ -18,11 +18,9 @@ Colmena runs on your own Linux machine and gives you one place, on your desktop 
 
 - **Many sessions at once:** every Claude Code session in one dashboard, each with its state (working, waiting for you, done) and how much context it has used.
 - **Permissions and questions from your phone:** approve or reject a permission, or answer a session's question, with one tap and without opening a terminal.
-- **Delegate to Cursor:** a session can hand a mechanical change to a Cursor worker in a separate copy of the repo; you approve each request.
-- **Scheduled tasks:** requests that run on their own at a set time, with Claude or Cursor.
+- **Delegate to Cursor:** a session can hand a mechanical change to a Cursor bee in a separate copy of the repo; you approve each request.
 - **Library:** what your sessions produce (HTML pages, files, diagrams, meeting notes) in one place.
 - **Meeting copilot:** listens to a video call through Windows Live Captions, spots the questions and answers them from your own repos, read-only.
-- **On-screen guide:** ask how to do something and a small bee points at each button, step by step.
 - **Windows app:** a notch at the top of the screen with your sessions' status, where notifications and questions land.
 
 ## Why
@@ -41,7 +39,7 @@ Claude Code's remote control lets you pick up a session from your phone or the w
 - **Python 3.10 or newer** and **[uv](https://docs.astral.sh/uv/)** in the `PATH`.
 - **Node 20 or newer** and **npm** (the frontend is Vue 3 with Vite).
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** (`claude` in the `PATH`), on the same machine.
-- Optional: [Tailscale](#access-from-your-phone-tailscale) to reach it from your phone or another computer, **linger** (`loginctl enable-linger`) so the services keep running after you log out, **[Herdr](https://herdr.dev)** for Herdr terminals and **[glab](https://gitlab.com/gitlab-org/cli)** to see your GitLab merge requests.
+- Optional: [Tailscale](#access-from-your-phone-tailscale) to reach it from your phone or another computer, **linger** (`loginctl enable-linger`) so the services keep running after you log out, and **[glab](https://gitlab.com/gitlab-org/cli)** to see your GitLab merge requests.
 
 To see what you have and what is missing before installing anything:
 
@@ -59,7 +57,7 @@ It prints a table with each requirement: the version you have, or whether it is 
    ./instalar.sh
    ```
 
-   It starts with the same requirements check. If uv or Herdr are missing it offers to install them with their official installer, showing the exact command first and running it only if you say yes. Anything that needs sudo or touches the system (Tailscale, system packages, linger) is only shown, never run. If a required item is still missing, it stops before touching anything.
+   It starts with the same requirements check. If uv is missing it offers to install it with its official installer, showing the exact command first and running it only if you say yes. Anything that needs sudo or touches the system (Tailscale, system packages, linger) is only shown, never run. If a required item is still missing, it stops before touching anything.
 
    Then it asks for your name, a PIN (8 characters or more), which folders you work in and whether you will use it from your phone. It builds the app, saves the configuration in `data/config.toml`, installs the Claude notifications (if you say yes) and starts the `colmena-guardian` and `orquestador` services.
 
@@ -78,6 +76,8 @@ Options:
 - `./instalar.sh --sin-servicios` leaves the units in `data/units/` and explains how to enable them by hand.
 - The installer asks whether to install the andokit (the Claude rules, skills and hooks the author uses, in `kit/`); Enter skips it. `--con-kit` or `--sin-kit` decide without asking.
 - You can run it again to update: Enter keeps what was already set (the PIN is not touched unless you ask to change it).
+- To publish your own changes from `main` (installs hooks, builds the front end and restarts the services), run `uv run --project backend orquestador publicar --guardian`: it also restarts `colmena-guardian` and wakes up the sessions that were working. Add `--ensayo` to see the steps without running them.
+- To measure a change to the Colmena harness (`kit/reglas/colmena` and the hooks read through `ANDOKIT_KIT_DIR`; **not** `kit/reglas/trabajo`, which Claude loads from `~/.claude/rules` and is the same in every condition, `preparar` and `correr` warn when it differs) against fixed tasks: `orquestador evals preparar --ref <git-ref> --nombre A` (and `B`) extracts each `kit/` as a condition, `orquestador evals correr --condiciones A,B --reps 3 [--ensayo]` runs 7 isolated `claude -p` tasks on a small fixture (`evals/fixture/`), and `orquestador evals comparar <marca>` prints the table and the pre-registered keep-or-drop verdict. Each run works in a temporary copy outside the repo with its own `git init`; only the records stay in `data/evals/`. Limitation: the run transcripts remain in `~/.claude/projects`. It spends real model budget: use `--ensayo` first.
 
 To reach it from your phone, continue with the next section: the installer prints the `tailscale serve` commands but does not run them.
 
@@ -118,11 +118,10 @@ From Windows you can do the same with Edge or Chrome (install it as an app), or 
 ### Agents
 
 - **Claude Code sessions:** launch, resume and follow them from the dashboard, each with its state and the percentage of context used.
-- **Several AIs:** Claude, Codex, Gemini and Cursor, each with its status (ready, not signed in, not installed). In Settings > AIs you see your AIs, pick the main one and a helper, and choose which AI does each job: background worker, independent reviewer, meeting summaries (Buzz), MR text and memory cleanup. You can also set a model per AI and when each one warns and compacts its context.
-- **Workers (Claude, Cursor and Codex):** a session can delegate a task to a Claude worker (in the background), a Cursor worker (`cursor-agent` for mechanical changes) or a Codex worker, in a separate copy of the repo. You approve every request and there are limits (2 at a time, 6 per hour, 45 minutes each for Cursor).
+- **Several AIs:** Claude, Codex, Gemini and Cursor, each with its status (ready, not signed in, not installed). In Settings > AIs you see your AIs, pick the main one and a helper, and choose which AI does each job: background bee, independent reviewer, meeting summaries (Buzz), MR text and memory cleanup. You can also set a model per AI and when each one warns and compacts its context.
+- **Background bees (Claude, Cursor and Codex):** a session can delegate a task to a Claude bee (in the background), a Cursor bee (`cursor-agent` for mechanical changes) or a Codex bee, in a separate copy of the repo. You approve every request and there are limits (2 at a time, 6 per hour, 45 minutes each for Cursor).
 - **Wake-ups:** a session can schedule a message to itself for later, or to wake up when another session or an MR pipeline finishes. You see them on the card, change them and cancel them with one tap.
-- **Scheduled tasks:** requests that run on their own at a set time, in a repo, with Claude or Cursor. Everything is off until you turn it on.
-- **Handoffs and requests between sessions:** pass context from one session to another; a session can also ask to open another tab or close a terminal, and you approve with one tap.
+- **Requests between sessions:** a session can ask to open another tab or card, close a terminal or message another session; you approve with one tap. To pass context, the `orquestador` skill writes a brief and sends it with a tab request.
 
 ### Giving them work
 
@@ -158,7 +157,6 @@ From Windows you can do the same with Edge or Chrome (install it as an app), or 
 - **Claude kit (optional):** rules, skills and hooks for the sessions, with a Kit view that shows whether it is up to date and fixes it with a button.
 - **Windows app (optional):** a notch at the top of the screen showing session status, where you answer notifications and questions, plus an Environments window to open the notebook's Docker stores through an SSH tunnel.
 - **Meeting copilot (Windows app):** listens to a video call through Windows Live Captions, spots the questions and requests, and answers them from your own repos, read-only, in a window that hides when you share your screen. Each line can be investigated, dismissed or turned into a note; the meeting is saved in the Library with a summary.
-- **Step-by-step guide (Windows app):** press Ctrl+Alt+V, ask how to do something on screen and a small bee walks you through it, pointing at each button.
 - **Export to share:** builds a clean copy of the project, without your data.
 
 ## Windows app (optional)
@@ -167,19 +165,18 @@ From Windows you can do the same with Edge or Chrome (install it as an app), or 
 
 - **Notch:** a pill at the top center of the screen. Each cell of the honeycomb is a session, colored by its state. Click to expand: you see the sessions, answer questions (with options or free text), approve permissions and the tab request with Open or No. Notifications come out of the notch instead of the browser notification.
 - **Environments:** a window that lists the Docker environments running on the notebook and opens them with a button. The app builds an SSH tunnel with their ports and opens the page in the PC's browser. It only works from the Windows app; in the browser the view is read-only.
-- **Meeting copilot:** press Listen in the notch and Colmena opens Windows Live Captions and reads them. A separate, always-on-top "Meeting" window lists the questions and requests it detects; tap one to have a read-only Claude session answer it from the repos you chose. "Show me" captures the window in front and marks on screen where to look. Ending closes the captions (only if Colmena opened them) and saves the meeting in the Library with the conversation and a summary. The notch and the window are hidden while you share your screen.
-- **Step-by-step guide:** Ctrl+Alt+V opens a small box where you ask how to do something. A bee flies to each control and a speech bubble tells you what to do; press the shortcut again to go to the next step. You can turn the bee and the bubble off from the tray.
+- **Meeting copilot:** press Listen in the notch and Colmena opens Windows Live Captions and reads them. A separate, always-on-top "Meeting" window lists the questions and requests it detects; tap one to have a read-only Claude session answer it from the repos you chose. Ending closes the captions (only if Colmena opened them) and saves the meeting in the Library with the conversation and a summary. The notch and the window are hidden while you share your screen.
 - It is controlled from the tray (show or hide, open Colmena, Environments, notch monitor, notebook address, start with Windows).
 
 The first time it asks for Colmena's HTTPS address (the one in `ORQ_APP_ORIGIN`). How to build the installer, step by step: [`windows/colmena-app/COMPILAR.md`](windows/colmena-app/COMPILAR.md) (in Spanish).
 
 ## Reference
 
-The detailed reference (manual install, entry modes, guardian and Herdr, Library, voice dictation, terminals, scheduled tasks, Cursor workers, memory and more) is written in Spanish and lives in [README.es.md](README.es.md). Topics:
+The detailed reference (manual install, entry modes, guardian, Library, voice dictation, terminals, Cursor workers, memory and more) is written in Spanish and lives in [README.es.md](README.es.md). Topics:
 
 - [Manual install](README.es.md#instalación-a-mano)
 - [Entry and modes](README.es.md#entrada-y-modos)
-- [Guardian and Herdr](README.es.md#guardián-y-herdr)
+- [Guardian](README.es.md#guardián)
 - [Library](README.es.md#biblioteca)
 - [Live dashboard (SSE)](README.es.md#tablero-en-vivo-sse)
 - [Voice (local dictation)](README.es.md#voz-dictado-local)
@@ -190,7 +187,6 @@ The detailed reference (manual install, entry modes, guardian and Herdr, Library
 - [Session cleanup](README.es.md#limpieza-de-sesiones)
 - [Memory](README.es.md#memoria)
 - [Notification history](README.es.md#historial-de-avisos)
-- [Scheduled tasks](README.es.md#tareas-programadas)
 - [Sharing Colmena](README.es.md#compartir-colmena)
 - [Cursor worker](README.es.md#trabajador-cursor)
 - [New task and tickets](README.es.md#nueva-tarea-y-tickets)

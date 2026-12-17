@@ -97,15 +97,12 @@ pub struct Senales {
     pub reunion: bool,
     /// Presentación, pantalla completa o juego (SHQueryUserNotificationState).
     pub pantalla_ocupada: bool,
-    /// Vuelo o grabación del nudo en curso.
-    pub nudo_activo: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Motivo {
     Reunion,
     PantallaOcupada,
-    Nudo,
     Usando,
 }
 
@@ -115,14 +112,12 @@ pub enum Decision {
     Esperar(Motivo),
 }
 
-/// Instala solo con la PC quieta 10 minutos y sin reunión, pantalla completa ni nudo en uso.
+/// Instala solo con la PC quieta 10 minutos y sin reunión ni pantalla completa.
 pub fn momento_tranquilo(s: &Senales) -> Decision {
     if s.reunion {
         Decision::Esperar(Motivo::Reunion)
     } else if s.pantalla_ocupada {
         Decision::Esperar(Motivo::PantallaOcupada)
-    } else if s.nudo_activo {
-        Decision::Esperar(Motivo::Nudo)
     } else if s.quieto_s < SEGUNDOS_QUIETO {
         Decision::Esperar(Motivo::Usando)
     } else {
@@ -295,15 +290,11 @@ mod tests {
             momento_tranquilo(&Senales { pantalla_ocupada: true, ..quieta() }),
             Decision::Esperar(Motivo::PantallaOcupada)
         );
-        assert_eq!(
-            momento_tranquilo(&Senales { nudo_activo: true, ..quieta() }),
-            Decision::Esperar(Motivo::Nudo)
-        );
     }
 
     #[test]
     fn la_reunion_gana_aunque_este_quieto() {
-        let s = Senales { quieto_s: 5, reunion: true, pantalla_ocupada: true, nudo_activo: true };
+        let s = Senales { quieto_s: 5, reunion: true, pantalla_ocupada: true };
         assert_eq!(momento_tranquilo(&s), Decision::Esperar(Motivo::Reunion));
     }
 

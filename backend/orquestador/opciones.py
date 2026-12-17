@@ -50,10 +50,29 @@ def to_opciones(value) -> Optional[dict]:
 
 
 _F = LIMITES["formulario"]
+MAX_ID = 30
+
+
+def _una_linea(value) -> str:
+    return re.sub(f"[{_JS_WS}]+", " ", value).strip(_JS_WS) if isinstance(value, str) else ""
+
+
+def _opciones_de_campo(raw) -> list:
+    out = []
+    for r in raw if isinstance(raw, list) else []:
+        if not isinstance(r, dict):
+            continue
+        label = _clip(_una_linea(r.get("label")), MAX_LABEL)
+        if not label:
+            continue
+        out.append({"label": label, "detalle": _clip(r.get("detalle"), MAX_DETALLE), "recomendada": r.get("recomendada") is True})
+        if len(out) == _F["opciones"]:
+            break
+    return out
 
 
 def to_formulario(value) -> Optional[dict]:
-    """Port de `toFormulario` (frontend/src/lib/formulario.ts): solo lo que hace falta para saber si es una pregunta."""
+    """Port de `toFormulario` (frontend/src/lib/formulario.ts); los casos de opciones.casos.json valen para los dos."""
     if not isinstance(value, dict) or not isinstance(value.get("campos"), list):
         return None
     campos = []
@@ -62,19 +81,19 @@ def to_formulario(value) -> Optional[dict]:
         if not isinstance(raw, dict):
             continue
         pregunta = _clip(raw.get("pregunta"), _F["pregunta"])
-        opciones = [o for o in (raw.get("opciones") if isinstance(raw.get("opciones"), list) else [])
-                    if isinstance(o, dict) and _clip(o.get("label"), MAX_LABEL)][:_F["opciones"]]
+        opciones = _opciones_de_campo(raw.get("opciones"))
         texto = not opciones and raw.get("texto") is True
         if not pregunta or (not opciones and not texto):
             continue
-        ident = re.sub(r"^-+|-+$", "", re.sub(r"[^a-z0-9_-]+", "-", (raw.get("id") if isinstance(raw.get("id"), str) else "").strip().lower()))[:30] or f"c{pos + 1}"
+        ident = re.sub(r"^-+|-+$", "", re.sub(r"[^a-z0-9_-]+", "-", (raw.get("id") if isinstance(raw.get("id"), str) else "").strip(_JS_WS).lower()))[:MAX_ID] or f"c{pos + 1}"
         if ident in vistos:
             continue
         vistos.add(ident)
-        campos.append({"id": ident, "pregunta": pregunta})
+        campos.append({"id": ident, "pregunta": pregunta, "opciones": opciones, "texto": texto,
+                       "opcional": raw.get("opcional") is True})
         if len(campos) == _F["campos"]:
             break
-    return {"titulo": _clip(value.get("titulo"), _F["titulo"]), "campos": campos} if campos else None
+    return {"titulo": _clip(_una_linea(value.get("titulo")), _F["titulo"]), "campos": campos} if campos else None
 
 
 def contar_formularios(text: str) -> int:
@@ -101,6 +120,21 @@ def analizar(text: str) -> tuple:
     return out, termina and not text[pos:].strip()
 
 
+def bloques_de(text: str) -> list:
+    """Los bloques ```opciones y ```formulario válidos del mensaje, en el orden en que aparecen."""
+    out = []
+    for b in de_tipos(text or "", ("diagrama", "opciones", "formulario"), legado=True):
+        if b.tipo == "opciones":
+            v = to_opciones(lenient_json(b.cuerpo))
+            if v:
+                out.append({"tipo": "opciones", **v})
+        elif b.tipo == "formulario":
+            v = to_formulario(lenient_json(b.cuerpo))
+            if v:
+                out.append({"tipo": "formulario", **v})
+    return out
+
+
 def preguntas_de(text: str) -> list:
     return analizar(text)[0]
 
@@ -118,7 +152,9 @@ def _hash(text: str) -> str:
             return out
 
 
-def signature(ident: str, preguntas: list) -> str:
-    joined = "\u0003".join(f"{q['pregunta']}\u0001" + "\u0002".join(o["label"] for o in q["opciones"])
-                           for q in preguntas)
-    return f"{ident}:{_hash(joined)}"
+def signature(ident: str, preguntas: list, formularios: list = ()) -> str:
+    partes = [f"{q['pregunta']}\u0001" + "\u0002".join(o["label"] for o in q["opciones"]) for q in preguntas]
+    partes += ["\u0004".join([f["titulo"], *(f"{c['id']}\u0001{c['pregunta']}\u0001"
+                                             + "\u0002".join(o["label"] for o in c["opciones"]) + f"\u0001{c['texto']}"
+                                             for c in f["campos"])]) for f in formularios]
+    return f"{ident}:{_hash(chr(3).join(partes))}"

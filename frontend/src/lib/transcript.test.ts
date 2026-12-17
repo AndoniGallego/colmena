@@ -102,6 +102,9 @@ describe('toolLine', () => {
   })
   it('keeps commands whole', () => {
     expect(toolLine('Bash', 'git status --short')).toMatchObject({ verb: 'Corrió', target: 'git status --short' })
+    expect(toolLine('Bash', 'cd /home/usuario/proyectos/tienda && npx vitest run src')).toMatchObject({ target: 'npx vitest run src' })
+    expect(toolLine('Bash', 'cd "/home/a b" && cd sub && make test')).toMatchObject({ target: 'make test' })
+    expect(toolLine('Bash', 'cd /tmp')).toMatchObject({ target: 'cd /tmp' })
   })
   it('names unknown and mcp tools', () => {
     expect(toolLine('Weird', 'x').verb).toBe('Usó Weird')

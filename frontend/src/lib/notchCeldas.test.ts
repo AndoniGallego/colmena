@@ -5,10 +5,9 @@ import { agentesTeToca, teTocaItems } from './teToca'
 import {
   asignarCeldas,
   celdasQueTerminan,
-  estadosCeldas,
-  gruposPanel,
   debeFundirTextoResumen,
   debeRetenerResumen,
+  lugarDe,
   opcionesApiladas,
   partesResumen,
   sesionesNotch,
@@ -106,7 +105,7 @@ describe('notchCeldas', () => {
       ag('p2', 's2', { asks_user: true }),
       ag('p3', 's3', { status: 'working' }),
       ag('p4', 's4', { fondo: [{ id: 'f', tipo: 'cursor', texto: 'x', desde: 1 }] }),
-      ag('p5', 's5', { unread: true }),
+      ag('p5', 's5', { termino: true }),
       ag('p6', 's6'),
     ])
     const s = sesionesNotch({ board: b, items: items(b) })
@@ -118,7 +117,7 @@ describe('notchCeldas', () => {
       p5: 'termino',
       p6: 'tranquila',
     })
-    expect(s[0].donde).toBe('Acme · tab 1')
+    expect(s[0].donde).toBe('Acme · Pestaña 1')
   })
 
   it('lleva la cantidad de tarjetas de pregunta de cada sesión', () => {
@@ -168,7 +167,7 @@ describe('notchCeldas', () => {
     ])
   })
 
-  it('con más de 6 entran te toca, trabajando y las más recientes, y el resto se cuenta', () => {
+  it('con más de 6 entran te toca, trabajando y las más recientes', () => {
     const agents = [
       ag('t', 'st', { status: 'blocked', last_activity: hace(300) }),
       ag('w', 'sw', { status: 'working', last_activity: hace(200) }),
@@ -178,9 +177,6 @@ describe('notchCeldas', () => {
     const s = sesionesNotch({ board: b, items: items(b) })
     const a = asignarCeldas([], s)
     expect(a).toEqual(['t', 'w', 'q1', 'q2', 'q3', 'q4'])
-    const g = gruposPanel(a, s)
-    expect(g.otras.map((x) => x.pane_id).sort()).toEqual(['q1', 'q2', 'q3', 'q4', 'q5', 'q6'])
-    expect(g.fuera).toBe(g.otras.length)
   })
 
   it('con más de 6, la que ya tenía celda y sigue elegida no se mueve', () => {
@@ -211,19 +207,6 @@ describe('notchCeldas', () => {
     expect(sesionesNotch({ board: b, items: it, enviadas: new Set(['s1']) })[0].estado).toBe('te-toca')
   })
 
-  it('estadosCeldas marca vacía la celda sin sesión', () => {
-    const b = board([ag('p1', 's1', { status: 'blocked' })])
-    const s = sesionesNotch({ board: b, items: items(b) })
-    expect(estadosCeldas(['p1', null, null, null, null, null], s)).toEqual([
-      'te-toca',
-      'vacia',
-      'vacia',
-      'vacia',
-      'vacia',
-      'vacia',
-    ])
-  })
-
   it('debeFundirTextoResumen: solo si cambia el texto y no es soft', () => {
     expect(debeFundirTextoResumen('', '3 te tocan · 2 trabajando', false)).toBe(false)
     expect(debeFundirTextoResumen('3 te tocan · 2 trabajando', '3 te tocan · 2 trabajando', false)).toBe(false)
@@ -232,88 +215,75 @@ describe('notchCeldas', () => {
   })
 
   it('arma la línea del notch cerrado', () => {
-    expect(textoResumen({ teToca: 2, trabajando: 3, termino: 1 })).toBe('2 te tocan · 3 trabajando · 1 terminó')
-    expect(textoResumen({ teToca: 1, trabajando: 0, termino: 2 })).toBe('1 te toca · 2 terminaron')
+    expect(textoResumen({ teToca: 2, trabajando: 3, termino: 1 })).toBe('2 Te tocan · 3 Trabajando · 1 Terminó')
+    expect(textoResumen({ teToca: 1, trabajando: 0, termino: 2 })).toBe('1 Te toca · 2 Terminaron')
     expect(textoResumen({ teToca: 0, trabajando: 0, termino: 0 })).toBe('Todo tranquilo')
     expect(partesResumen({ teToca: 1, trabajando: 2, termino: 0 })).toEqual([
-      { texto: '1 te toca', alerta: true },
-      { texto: '2 trabajando', alerta: false },
+      { texto: '1 Te toca', alerta: true },
+      { texto: '2 Trabajando', alerta: false },
     ])
+  })
+
+  it('asignarCeldas sin n sigue dando 6 lugares', () => {
+    const b = board([ag('p1', 's1')])
+    expect(asignarCeldas([], sesionesNotch({ board: b, items: items(b) }))).toHaveLength(6)
+  })
+
+  it('asignarCeldas con n = 5 da 5 lugares', () => {
+    const b = board([ag('p1', 's1')])
+    expect(asignarCeldas([], sesionesNotch({ board: b, items: items(b) }), 5)).toEqual(['p1', null, null, null, null])
+  })
+
+  it('sesionesNotch copia traba', () => {
+    const b = board([ag('p1', 's1', { status: 'blocked', traba: { tipo: 'repetida', desde: 1, detalle: '' } }), ag('p2', 's2')])
+    const s = sesionesNotch({ board: b, items: items(b) })
+    expect(s[0].traba).toBe(true)
+    expect(s[1].traba).toBe(false)
   })
 
   it('celdasQueTerminan devuelve solo las que pasan a terminó', () => {
     expect(celdasQueTerminan(['trabajando', 'termino', 'vacia'], ['termino', 'termino', 'termino'])).toEqual([0, 2])
   })
+})
 
-  describe('gruposPanel otras', () => {
-    function paneIds(g: ReturnType<typeof gruposPanel>) {
-      return [...g.teToca, ...g.trabajando, ...g.termino, ...g.otras].map((x) => x.pane_id)
-    }
+describe('sesionesNotch: el título es el mismo que en el Board', () => {
+  it('con la pestaña renombrada, manda el nombre de la pestaña', () => {
+    const b = board([ag('p1', 's1', { title: 'Lo que dijo Claude' })])
+    b.workspaces[0]!.tabs[0]!.label = 'Login de Produbanco'
+    expect(sesionesNotch({ board: b, items: [] })[0]!.titulo).toBe('Login de Produbanco')
+  })
+  it('sin nombre propio, el título de la sesión sin markdown; sin título, lo que está haciendo', () => {
+    const b = board([ag('p1', 's1', { title: '**Arreglar** el `checkout`' }), ag('p2', 's2', { title: '', doing: 'Corre los tests' })])
+    const s = sesionesNotch({ board: b, items: [] })
+    expect(s[0]!.titulo).toBe('Arreglar el checkout')
+    expect(s[1]!.titulo).toBe('Corre los tests')
+  })
+})
 
-    it('una sesión tranquila con celda aparece en otras', () => {
-      const b = board([
-        ag('w', 'sw', { status: 'working', last_activity: hace(1) }),
-        ag('q', 'sq', { last_activity: hace(5) }),
-      ])
-      const s = sesionesNotch({ board: b, items: items(b) })
-      const a: Asignacion = ['w', 'q', null, null, null, null]
-      const g = gruposPanel(a, s)
-      expect(g.trabajando.map((x) => x.pane_id)).toEqual(['w'])
-      expect(g.otras.map((x) => x.pane_id)).toEqual(['q'])
-      expect(g.otras[0].estado).toBe('tranquila')
-    })
+describe('workspace, pestaña y madre', () => {
+  it('lleva el workspace, la pestaña y la madre (session_id) de cada sesión', () => {
+    const b = board([ag('p1', 's1'), ag('p2', 's2', { origen: { session_id: 's1', pane_id: 'p1' } }), ag('p3', null)])
+    const s = sesionesNotch({ board: b, items: items(b) })
+    expect(s.map((x) => [x.workspace, x.pestana, x.madre])).toEqual([
+      ['Acme', 'Pestaña 1', null],
+      ['Acme', 'Pestaña 2', 's1'],
+    ])
+  })
 
-    it('una sesión sin celda (más de 6) aparece en otras', () => {
-      const agents = [
-        ag('t', 'st', { status: 'blocked', last_activity: hace(300) }),
-        ag('w', 'sw', { status: 'working', last_activity: hace(200) }),
-        ...[1, 2, 3, 4, 5, 6].map((n) => ag(`q${n}`, `sq${n}`, { last_activity: hace(n) })),
-      ]
-      const b = board(agents)
-      const s = sesionesNotch({ board: b, items: items(b) })
-      const a = asignarCeldas([], s)
-      const g = gruposPanel(a, s)
-      const ids = g.otras.map((x) => x.pane_id)
-      expect(ids).toContain('q5')
-      expect(ids).toContain('q6')
-    })
+  it('la madre sin session_id no cuenta', () => {
+    const b = board([ag('p1', null), ag('p2', 's2', { origen: { pane_id: 'p1' } })])
+    expect(sesionesNotch({ board: b, items: items(b) })[0].madre).toBeNull()
+  })
 
-    it('ninguna sesión aparece dos veces entre los cuatro grupos', () => {
-      const agents = [
-        ag('t', 'st', { status: 'blocked', last_activity: hace(300) }),
-        ag('w', 'sw', { status: 'working', last_activity: hace(200) }),
-        ...[1, 2, 3, 4, 5, 6].map((n) => ag(`q${n}`, `sq${n}`, { last_activity: hace(n) })),
-      ]
-      const b = board(agents)
-      const s = sesionesNotch({ board: b, items: items(b) })
-      const g = gruposPanel(asignarCeldas([], s), s)
-      const ids = paneIds(g)
-      expect(new Set(ids).size).toBe(ids.length)
-      expect(ids.length).toBe(s.length)
-    })
-
-    it('otras va ordenada por actividad más reciente primero', () => {
-      const b = board([
-        ag('w', 'sw', { status: 'working', last_activity: hace(1) }),
-        ag('o1', 'so1', { last_activity: hace(10) }),
-        ag('o2', 'so2', { last_activity: hace(2) }),
-      ])
-      const s = sesionesNotch({ board: b, items: items(b) })
-      const a: Asignacion = ['w', 'o1', 'o2', null, null, null]
-      const g = gruposPanel(a, s)
-      expect(g.otras.map((x) => x.pane_id)).toEqual(['o2', 'o1'])
-    })
-
-    it('fuera coincide con otras.length', () => {
-      const agents = [
-        ag('t', 'st', { status: 'blocked', last_activity: hace(300) }),
-        ag('w', 'sw', { status: 'working', last_activity: hace(200) }),
-        ...[1, 2, 3, 4, 5, 6].map((n) => ag(`q${n}`, `sq${n}`, { last_activity: hace(n) })),
-      ]
-      const b = board(agents)
-      const s = sesionesNotch({ board: b, items: items(b) })
-      const g = gruposPanel(asignarCeldas([], s), s)
-      expect(g.fuera).toBe(g.otras.length)
-    })
+  it('lugarDe: workspace · pestaña, o solo workspace si la pestaña se llama como el título', () => {
+    const b = board([ag('p1', 's1')])
+    const [x] = sesionesNotch({ board: b, items: items(b) })
+    expect(lugarDe(x)).toBe('Acme · Pestaña 1')
+    expect(lugarDe({ ...x, pestana: x.titulo })).toBe('Acme')
+  })
+  it('lugarDe: vacío si el workspace se llama igual que la sesión (no repite el título)', () => {
+    const b = board([ag('p1', 's1', { title: 'Acme' })])
+    const [x] = sesionesNotch({ board: b, items: items(b) })
+    expect(lugarDe({ ...x, pestana: 'Acme' })).toBe('')
   })
 })

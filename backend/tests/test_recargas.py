@@ -136,7 +136,7 @@ def test_comando_local_tardio_no_borra_una_respuesta_real_vieja(tmp_path):
 def pboard(status, asks=False, local=False):
     return {"workspaces": [{"label": "Uno", "tabs": [{"agents": [
         {"pane_id": "p1", "status": status, "asks_user": asks, "pending": "", "session_id": SID,
-         "turno_local": local}]}]}]}
+         "turno_local": local, "estado": {"hizo": "Listo"}}]}]}]}
 
 
 def test_push_silencioso_en_recargas(tmp_path):

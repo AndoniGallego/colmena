@@ -15,7 +15,6 @@ vi.mock('../state/session', () => ({ openSessionChat: vi.fn(), openSessionId: { 
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/time', () => ({ ago: () => 'hace 1 min', useNow: () => ref(Date.now()) }))
 vi.mock('../state/mrs', () => ({ irAMr: vi.fn(), mrDeSesion: () => null }))
-vi.mock('../state/mudanza', () => ({ abrirMudanza: vi.fn(), puedeMudar: () => false }))
 vi.mock('../state/terminalVivo', () => ({ abrirVivo: vi.fn(), loadTerminalConfig: vi.fn(), vivoHabilitado: { value: false } }))
 vi.mock('../state/terminalActions', () => ({ tconfig: { value: null } }))
 vi.mock('./SessionPreview.vue', () => ({ default: { render: () => null } }))
@@ -30,10 +29,11 @@ const base: Agent = {
   pane_id: 'w1:p1', kind: 'claude', status: 'idle', session_id: 's1', title: 'Sesión', doing: 'Armando el mapa', pending: 'Texto pendiente suelto.',
   asks_user: false, last_activity: null, fondo: [{ id: 't1', tipo: 'comando', texto: 'corriendo tests', desde: 0 }],
 }
-const conEstado: Agent = { ...base, estado: { hizo: 'Saqué el mapa', falta: 'Elegir el diseño', pide: '¿Cuál preferís?' }, asks_user: true, unread: true }
+const conEstado: Agent = { ...base, estado: { hizo: 'Saqué el mapa', falta: 'Elegir el diseño', pide: '¿Cuál preferís?' }, asks_user: true, termino: true }
 
 const montar = (a: Agent) => mount(AgentRow, { props: { agent: a, wsLabel: 'W', now: Date.now() } })
-const RESUMENES = ['Saqué el mapa', 'Elegir el diseño', '¿Cuál preferís?', 'Armando el mapa', 'corriendo tests']
+// Las tareas de fondo ya no van en la fila: son abejas, en la línea de puntos debajo de la reina.
+const RESUMENES = ['Saqué el mapa', 'Elegir el diseño', '¿Cuál preferís?', 'Armando el mapa']
 
 describe('AgentRow contraída: solo título, píldoras, tiempo y ctx', () => {
   it('no renderiza estado, pending, doing ni línea de fondo', () => {
@@ -46,12 +46,14 @@ describe('AgentRow contraída: solo título, píldoras, tiempo y ctx', () => {
     expect(montar(base).text()).not.toContain('Texto pendiente suelto.')
   })
 
-  it('mantiene título, tiempo y las píldoras (Nueva respuesta, Te pregunta)', () => {
+  it('mantiene título, tiempo, la píldora «Te necesita» y su motivo; sin chip de respuesta nueva', () => {
     const w = montar(conEstado)
     expect(w.find('.title').text()).toBe('Sesión')
     expect(w.find('.when').text()).toBe('hace 1 min')
-    expect(w.find('.new-chip').exists()).toBe(true)
-    expect(w.get('.pill-mock').attributes('data-status')).toBe('pregunta')
+    expect(w.find('.new-chip').exists()).toBe(false)
+    expect(w.text()).not.toContain('Nueva respuesta')
+    expect(w.get('.pill-mock').attributes('data-status')).toBe('necesita')
+    expect(w.get('.motivo').text()).toBe('Te pide algo')
     expect(w.find('.respond').text()).toBe('Responder')
   })
 
@@ -61,12 +63,12 @@ describe('AgentRow contraída: solo título, píldoras, tiempo y ctx', () => {
 })
 
 describe('AgentRow expandida: los resúmenes aparecen dentro del cajón', () => {
-  it('estado, doing y fondo viven en el cajón tras abrir', async () => {
+  it('estado y doing viven en el cajón tras abrir', async () => {
     const w = montar(conEstado)
     await w.find('.head').trigger('click')
     const cajon = w.find('.drawer')
     for (const t of RESUMENES) expect(cajon.text()).toContain(t)
-    expect(cajon.find('.fondo').exists()).toBe(true)
+    expect(cajon.text()).not.toContain('corriendo tests')
     expect(w.find('.head .estado').exists()).toBe(false)
   })
 
@@ -90,6 +92,6 @@ describe('AgentRow sin session_id (no se puede expandir)', () => {
     const w = montar({ ...conEstado, session_id: null })
     expect(w.find('.head .estado').exists()).toBe(true)
     expect(w.find('.head .doing').exists()).toBe(true)
-    expect(w.find('.head .fondo').exists()).toBe(true)
+    expect(w.find('.head .fondo').exists()).toBe(false)
   })
 })

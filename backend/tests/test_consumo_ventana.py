@@ -37,7 +37,7 @@ def test_debe_reportar_cada_diez():
 
 def test_regresion_ventana_1_5_veces():
     ant = {"cpu_pm_mediana": 10, "ram_mb_mediana": 100}
-    assert regresion_ventana(ant, {"cpu_pm_mediana": 10, "ram_mb_mediana": 151})["metrica"] == "ram_mb"
+    assert regresion_ventana(ant, {"cpu_pm_mediana": 10, "ram_mb_mediana": 251})["metrica"] == "ram_mb"
     assert regresion_ventana(ant, {"cpu_pm_mediana": 10, "ram_mb_mediana": 150}) is None
     assert regresion_ventana(None, {"cpu_pm_mediana": 99, "ram_mb_mediana": 999}) is None
     assert regresion_ventana({"cpu_pm_mediana": 0, "ram_mb_mediana": 100},
@@ -64,12 +64,29 @@ def test_vigilante_reporta_a_la_decima_muestra(caplog):
 
 
 def test_vigilante_avisa_regresion_entre_ventanas(caplog):
-    v = VigilanteBack(Medidor([100] * 10 + [200] * 10), wall=lambda: AHORA)
+    v = VigilanteBack(Medidor([100] * 30 + [400] * 10), wall=lambda: AHORA)
     with caplog.at_level(logging.INFO, logger="orquestador.consumo"):
-        for _ in range(20):
+        for _ in range(40):
             v.tomar_muestra()
     avisos = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(avisos) == 1 and "1,5" in avisos[0].getMessage()
+
+
+def test_regresion_ignora_saltos_chicos_en_valores_absolutos():
+    # Medido en el uso real: 160 -> 250 MB y 1 -> 4 por mil eran ruido, no regresiones.
+    assert regresion_ventana({"cpu_pm_mediana": 1, "ram_mb_mediana": 160},
+                             {"cpu_pm_mediana": 4, "ram_mb_mediana": 250}) is None
+    assert regresion_ventana({"cpu_pm_mediana": 1, "ram_mb_mediana": 160},
+                             {"cpu_pm_mediana": 1, "ram_mb_mediana": 400})["metrica"] == "ram_mb"
+
+
+def test_vigilante_no_avisa_durante_el_calentamiento_del_proceso(caplog):
+    # Tras cada reinicio la memoria sube sola; pasaban 238 avisos en 30 días.
+    v = VigilanteBack(Medidor([100] * 10 + [400] * 10), wall=lambda: AHORA)
+    with caplog.at_level(logging.INFO, logger="orquestador.consumo"):
+        for _ in range(20):
+            v.tomar_muestra()
+    assert not [r for r in caplog.records if r.levelno == logging.WARNING]
 
 
 def test_vigilante_ignora_medida_fallida():

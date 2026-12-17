@@ -144,6 +144,8 @@ class Digest:
     tail: str = ""
     # uuid del último mensaje del modelo con texto: identifica la pregunta para no avisarla dos veces.
     last_claude_id: str = ""
+    # Último tool_use del asistente ({"nombre", "resumen"}); se borra con un texto real del usuario.
+    ultima_herramienta: Optional[dict] = None
 
     @property
     def last_activity(self) -> str:
@@ -154,6 +156,29 @@ class Digest:
             if turn["role"] == "claude":
                 return turn["text"]
         return ""
+
+
+SUMMARY_CHARS = 160
+SUMMARY_KEYS = ("file_path", "path", "notebook_path", "pattern", "command", "url", "query", "description", "prompt")
+SPACES = re.compile(r"\s+")
+
+
+COLMENA_KEYS = {"leer_sesion": ("pane_id",), "dialogo": ("pane_id",), "encargo_crear": ("titulo",),
+                "encargo_actualizar": ("id",), "encargo_cerrar": ("id",), "mandar": ("pane_id", "texto")}
+
+
+def _tool_summary(data, name: str = "") -> str:
+    if not isinstance(data, dict):
+        return ""
+    keys = COLMENA_KEYS.get(name.removeprefix("mcp__colmena__")) if name.startswith("mcp__colmena__") else None
+    if keys:
+        parts = [SPACES.sub(" ", data[k]).strip() for k in keys if isinstance(data.get(k), str) and data[k].strip()]
+        return ": ".join(parts)[:SUMMARY_CHARS]
+    for key in SUMMARY_KEYS:
+        value = data.get(key)
+        if isinstance(value, str) and value.strip():
+            return SPACES.sub(" ", value).strip()[:SUMMARY_CHARS]
+    return ""
 
 
 def _clip(text: str, limit: int) -> str:
@@ -238,6 +263,7 @@ def _apply_digest_line(digest: Digest, obj: dict, max_chars: int = MAX_TURN_CHAR
             digest.local_tail, digest.tail = False, "user"
             if not text or is_system_text(obj, text):
                 return
+            digest.ultima_herramienta = None
             digest.turns.append({"role": "user", "text": _clip(text, max_chars)})
         else:
             digest.local_tail = False
@@ -247,6 +273,10 @@ def _apply_digest_line(digest: Digest, obj: dict, max_chars: int = MAX_TURN_CHAR
                 b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text"
             )
             digest.tail = "claude_text" if text else "claude_other"
+            for b in content:
+                if isinstance(b, dict) and b.get("type") == "tool_use":
+                    nombre = str(b.get("name") or "")
+                    digest.ultima_herramienta = {"nombre": nombre, "resumen": _tool_summary(b.get("input"), nombre)}
             if text:
                 digest.turns.append({"role": "claude", "text": _clip(text, max_chars)})
                 digest.last_claude_id = obj.get("uuid") if isinstance(obj.get("uuid"), str) else ""

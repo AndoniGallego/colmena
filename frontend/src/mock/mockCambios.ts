@@ -1,4 +1,5 @@
 import { tx } from './tx'
+import { semilla } from './variarPorSesion'
 import { normalizeCambios, type ArchivoDiff, type Cambios } from '../api/cambiosApi'
 
 const DIFF_TS = `@@ -10,7 +10,9 @@ export function totalConCuotas(c: Carrito, cuotas: number) {
@@ -16,10 +17,20 @@ const DIFF_PY = `@@ -1,3 +1,5 @@
  import re
 `
 
+const SESION_PRINCIPAL = 'mock-w1-p1'
+
 const DIFFS: Record<string, string> = { 'frontend/src/lib/carrito.ts': DIFF_TS, 'backend/tienda/pedidos.py': DIFF_PY }
 
-export async function mockCambios(): Promise<Cambios> {
+export async function mockCambios(sid?: string): Promise<Cambios> {
   const [recientes, anteriores] = [tx('feat: cuotas sin interés hasta 3 pagos', 'feat: interest-free installments up to 3 payments'), tx('fix: redondeo del total', 'fix: total rounding')]
+  const todos = [
+    { path: 'frontend/src/lib/carrito.ts', estado: 'M', adds: 2, dels: 1 },
+    { path: 'backend/tienda/pedidos.py', estado: 'M', adds: 2, dels: 0 },
+    { path: 'docs/captura.png', estado: 'A', binario: true },
+    { path: 'frontend/package-lock.json', estado: 'M', adds: 40, dels: 12, generado: true },
+  ]
+  // La sesión principal (y sin id) muestra los cuatro; las demás, entre 1 y 3.
+  const archivos = !sid || sid === SESION_PRINCIPAL ? todos : todos.slice(0, 1 + (semilla(sid) % 3))
   return normalizeCambios({
     repo: true,
     rama: 'feature/DEMO-90',
@@ -38,13 +49,8 @@ export async function mockCambios(): Promise<Cambios> {
     ],
     commits_total: 2,
     sin_guardar: 1,
-    archivos: [
-      { path: 'frontend/src/lib/carrito.ts', estado: 'M', adds: 2, dels: 1 },
-      { path: 'backend/tienda/pedidos.py', estado: 'M', adds: 2, dels: 0 },
-      { path: 'docs/captura.png', estado: 'A', binario: true },
-      { path: 'frontend/package-lock.json', estado: 'M', adds: 40, dels: 12, generado: true },
-    ],
-    archivos_total: 4,
+    archivos,
+    archivos_total: archivos.length,
     firma: 'mock',
   })
 }

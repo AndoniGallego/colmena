@@ -18,6 +18,12 @@ CustomEase.create('orq.pop', 'M0,0 C0.1,0.9 0.2,1.25 0.42,1.12 0.6,1.02 0.76,0.9
 export { gsap, Flip, SplitText }
 export { animateViewEnter, viewEnterPreset } from '../lib/viewEnter'
 
+/** `tl.from` que no hace nada si no hay elementos: GSAP avisa «target not found» con una lista vacía. */
+export function desdeSiHay(tl: gsap.core.Timeline, targets: gsap.TweenTarget | null | undefined, vars: gsap.TweenVars, pos?: gsap.Position): gsap.core.Timeline {
+  if (targets == null || (Array.isArray(targets) && targets.length === 0)) return tl
+  return tl.from(targets, vars, pos)
+}
+
 const pref = ref<MotionPref>(loadMotion())
 const sysReduced = ref(false)
 

@@ -82,7 +82,9 @@ onMounted(async () => {
   if (isSoft() || resumen.value || !root.value) return
   await nextTick()
   const sel = gsap.utils.selector(root.value)
-  run(() => gsap.from(sel('.campo, .pie'), { y: 10, opacity: 0, duration: 0.32, ease: 'power3.out', stagger: 0.05, clearProps: 'transform,opacity' }))
+  const campos = sel('.campo, .pie')
+  if (!campos.length) return
+  run(() => gsap.from(campos, { y: 10, opacity: 0, duration: 0.32, ease: 'power3.out', stagger: 0.05, clearProps: 'transform,opacity' }))
 })
 </script>
 

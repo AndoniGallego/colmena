@@ -21,7 +21,7 @@ pub fn decidir_cambio(anterior: &str, nuevo: &str, registro_ok: bool) -> CambioA
     }
 }
 
-/// Renglón gris de la bandeja: "Notas: Ctrl+Alt+N".
+/// Renglón gris de la bandeja: "Piquera: Ctrl+Alt+M".
 pub fn linea_bandeja(accion: Accion, atajo: &str) -> String {
     format!("{}: {}", accion.nombre(), atajo)
 }
@@ -31,14 +31,13 @@ pub fn aviso_ocupado(accion: Accion) -> String {
     crate::textos::t_con("atajo.ocupado", &[accion.nombre()])
 }
 
-/// Tooltip de la bandeja: aviso de atajo ocupado, estado del nudo y reunión, juntos.
-pub fn tooltip_bandeja(aviso_atajo: Option<&str>, nudo_prendido: bool, escuchando: bool, esperan: u32) -> Option<String> {
-    tooltip_bandeja_en(aviso_atajo, nudo_prendido, escuchando, esperan, crate::textos::idioma_actual())
+/// Tooltip de la bandeja: aviso de atajo ocupado, sesiones que esperan y reunión, juntos.
+pub fn tooltip_bandeja(aviso_atajo: Option<&str>, escuchando: bool, esperan: u32) -> Option<String> {
+    tooltip_bandeja_en(aviso_atajo, escuchando, esperan, crate::textos::idioma_actual())
 }
 
 pub fn tooltip_bandeja_en(
     aviso_atajo: Option<&str>,
-    nudo_prendido: bool,
     escuchando: bool,
     esperan: u32,
     idioma: Idioma,
@@ -51,7 +50,6 @@ pub fn tooltip_bandeja_en(
     let lineas: Vec<&str> = [
         aviso_atajo,
         esperan.as_deref(),
-        nudo_prendido.then_some(texto("tooltip.nudo", idioma)),
         escuchando.then_some(texto("tooltip.reunion", idioma)),
     ]
     .into_iter()
@@ -67,49 +65,42 @@ mod tests {
     #[test]
     fn tooltip_en_ingles() {
         assert_eq!(
-            tooltip_bandeja_en(None, true, true, 2, Idioma::En).as_deref(),
-            Some("2 sessions are waiting for you\nColmena · Dance on\nColmena · listening to a meeting")
+            tooltip_bandeja_en(None, true, 2, Idioma::En).as_deref(),
+            Some("2 sessions are waiting for you\nColmena · listening to a meeting")
         );
         assert_eq!(
-            tooltip_bandeja_en(None, false, false, 1, Idioma::En).as_deref(),
+            tooltip_bandeja_en(None, false, 1, Idioma::En).as_deref(),
             Some("1 session is waiting for you")
         );
     }
 
     #[test]
-    fn tooltip_combina_aviso_y_nudo() {
-        assert_eq!(tooltip_bandeja(None, false, false, 0), None);
-        assert_eq!(tooltip_bandeja(Some("A"), false, false, 0).as_deref(), Some("A"));
-        assert_eq!(tooltip_bandeja(None, true, false, 0).as_deref(), Some("Colmena · Danza prendida"));
-        assert_eq!(tooltip_bandeja(Some("A"), true, false, 0).as_deref(), Some("A\nColmena · Danza prendida"));
-    }
-
-    #[test]
-    fn tooltip_con_reunion() {
-        assert_eq!(tooltip_bandeja(None, false, true, 0).as_deref(), Some("Colmena · escuchando reunión"));
+    fn tooltip_combina_aviso_y_reunion() {
+        assert_eq!(tooltip_bandeja(None, false, 0), None);
+        assert_eq!(tooltip_bandeja(Some("A"), false, 0).as_deref(), Some("A"));
+        assert_eq!(tooltip_bandeja(None, true, 0).as_deref(), Some("Colmena · escuchando reunión"));
         assert_eq!(
-            tooltip_bandeja(None, true, true, 0).as_deref(),
-            Some("Colmena · Danza prendida\nColmena · escuchando reunión")
+            tooltip_bandeja(Some("A"), true, 0).as_deref(),
+            Some("A\nColmena · escuchando reunión")
         );
-        assert_eq!(tooltip_bandeja(None, false, false, 0), None);
     }
 
     #[test]
     fn tooltip_con_sesiones_que_esperan() {
-        assert_eq!(tooltip_bandeja(None, false, false, 1).as_deref(), Some("1 sesión te espera"));
-        assert_eq!(tooltip_bandeja(None, false, false, 3).as_deref(), Some("3 sesiones te esperan"));
-        assert_eq!(tooltip_bandeja(None, false, false, 12).as_deref(), Some("12 sesiones te esperan"));
+        assert_eq!(tooltip_bandeja(None, false, 1).as_deref(), Some("1 sesión te espera"));
+        assert_eq!(tooltip_bandeja(None, false, 3).as_deref(), Some("3 sesiones te esperan"));
+        assert_eq!(tooltip_bandeja(None, false, 12).as_deref(), Some("12 sesiones te esperan"));
         assert_eq!(
-            tooltip_bandeja(Some("A"), true, false, 2).as_deref(),
-            Some("A\n2 sesiones te esperan\nColmena · Danza prendida")
+            tooltip_bandeja(Some("A"), false, 2).as_deref(),
+            Some("A\n2 sesiones te esperan")
         );
     }
 
     #[test]
     fn textos_de_la_bandeja() {
-        assert_eq!(linea_bandeja(Accion::Notas, "Ctrl+Alt+N"), "Notas: Ctrl+Alt+N");
+        assert_eq!(linea_bandeja(Accion::Notch, "Ctrl+Alt+M"), "Piquera: Ctrl+Alt+M");
         assert_eq!(linea_bandeja(Accion::Colmena, "Ctrl+Alt+C"), "Colmena: Ctrl+Alt+C");
-        assert_eq!(linea_bandeja(Accion::Guia, "Ctrl+Alt+V"), "Exploradora: Ctrl+Alt+V");
+        assert_eq!(linea_bandeja(Accion::Escribir, "Ctrl+Alt+B"), "Escribir: Ctrl+Alt+B");
         assert_eq!(aviso_ocupado(Accion::Notch), "El atajo de Piquera lo usa otro programa");
     }
 

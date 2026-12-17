@@ -19,11 +19,6 @@ def _avisos(d):
     return "avisos.json", lambda: AvisosStore(d).items == []
 
 
-def _mudanza(d):
-    from orquestador.mudanza import MudanzaStore
-    return "mudanza.json", lambda: MudanzaStore(d / "mudanza.json")._items == []
-
-
 def _push(d):
     from orquestador.push import PushStore
     return "push.json", lambda: PushStore(d).subs == []
@@ -86,21 +81,14 @@ def _propuestas(d):
     return "propuestas.json", lambda: PropuestasStore(d / "propuestas.json", datetime.now).cargar() == {}
 
 
-def _programadas(d):
-    from orquestador.programadas import Programadas
-    return "programadas.json", lambda: Programadas(
-        d, lanzar_claude=None, cursor_runner=lambda: None, plan_cwds=lambda: [], sesion_abierta=lambda s: False,
-        emit=lambda *a: None)._estado["programas"] == []
-
-
 def _despertadores(d):
     from orquestador.despertadores import Despertadores
     return "despertadores.json", lambda: Despertadores(
         d, mandar=None, estado_de=lambda p: None)._items == []
 
 
-FABRICAS = [_uso, _avisos, _mudanza, _push, _vapid, _limpieza, _worktrees, _confianza, _cursor, _mrs,
-            _uso_claude, _cierre_dia, _horas, _semanal, _propuestas, _programadas, _despertadores]
+FABRICAS = [_uso, _avisos, _push, _vapid, _limpieza, _worktrees, _confianza, _cursor, _mrs,
+            _uso_claude, _cierre_dia, _horas, _semanal, _propuestas, _despertadores]
 
 
 @pytest.mark.parametrize("fabrica", FABRICAS, ids=lambda f: f.__name__.lstrip("_"))
@@ -117,13 +105,13 @@ def test_archivo_roto_se_aparta_y_el_store_arranca_vacio(tmp_path, caplog, fabri
     assert rotos[0].name in caplog.text
 
 
-@pytest.mark.parametrize("fabrica", [_uso, _avisos, _mudanza, _push, _worktrees, _confianza, _mrs, _uso_claude,
-                                     _cierre_dia, _semanal, _propuestas, _programadas, _despertadores],
+@pytest.mark.parametrize("fabrica", [_uso, _avisos, _push, _worktrees, _confianza, _mrs, _uso_claude,
+                                     _cierre_dia, _semanal, _propuestas, _despertadores],
                          ids=lambda f: f.__name__.lstrip("_"))
 def test_tipo_de_nivel_superior_equivocado_se_aparta(tmp_path, fabrica):
     nombre, vacio = fabrica(tmp_path)
     archivo = tmp_path / nombre
-    wrong = "{}" if nombre in ("mudanza.json",) else "[1, 2]"
+    wrong = "[1, 2]"
     archivo.write_text(wrong, encoding="utf-8")
     assert vacio()
     assert list(archivo.parent.glob(f"{archivo.name}.roto-*"))

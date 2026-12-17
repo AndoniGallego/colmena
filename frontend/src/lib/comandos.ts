@@ -25,12 +25,47 @@ const irA = (a: Agent) => (a.session_id ? ({ t: 'sesion', id: a.session_id } as 
 const ETIQUETAS_PEDIDO = ['cerrar', 'cursor', 'tarea', 'mensaje', 'programada', 'mr_sesion']
 const etiquetaPedido = (accion: string) => tr(`compartido.comandos.pedido.${ETIQUETAS_PEDIDO.includes(accion) ? accion : 'abrir'}`)
 
+/** Último tramo de la ruta: lo que se le muestra a una persona en vez de la ruta entera. */
+const carpetaDe = (ruta: string) => ruta.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || ruta
+
+const nombrePedido = (p: PedidoPestana) =>
+  p.nombre?.trim() || p.tarjeta?.trim() || p.cierre?.label?.trim() || p.terminal?.titulo?.trim() || carpetaDe(p.carpeta)
+
 export function pendientesDe(ctx: ContextoPendientes): Entrada[] {
   const todos = agentes(ctx.board)
   const out: Entrada[] = []
+  const conPedidoPermiso = (a: Agent) => ctx.permisos.some((p) => (a.session_id && p.session_id === a.session_id) || p.pane_id === a.pane_id)
 
   for (const { agent, ws } of todos) {
-    if (!agent.asks_user || agent.pendiente) continue
+    if (agent.status === 'blocked') {
+      // Bloqueada espera un permiso, no una respuesta; si ya está como pedido de permiso, va abajo una sola vez.
+      if (conPedidoPermiso(agent)) continue
+      out.push({
+        id: `pen:bloq:${agent.session_id ?? agent.pane_id}`,
+        grupo: 'pendiente',
+        titulo: tr('compartido.comandos.revisarPermiso', { herramienta: agent.title || agent.doing || tr('compartido.buscador.sesion') }),
+        sub: tr('compartido.comandos.permisoWs', { ws }),
+        icono: 'warn',
+        claves: `${tr('compartido.comandos.clavesPermiso')} ${agent.pending}`,
+        destino: irA(agent),
+        tono: 'blocked',
+      })
+      continue
+    }
+    if (!agent.asks_user) {
+      if (!agent.termino) continue
+      out.push({
+        id: `pen:fin:${agent.session_id ?? agent.pane_id}`,
+        grupo: 'pendiente',
+        titulo: tr('compartido.comandos.verTermino', { que: agent.title || agent.doing || tr('compartido.buscador.sesion') }),
+        sub: tr('compartido.comandos.terminoWs', { ws }),
+        icono: 'check',
+        claves: `${agent.estado?.hizo ?? ''} ${agent.pending}`.trim(),
+        destino: irA(agent),
+        tono: 'done',
+      })
+      continue
+    }
     const n = agent.preguntas ?? 0
     out.push({
       id: `pen:preg:${agent.session_id ?? agent.pane_id}`,
@@ -62,7 +97,7 @@ export function pendientesDe(ctx: ContextoPendientes): Entrada[] {
     out.push({
       id: `pen:ped:${p.id}`,
       grupo: 'pendiente',
-      titulo: tr('compartido.comandos.revisarPedido', { nombre: clip(p.nombre || p.tarjeta || p.carpeta, 60) }),
+      titulo: tr('compartido.comandos.revisarPedido', { nombre: clip(nombrePedido(p), 60) }),
       sub: tr('compartido.comandos.pedidoSub', { que: etiquetaPedido(p.accion ?? ''), de: p.accion === 'mr_sesion' ? 'Colmena' : tr('compartido.comandos.deSesion') }),
       icono: 'bell',
       claves: tr('compartido.comandos.clavesPedido'),

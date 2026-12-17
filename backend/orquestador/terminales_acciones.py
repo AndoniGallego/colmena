@@ -204,7 +204,7 @@ class BifurcarBody(_Body):
 
 _APARATOS_UA = (("iPhone", "el iPhone"), ("iPad", "el iPad"), ("Android", "un Android"), ("Windows", "la PC"),
                 ("Macintosh", "una Mac"), ("X11", "la notebook"), ("Linux", "la notebook"))
-_APARATOS_INTERNOS = {"tarea programada": "una tarea programada", "copiloto": "el Zumbido", "guia": "la Exploradora"}
+_APARATOS_INTERNOS = {"copiloto": "el Zumbido"}
 
 
 def desde_aparato(device: str) -> str:
@@ -674,7 +674,7 @@ class TerminalActions:
         if clave in self._inflight:
             raise TraspasoError(409, "Ya la estoy abriendo")
         if self.worktrees is None:
-            raise TraspasoError(503, "Nueva Obrera no está disponible")
+            raise TraspasoError(503, "Nueva abeja no está disponible")
         self._inflight.add(clave)
         try:
             out = await self._nueva_tarea(ctx, body, permiso, nota_ajena, copia_de)
@@ -871,7 +871,7 @@ class TerminalActions:
         op = _Op(ctx, "confiar_preparar")
         try:
             if self.worktrees is None or self.confianza is None:
-                raise TraspasoError(503, "Nueva Obrera no está disponible")
+                raise TraspasoError(503, "Nueva abeja no está disponible")
             repo = validar_carpeta(body.repo, [r for r in self.plan_cwds() if r not in self.worktrees.rutas()])
             if not es_raiz_repo(repo):
                 raise TraspasoError(400, "Esa carpeta no es la raíz de un repo de git")
@@ -1118,7 +1118,7 @@ class TerminalActions:
     ) -> dict:
         """`ejecutar_comandos` (solo por keyword, nunca desde un pedido externo) manda Enter al `comando` de las pestañas terminal.
 
-        `permiso` (`default`/`plan`, o `copiloto`/`guia` solo en su carpeta fija) endurece el modo de cada Claude; None usa el global.
+        `permiso` (`default`/`plan`, o `copiloto` solo en su carpeta fija) endurece el modo de cada Claude; None usa el global.
 
         `dirs_extra` (solo con `copiloto`) son los repos que el guardián agrega con --add-dir."""
         if permiso is not None and permiso not in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS:

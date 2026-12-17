@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { armarArbol, resumenAyudantes } from '../lib/arbolHijas'
+import { armarArbol } from '../lib/arbolHijas'
+import { abejasDeReina, resumenAbejas } from '../lib/abejas'
 import { summarize } from '../state/boardReducer'
 import { esDatosPeor, tableroPeor } from './mockPeor'
 
@@ -30,7 +31,7 @@ describe('tableroPeor', () => {
     const n = (f: (a: (typeof ag)[number]) => boolean) => ag.filter(f).length
     expect(n((a) => a.status === 'blocked')).toBe(0)
     expect(n((a) => a.asks_user && !a.origen)).toBe(1)
-    expect(n((a) => !!a.unread)).toBeGreaterThan(5)
+    expect(n((a) => !!a.termino)).toBeGreaterThan(5)
   })
   it('incluye usos de 0, 1 y miles', () => {
     const usos = agentes().map((a) => a.uso?.total)
@@ -53,9 +54,9 @@ describe('esDatosPeor', () => {
     expect(esDatosPeor('?mock', true)).toBe(false)
     expect(esDatosPeor('?mock&datos=otro', true)).toBe(false)
   })
-  it('peor38 cuelga 25 hijas de peor0:p1: 2 preguntan y 3 terminaron', () => {
+  it('peor38 cuelga 25 abejas de peor0:p1: 2 te necesitan y 4 volvieron', () => {
     const nodos = armarArbol(tableroPeor().workspaces).hijasDe.get('peor0:p1')!
     expect(nodos.every((n) => n.agent.pane_id.startsWith('peor38:'))).toBe(true)
-    expect(resumenAyudantes(nodos)).toEqual({ total: 25, preguntan: 2, terminaron: 3 })
+    expect(resumenAbejas(abejasDeReina(agentes().find((a) => a.pane_id === 'peor0:p1')!, nodos))).toEqual({ total: 25, trabajando: 4, necesitan: 2, volvieron: 4 })
   })
 })

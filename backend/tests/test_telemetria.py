@@ -68,15 +68,6 @@ def test_proyecto_solo_basename():
     assert proyecto_de("/tmp/con espacio") is None and proyecto_de("") is None and proyecto_de(None) is None
 
 
-def test_guia_paso_mide_tramos(tmp_path):
-    t = Telemetria(tmp_path, wall=lambda: T, estricto=True)
-    assert t.anotar("guia_paso", turno=2, arranque=False, controles=12, estado="paso",
-                    captura_ms=350, pegar_ms=600, senalar_ms=None, stop_ms=1500) is True
-    (l,) = lineas(tmp_path)
-    assert l["ev"] == "guia_paso" and l["estado"] == "paso" and l["senalar_ms"] is None
-    assert l["captura_ms"] == 350 and l["stop_ms"] == 1500 and l["controles"] == 12
-
-
 def test_evento_desconocido_no_escribe(tmp_path):
     assert Telemetria(tmp_path, wall=lambda: T).anotar("cualquiera", a=1) is False
     assert not list(tmp_path.glob("*.jsonl"))
@@ -254,3 +245,15 @@ def test_el_aviso_de_fallo_se_loguea_sin_el_lock_tomado(tmp_path):
     finally:
         log.removeHandler(sonda)
     assert pudo == [True]
+
+
+def test_evento_obrera_y_vista_estan_en_el_esquema(tmp_path):
+    import json
+    from orquestador.telemetria import Telemetria
+    tel = Telemetria(tmp_path / "t", estricto=True)
+    assert tel.anotar("obrera", fase="lanzada", tipo="revisor", ia="codex", origen="claude", estado=None, segundos=None)
+    assert tel.anotar("obrera", fase="fin", tipo="obrera", ia="gemini", origen="manual", estado="error", segundos=12)
+    assert tel.anotar("vista", nombre="ajustes", detalle="ias", n=2)
+    lineas = [json.loads(l) for f in tel.directorio.glob("*.jsonl") for l in f.read_text().splitlines()]
+    assert [l["ev"] for l in lineas] == ["obrera", "obrera", "vista"]
+    assert lineas[0]["ia"] == "codex" and lineas[2]["detalle"] == "ias"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOGO, LOGO_VARIANTS, abejaGeo, hexPoints, isLogoVariant, monoGeo, panalGeo } from './colmena'
-import { litCount, markMode } from '../components/logo/marca'
+import * as colmena from './colmena'
+import { hexPoints, iconSvg, panalGeo } from './colmena'
 
 describe('geometría de Colmena', () => {
   it('el panal tiene centro y seis celdas que no se pisan y entran en el cuadro', () => {
@@ -12,42 +12,26 @@ describe('geometría de Colmena', () => {
     for (const c of all) for (const p of hexPoints(c.x, c.y, g.r)) expect(p.x > 0 && p.x < 64 && p.y > 0 && p.y < 64).toBe(true)
   })
 
-  it('el monograma arma una C de nueve celdas con la abeja en la abertura', () => {
-    const g = monoGeo()
-    expect(g.arc).toHaveLength(9)
-    expect(Math.max(...g.arc.map((c) => c.x))).toBeLessThan(g.bee.x)
-  })
-
-  it('la abeja arranca en un vértice del hexágono grande', () => {
-    const g = abejaGeo()
-    expect(g.track.startsWith(`M${+g.bee.x.toFixed(2)} ${+g.bee.y.toFixed(2)}`)).toBe(true)
-  })
-
-  it('valida variantes', () => {
-    expect(isLogoVariant('abeja')).toBe(true)
-    expect(isLogoVariant('orbita')).toBe(false)
-    expect(isLogoVariant(3)).toBe(false)
-    expect(LOGO_VARIANTS).toContain(DEFAULT_LOGO)
+  it('el anillo arranca arriba a la derecha y sigue el reloj', () => {
+    const [a, b, c] = panalGeo().ring
+    expect(a.x).toBeGreaterThan(32)
+    expect(a.y).toBeLessThan(32)
+    expect(b.y).toBeCloseTo(32, 5)
+    expect(c.y).toBeGreaterThan(32)
   })
 })
 
-describe('estado de la marca', () => {
-  it('enciende una celda por sesión trabajando, con tope', () => {
-    expect(litCount({ active: 3 }, 6)).toBe(3)
-    expect(litCount({ active: 11 }, 6)).toBe(6)
-    expect(litCount({ working: true }, 6)).toBe(1)
-    expect(litCount({}, 6)).toBe(0)
+// El logo es uno solo (el panal): los íconos salen de él, sin variantes.
+describe('íconos', () => {
+  it('el ícono es el panal: siete celdas, tres del anillo encendidas', () => {
+    const svg = iconSvg()
+    expect(svg.match(/<path d=/g)).toHaveLength(7)
+    expect(svg.match(/fill="#c6f25e"/g)).toHaveLength(3)
   })
 
-  it('sin conexión o como cargador no enciende celdas', () => {
-    expect(litCount({ active: 4, live: false }, 6)).toBe(0)
-    expect(litCount({ active: 4, loader: true }, 6)).toBe(0)
-  })
-
-  it('el modo prioriza cargador, después alerta', () => {
-    expect(markMode({ loader: true, attention: true })).toBe('loader')
-    expect(markMode({ attention: true, active: 2 })).toBe('attention')
-    expect(markMode({ active: 2 })).toBe('working')
-    expect(markMode({})).toBe('idle')
+  it('no quedan variantes del logo', () => {
+    expect(Object.keys(colmena)).not.toContain('LOGO_VARIANTS')
+    expect(Object.keys(colmena)).not.toContain('abejaGeo')
+    expect(Object.keys(colmena)).not.toContain('monoGeo')
   })
 })

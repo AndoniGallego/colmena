@@ -167,6 +167,14 @@ describe('S4: controles >= 44px en pointer: coarse', () => {
     expect(regla).not.toMatch(/overflow:\s*hidden/)
   })
 
+  it('AgentRow: «Que no se repita» mide 44px de alto en coarse sin agrandar la fila ni quedar recortado', () => {
+    const vue = readVue('AgentRow.vue')
+    expect(coarseRule(vue, '.traba-regla', /height:\s*44px/)).toBe(true)
+    expect(coarseRule(vue, '.traba-regla', /margin-block:\s*-12px/)).toBe(true)
+    // .head recorta (overflow: hidden): con la traba abajo deja 12px de aire para la zona táctil.
+    expect(coarseRule(vue, '.head:has(.traba-regla)', /padding-bottom:\s*12px/)).toBe(true)
+  })
+
   it('App: .fallback-btn con min-height 44px en coarse', () => {
     expect(coarseRule(readVue('../App.vue'), '.fallback-btn', /min-height:\s*44px/)).toBe(true)
   })

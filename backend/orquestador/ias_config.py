@@ -1,4 +1,4 @@
-"""Qué IA hace cada trabajo (Obrera, Revisor, Reunión, MRs, Memorias) y con qué modelo. Vive en data/ias.json."""
+"""Qué IA hace cada trabajo (abeja, Revisor, Reunión, MRs, Memorias) y con qué modelo. Vive en data/ias.json."""
 import json
 from pathlib import Path
 from typing import Optional
@@ -139,7 +139,7 @@ class IasConfig:
         if not self._buscar(ia):
             raise TraspasoError(400, f"{m.nombre} no está instalada en la notebook")
         if trabajo == "obrera" and not m.aislamiento:
-            raise TraspasoError(400, f"{m.nombre} no tiene aislamiento en la notebook: no la uso para Obreras")
+            raise TraspasoError(400, f"{m.nombre} no tiene aislamiento en la notebook: no la uso para abejas")
 
     def estado(self) -> dict:
         ias = [{"id": m.id, "nombre": m.nombre, "instalada": bool(self._buscar(m.id)),

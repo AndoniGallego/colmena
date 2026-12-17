@@ -185,7 +185,7 @@ describe('silenciadas', () => {
       putDesplegadas.mockRejectedValueOnce(new ApiError(500, 'x'))
       await alternarDesplegada('b', new Set(['a', 'b']))
       expect(desplegadasGuardado.value).toEqual(['a'])
-      expect(desplegadasError.value).toBe('No se pudo guardar qué ayudantes se ven')
+      expect(desplegadasError.value).toBe('No se pudo guardar qué abejas se ven')
       desplegadasError.value = ''
       putDesplegadas.mockRejectedValueOnce(new ApiError(401, 'x'))
       await alternarDesplegada('b', new Set(['a', 'b']))
@@ -211,7 +211,7 @@ describe('silenciadas', () => {
       putDesplegadas.mockRejectedValueOnce(new ApiError(500, 'x'))
       await desplegarClaves(['b', 'c'], new Set(['a', 'b', 'c']))
       expect(desplegadasGuardado.value).toEqual(['a'])
-      expect(desplegadasError.value).toBe('No se pudo guardar qué ayudantes se ven')
+      expect(desplegadasError.value).toBe('No se pudo guardar qué abejas se ven')
     })
 
     it('el evento SSE reemplaza lo guardado', async () => {

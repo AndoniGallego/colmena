@@ -11,8 +11,6 @@ from .enchufe import NoExiste, TerminalesError
 from .enchufe.ids import ID_RE, valido
 from .mensaje import ORIGENES_PUBLICOS, MensajeBody, StopBody
 from .pregunta_sesion import PreguntaBody
-from .traspaso import TraspasoBody
-from .variante import proponer
 
 HANDOFF_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,80}\.md$")
 
@@ -21,7 +19,7 @@ class FocusBody(BaseModel):
     tab_id: str
 
 
-def build_router(*, digests, enchufe, handoffs_dir, hub, mensajes, pregunta_sesion, traspasos) -> APIRouter:
+def build_router(*, digests, enchufe, handoffs_dir, hub, mensajes, pregunta_sesion) -> APIRouter:
     router = APIRouter()
 
     @router.get("/sessions/{session_id}/digest")
@@ -57,29 +55,6 @@ def build_router(*, digests, enchufe, handoffs_dir, hub, mensajes, pregunta_sesi
         if path.parent != base or not path.is_file():
             raise HTTPException(status_code=404, detail="brief no encontrado")
         return {"name": name, "text": await asyncio.to_thread(path.read_text, "utf-8", "replace")}
-
-    @router.post("/traspaso/execute")
-    async def traspaso_execute(request: Request):
-        try:
-            body = TraspasoBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            return await traspasos.execute(body)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-
-    @router.post("/traspaso/variante")
-    async def traspaso_variante(request: Request):
-        try:
-            body = TraspasoBody.model_validate(await request.json())
-        except (ValidationError, ValueError):
-            raise HTTPException(status_code=400, detail="cuerpo inválido")
-        try:
-            message = proponer(body, hub.board or {"workspaces": []}, handoffs_dir)
-        except TraspasoError as exc:
-            raise HTTPException(status_code=exc.status, detail=exc.detail)
-        return {"message": message}
 
     @router.post("/mensaje/execute")
     async def mensaje_execute(request: Request):

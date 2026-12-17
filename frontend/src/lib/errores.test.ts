@@ -5,9 +5,9 @@ import { ErrorUsuario, detalleTecnico, mensajeError } from './errores'
 const FB = 'fallback custom'
 
 describe('mensajeError', () => {
-  it('401 y 403 → sesión vencida', () => {
+  it('401 → sesión vencida; 403 → sin permiso, no sesión vencida', () => {
     expect(mensajeError(new ApiError(401, 'Unauthorized'))).toBe('Tu sesión venció. Volvé a entrar.')
-    expect(mensajeError(new ApiError(403, 'Forbidden'))).toBe('Tu sesión venció. Volvé a entrar.')
+    expect(mensajeError(new ApiError(403, 'Forbidden'))).toBe('No tenés permiso para hacer esto.')
   })
 
   it('404 con detail del backend lo conserva; sin cuerpo → no encontré', () => {

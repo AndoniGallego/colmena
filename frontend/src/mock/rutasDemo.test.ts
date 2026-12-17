@@ -1,14 +1,10 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { arreglarKit, getKit, getRegla } from '../api/kitApi'
-import {
-  borrarPrograma, correrAhora, crearPrograma, editarPrograma, getCarpetasRepo, getHistorial, getProgramadas, habilitarProgramadas, pausarPrograma,
-} from '../api/programadasApi'
 import { getCursorEstado, getLog, getTrabajadores, postCancelar } from '../api/cursorApi'
 import { listarEntornos, probarEntorno } from '../api/entornosApi'
 import { getUsoLimites } from '../api/usoPlanApi'
 import { httpDespertadoresApi } from '../api/despertadoresApi'
-import { listarMudanza, mudar, mudarTodas, retomarMudanza } from '../api/mudanzaApi'
 import { buscarArchivos, comandosCorridos, correrComandoLibre, listarComandos } from '../api/composerApi'
 import { commitear, descartar, getIndice, getIndiceArchivo, getMensaje, getPapelera, pedirMensaje, preparar, restaurar, sacar } from '../api/indiceApi'
 import { postComentariosDiff } from '../api/comentariosApi'
@@ -26,15 +22,6 @@ afterEach(() => {
   i18n.global.locale.value = 'es'
 })
 
-const cuerpoPrograma = {
-  nombre: 'Revisar dependencias',
-  repo: '/home/usuario/proyectos/blog-estatico',
-  pedido: 'Revisá las dependencias desactualizadas',
-  agente: 'claude' as const,
-  modelo: '',
-  cuando: { tipo: 'diaria' as const, hora: '08:00' },
-}
-
 describe('kit', () => {
   it('devuelve el kit con reglas, skills y hooks', async () => {
     const k = await getKit()
@@ -44,53 +31,6 @@ describe('kit', () => {
     expect(k.hooks).toHaveLength(3)
     expect((await getRegla(k.reglas[0].id)).length).toBeGreaterThan(0)
     expect((await arreglarKit()).ok).toBe(true)
-  })
-})
-
-describe('programadas', () => {
-  it('lista 3 programas, historial y carpetas', async () => {
-    const p = await getProgramadas()
-    expect(p.programas.length).toBeGreaterThanOrEqual(3)
-    expect(p.habilitado).toBe(true)
-    expect(p.programas.some((x) => x.pausada)).toBe(true)
-    expect(p.programas.some((x) => x.agente === 'cursor')).toBe(true)
-    expect((await getHistorial()).length).toBeGreaterThan(0)
-    expect((await getCarpetasRepo()).map((c) => c.nombre)).toEqual(['tienda-demo', 'api-pagos-demo', 'blog-estatico', 'app-recetas'])
-    expect(await habilitarProgramadas(true)).toBe(true)
-  })
-
-  it('borrar y volver a listar ya no lo muestra', async () => {
-    const [primero] = (await getProgramadas()).programas
-    await borrarPrograma(primero.id)
-    expect((await getProgramadas()).programas.map((x) => x.id)).not.toContain(primero.id)
-  })
-
-  it('pausar se refleja al volver a listar', async () => {
-    const activo = (await getProgramadas()).programas.find((x) => !x.pausada)!
-    await pausarPrograma(activo.id, true)
-    expect((await getProgramadas()).programas.find((x) => x.id === activo.id)!.pausada).toBe(true)
-  })
-
-  it('crear y editar aparecen en la lista; correr ahora no falla', async () => {
-    const nuevo = await crearPrograma(cuerpoPrograma)
-    expect(nuevo).not.toBeNull()
-    expect((await getProgramadas()).programas.map((x) => x.id)).toContain(nuevo!.id)
-    const editado = await editarPrograma(nuevo!.id, { ...cuerpoPrograma, nombre: 'Otro nombre' })
-    expect(editado!.nombre).toBe('Otro nombre')
-    expect((await getProgramadas()).programas.find((x) => x.id === nuevo!.id)!.nombre).toBe('Otro nombre')
-    await correrAhora(nuevo!.id, 'op1')
-  })
-})
-
-describe('historial', () => {
-  it('borrar un programa vacía su historial y correr ahora suma una corrida', async () => {
-    const [a, b] = (await getProgramadas()).programas
-    const antes = (await getHistorial(b.id)).length
-    await correrAhora(b.id, 'op2')
-    expect(await getHistorial(b.id)).toHaveLength(antes + 1)
-    expect((await getHistorial(a.id)).length).toBeGreaterThan(0)
-    await borrarPrograma(a.id)
-    expect(await getHistorial(a.id)).toEqual([])
   })
 })
 
@@ -165,17 +105,6 @@ describe('404 de respaldo', () => {
     i18n.global.locale.value = 'en'
     const r = await crearFetchDemo()('/api/no-existe')
     expect(await r.json()).toEqual({ error: 'Not available in the demo' })
-  })
-})
-
-describe('pasar a terminal', () => {
-  it('lista candidatas y muda una, varias o retoma', async () => {
-    const l = await listarMudanza()
-    expect(l.disponible).toBe(true)
-    expect(l.sesiones.length).toBeGreaterThan(0)
-    expect((await mudar(l.sesiones[0].pane_id)).ok).toBe(true)
-    expect((await mudarTodas(l.sesiones.map((s) => s.pane_id))).ok).toBe(true)
-    expect((await retomarMudanza('m1')).ok).toBe(true)
   })
 })
 
@@ -276,19 +205,19 @@ describe('ordenar memorias', () => {
 })
 
 async function todo() {
-  const [kit, prog, hist, carpetas, cursor, trab, ent, uso] = await Promise.all([
-    getKit(), getProgramadas(), getHistorial(), getCarpetasRepo(), getCursorEstado(), getTrabajadores(), listarEntornos(), getUsoLimites(),
+  const [kit, cursor, trab, ent, uso] = await Promise.all([
+    getKit(), getCursorEstado(), getTrabajadores(), listarEntornos(), getUsoLimites(),
   ])
   const regla = await getRegla(kit.reglas[0].id)
   const log = await getLog(trab[0].id)
   const idx = await getIndice(SID)
   const par = await httpEngramOrdenApi.parecidas()
   const resto = await Promise.all([
-    httpDespertadoresApi.listar(), listarMudanza(), buscarArchivos('w1:p1', ''), listarComandos('w1:p1'), comandosCorridos('w1:p1'),
+    httpDespertadoresApi.listar(), buscarArchivos('w1:p1', ''), listarComandos('w1:p1'), comandosCorridos('w1:p1'),
     getIndiceArchivo(SID, idx.unstaged[0].path, 'unstaged'), getMensaje(SID), getPapelera(SID), getIas(), httpEngramOrdenApi.panorama(),
     httpEngramOrdenApi.buscar('a'), httpEngramOrdenApi.borrador(par.grupos[0].items.map((m) => m.id)),
   ])
-  return textosDe([kit, regla, prog, hist, carpetas, cursor, trab, log, ent, uso, idx, par, resto])
+  return textosDe([kit, regla, cursor, trab, log, ent, uso, idx, par, resto])
 }
 
 describe('idioma', () => {
@@ -302,5 +231,31 @@ describe('idioma', () => {
     i18n.global.locale.value = 'es'
     vi.stubGlobal('fetch', crearFetchDemo())
     expect(restosDeIngles(await todo())).toEqual([])
+  })
+})
+
+describe('avisos: modo foco', () => {
+  it('arranca apagado, se prende hasta una hora y marca el resumen como visto', async () => {
+    const { httpPushApi } = await import('../api/pushApi')
+    expect(await httpPushApi.foco()).toEqual({ activo: false, hasta: null, retenidos: 0 })
+    const puesto = await httpPushApi.ponerFoco(true, '17:30', 180)
+    expect(puesto.activo).toBe(true)
+    expect(puesto.hasta).toBeGreaterThan(Date.now() / 1000)
+    expect(new Date(puesto.hasta! * 1000).getMinutes()).toBe(30)
+    expect(await httpPushApi.foco()).toMatchObject({ activo: true, hasta: puesto.hasta })
+    await httpPushApi.resumenVisto()
+    expect(await httpPushApi.ponerFoco(false)).toMatchObject({ activo: false, hasta: null })
+  })
+})
+
+describe('regla desde un error', () => {
+  it('propone un borrador, lo aprueba con la ruta del archivo y descarta otro', async () => {
+    const { httpReglaErrorApi } = await import('../api/reglaErrorApi')
+    const p = await httpReglaErrorApi.proponer({ origen: 'traba', sesion_id: 's1', nombre: 'api-pagos-demo', tipo: 'permiso', detalle: 'rm -rf dist' })
+    expect(p).not.toBeNull()
+    expect(p!.id).toMatch(/^[a-f0-9]{32}$/)
+    expect(await httpReglaErrorApi.aprobar(p!.id, { destino: 'kit', titulo: p!.titulo, texto: p!.texto, patron: '', mensaje: '' })).toMatch(/\.md$/)
+    const otra = await httpReglaErrorApi.proponer({ origen: 'problema', sesion_id: 's2', nombre: 'tienda-demo', tipo: 'error', detalle: 'falló' })
+    await expect(httpReglaErrorApi.rechazar(otra!.id)).resolves.toBeUndefined()
   })
 })

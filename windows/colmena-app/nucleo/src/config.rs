@@ -39,6 +39,21 @@ pub struct Config {
     /// Idioma elegido por el usuario en el notch (`es` o `en`); sin elegir, el de Windows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idioma: Option<String>,
+    /// Ya se borró una vez el idioma que el notch guardaba por error (el de WebView2): ver `limpiar_idioma_viejo`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub idioma_limpio: bool,
+    /// Hosts (coincidencia exacta) que `abrir_url` puede abrir en el navegador; solo sale de esta config local.
+    #[serde(default = "hosts_tickets_default")]
+    pub hosts_tickets: Vec<String>,
+}
+
+/// Sin hosts propios en el código: el instalador de Ando los fija al compilar (`COLMENA_HOSTS_TICKETS`, separados por coma).
+pub fn hosts_tickets_default() -> Vec<String> {
+    hosts_desde_texto(option_env!("COLMENA_HOSTS_TICKETS").unwrap_or(""))
+}
+
+pub fn hosts_desde_texto(texto: &str) -> Vec<String> {
+    texto.split(',').map(str::trim).filter(|h| !h.is_empty()).map(str::to_string).collect()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -101,48 +116,43 @@ pub struct ConfigNudo {
 /// Acciones con atajo global.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accion {
-    Notas,
     Notch,
     Colmena,
-    Guia,
+    Escribir,
 }
 
 impl Accion {
-    pub const TODAS: [Accion; 4] = [Accion::Notas, Accion::Notch, Accion::Colmena, Accion::Guia];
+    pub const TODAS: [Accion; 3] = [Accion::Notch, Accion::Colmena, Accion::Escribir];
 
     pub fn default_atajo(self) -> &'static str {
         match self {
-            Accion::Notas => "Ctrl+Alt+N",
             Accion::Notch => "Ctrl+Alt+M",
             Accion::Colmena => "Ctrl+Alt+C",
-            Accion::Guia => "Ctrl+Alt+V",
+            Accion::Escribir => "Ctrl+Alt+B",
         }
     }
 
     pub fn indice(self) -> usize {
         match self {
-            Accion::Notas => 0,
-            Accion::Notch => 1,
-            Accion::Colmena => 2,
-            Accion::Guia => 3,
+            Accion::Notch => 0,
+            Accion::Colmena => 1,
+            Accion::Escribir => 2,
         }
     }
 
     pub fn clave(self) -> &'static str {
         match self {
-            Accion::Notas => "notas",
             Accion::Notch => "notch",
             Accion::Colmena => "colmena",
-            Accion::Guia => "guia",
+            Accion::Escribir => "escribir",
         }
     }
 
     pub fn nombre(self) -> &'static str {
         match self {
-            Accion::Notas => crate::textos::t("accion.notas"),
             Accion::Notch => crate::textos::t("accion.notch"),
             Accion::Colmena => crate::textos::t("accion.colmena"),
-            Accion::Guia => crate::textos::t("accion.guia"),
+            Accion::Escribir => crate::textos::t("accion.escribir"),
         }
     }
 
@@ -153,52 +163,45 @@ impl Accion {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Atajos {
-    #[serde(default = "default_notas")]
-    pub notas: String,
     #[serde(default = "default_notch")]
     pub notch: String,
     #[serde(default = "default_colmena")]
     pub colmena: String,
-    #[serde(default = "default_guia")]
-    pub guia: String,
+    #[serde(default = "default_escribir")]
+    pub escribir: String,
 }
 
-fn default_notas() -> String {
-    Accion::Notas.default_atajo().into()
-}
 fn default_notch() -> String {
     Accion::Notch.default_atajo().into()
 }
 fn default_colmena() -> String {
     Accion::Colmena.default_atajo().into()
 }
-fn default_guia() -> String {
-    Accion::Guia.default_atajo().into()
+fn default_escribir() -> String {
+    Accion::Escribir.default_atajo().into()
 }
 
 impl Default for Atajos {
     fn default() -> Self {
-        Self { notas: default_notas(), notch: default_notch(), colmena: default_colmena(), guia: default_guia() }
+        Self { notch: default_notch(), colmena: default_colmena(), escribir: default_escribir() }
     }
 }
 
 impl Atajos {
     pub fn get(&self, a: Accion) -> &str {
         match a {
-            Accion::Notas => &self.notas,
             Accion::Notch => &self.notch,
             Accion::Colmena => &self.colmena,
-            Accion::Guia => &self.guia,
+            Accion::Escribir => &self.escribir,
         }
     }
 
     pub fn set(&mut self, a: Accion, atajo: &str) {
         let v = atajo.to_string();
         match a {
-            Accion::Notas => self.notas = v,
             Accion::Notch => self.notch = v,
             Accion::Colmena => self.colmena = v,
-            Accion::Guia => self.guia = v,
+            Accion::Escribir => self.escribir = v,
         }
     }
 }
@@ -233,6 +236,8 @@ impl Default for Config {
             diagnostico_visto: false,
             toasts: ConfigToasts::default(),
             idioma: None,
+            idioma_limpio: false,
+            hosts_tickets: hosts_tickets_default(),
         }
     }
 }
@@ -241,6 +246,22 @@ impl Config {
     pub fn destino(&self) -> Option<Destino> {
         self.notebook.clone()
     }
+}
+
+/// La config del archivo solo si parsea; `None` si está rota o vacía (no hay que reescribirla con un default).
+pub fn config_legible(texto: &str) -> Option<Config> {
+    serde_json::from_str::<Config>(texto).ok().map(|_| leer_config(texto))
+}
+
+/// Una sola vez: borra el idioma guardado, que el notch viejo escribía con el de WebView2 aunque Ando no lo hubiera
+/// elegido. Un idioma elegido de verdad lo vuelve a anunciar el notch al arrancar. Devuelve si hay que guardar.
+pub fn limpiar_idioma_viejo(c: &mut Config) -> bool {
+    if c.idioma_limpio {
+        return false;
+    }
+    c.idioma = None;
+    c.idioma_limpio = true;
+    true
 }
 
 pub fn leer_config(texto: &str) -> Config {
@@ -268,13 +289,6 @@ pub fn leer_config(texto: &str) -> Config {
             c.actualizacion.instalando = None;
         }
     }
-    let valor: serde_json::Value = serde_json::from_str(texto).unwrap_or_default();
-    let tiene_notas = valor.pointer("/atajos/notas").is_some();
-    if !tiene_notas {
-        if let Some(viejo) = valor.get("atajo_notas").and_then(|v| v.as_str()) {
-            c.atajos.notas = viejo.to_string();
-        }
-    }
     for a in Accion::TODAS {
         if !atajo_valido(c.atajos.get(a)) {
             c.atajos.set(a, a.default_atajo());
@@ -300,6 +314,24 @@ mod tests {
     use crate::posicion::Ancla;
 
     #[test]
+    fn hosts_tickets_por_defecto_y_desde_config() {
+        assert_eq!(leer_config("{}").hosts_tickets, hosts_tickets_default());
+        assert_eq!(hosts_desde_texto(" a.example.com, ,b.example.com "), ["a.example.com", "b.example.com"]);
+        assert!(hosts_desde_texto("").is_empty());
+        assert_eq!(leer_config(r#"{"hosts_tickets":["j.example.com"]}"#).hosts_tickets, ["j.example.com"]);
+    }
+
+    #[test]
+    fn escribir_por_defecto() {
+        assert_eq!(Atajos::default().escribir, "Ctrl+Alt+B");
+        assert_eq!(Accion::Escribir.indice(), 2);
+        assert_eq!(Accion::TODAS.len(), 3);
+        let c: Config = serde_json::from_str(r#"{"atajos":{"notch":"Ctrl+Alt+K"}}"#).unwrap();
+        assert_eq!(c.atajos.escribir, "Ctrl+Alt+B");
+        assert_eq!(c.atajos.notch, "Ctrl+Alt+K");
+    }
+
+    #[test]
     fn config_ida_y_vuelta() {
         let c = Config {
             origen: Some("https://pc.ts.net:8444".into()),
@@ -311,6 +343,30 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(leer_config(&escribir_config(&c)), c);
+    }
+
+    #[test]
+    fn solo_es_legible_una_config_que_parsea() {
+        // La limpieza del idioma escribe la config: nunca a partir de un default por un archivo roto.
+        assert!(config_legible("{ esto no es json").is_none());
+        assert!(config_legible("").is_none());
+        let c = config_legible(r#"{"idioma":"en","origen":"http://127.0.0.1:8000"}"#).expect("legible");
+        assert_eq!(c.idioma.as_deref(), Some("en"));
+    }
+
+    #[test]
+    fn la_limpieza_del_idioma_viejo_borra_una_sola_vez() {
+        // El bug del notch guardaba el idioma de WebView2 como si Ando lo hubiera elegido: se borra una vez.
+        let mut c = leer_config(r#"{"idioma":"en"}"#);
+        assert!(limpiar_idioma_viejo(&mut c));
+        assert_eq!(c.idioma, None);
+        let mut c = leer_config(&escribir_config(&c));
+        assert!(c.idioma_limpio);
+        // Lo que se elija después ya no se toca.
+        c.idioma = Some("en".into());
+        assert!(!limpiar_idioma_viejo(&mut c));
+        assert_eq!(c.idioma.as_deref(), Some("en"));
+        assert!(!escribir_config(&Config::default()).contains("idioma"));
     }
 
     #[test]
@@ -506,28 +562,18 @@ mod tests {
     }
 
     #[test]
-    fn defaults_de_los_cuatro_atajos() {
+    fn defaults_de_los_atajos() {
         let a = Config::default().atajos;
-        assert_eq!(a.get(Accion::Guia), "Ctrl+Alt+V");
-        assert_eq!(a.get(Accion::Notas), "Ctrl+Alt+N");
         assert_eq!(a.get(Accion::Notch), "Ctrl+Alt+M");
         assert_eq!(a.get(Accion::Colmena), "Ctrl+Alt+C");
+        assert_eq!(a.get(Accion::Escribir), "Ctrl+Alt+B");
     }
 
     #[test]
-    fn config_vieja_sin_guia_usa_el_default() {
-        let c = leer_config(r#"{"arranque":true,"atajos":{"notas":"Ctrl+Alt+K","notch":"Ctrl+Alt+M","colmena":"Ctrl+Alt+C"}}"#);
-        assert_eq!(c.atajos.get(Accion::Guia), "Ctrl+Alt+V");
-        assert_eq!(c.atajos.get(Accion::Notas), "Ctrl+Alt+K");
-    }
-
-    #[test]
-    fn guia_tiene_clave_y_nombre() {
-        assert_eq!(Accion::desde_clave("guia"), Some(Accion::Guia));
-        assert_eq!(Accion::Guia.nombre(), "Exploradora");
-        let mut a = Atajos::default();
-        a.set(Accion::Guia, "Ctrl+Alt+G");
-        assert_eq!(a.get(Accion::Guia), "Ctrl+Alt+G");
+    fn config_vieja_con_guia_la_ignora() {
+        let c = leer_config(r#"{"arranque":true,"atajos":{"notch":"Ctrl+Alt+K","guia":"Ctrl+Alt+V"}}"#);
+        assert_eq!(c.atajos.get(Accion::Notch), "Ctrl+Alt+K");
+        assert_eq!(Accion::desde_clave("guia"), None);
     }
 
     #[test]
@@ -536,39 +582,25 @@ mod tests {
     }
 
     #[test]
-    fn migra_el_atajo_notas_viejo() {
-        let c = leer_config(r#"{"atajo_notas":"Ctrl+Shift+Space"}"#);
-        assert_eq!(c.atajos.get(Accion::Notas), "Ctrl+Shift+Space");
-        assert_eq!(c.atajos.get(Accion::Notch), "Ctrl+Alt+M");
-    }
-
-    #[test]
-    fn el_atajo_nuevo_gana_sobre_el_viejo() {
-        let c = leer_config(
-            r#"{"atajo_notas":"Ctrl+Shift+Space","atajos":{"notas":"Ctrl+Alt+N"}}"#,
-        );
-        assert_eq!(c.atajos.get(Accion::Notas), "Ctrl+Alt+N");
+    fn config_vieja_con_notas_la_ignora_sin_error() {
+        let c = leer_config(r#"{"arranque":true,"atajo_notas":"Ctrl+Shift+Space","atajos":{"notas":"Ctrl+Alt+K","notch":"Ctrl+Alt+J"}}"#);
+        assert!(c.arranque);
+        assert_eq!(c.atajos.get(Accion::Notch), "Ctrl+Alt+J");
+        assert_eq!(Accion::desde_clave("notas"), None);
+        assert!(!escribir_config(&c).contains("notas"));
     }
 
     #[test]
     fn atajo_invalido_vuelve_al_default_de_esa_accion() {
-        let c = leer_config(r#"{"atajos":{"notas":"Alt+F4","notch":"Ctrl+Shift+Space"}}"#);
-        assert_eq!(c.atajos.get(Accion::Notas), "Ctrl+Alt+N");
+        let c = leer_config(r#"{"atajos":{"colmena":"Alt+F4","notch":"Ctrl+Shift+Space"}}"#);
         assert_eq!(c.atajos.get(Accion::Notch), "Ctrl+Shift+Space");
         assert_eq!(c.atajos.get(Accion::Colmena), "Ctrl+Alt+C");
     }
 
     #[test]
-    fn el_viejo_invalido_cae_al_default() {
-        let c = leer_config(r#"{"atajo_notas":"Alt+F4"}"#);
-        assert_eq!(c.atajos.get(Accion::Notas), "Ctrl+Alt+N");
-    }
-
-    #[test]
     fn atajo_repetido_en_dos_acciones_vuelve_al_default_de_la_segunda() {
-        let c = leer_config(r#"{"atajos":{"notas":"Ctrl+Shift+Space","notch":"Ctrl+Shift+Space"}}"#);
-        assert_eq!(c.atajos.get(Accion::Notas), "Ctrl+Shift+Space");
-        assert_eq!(c.atajos.get(Accion::Notch), "Ctrl+Alt+M");
+        let c = leer_config(r#"{"atajos":{"notch":"Ctrl+Shift+Space","colmena":"Ctrl+Shift+Space"}}"#);
+        assert_eq!(c.atajos.get(Accion::Notch), "Ctrl+Shift+Space");
         assert_eq!(c.atajos.get(Accion::Colmena), "Ctrl+Alt+C");
     }
 
@@ -585,7 +617,7 @@ mod tests {
         let mut c = Config::default();
         c.atajos.set(Accion::Notch, "Ctrl+Shift+Space");
         let texto = escribir_config(&c);
-        assert!(!texto.contains("atajo_notas"));
+        assert!(!texto.contains("notas"));
         assert_eq!(leer_config(&texto), c);
     }
 

@@ -28,7 +28,7 @@ def test_falla_un_solo_aviso(apagada_app, monkeypatch):
     mrs = app.state.mrs
     llamados = {"mr": [], "pestana": [], "terminal": [], "job": []}
 
-    async def dispatch_mr(t, c, ref):
+    async def dispatch_mr(t, c, ref, urgente=True):
         llamados["mr"].append((t, c, ref))
         return 1
 

@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import type { Agent } from '../api/types'
 import { t as tr } from '../i18n'
-import { enSegundoPlano, rotuloTarea } from '../lib/fondo'
+import { rotuloTarea } from '../lib/fondo'
 import { digests, loadDigest } from '../state/app'
 import { renderMarkdown } from '../lib/markdown'
 import Icon from './Icon.vue'
@@ -11,7 +11,7 @@ const props = defineProps<{ agent: Agent }>()
 
 const MAX_SRC = 420
 const asking = computed(() => props.agent.asks_user && !!props.agent.pending)
-const fondo = computed(() => enSegundoPlano(props.agent))
+const fondo = computed(() => props.agent.status !== 'working' && !!props.agent.fondo?.length)
 const fondoTxt = computed(() => (props.agent.fondo?.[0] ? rotuloTarea(props.agent.fondo[0]) : ''))
 const entry = computed(() => (props.agent.session_id ? digests[props.agent.session_id] : undefined))
 const lastClaude = computed(() => [...(entry.value?.data?.turns ?? [])].reverse().find((t) => t.role === 'claude')?.text ?? '')

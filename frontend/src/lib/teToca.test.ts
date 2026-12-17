@@ -36,7 +36,7 @@ describe('teTocaItems', () => {
     const items = teTocaItems(
       base({
         agentes: [
-          ag('a1', 's1', { status: 'done', unread: true, last_activity: hace(1) }),
+          ag('a1', 's1', { status: 'done', termino: true, last_activity: hace(1) }),
           ag('a2', 's2', { asks_user: true, last_activity: hace(2) }),
           ag('a3', 's3', { status: 'blocked', last_activity: hace(3) }),
         ],
@@ -66,7 +66,7 @@ describe('teTocaItems', () => {
   it('dedupe por sesión con el motivo más urgente', () => {
     const items = teTocaItems(
       base({
-        agentes: [ag('a1', 's1', { status: 'blocked', asks_user: true, unread: true })],
+        agentes: [ag('a1', 's1', { status: 'blocked', asks_user: true, termino: true })],
         pedidos: [
           { id: 'p1', session_id: 's1', pane_id: 'a1', herramienta: 'Bash', entrada: {}, estado: 'abierto', regla: null, creado: hace(1) },
         ],
@@ -128,11 +128,11 @@ describe('teTocaItems', () => {
     expect(readFileSync(new URL('./teToca.ts', import.meta.url).pathname, 'utf8')).not.toMatch(/bandeja|centinela/i)
   })
 
-  it('terminada solo con unread sin blocked ni pregunta', () => {
+  it('terminada solo con termino sin blocked ni pregunta', () => {
     expect(
-      teTocaItems(base({ agentes: [ag('a1', 's1', { status: 'working', unread: true })] }))[0]?.motivo,
+      teTocaItems(base({ agentes: [ag('a1', 's1', { status: 'working', termino: true })] }))[0]?.motivo,
     ).toBe('terminada')
-    expect(teTocaItems(base({ agentes: [ag('a1', 's1', { unread: true, asks_user: true })] }))[0]?.motivo).toBe(
+    expect(teTocaItems(base({ agentes: [ag('a1', 's1', { termino: true, asks_user: true })] }))[0]?.motivo).toBe(
       'pregunta',
     )
   })
@@ -181,5 +181,13 @@ describe('motivo pedido', () => {
   it('un pedido sin sesión no genera fila', () => {
     const items = teTocaItems(base({ agentes: [ag('p1', 's1')], pedidosPestana: [{ ts: 1, origen: { session_id: '' } }] }))
     expect(items).toEqual([])
+  })
+})
+
+describe('agentesTeToca: nombres sin etiqueta', () => {
+  it('usa Espacio / Pestaña de i18n', async () => {
+    const { agentesTeToca } = await import('./teToca')
+    const board = { workspaces: [{ label: '', number: 4, tabs: [{ label: '1', agents: [{ pane_id: 'p', session_id: 's', status: 'idle', asks_user: false, last_activity: null }] }] }] }
+    expect(agentesTeToca(board as never)[0]!.nombre).toBe('Espacio 4 · Pestaña 1')
   })
 })

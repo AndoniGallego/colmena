@@ -1,4 +1,6 @@
 <script lang="ts">
+import AvatarAnillo from './AvatarAnillo.vue'
+import { estadoAnilloDe } from '../lib/anilloVivo'
 import { superaUmbral } from '../lib/geometria'
 import { observarFueraDeVista } from '../lib/fueraDeVista'
 
@@ -41,7 +43,7 @@ import {
   idDePane,
   moverEnOrden,
   ordenTrasArrastreQuietos,
-  wsFlags,
+  estadosDelEspacio,
 } from '../lib/order'
 import { agentesVisibles } from '../lib/saltos'
 import { guardarOrdenPestanas, ordenPestanasGuardado } from '../state/ordenTablero'
@@ -61,8 +63,11 @@ import type { Tab } from '../api/types'
 import { gsap, haptic, isSoft, useGsap } from '../motion'
 import { ocultarNombreTab, tituloTarjeta } from '../lib/cardTitle'
 import { estadoDeGrupo } from '../lib/estadoVisual'
+import { pillConRetomando } from '../lib/retomando'
+import { retomando } from '../state/retomando'
 import { claveMadre, type NodoHija } from '../lib/arbolHijas'
-import AyudantesLinea from './AyudantesLinea.vue'
+import AbejasLinea from './AbejasLinea.vue'
+import { tieneAbejas } from '../lib/abejas'
 
 export interface ReorderUi {
   index: number
@@ -93,12 +98,13 @@ const props = defineProps<{
   saltoSesiones?: boolean
   /** El número recién elegido con el atajo: su pastilla hace un pulso miel. */
   saltoElegido?: { modo: 'sesiones' | 'tarjetas'; n: number; seq: number } | null
-  /** pane madre -> sus hijas colgadas (árbol del tablero). */
+  /** pane de la reina -> las sesiones que lanzó (se muestran planas como abejas). */
   hijasDe?: ReadonlyMap<string, NodoHija[]>
-  /** Claves de las madres vivas, para podar las desplegadas que ya no están. */
+  /** Claves de las sesiones vivas, para podar las desplegadas que ya no están. */
   vivas?: ReadonlySet<string>
 }>()
 const sinVivas: ReadonlySet<string> = new Set()
+const sinNodos: readonly NodoHija[] = []
 const emit = defineEmits<{
   'reorder-key': [delta: -1 | 1]
   'reorder-move': [delta: -1 | 1]
@@ -109,9 +115,20 @@ const emit = defineEmits<{
 }>()
 
 const transitions = computed(() => boardState.value.transitions)
-const flags = computed(() => wsFlags(props.ws))
-const estado = computed(() => estadoDeGrupo(flags.value))
+const estado = computed(() => estadoDeGrupo(estadosDelEspacio(props.ws)))
+/** Si todas las que esperaban se aprobaron o contestaron desde acá, la cabecera dice «Retomando…» y no «Te necesita». */
+const pillWs = computed(() => {
+  const e = estado.value
+  if (!e) return null
+  const esperan = [...props.ws.tabs.flatMap((t) => t.agents), ...(props.ws.ayudantes ?? [])].filter(
+    (a) => a.status === 'blocked' || a.asks_user,
+  )
+  return pillConRetomando({ status: e }, esperan.length > 0 && esperan.every((a) => retomando(a.session_id)))
+})
 const soloAgent = computed(() => props.ws.tabs.reduce((n, t) => n + t.agents.length, 0) === 1)
+/** Con una sola sesión, su avatar-anillo va en la cabecera de la tarjeta (la fila no lo repite). */
+const unica = computed(() => (soloAgent.value ? props.ws.tabs.flatMap((t) => t.agents)[0] ?? null : null))
+const anilloUnica = computed(() => (unica.value ? estadoAnilloDe(unica.value) : null))
 const { run } = useGsap()
 const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : tr('tablero.card.tabN', { n: label || i + 1 }))
 const tituloAgente = (ag: Tab['agents'][number], tab: Tab, i: number) =>
@@ -643,7 +660,18 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
         >
           <Icon name="chevron" :size="16" class="fold-ico" />
         </button>
-        <i v-if="flags.unread" class="new-dot" :title="tr('tablero.card.respuestaNueva')" :aria-label="tr('tablero.card.respuestaNueva')" />
+        <!-- Lugar fijo para la marca (el hexágono de la sesión única y el de respuesta nueva): todos los títulos
+             arrancan en el mismo x, haya marca o no. -->
+        <span class="ws-marca">
+          <AvatarAnillo
+            v-if="unica && anilloUnica"
+            class="ws-anillo"
+            :id="unica.pane_id"
+            :estado="anilloUnica.estado"
+            :urgente="anilloUnica.urgente"
+            :size="12"
+          />
+        </span>
         <input
           v-if="editando?.tipo === 'grupo'"
           :ref="setInput"
@@ -659,7 +687,7 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
         <button v-else type="button" class="ws-title-btn label" :aria-expanded="!plegada" @click="togglePlegadaFromHead">
           {{ wsView.label || tr('tablero.card.workspaceN', { n: wsView.number }) }}
         </button>
-        <StatusPill v-if="estado" class="ws-pill" :status="estado" />
+        <StatusPill v-if="pillWs" class="ws-pill" :status="pillWs.status" :label="pillWs.label" />
         <Transition name="tab-count-fade">
           <span v-if="plegada" key="count" class="tab-count">
             <span class="tab-count-full">{{ pestCountLabel }}</span>
@@ -804,10 +832,11 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
             :tab-label="tabLabel(tab.label, i)"
             :tab-label-raw="tab.label"
             :closable="!ws.pinned"
+            :reina="tieneAbejas(ag, hijasDe?.get(ag.pane_id) ?? sinNodos)"
           />
-          <AyudantesLinea
-            v-if="hijasDe?.get(ag.pane_id)?.length"
-            :nodos="hijasDe.get(ag.pane_id)!"
+          <AbejasLinea
+            :reina="ag"
+            :nodos="hijasDe?.get(ag.pane_id) ?? sinNodos"
             :clave="claveMadre(ag)"
             :vivas="vivas ?? sinVivas"
           />
@@ -1246,6 +1275,14 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
 .body {
   min-width: 0;
 }
+.ws-marca {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 12px;
+  margin-right: -2px;
+}
 .ws-head {
   position: relative;
   display: flex;
@@ -1325,15 +1362,6 @@ function onPestGripKey(tab: Tab, index: number, e: KeyboardEvent) {
 :root.orq-arrastrando-pestana .scroll,
 :root.orq-arrastrando-pestana .body {
   touch-action: none;
-}
-.new-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin: 0 -2px 0 0;
-  border-radius: var(--r-circulo);
-  background: var(--accent-marca);
-  box-shadow: var(--sombra-brillo-10);
 }
 .label {
   min-width: 0;

@@ -9,12 +9,13 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 
+const hay = computed(() => props.options.some((o) => o.value === props.modelValue))
 const index = computed(() => Math.max(0, props.options.findIndex((o) => o.value === props.modelValue)))
 </script>
 
 <template>
   <div class="seg" role="radiogroup" :aria-label="label" :style="{ '--n': options.length, '--i': index }">
-    <i class="seg-knob" aria-hidden="true" />
+    <i v-show="hay" class="seg-knob" aria-hidden="true" />
     <button
       v-for="o in options"
       :key="String(o.value)"

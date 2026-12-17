@@ -54,4 +54,12 @@ describe('normalizePermisosRegistro', () => {
     expect(items[0]).toMatchObject({ decision: 'rechazar', quien: 'usuario' })
     expect(items[0].categoria).toBeUndefined()
   })
+
+  it('acepta los pedidos que Colmena mandó a la terminal (descartado, quien colmena) con su motivo', () => {
+    const { items } = normalizePermisosRegistro({
+      items: [{ decision: 'descartado', quien: 'colmena', motivo: 'sin session_id', herramienta: 'Bash' }],
+    })
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ decision: 'descartado', quien: 'colmena', motivo: 'sin session_id' })
+  })
 })

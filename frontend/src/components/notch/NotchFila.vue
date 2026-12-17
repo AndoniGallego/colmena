@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import AvatarAnillo from '../AvatarAnillo.vue'
 import { t } from '../../i18n'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { FormaRespuesta } from '../../lib/notchRespuesta'
 import { opcionesApiladas, type SesionNotch } from '../../lib/notchCeldas'
 import { MENSAJE_CAMBIO, MENSAJE_ENVIADO, type EstadoFila } from '../../state/notchRespuesta'
 import { marcarRetenerRespuestaAviso } from '../../state/notchRespuesta'
-import { esCampoTextoNotch } from '../../lib/notchTeclado'
 import { ago } from '../../lib/time'
+import { tituloDeMadre } from '../../lib/notchHijas'
+import { sesiones } from '../../state/notchEstado'
+import { etiquetaChipModo } from '../../lib/modoPermisos'
+import NotchLugar from './NotchLugar.vue'
 
 const props = defineProps<{
   sesion: SesionNotch
@@ -24,6 +28,8 @@ const emit = defineEmits<{
   permiso: [accion: 'permitir' | 'rechazar']
   pedido: [accion: 'aceptar' | 'rechazar', pedidoId: string]
 }>()
+
+const madreTitulo = computed(() => tituloDeMadre(props.sesion, sesiones.value))
 
 const otroAbierto = ref(false)
 onBeforeUnmount(() => marcarRetenerRespuestaAviso(false))
@@ -67,26 +73,8 @@ function clickOpcion(i: number) {
   emit('opcion', i)
 }
 
-const dotVar = {
-  'te-toca': '--st-blocked',
-  trabajando: '--st-working',
-  termino: '--st-done',
-  tranquila: '--mark-dim',
-} as const
-
 const busy = () => props.estado?.fase === 'enviando'
 const bloqueado = () => busy() || props.estado?.fase === 'enviado' || props.estado?.fase === 'cambio' || props.estado?.fase === 'error'
-
-function clickRow() {
-  if (props.sesion.estado !== 'te-toca') emit('abrir', props.sesion.session_id)
-}
-
-function onRowKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Enter' && e.key !== ' ') return
-  if (esCampoTextoNotch(e.target)) return
-  e.preventDefault()
-  clickRow()
-}
 
 function enviarTexto() {
   const texto = textoLibre.value.trim()
@@ -109,26 +97,22 @@ const actsApiladas = computed(() => {
   return opcionesApiladas(f.opciones)
 })
 
+/** Pregunta abierta (sin opciones): la caja para escribir ya está a la vista. */
+const soloTexto = computed(() => props.forma?.tipo === 'opciones' && props.forma.opciones.length === 0)
+
 const formaPedido = computed(() => (props.forma?.tipo === 'pedido' ? props.forma : null))
 
 const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== null)
 </script>
 
 <template>
-  <div
-    class="row"
-    :class="{ need: sesion.estado === 'te-toca' }"
-    :role="sesion.estado === 'te-toca' ? undefined : 'button'"
-    :tabindex="sesion.estado === 'te-toca' ? -1 : 0"
-    :aria-busy="busy() ? 'true' : undefined"
-    @click="clickRow"
-    @keydown="onRowKeydown"
-  >
-    <span class="dot" :style="{ '--c': `var(${dotVar[sesion.estado]})` }" aria-hidden="true" />
+  <!-- Solo la usa NotchAviso, para la sesión que te toca (aunque ya la hayas respondido y esté trabajando). -->
+  <div class="row need" :aria-busy="busy() ? 'true' : undefined">
+    <AvatarAnillo class="dot" :id="sesion.pane_id" estado="tetoca" :urgente="sesion.traba" :size="16" />
     <div class="main">
       <div class="l1">
-        <template v-if="sesion.estado === 'te-toca'">
           <div class="need-head">
+            <NotchLugar :sesion="sesion" :madre="madreTitulo" />
             <div class="need-title-row">
               <button
                 type="button"
@@ -149,20 +133,15 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
                   />
                 </svg>
               </button>
+              <span v-if="etiquetaChipModo(sesion.modo)" class="nivel">{{ etiquetaChipModo(sesion.modo) }}</span>
               <span class="when">{{ ago(sesion.last_activity, now) }}</span>
             </div>
-            <span class="where">{{ sesion.donde }}</span>
           </div>
-        </template>
-        <template v-else>
-          <strong>{{ sesion.titulo }}</strong>
-          <span class="ws">{{ sesion.donde }}</span>
-        </template>
       </div>
       <template v-if="estado?.fase === 'enviado'">
         <p class="sent">{{ MENSAJE_ENVIADO() }}</p>
       </template>
-      <template v-else-if="sesion.estado === 'te-toca' && formaPedido">
+      <template v-else-if="formaPedido">
         <p class="pedido-titulo">{{ formaPedido.titulo }}</p>
         <p v-if="formaPedido.detalle" class="det pedido-detalle">{{ formaPedido.detalle }}</p>
         <p v-if="formaPedido.donde" class="det pedido-donde">{{ formaPedido.donde }}</p>
@@ -189,7 +168,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
           >{{ t('notch.fila.no') }}</button>
         </div>
       </template>
-      <template v-else-if="sesion.estado === 'te-toca' && forma">
+      <template v-else-if="forma">
         <template v-if="estado?.fase === 'cambio' || estado?.fase === 'error'">
           <p class="warn">{{ estado.mensaje ?? (estado.fase === 'cambio' ? MENSAJE_CAMBIO() : '') }}</p>
           <div class="acts">
@@ -207,12 +186,15 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
             <p class="skel" role="status" :aria-label="t('notch.fila.cargando')">…</p>
           </template>
           <template v-else>
-            <p v-if="forma.tipo === 'abrir'">{{ forma.motivo }}</p>
+            <template v-if="forma.tipo === 'abrir'">
+              <p>{{ forma.pregunta || forma.motivo }}</p>
+              <p v-if="forma.pregunta && forma.mas" class="det">{{ t('notch.tarjeta.masPreguntas', { n: forma.mas }) }}</p>
+            </template>
             <p v-else>{{ preguntaDe(forma) }}</p>
             <p v-if="forma.tipo === 'permiso' && forma.detalle" class="det">{{ forma.detalle }}</p>
 
             <div
-              v-if="forma.tipo === 'opciones'"
+              v-if="forma.tipo === 'opciones' && !soloTexto"
               class="acts"
               :class="{ apiladas: actsApiladas, 'tras-elegir': trasElegirOpcion && actsApiladas }"
             >
@@ -298,7 +280,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
             </div>
 
             <div
-              v-if="forma.tipo === 'opciones' && otroAbierto && !actsApiladas"
+              v-if="forma.tipo === 'opciones' && (otroAbierto || soloTexto) && !actsApiladas"
               class="free"
               @click.stop
             >
@@ -354,9 +336,7 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
           </template>
         </template>
       </template>
-      <p v-else-if="sesion.linea !== sesion.titulo">{{ sesion.linea }}</p>
     </div>
-    <span v-if="sesion.estado !== 'te-toca'" class="t">{{ ago(sesion.last_activity, now) }}</span>
   </div>
 </template>
 
@@ -391,27 +371,23 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
   background: transparent;
 }
 .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-circulo);
-  margin-top: 6px;
-  background: var(--c);
-  box-shadow: 0 0 8px var(--c);
+  flex: none;
+  align-self: center;
+  margin: 0 -2px 0 -3px;
+}
+/* Con opciones la fila es alta: centrado, el ícono quedaba flotando a la mitad. Va a la altura del título. */
+.row.need .dot {
+  align-self: start;
+  margin-top: calc((0.875rem * 1.35 - 16px) / 2);
+}
+.row.need:has([data-lugar]) .dot {
+  margin-top: calc(var(--t-xs) * 1.3 + (0.875rem * 1.35 - 16px) / 2);
 }
 .l1 {
   display: flex;
   align-items: baseline;
   gap: 7px;
   min-width: 0;
-}
-.l1 strong {
-  font-weight: 600;
-  font-size: 0.88rem;
-}
-.row:not(.need) .l1 strong {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .row.need .l1 {
   display: block;
@@ -474,31 +450,24 @@ const trasElegirOpcion = computed(() => bloqueado() && opcionElegida.value !== n
   outline-offset: 2px;
   border-radius: var(--r-4);
 }
-.row.need .when,
-.row.need .where {
+.row.need .when {
   font-size: 0.71875rem;
   color: var(--text-3);
   font-weight: 400;
+}
+.row.need .nivel {
+  flex: none;
+  font-size: 0.65625rem;
+  line-height: 1;
+  color: var(--text-3);
+  white-space: nowrap;
 }
 .row.need .when {
   flex: none;
   white-space: nowrap;
 }
-.row.need .where {
-  display: block;
-  margin-top: 2px;
-  line-height: 1.3;
-}
-.ws,
-.t {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  color: var(--text-3);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.t {
-  padding-top: 2px;
+.row.need .need-head > .lugar {
+  margin-bottom: 2px;
 }
 .row p {
   margin: 1px 0 0;

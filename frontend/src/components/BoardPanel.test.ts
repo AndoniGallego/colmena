@@ -14,7 +14,6 @@ vi.mock('../motion', () => ({
 }))
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/time', () => ({ useNow: () => ref(Date.now()), ago: () => 'hace 1 min' }))
-vi.mock('../state/mudanza', () => ({ iniciarMudanza: vi.fn() }))
 vi.mock('../state/ordenTablero', () => ({
   ordenGuardado: ref(['w2', 'w1']),
   ordenError: ref(''),
@@ -46,8 +45,6 @@ vi.mock('./WorkspaceCard.vue', () => ({
   },
 }))
 vi.mock('./LimpiezaChip.vue', () => ({ default: { render: () => null } }))
-vi.mock('./MudanzaChip.vue', () => ({ default: { render: () => null } }))
-vi.mock('./MudanzaSheet.vue', () => ({ default: { render: () => null } }))
 vi.mock('./NuevaTerminalSheet.vue', () => ({ default: { render: () => null } }))
 vi.mock('./RetomarSesionSheet.vue', () => ({ default: { render: () => null } }))
 vi.mock('./Icon.vue', () => ({ default: { render: () => null } }))
@@ -133,7 +130,7 @@ describe('BoardPanel orden manual', () => {
     expect(ids).toEqual(['w2', 'w1'])
   })
 
-  it('pasa a cada tarjeta las hijas y las madres vivas del árbol', async () => {
+  it('pasa a cada tarjeta las abejas del árbol y las claves de todas las sesiones vivas', async () => {
     const conHija = mkWorking('w1', 1)
     const hija = mkWorking('w2', 2)
     hija.tabs[0]!.agents[0] = { ...hija.tabs[0]!.agents[0]!, session_id: 's-h', origen: { session_id: 's' } }
@@ -141,7 +138,8 @@ describe('BoardPanel orden manual', () => {
     const html = await renderToString(createSSRApp({ render: () => h(BoardPanel) }))
     expect([...html.matchAll(/data-ws-id="([^"]+)"/g)].map((m) => m[1])).toEqual(['w1'])
     expect(html).toContain('data-hijas="w1:p1"')
-    expect(html).toContain('data-vivas="s"')
+    // Cualquier sesión puede ser reina con abejas solo de fondo: su desplegado no se poda.
+    expect(html).toContain('data-vivas="s,s-h"')
   })
 
   it('conecta reorder-move en WorkspaceCard', () => {

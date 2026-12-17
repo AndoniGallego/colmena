@@ -52,6 +52,8 @@
     'gl.salir': ['Salir', 'Quit'],
     'gl.se_ve': ['Se ve al compartir', 'Visible when sharing'],
     'gl.no_se_ve': ['No se ve al compartir', 'Hidden when sharing'],
+    'gl.cancelar': ['Cancelar', 'Cancel'],
+    'gl.ya_esta': ['¿Ya está?', 'Done?'],
   };
 
   var idioma = 'es';

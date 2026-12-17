@@ -15,7 +15,6 @@ XDG = {"XDG_RUNTIME_DIR": "/run/user/1000"}
         (rutas.socket_ganchos, "/run/user/1000/colmena/ganchos.sock"),
         (rutas.socket_mcp, "/run/user/1000/colmena/mcp.sock"),
         (rutas.socket_recarga, "/run/user/1000/colmena/recarga.sock"),
-        (rutas.socket_nudo, "/run/user/1000/colmena/nudo.sock"),
         (rutas.socket_guardian, "/run/user/1000/colmena-guardian/guardian.sock"),
     ],
 )
@@ -25,7 +24,7 @@ def test_rutas_con_entorno_tipico(fn, esperada):
 
 @pytest.mark.parametrize(
     "fn",
-    [rutas.socket_ganchos, rutas.socket_mcp, rutas.socket_recarga, rutas.socket_nudo, rutas.socket_guardian],
+    [rutas.socket_ganchos, rutas.socket_mcp, rutas.socket_recarga, rutas.socket_guardian],
 )
 @pytest.mark.parametrize("entorno", [{}, {"XDG_RUNTIME_DIR": ""}])
 def test_sin_runtime_dir_no_hay_ruta(fn, entorno):
@@ -34,9 +33,9 @@ def test_sin_runtime_dir_no_hay_ruta(fn, entorno):
 
 def test_sin_argumento_lee_os_environ(monkeypatch):
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/7")
-    assert rutas.socket_nudo() == Path("/run/user/7/colmena/nudo.sock")
+    assert rutas.socket_mcp() == Path("/run/user/7/colmena/mcp.sock")
     monkeypatch.delenv("XDG_RUNTIME_DIR")
-    assert rutas.socket_nudo() is None
+    assert rutas.socket_mcp() is None
 
 
 def test_el_gancho_stdlib_coincide_con_la_regla_central():

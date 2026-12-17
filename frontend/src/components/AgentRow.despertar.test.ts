@@ -27,7 +27,6 @@ vi.mock('../state/session', () => ({ openSessionChat: vi.fn(), openSessionId: { 
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/time', () => ({ ago: () => 'hace 1 min', useNow: () => ref(Date.now()) }))
 vi.mock('../state/mrs', () => ({ irAMr: vi.fn(), mrDeSesion: () => null }))
-vi.mock('../state/mudanza', () => ({ abrirMudanza: vi.fn(), puedeMudar: () => false }))
 vi.mock('../state/terminalVivo', () => ({ abrirVivo: vi.fn(), loadTerminalConfig: vi.fn(), vivoHabilitado: { value: false } }))
 vi.mock('../state/terminalActions', () => ({ tconfig: { value: null } }))
 vi.mock('./SessionPreview.vue', () => ({ default: { render: () => null } }))

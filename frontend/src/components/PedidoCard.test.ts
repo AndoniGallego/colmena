@@ -181,3 +181,15 @@ describe('PedidoCard', () => {
     expect(html).toContain('Rechazar')
   })
 })
+
+describe('PedidoCard: pedido del piso fijo', () => {
+  it('muestra por qué Colmena siempre lo pregunta y no ofrece Permitir siempre', async () => {
+    const html = await renderPedido({ ...base, entrada: { command: 'git push' }, piso: 'git push' })
+    expect(html).toContain('Colmena siempre te pregunta esto')
+    expect(html).toContain('git push')
+    expect(html).not.toContain('Permitir siempre')
+  })
+  it('sin piso no muestra el aviso', async () => {
+    expect(await renderPedido(base)).not.toContain('Colmena siempre te pregunta esto')
+  })
+})

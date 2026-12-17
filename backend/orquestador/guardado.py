@@ -5,7 +5,7 @@ from typing import Callable, Optional
 
 from . import silencio
 from .cierre import CierreBody, CierreService, PreviewBody
-from .enchufe import TerminalesError
+from .enchufe import TerminalesError, no_se_entrego
 from .dominio import FALLO_TERMINAL, TraspasoError
 
 log = logging.getLogger(__name__)
@@ -105,8 +105,10 @@ class GuardadoService:
 
     def __init__(self, cierres: CierreService, enchufe, locks, call_later: Optional[Callable] = None,
                  emit: Callable[[str, dict], None] = lambda event, data: None, spawn: Optional[Callable] = None,
-                 timeout: float = TIMEOUT, al_escribir: Callable[[str], None] = lambda pane: None):
+                 timeout: float = TIMEOUT, al_escribir: Callable[[str], None] = lambda pane: None,
+                 al_fallar: Callable[[str], None] = lambda pane: None):
         self.al_escribir = al_escribir
+        self.al_fallar = al_fallar
         self.cierres = cierres
         self.enchufe = enchufe
         self.locks = locks
@@ -284,6 +286,11 @@ class GuardadoService:
             async with self.locks.get(pane.pane_id):
                 await self.enchufe.mandar_prompt(pane.pane_id, MENSAJE)
         except TerminalesError as exc:
+            if no_se_entrego(exc):
+                try:
+                    self.al_fallar(pane.pane_id)
+                except Exception:
+                    log.warning("al_fallar falló", exc_info=True)
             log.warning("no pude confirmar el pedido de guardado a %s: %s", pane.pane_id, type(exc).__name__)
             pane.estado = "fallo"
 

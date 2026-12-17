@@ -3,6 +3,7 @@ import glob
 import json
 import os
 from . import kit_trabajo
+from .contexto_ia import ventana_claude
 import re
 import socket
 import struct
@@ -11,8 +12,6 @@ from pathlib import Path
 from typing import Optional
 
 SIOCGIFADDR = 0x8915
-DEFAULT_WINDOW = 1_000_000
-SMALL_WINDOW = 200_000
 DEFAULT_WARN_PCT = 25
 FAMILIES = {"opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku", "fable": "Fable"}
 MODEL_ID = re.compile(r"^(?:claude-)?(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*\])?$")
@@ -31,10 +30,7 @@ def model_name(model_id: str) -> str:
 
 
 def context_window(model_id: str) -> int:
-    mid = model_id or ""
-    if "haiku-4-5" in mid:
-        return SMALL_WINDOW
-    return DEFAULT_WINDOW
+    return ventana_claude(model_id)
 
 
 def warn_pct() -> int:

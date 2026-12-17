@@ -326,3 +326,35 @@ def test_dispatch_mr_unico_destino_mirando_queda_en_la_app(svc):
     assert sender.sent == []
     [e] = service.avisos.items
     assert (e["entregado"], e["motivo"]) == (False, "en la app")
+
+
+def test_ultima_mirada_sobrevive_a_ocultarse(pres):
+    pres.connect(DEV)
+    pres.report(DEV, True, "s1")
+    pres.report(DEV, False)
+    assert pres.destino() == "s1"
+    pres.disconnect(DEV)
+    assert pres.destino() == "s1"
+
+
+def test_ultima_mirada_cualquier_dispositivo(pres):
+    pres.report(DEV, True, "s1")
+    pres.report("celu-device-2", True, "s2")
+    assert pres.destino() == "s2"
+
+
+def test_no_mira_sin_visible(pres):
+    assert pres.destino() is None
+    pres.report(DEV, True, "s1")
+    pres.report("celu-device-2", False, "s3")
+    assert pres.destino() == "s1"
+
+
+def test_ruta_destino(pclient):
+    c, push, hub = pclient
+    assert c.get("/api/notch/destino").json() == {"session_id": None}
+    push.presencia.report(DEV, True, "s1")
+    hub.board = {"workspaces": [{"tabs": [{"agents": [{"session_id": "s1"}]}]}]}
+    assert c.get("/api/notch/destino").json() == {"session_id": "s1"}
+    hub.board = {"workspaces": [{"tabs": [{"agents": [{"session_id": "otra"}]}]}]}
+    assert c.get("/api/notch/destino").json() == {"session_id": None}

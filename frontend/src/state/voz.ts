@@ -4,6 +4,7 @@ import { createVozRecorder, type LevelMeter, type VozSnapshot } from '../lib/voz
 import { insertAtCursor, isIOS, isVozShortcut, recorderOptions } from '../lib/voz'
 import { capturandoAtajo, comboDe } from './atajosEstado'
 import { getVozEstado, transcribirVoz } from './app'
+import { registrarUso } from './usoRegistro'
 
 export const vozEstado = ref<VozEstado | null>(null)
 
@@ -72,6 +73,7 @@ export function useVoz(onText: (text: string) => void) {
   const busy = computed(() => snap.value.phase === 'requesting' || snap.value.phase === 'recording' || snap.value.phase === 'transcribing')
 
   function start() {
+    registrarUso('dictado')
     void loadVozEstado(true)
     return rec.start()
   }

@@ -550,3 +550,157 @@ def test_cargar_descarta_items_sin_estado_o_sin_pane(tmp_path, mundo, reloj):
     otra = nuevo(tmp_path, mundo, reloj)
     assert [d["id"] for d in otra.listar()] == [bueno["id"]]
     correr(otra.tick())
+
+
+def test_cancela_si_hubo_actividad_desde_la_hora_marcada(tmp_path, reloj, mundo):
+    visto = []
+
+    def actividad(pane, desde):
+        visto.append((pane, desde))
+        return True
+
+    d = Despertadores(tmp_path, mandar=mundo.mandar, estado_de=mundo.estado_de, avisar=mundo.avisar, ahora=reloj,
+                      actividad_desde=actividad)
+    item = d.crear(destino=destino(), texto="seguí", disparo={"tipo": "en", "minutos": 1}, origen=ANDO,
+                   cancelar_si_actividad_desde=1234)
+    reloj.pasar(minutes=2)
+    asyncio.run(d.tick())
+    assert mundo.mandados == []
+    assert d.get(item["id"])["estado"] == "cancelado"
+    assert d.get(item["id"])["motivo"] == "actividad"
+    assert visto == [("w1:p1", 1234)]
+
+
+def test_sin_actividad_o_sin_marca_se_entrega_igual(tmp_path, reloj, mundo):
+    d = Despertadores(tmp_path, mandar=mundo.mandar, estado_de=mundo.estado_de, avisar=mundo.avisar, ahora=reloj,
+                      actividad_desde=lambda pane, desde: False)
+    d.crear(destino=destino(), texto="a", disparo={"tipo": "en", "minutos": 1}, origen=ANDO,
+            cancelar_si_actividad_desde=1234)
+    d2 = Despertadores(tmp_path / "otro", mandar=mundo.mandar, estado_de=mundo.estado_de, avisar=mundo.avisar,
+                       ahora=reloj, actividad_desde=lambda pane, desde: True)
+    d2.crear(destino=destino(), texto="b", disparo={"tipo": "en", "minutos": 1}, origen=ANDO)
+    reloj.pasar(minutes=2)
+    asyncio.run(d.tick())
+    asyncio.run(d2.tick())
+    assert [m[1].endswith(x) for m, x in zip(mundo.mandados, ("a", "b"))] == [True, True]
+
+
+def test_actividad_humana_cablea_estado_y_escrituras_de_colmena(tmp_path, reloj, mundo):
+    from orquestador.composicion import actividad_humana_desde, vincular_prompts_de_colmena
+    from orquestador.estado_sesiones import EstadoSesiones
+    from orquestador.ganchos.mensaje import Ids, MensajeGancho
+    from orquestador.telemetria_respuesta import SeguidorRespuestas
+
+    t = [1000.0]
+    estados = EstadoSesiones(clock=lambda: 0.0, wall_clock=lambda: t[0])
+    seguidor = SeguidorRespuestas(lambda *a, **k: None, wall=lambda: t[0])
+    vincular_prompts_de_colmena(estados, seguidor)
+
+    def prompt(pane, **datos):
+        ids = Ids(None, pane, "w1:t1", "w1", "s-" + pane)
+        estados.recibir(MensajeGancho("UserPromptSubmit", "global", ids, datos), pane)
+
+    mundo.estados.update({"w1:p4": "idle", "w1:p5": "idle"})
+    d = Despertadores(tmp_path, mandar=mundo.mandar, estado_de=mundo.estado_de, avisar=mundo.avisar, ahora=reloj,
+                      actividad_desde=actividad_humana_desde(estados))
+    for pane in ("w1:p1", "w1:p4", "w1:p5"):
+        d.crear(destino=destino(pane), texto="seguí", disparo={"tipo": "en", "minutos": 1}, origen=ANDO,
+                cancelar_si_actividad_desde=999)
+    t[0] = 1010.0
+    prompt("w1:p1", es_aviso_colmena=True)  # aviso marcado de Colmena
+    seguidor.escribio_colmena("w1:p4")  # despertador o programada: el texto no lleva marca
+    t[0] = 1011.0
+    prompt("w1:p4", es_aviso_colmena=False)
+    t[0] = 1100.0
+    prompt("w1:p5", es_aviso_colmena=False)  # Ando escribió
+    reloj.pasar(minutes=2)
+    asyncio.run(d.tick())
+    assert sorted(m[0] for m in mundo.mandados) == ["w1:p1", "w1:p4"]
+    assert [x["motivo"] for x in d.listar() if x["estado"] == "cancelado"] == ["actividad"]
+
+
+def _atribucion():
+    from orquestador.composicion import actividad_humana_desde, vincular_prompts_de_colmena
+    from orquestador.estado_sesiones import EstadoSesiones
+    from orquestador.ganchos.mensaje import Ids, MensajeGancho
+    from orquestador.telemetria_respuesta import SeguidorRespuestas
+
+    t = [1000.0]
+    estados = EstadoSesiones(clock=lambda: t[0], wall_clock=lambda: t[0])
+    seguidor = SeguidorRespuestas(lambda *a, **k: None, wall=lambda: t[0])
+    vincular_prompts_de_colmena(estados, seguidor)
+
+    def prompt(pane="w1:p1", **datos):
+        ids = Ids(None, pane, "w1:t1", "w1", "s-" + pane)
+        estados.recibir(MensajeGancho("UserPromptSubmit", "global", ids, datos), pane)
+
+    return t, seguidor, prompt, actividad_humana_desde(estados)
+
+
+def test_prompt_intercalado_entre_dos_escrituras_de_colmena_no_es_humano():
+    t, seguidor, prompt, actividad = _atribucion()
+    t[0] = 1000.0
+    seguidor.escribio_colmena("w1:p1")
+    t[0] = 1008.0
+    seguidor.escribio_colmena("w1:p1")
+    t[0] = 1005.0
+    prompt()
+    t[0] = 1009.0
+    prompt()
+    assert actividad("w1:p1", 0) is False
+
+
+def test_prompt_de_colmena_en_cola_mucho_rato_no_es_humano():
+    t, seguidor, prompt, actividad = _atribucion()
+    seguidor.escribio_colmena("w1:p1")
+    t[0] = 1030.0
+    prompt()
+    assert actividad("w1:p1", 0) is False
+
+
+def test_prompt_humano_sin_escrituras_pendientes_es_humano():
+    t, seguidor, prompt, actividad = _atribucion()
+    seguidor.escribio_colmena("w1:p1")
+    t[0] = 1001.0
+    prompt()
+    t[0] = 1002.0
+    prompt()
+    assert actividad("w1:p1", 0) is True
+
+
+def test_escritura_de_colmena_vencida_no_se_atribuye_a_un_prompt_posterior():
+    t, seguidor, prompt, actividad = _atribucion()
+    seguidor.escribio_colmena("w1:p1")
+    t[0] = 1121.0
+    prompt()
+    assert actividad("w1:p1", 0) is True
+
+
+def test_las_escrituras_pendientes_son_por_pane():
+    t, seguidor, prompt, actividad = _atribucion()
+    seguidor.escribio_colmena("w1:p2")
+    t[0] = 1001.0
+    prompt("w1:p1")
+    assert actividad("w1:p1", 0) is True
+
+
+def test_aviso_marcado_sigue_siendo_de_colmena():
+    t, seguidor, prompt, actividad = _atribucion()
+    prompt(es_aviso_colmena=True)
+    assert actividad("w1:p1", 0) is False
+
+
+def test_cancelar_si_actividad_invalido_en_disco_se_descarta(tmp_path, reloj, mundo):
+    d = nuevo(tmp_path, mundo, reloj)
+    for valor in ("x", True, None, [1]):
+        d.crear(destino=destino(), texto="a", disparo={"tipo": "en", "minutos": 1}, origen=ANDO,
+                cancelar_si_actividad_desde=1)
+        d._items[-1]["cancelar_si_actividad_desde"] = valor
+        d._guardar()
+    llamadas = []
+    otra = Despertadores(tmp_path, mandar=mundo.mandar, estado_de=mundo.estado_de, avisar=mundo.avisar, ahora=reloj,
+                         actividad_desde=lambda p, desde: llamadas.append(desde) or False)
+    assert all("cancelar_si_actividad_desde" not in it for it in otra._items) and len(otra._items) == 4
+    reloj.pasar(minutes=2)
+    asyncio.run(otra.tick())
+    assert llamadas == [] and len(mundo.mandados) == 4

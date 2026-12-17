@@ -64,19 +64,19 @@ describe('TrabajadoresCursor', () => {
     expect(txt).toContain('1 de 2 trabajando')
   })
 
-  it('titula cada trabajador con su IA: Obrera, Obrera vieja sin ia y Revisor independiente', async () => {
+  it('titula cada trabajador con su IA: abeja, abeja vieja sin ia y Revisor independiente', async () => {
     const vieja = { ...t({ id: 'c'.repeat(32) }) } as Partial<TrabajadorCursor>
     delete vieja.ia
     montar(falsa([t({ ia: 'codex' }), vieja as TrabajadorCursor, t({ id: 'd'.repeat(32), tipo: 'revisor', ia: 'gemini' })]))
     await flush()
     const titulos = [...el.querySelectorAll('.tc-ia')].map((x) => x.textContent?.trim())
-    expect(titulos).toEqual(['Obrera Codex', 'Obrera Cursor', 'Revisor independiente (Gemini)'])
+    expect(titulos).toEqual(['Abeja Codex', 'Abeja Cursor', 'Revisor independiente (Gemini)'])
   })
 
   it('una IA desconocida no se hace pasar por Cursor', async () => {
     montar(falsa([t({ ia: undefined, iaDesconocida: 'zzz' })]))
     await flush()
-    expect(el.querySelector('.tc-ia')?.textContent?.trim()).toBe('Obrera zzz (desconocida)')
+    expect(el.querySelector('.tc-ia')?.textContent?.trim()).toBe('Abeja zzz (desconocida)')
   })
 
   it('avisa que no hay ninguna IA de fondo solo cuando no hay ninguna disponible', async () => {
@@ -116,7 +116,7 @@ describe('TrabajadoresCursor', () => {
     const api = falsa([])
     montar(api)
     await flush()
-    expect(el.textContent).toContain('No hay Obreras de fondo')
+    expect(el.textContent).toContain('No hay abejas de fondo')
     boton('Actualizar')!.click()
     await flush()
     expect(api.getTrabajadores).toHaveBeenCalledTimes(2)
@@ -143,7 +143,7 @@ describe('TrabajadoresCursor', () => {
   it('no pone su propio título: lo pone el contenedor', async () => {
     montar(falsa([t()]))
     await flush()
-    expect(el.textContent).not.toMatch(/Obreras de fondo/)
+    expect(el.textContent).not.toMatch(/abejas de fondo/)
   })
 
   it('recarga cuando llega el evento de cursor y deja de escuchar al desmontar', async () => {

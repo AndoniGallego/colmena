@@ -17,7 +17,7 @@ vi.mock('../state/session', () => ({
 }))
 
 const ag = (sid: string, o: Partial<Agent> = {}): Agent =>
-  ({ pane_id: `p-${sid}`, session_id: sid, status: 'idle', asks_user: false, unread: false, ...o }) as unknown as Agent
+  ({ pane_id: `p-${sid}`, session_id: sid, status: 'idle', asks_user: false, termino: false, ...o }) as unknown as Agent
 const ws = (id: string, n: number, ...agents: Agent[]): Workspace =>
   ({ id, number: n, label: id, pinned: false, status: 'idle', tabs: [{ id: `${id}t`, label: 't', agents }] }) as unknown as Workspace
 
@@ -36,8 +36,8 @@ describe('SaltosAtajos', () => {
   beforeEach(() => {
     abrir.mockClear()
     abierta.value = null
-    // 'a' tiene una sesión sin leer: va primero en el orden visible
-    tablero.value = { workspaces: [ws('a', 1, ag('a1'), ag('a2', { unread: true })), ws('b', 2, ag('b1'))] }
+    // 'a' tiene una sesión que terminó: va primero en el orden visible
+    tablero.value = { workspaces: [ws('a', 1, ag('a1'), ag('a2', { termino: true })), ws('b', 2, ag('b1'))] }
     capturandoAtajo.value = false
     atajosGuardados.value = {}
     numerosDeSalto.value = 'nada'

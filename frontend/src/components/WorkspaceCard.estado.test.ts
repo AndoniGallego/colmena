@@ -24,6 +24,7 @@ vi.mock('./StatusPill.vue', () => ({
 }))
 
 const { default: WorkspaceCard } = await import('./WorkspaceCard.vue')
+const { marcarRetomado, soltarRetomado } = await import('../state/retomando')
 
 const ag = (extra: Partial<Agent>): Agent => ({
   pane_id: 'p1', kind: 'claude', status: 'idle', session_id: 's1', title: 't', doing: '', pending: '',
@@ -35,17 +36,39 @@ const ws = (agents: Agent[]): Workspace => ({
 const montar = (agents: Agent[]) => mount(WorkspaceCard, { props: { ws: ws(agents), now: Date.now() } })
 
 describe('WorkspaceCard: estado de la cabecera', () => {
-  it('con una pregunta muestra el estado "pregunta", el mismo de la fila', () => {
+  it('con una pregunta muestra "Te necesita", el mismo estado de la fila', () => {
     const w = montar([ag({ asks_user: true })])
     const pills = w.findAll('.pill-mock')
     expect(pills).toHaveLength(1)
-    expect(pills[0]!.attributes('data-status')).toBe('pregunta')
+    expect(pills[0]!.attributes('data-status')).toBe('necesita')
     expect(pills[0]!.attributes('data-label')).toBe('')
   })
 
-  it('bloqueado gana a la pregunta', () => {
-    const w = montar([ag({ status: 'blocked', asks_user: true })])
-    expect(w.get('.pill-mock').attributes('data-status')).toBe('blocked')
+  it('bloqueado también es «Te necesita»; Te necesita gana a Trabajando y a Terminó', () => {
+    expect(montar([ag({ status: 'blocked', asks_user: true })]).get('.pill-mock').attributes('data-status')).toBe('necesita')
+    const w = montar([ag({ status: 'working' }), ag({ pane_id: 'p2', session_id: 's2', termino: true, estado: { hizo: 'x' } }), ag({ pane_id: 'p3', session_id: 's3', status: 'blocked' })])
+    expect(w.get('.pill-mock').attributes('data-status')).toBe('necesita')
+  })
+
+  it('trabajando gana a Terminó; Terminó solo con estado limpio sin mirar; quieta no muestra nada', () => {
+    expect(montar([ag({ status: 'working' }), ag({ pane_id: 'p2', session_id: 's2', termino: true, estado: { hizo: 'x' } })]).get('.pill-mock').attributes('data-status')).toBe('trabajando')
+    expect(montar([ag({ termino: true, estado: { hizo: 'x' } })]).get('.pill-mock').attributes('data-status')).toBe('termino')
+    expect(montar([ag({ status: 'done' })]).find('.pill-mock').exists()).toBe(false)
+  })
+
+  it('recién aprobada la única que esperaba: la cabecera dice "Retomando…", no "Te necesita"', () => {
+    marcarRetomado('s1')
+    const w = montar([ag({ status: 'blocked' })])
+    expect(w.get('.pill-mock').attributes('data-status')).toBe('trabajando')
+    expect(w.get('.pill-mock').attributes('data-label')).toBe('Retomando…')
+    soltarRetomado('s1')
+  })
+
+  it('si otra sesión de la tarjeta sigue esperando, sigue diciendo Te necesita', () => {
+    marcarRetomado('s1')
+    const w = montar([ag({ status: 'blocked' }), ag({ pane_id: 'p2', session_id: 's2', status: 'blocked' })])
+    expect(w.get('.pill-mock').attributes('data-status')).toBe('necesita')
+    soltarRetomado('s1')
   })
 
   it('no tiene raya lateral de color', () => {

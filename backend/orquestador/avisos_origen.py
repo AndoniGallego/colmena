@@ -42,11 +42,11 @@ TEXTOS = {
     "cierre_cambio": "Colmena: no cerré lo que pediste porque cambió desde que lo pediste.",
     "cierre_no_hecho": "Colmena: no se cerró lo que pediste (falló o no terminó de guardar a tiempo). Si hace falta, "
                        "Ando lo cierra desde el tablero.",
-    "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta una Obrera Cursor, una tarea programada "
-                       "ni una Obrera Claude con ticket (pestañas y Obreras Claude sin ticket sí, con aviso a Ando). Pedile a Ando "
+    "carpeta_colmena": "Colmena: es el repo de Colmena y ahí no acepta una abeja Cursor "
+                       "ni una abeja Claude con ticket (pestañas y abejas Claude sin ticket sí, con aviso a Ando). Pedile a Ando "
                        "que lo abra desde el tablero, o hacé el trabajo con ayudantes (subagentes).",
-    "ia_sin_aislamiento": "Colmena: tu pedido de Obrera no le llegó a Ando porque esa IA no tiene aislamiento en la "
-                          "notebook y no sirve para Obreras. Pedila con cursor, codex o claude.",
+    "ia_sin_aislamiento": "Colmena: tu pedido de abeja no le llegó a Ando porque esa IA no tiene aislamiento en la "
+                          "notebook y no sirve para abejas. Pedila con cursor, codex o claude.",
     "carpeta_no_permitida": "Colmena: esa carpeta no está entre las que permite. No pruebes otra por tu cuenta: "
                             "decile a Ando cuál querías o que la abra a mano desde el tablero.",
 }

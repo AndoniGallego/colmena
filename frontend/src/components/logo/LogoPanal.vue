@@ -1,8 +1,9 @@
 <script setup lang="ts">
+// El logo de Colmena: el panal (una celda al centro y seis alrededor). Las celdas del anillo se encienden con las
+// sesiones trabajando; el centro late si alguien espera. Lo usa BrandMark (barra, login, cargador).
 import { computed, onMounted, ref, watch } from 'vue'
 import { brandHop, gsap, isSoft, soft, useGsap } from '../../motion'
 import { panalGeo } from '../../lib/colmena'
-import { celdasQueTerminan, type EstadoCelda } from '../../lib/notchCeldas'
 import { MARK_DEFAULTS, beat, breathe, comet, litCount, markMode, type MarkProps } from './marca'
 
 const props = withDefaults(defineProps<MarkProps>(), MARK_DEFAULTS)
@@ -10,10 +11,6 @@ const props = withDefaults(defineProps<MarkProps>(), MARK_DEFAULTS)
 const geo = panalGeo()
 const lit = computed(() => litCount(props, 6))
 const mode = computed(() => markMode(props))
-const hasCells = computed(() => props.cells !== undefined)
-const ringCells = computed(() =>
-  props.cells === undefined ? [] : Array.from({ length: 6 }, (_, i) => props.cells![i] ?? 'vacia'),
-)
 const { run } = useGsap()
 
 const svg = ref<SVGSVGElement | null>(null)
@@ -35,16 +32,6 @@ let alert: gsap.core.Timeline | null = null
 let firefly: gsap.core.Tween | null = null
 let hum: gsap.core.Tween | null = null
 let dim: gsap.core.Tween | null = null
-const cellLoops: (gsap.core.Timeline | gsap.core.Tween | null)[] = Array.from({ length: 6 }, () => null)
-let waveLoop: gsap.core.Timeline | null = null
-let prevRing: EstadoCelda[] | null = null
-
-function stopCellLoops() {
-  cellLoops.forEach((l) => l?.kill())
-  cellLoops.fill(null)
-  waveLoop?.kill()
-  waveLoop = null
-}
 
 function stopBreath() {
   breath?.kill()
@@ -82,7 +69,7 @@ function setLit(n: number, animate: boolean) {
     const on = i < n
     if (!animate) return void gsap.set(el, { opacity: on ? 1 : 0, scale: 1, overwrite: true })
     if (on === i < shown) return
-    if (on) gsap.fromTo(el, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.9, ease: 'elastic.out(1.15, 0.42)', delay: Math.max(0, i - shown) * 0.08, overwrite: true })
+    if (on) gsap.fromTo(el, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.9, ease: 'orq.spring', delay: Math.max(0, i - shown) * 0.08, overwrite: true })
     else gsap.to(el, { opacity: 0, scale: 0.7, duration: 0.45, ease: 'power2.in', overwrite: true })
   })
   shown = n
@@ -97,70 +84,9 @@ function scheduleFirefly(delay: number) {
   })
 }
 
-function cellBeat(el: Element) {
-  return gsap
-    .timeline({ repeat: -1, repeatDelay: 0.55 })
-    .fromTo(el, { scale: 1 }, { scale: 1.24, duration: 0.17, ease: 'power2.out' })
-    .to(el, { scale: 1, duration: 0.75, ease: 'elastic.out(1.1, 0.4)' })
-}
-
-function amberWave() {
-  return gsap
-    .timeline({ repeat: -1, repeatDelay: 0.55 })
-    .fromTo(wave.value, { scale: 0.7, opacity: 0.75 }, { scale: 1.9, opacity: 0, duration: 1.15, ease: 'power2.out' })
-}
-
-function applyCells() {
-  const ring = ringCells.value
-  stopBreath()
-  stopChase()
-  stopAlert()
-  stopFirefly()
-  stopHum()
-  stopCellLoops()
-  gsap.set(core.value, { scale: 1 })
-
-  const flashes = prevRing ? celdasQueTerminan(prevRing, ring) : []
-
-  if (isSoft()) {
-    ring.forEach((st, i) => {
-      gsap.set(lights[i], { opacity: st === 'vacia' ? 0 : 1, scale: 1 })
-      gsap.set(glows[i], { opacity: 1 })
-      gsap.set(cells[i], { scale: 1 })
-    })
-    gsap.set(wave.value, { opacity: 0, scale: 1 })
-    prevRing = [...ring]
-    return
-  }
-
-  ring.forEach((st, i) => {
-    gsap.set(lights[i], { opacity: st === 'vacia' ? 0 : 1, scale: 1 })
-    gsap.set(cells[i], { scale: 1 })
-    if (st === 'te-toca') cellLoops[i] = cellBeat(lights[i]!)
-    else if (st === 'trabajando') {
-      cellLoops[i] = gsap.to(lights[i], {
-        opacity: 0.45,
-        duration: 1.4,
-        ease: 'sine.inOut',
-        yoyo: true,
-        repeat: -1,
-        delay: (i % 6) * 0.28,
-      })
-    } else if (st === 'termino' && flashes.includes(i)) {
-      cellLoops[i] = gsap.fromTo(lights[i], { scale: 1.45 }, { scale: 1, duration: 1, ease: 'elastic.out(1, 0.45)' })
-    }
-  })
-
-  if (ring.some((st) => st === 'te-toca')) waveLoop = amberWave()
-  else gsap.set(wave.value, { opacity: 0, scale: 1 })
-
-  prevRing = [...ring]
-}
-
 function apply() {
   if (!ready || busy) return
   run(() => {
-    if (hasCells.value) return applyCells()
     if (mode.value === 'loader') {
       stopBreath()
       stopAlert()
@@ -244,16 +170,12 @@ onMounted(() => {
     if (isSoft()) return void gsap.from(svg.value, { opacity: 0, duration: 0.35, onComplete: go })
     gsap
       .timeline({ delay: 0.12, onComplete: go })
-      .from(core.value, { scale: 0, duration: 0.7, ease: 'back.out(2.2)' }, 0)
-      .from(cells, { scale: 0, opacity: 0, duration: 0.85, ease: 'elastic.out(1, 0.5)', stagger: 0.07 }, 0.18)
+      .from(core.value, { scale: 0, duration: 0.7, ease: 'orq.spring' }, 0)
+      .from(cells, { scale: 0, opacity: 0, duration: 0.85, ease: 'orq.spring', stagger: 0.07 }, 0.18)
   })
 })
 
 watch([lit, mode, soft], apply)
-watch(
-  () => (props.cells ? [...props.cells] : undefined),
-  () => apply(),
-)
 watch(brandHop, hop)
 </script>
 
@@ -263,13 +185,12 @@ watch(brandHop, hop)
     class="mark"
     :class="{ off: !live }"
     :data-mode="mode"
-    :data-cells="hasCells ? '' : undefined"
     viewBox="0 0 64 64"
     :width="size"
     :height="size"
     aria-hidden="true"
   >
-    <g v-for="(c, i) in geo.ring" :key="i" :ref="into(cells, i)" :data-cell="hasCells ? ringCells[i] : undefined">
+    <g v-for="(c, i) in geo.ring" :key="i" :ref="into(cells, i)">
       <path class="dim" :d="c.d" />
       <g :ref="into(glows, i)"><path :ref="into(lights, i)" class="lit" :d="c.d" /></g>
     </g>
@@ -292,15 +213,4 @@ watch(brandHop, hop)
 }
 .wave { fill: none; stroke: var(--mark-alert); stroke-width: 1.6; }
 .mark[data-mode='attention'] .core { fill: var(--mark-alert); }
-.mark[data-cells] .lit { opacity: 1; }
-.mark[data-cells] [data-cell='te-toca'] .lit { fill: var(--st-blocked); }
-.mark[data-cells] [data-cell='trabajando'] .lit { fill: var(--st-working); }
-.mark[data-cells] [data-cell='termino'] .lit { fill: var(--st-done); }
-.mark[data-cells] [data-cell='tranquila'] .lit { fill: var(--mark-dim); }
-.mark[data-cells] [data-cell='vacia'] .lit { opacity: 0; }
-.mark[data-cells] [data-cell='vacia'] .dim { opacity: 0.45; }
-.mark[data-cells] .core {
-  fill: var(--accent);
-  filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--accent) 55%, transparent));
-}
 </style>

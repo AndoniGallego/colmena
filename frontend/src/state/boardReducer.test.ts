@@ -129,11 +129,12 @@ describe('boardReducer', () => {
   })
 })
 
-describe('summarize · pendiente', () => {
-  it('una pregunta pendiente no suma a asks ni a needs', () => {
-    const b = board(T0, { 'w1:p1': 'idle', 'w1:p2': 'idle' })
-    Object.assign(b.workspaces[0].tabs[0].agents[0], { asks_user: false, pendiente: true })
-    expect(summarize(b)).toMatchObject({ asks: 0, needs: 0 })
+describe('summarize · cuatro estados', () => {
+  it('Terminó suma a termino y a needs; las abejas cuentan como trabajando', () => {
+    const b = board(T0, { 'w1:p1': 'done', 'w1:p2': 'idle' })
+    Object.assign(b.workspaces[0].tabs[0].agents[0], { termino: true })
+    Object.assign(b.workspaces[0].tabs[1].agents[0], { subagentes_trabajando: 1 })
+    expect(summarize(b)).toMatchObject({ termino: 1, needs: 1, working: 1 })
   })
 })
 
@@ -141,8 +142,8 @@ describe('summarize', () => {
   it('counts working, blocked and agents asking the user', () => {
     const b = board(T0, { 'w1:p1': 'working', 'w1:p2': 'blocked' })
     b.workspaces[0].tabs[1].agents[0].asks_user = true
-    expect(summarize(b)).toEqual({ working: 1, blocked: 1, asks: 1, needs: 1, unread: 0, total: 2 })
-    expect(summarize(null)).toEqual({ working: 0, blocked: 0, asks: 0, needs: 0, unread: 0, total: 0 })
+    expect(summarize(b)).toEqual({ working: 1, blocked: 1, asks: 1, needs: 1, termino: 0, total: 2 })
+    expect(summarize(null)).toEqual({ working: 0, blocked: 0, asks: 0, needs: 0, termino: 0, total: 0 })
   })
 })
 

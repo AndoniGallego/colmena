@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { estadoDeFila } from '../lib/estadoVisual'
 import { computed } from 'vue'
 import type { CloseBlocker, ClosePane } from '../api/types'
 import { t } from '../i18n'
@@ -16,7 +17,7 @@ const blocking = computed(() => new Map(props.bloqueantes.map((b) => [b.pane_id,
   <ul class="panes">
     <li v-for="p in panes" :key="p.pane_id" class="row" :class="{ block: blocking.has(p.pane_id) }" :data-pane="p.pane_id">
       <span class="who">
-        <StatusPill v-if="p.kind && p.status" :status="p.status" small />
+        <StatusPill v-if="p.kind && p.status" :status="estadoDeFila({ status: p.status, asks_user: false })" small />
         <span v-else class="term"><Icon name="terminal" :size="12" /></span>
       </span>
       <span class="what">

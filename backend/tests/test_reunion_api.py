@@ -342,65 +342,7 @@ def test_reunion_claude_excluida_de_claude_uso(armado):
     assert project_key(armado.carpeta) in armado.app.state.tacciones.sesiones_viejas.excluir_carpetas
 
 
-# ---- Mostrame
-
-PNG_CHICO = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x04\x00\x00\x00\x03\x08\x02\x00\x00\x00"
-             b"\x00\x00\x00\x00")
-
-
-def _cuerpo_mostrar(rid, **extra):
-    import base64
-    body = {"reunion": rid, "device": DEV, "pregunta": "¿cómo exporto esto?",
-            "foto": {"foto": 7, "ventana": {"titulo": "Pedidos", "proceso": "chrome.exe"},
-                     "controles": [{"n": 1, "tipo": "boton", "nombre": "Guardar"}]},
-            "imagen": {"tipo": "png", "ancho": 4, "alto": 3, "b64": base64.b64encode(PNG_CHICO).decode()}}
-    body.update(extra)
-    return body
-
-
-def test_mostrar_flujo(rc, armado):
-    rid = _empezar(rc).json()["reunion"]
-    r = rc.post("/api/reunion/mostrar", json=_cuerpo_mostrar(rid))
-    assert r.status_code == 202 and r.json() == {"linea": "l1", "estado": "buscando"}
-    capturas = list((armado.carpeta / "capturas").glob("cap-*.png"))
-    assert len(capturas) == 1 and (capturas[0].stat().st_mode & 0o777) == 0o600
-    assert capturas[0].read_bytes() == PNG_CHICO
-    assert rc.app.state.nudo._fotos["w1:p1"][0] == 7
-    assert "capturas" in armado.mensajes[-1].texto
-
-
-def test_mostrar_cuerpo_grande_es_413(rc):
-    _empezar(rc)
-    r = rc.post("/api/reunion/mostrar", content=b"x", headers={"Content-Length": str(8 * 1024 * 1024),
-                                                               "Content-Type": "application/json"})
-    assert r.status_code == 413
-
-
-@pytest.mark.parametrize("cambio", [
-    {"imagen": {"tipo": "png", "ancho": 4, "alto": 3, "b64": "AAAA"}},
-    {"imagen": {"tipo": "gif", "ancho": 4, "alto": 3, "b64": "AAAA"}},
-    {"foto": {"foto": -1, "ventana": {}, "controles": []}},
-])
-def test_mostrar_imagen_invalida_es_422(rc, cambio):
-    rid = _empezar(rc).json()["reunion"]
-    r = rc.post("/api/reunion/mostrar", json=_cuerpo_mostrar(rid, **cambio))
-    assert r.status_code == 422
-
-
-def test_mostrar_otra_reunion_es_409(rc):
-    _empezar(rc)
-    assert rc.post("/api/reunion/mostrar", json=_cuerpo_mostrar("r0-9")).status_code == 409
-
-
-def test_terminar_borra_capturas(rc, armado):
-    ev = Eventos(rc)
-    rid = _empezar(rc).json()["reunion"]
-    rc.post("/api/reunion/mostrar", json=_cuerpo_mostrar(rid))
-    assert (armado.carpeta / "capturas").is_dir()
-    rc.post("/api/reunion/terminar", json={"reunion": rid})
-    ev.tomar()
-    assert not (armado.carpeta / "capturas").exists()
-
+# ---- Carpeta de capturas vieja
 
 def test_arranque_borra_capturas(cfg, tmp_path, handoffs):
     a = Armado(tmp_path, cfg, handoffs)
@@ -440,19 +382,6 @@ def test_descartar_linea_buscando_es_409_por_api(rc, armado):
     assert r.status_code == 409 and "buscando" in r.json()["detail"]
 
 
-def test_anotar_linea_crea_la_nota_una_sola_vez(rc, armado):
-    ev = Eventos(rc)
-    rid = _con_linea_detectada(rc, armado, ev)
-    r = rc.post("/api/reunion/anotar", json={"reunion": rid, "linea": "l1"})
-    assert r.status_code == 202
-    nota_id = r.json()["nota"]
-    assert ev.de("reunion-anotada") == [{"reunion": rid, "linea": "l1", "nota": nota_id}]
-    assert rc.post("/api/reunion/anotar", json={"reunion": rid, "linea": "l1"}).json() == {"nota": nota_id}
-    notas = [n for n in rc.app.state.notas.listar() if n["id"] == nota_id]
-    assert len(notas) == 1 and notas[0]["tipo"] == "apunte" and notas[0]["texto"] == "¿Hay reembolsos parciales?"
-    assert rc.get("/api/reunion/estado").json()["lineas"][0]["nota"] == nota_id
-
-
 def test_memoria_endpoint_guarda_una_vez_y_el_estado_lo_refleja(cfg, tmp_path, handoffs):
     guardados = []
     arm = Armado(tmp_path, cfg, handoffs, guardar_memoria=lambda t, c: guardados.append((t, c)))
@@ -461,8 +390,6 @@ def test_memoria_endpoint_guarda_una_vez_y_el_estado_lo_refleja(cfg, tmp_path, h
         assert rc.post("/api/login", json={"pin": PIN}).status_code == 200
         ev = Eventos(rc)
         rid = _con_linea_detectada(rc, arm, ev)
-        assert rc.post("/api/reunion/memoria", json={"reunion": rid, "linea": "l1"}).status_code == 409
-        rc.post("/api/reunion/anotar", json={"reunion": rid, "linea": "l1"})
         r = rc.post("/api/reunion/memoria", json={"reunion": rid, "linea": "l1"})
         assert r.status_code == 202 and r.json() == {"memoria": True}
         rc.post("/api/reunion/memoria", json={"reunion": rid, "linea": "l1"})
@@ -475,7 +402,6 @@ def test_memoria_endpoint_guarda_una_vez_y_el_estado_lo_refleja(cfg, tmp_path, h
 def test_memoria_endpoint_sin_configurar_es_503(rc, armado):
     ev = Eventos(rc)
     rid = _con_linea_detectada(rc, armado, ev)
-    rc.post("/api/reunion/anotar", json={"reunion": rid, "linea": "l1"})
     assert rc.get("/api/reunion/estado").json()["memoria_trabajo"] is False
     assert rc.post("/api/reunion/memoria", json={"reunion": rid, "linea": "l1"}).status_code == 503
 

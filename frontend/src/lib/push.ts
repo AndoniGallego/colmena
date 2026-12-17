@@ -10,6 +10,8 @@ export interface PrefsBase {
   progreso: boolean
   pestana: boolean
   trabada: boolean
+  terminal: boolean
+  mrsinfo: boolean
 }
 
 /** Las del núcleo más las que suman las piezas montadas. */
@@ -26,14 +28,34 @@ export const DEFAULT_PREFS: PrefsBase = {
   progreso: true,
   pestana: true,
   trabada: true,
+  terminal: false,
+  mrsinfo: false,
 }
 export const PREF_KEYS = Object.keys(DEFAULT_PREFS) as (keyof PrefsBase)[]
 
-/** `extras`: claves de las piezas montadas; arrancan prendidas como las del núcleo. */
+/** Política de avisos: estos van solo a la lista (sin push) salvo que Ando los prenda. Igual que `SOLO_LISTA` del servidor.
+ *  En la v3 los pedidos de una sesión (`pestana`) vuelven a sonar: la sesión queda esperando. */
+export const POLITICA = 3
+export const SOLO_LISTA: readonly string[] = ['terminal', 'mrsinfo', 'horas']
+const SOLO_LISTA_V2: readonly string[] = [...SOLO_LISTA, 'pestana']
+const SUENAN_DESDE_V3: readonly string[] = ['pestana']
+
+const porDefecto = (k: string) => (k in DEFAULT_PREFS ? DEFAULT_PREFS[k as keyof PrefsBase] : !SOLO_LISTA.includes(k))
+
+/** `extras`: claves de las piezas montadas; arrancan prendidas como las del núcleo, salvo las de la lista. */
 export function normalizePrefs(raw: unknown, extras: readonly string[] = []): PushPrefs {
   const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const out: PushPrefs = { ...DEFAULT_PREFS }
-  for (const k of [...PREF_KEYS, ...extras]) out[k] = typeof src[k] === 'boolean' ? (src[k] as boolean) : true
+  for (const k of [...PREF_KEYS, ...extras]) out[k] = typeof src[k] === 'boolean' ? (src[k] as boolean) : porDefecto(k)
+  return out
+}
+
+/** Prefs guardadas con una política vieja (`desde`; null = antes de la v2). Una vez; después manda Ando. */
+export function migrarPolitica(prefs: PushPrefs, desde: unknown): PushPrefs {
+  const out: PushPrefs = { ...prefs }
+  const v = typeof desde === 'number' ? desde : 1
+  if (v < 2) for (const k of SOLO_LISTA_V2) if (k in out || k in DEFAULT_PREFS) out[k] = false
+  if (v < 3) for (const k of SUENAN_DESDE_V3) out[k] = true
   return out
 }
 

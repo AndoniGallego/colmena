@@ -1003,7 +1003,7 @@ def test_aviso_carpeta_colmena_tiene_texto():
 
     t = TEXTOS["carpeta_colmena"]
     assert "repo de Colmena" in t and "tablero" in t and "subagentes" in t
-    assert "Cursor" in t and "ticket" in t and "programad" in t
+    assert "Cursor" in t and "ticket" in t
 
 
 def _pedido_colmena(c, app, tmp_path, monkeypatch, **kw):

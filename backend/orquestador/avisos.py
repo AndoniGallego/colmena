@@ -122,6 +122,18 @@ class AvisosStore:
         self._save()
         return entry
 
+    def actualizar_entrega(self, ids: list, entregado: bool, motivo: str = "") -> None:
+        """Un aviso que salió después (agrupado con otros): se anota si llegó y por qué no."""
+        quiero = set(ids)
+        cambio = False
+        for e in self.items:
+            if e["id"] in quiero:
+                e["entregado"] = bool(entregado)
+                e["motivo"] = str(motivo or "")[:40]
+                cambio = True
+        if cambio:
+            self._save()
+
     @property
     def no_leidos(self) -> int:
         return sum(1 for e in self.items if self._unread(e))

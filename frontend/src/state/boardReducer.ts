@@ -1,5 +1,6 @@
 import { compartir } from '../lib/compartir'
 import type { AgentStatus, Board, ConnectionState } from '../api/types'
+import { estadoDeFila } from '../lib/estadoVisual'
 
 export interface BoardState {
   board: Board | null
@@ -109,24 +110,24 @@ export interface BoardSummary {
   working: number
   blocked: number
   asks: number
-  /** sesiones distintas que esperan al usuario (bloqueadas, que preguntan o con respuesta nueva) */
+  /** sesiones distintas que esperan al usuario (bloqueadas, que preguntan o que terminaron sin mirar) */
   needs: number
-  /** sesiones con una respuesta que todavía no viste */
-  unread: number
+  /** sesiones que terminaron de verdad y todavía no miraste */
+  termino: number
   total: number
 }
 
 export function summarize(board: Board | null): BoardSummary {
-  const s = { working: 0, blocked: 0, asks: 0, needs: 0, unread: 0, total: 0 }
+  const s = { working: 0, blocked: 0, asks: 0, needs: 0, termino: 0, total: 0 }
   for (const w of board?.workspaces ?? [])
     for (const t of w.tabs)
       for (const a of t.agents) {
         s.total++
-        if (a.status === 'working') s.working++
+        if (estadoDeFila(a) === 'trabajando') s.working++
         if (a.status === 'blocked') s.blocked++
         if (a.asks_user) s.asks++
-        if (a.unread) s.unread++
-        if (a.status === 'blocked' || a.asks_user || a.unread) s.needs++
+        if (estadoDeFila(a) === 'termino') s.termino++
+        if (a.status === 'blocked' || a.asks_user || a.termino) s.needs++
       }
   return s
 }

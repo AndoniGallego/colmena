@@ -24,7 +24,7 @@ _ESCAPE_BYTES = b"\x1d"
 
 
 def es_cwd_interno(cwd: str) -> bool:
-    return es_carpeta_interna("copiloto", cwd) or es_carpeta_interna("guia", cwd)
+    return es_carpeta_interna("copiloto", cwd)
 
 
 def filas_de_tablero(tab: dict, es_interna=None) -> list[dict]:

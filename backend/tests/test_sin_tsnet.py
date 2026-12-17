@@ -2,8 +2,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DIRS = ["backend/orquestador", "frontend/src", "tools", "deploy"]
-# Texto de ejemplo Tailscale para el usuario en el instalador guiado, no config del repo.
-SIN_TSNET_OK = frozenset({"backend/orquestador/instalador.py"})
+# Texto de ejemplo Tailscale para el usuario en el instalador guiado, no config del repo; y el sufijo
+# genérico de la red privada que el piso de permisos reconoce como local (no es un host concreto).
+SIN_TSNET_OK = frozenset({"backend/orquestador/instalador.py", "backend/orquestador/ganchos/permisos_piso.py"})
 
 
 def archivos():

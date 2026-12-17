@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '../i18n'
+import { registrarUso } from '../state/usoRegistro'
 import { useFocusTrap } from '../lib/focusTrap'
 import { useSheetSwipe } from '../lib/useSheetSwipe'
 import { useKeyboard } from '../lib/keyboard'
@@ -19,6 +20,7 @@ import { gsap, haptic, isSoft, useGsap } from '../motion'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ open: boolean }>()
+watch(() => props.open, (o) => o && registrarUso('retomar'))
 const emit = defineEmits<{ close: [] }>()
 const { run } = useGsap()
 const panel = ref<HTMLElement | null>(null)

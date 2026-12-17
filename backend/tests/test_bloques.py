@@ -74,8 +74,8 @@ def test_permisivo_mantiene_mayusculas_info_y_fence_dentro_del_texto():
 
 
 def test_permisivo_cierre_pegado_y_otro_bloque_despues():
-    t = '```guia\n{"a": 1}```\nmás\n```guia\n{"b": 2}\n```'
-    assert [lenient_json(b.cuerpo) for b in de_tipos(t, ("guia",), permisivo=True)] == [{"a": 1}, {"b": 2}]
+    t = '```copiloto\n{"a": 1}```\nmás\n```copiloto\n{"b": 2}\n```'
+    assert [lenient_json(b.cuerpo) for b in de_tipos(t, ("copiloto",), permisivo=True)] == [{"a": 1}, {"b": 2}]
 
 
 def test_el_titulo_de_la_biblioteca_no_depende_del_limite_del_diagrama():

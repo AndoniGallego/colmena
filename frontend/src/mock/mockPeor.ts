@@ -26,7 +26,7 @@ const agente = (pane: string, i: number): Agent => ({
   doing: '',
   pending: i % 3 === 0 ? `${RUTA} ${EMAIL}` : '',
   asks_user: i === 5,
-  unread: i % 4 === 1,
+  termino: i % 4 === 1,
   last_activity: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(),
   fondo: [],
   uso: i === 0 ? { total: 0, usd: 0 } : i === 1 ? { total: 1, usd: 0.01 } : i === 2 ? { total: 1_234_567, usd: 1234.5 } : null,

@@ -1,5 +1,5 @@
 import { reactive, ref, watch } from 'vue'
-import { ApiError, type PreguntaSesion } from '../api/types'
+import { ApiError, type BloquePregunta, type PreguntaSesion } from '../api/types'
 import { huellaOf, otroProblem, type Outcome } from '../lib/dialogo'
 import { replyText } from '../lib/opciones'
 import { formaPedido, formaRespuesta, type FormaRespuesta } from '../lib/notchRespuesta'
@@ -182,9 +182,13 @@ export function huellaVigente(s: SesionNotch): string | null {
 export interface RespuestaLeida {
   forma: FormaRespuesta
   huella: string | null
+  /** Las tarjetas ```opciones y ```formulario de la pregunta de sesión; [] si no hay. El toast no las usa. */
+  bloques: BloquePregunta[]
+  /** Por qué no se pudo leer; vacío o ausente si se leyó (aunque no haya nada pendiente). */
+  error?: string
 }
 
-const sinLeer = (): RespuestaLeida => ({ forma: formaRespuesta(null, false), huella: null })
+const sinLeer = (error = ''): RespuestaLeida => ({ forma: formaRespuesta(null, false), huella: null, bloques: [], error })
 
 /**
  * Forma y huella de lo que espera una sesión, leídas aparte del panel: no cambia `activa` ni el diálogo que se ve.
@@ -192,25 +196,25 @@ const sinLeer = (): RespuestaLeida => ({ forma: formaRespuesta(null, false), hue
  */
 export async function leerRespuestaAparte(s: SesionNotch): Promise<RespuestaLeida> {
   const sid = s.session_id
-  if (s.motivo === 'pedido') return { forma: formaDe(s), huella: null }
+  if (s.motivo === 'pedido') return { forma: formaDe(s), huella: null, bloques: [] }
   if (conPregunta(s)) {
     try {
       const p = await getPregunta(sid)
-      return p ? { forma: formaRespuesta(null, false, p), huella: p.sig } : sinLeer()
+      return p ? { forma: formaRespuesta(null, false, p), huella: p.sig, bloques: p.bloques ?? [] } : sinLeer()
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) return sinLeer()
+      if (!(e instanceof ApiError && e.status === 404)) return sinLeer(detalleApi(e))
     }
   }
   let view
   try {
     view = await getDialog(sid)
-  } catch {
-    return sinLeer()
+  } catch (e) {
+    return sinLeer(detalleApi(e))
   }
   if (!view) return sinLeer()
   const forma = formaRespuesta(view, false)
-  if (forma.tipo === 'permiso' && forma.via === 'pedido') return { forma, huella: forma.pedidoId ?? null }
-  return { forma, huella: huellaOf(view) ?? null }
+  if (forma.tipo === 'permiso' && forma.via === 'pedido') return { forma, huella: forma.pedidoId ?? null, bloques: [] }
+  return { forma, huella: huellaOf(view) ?? null, bloques: [] }
 }
 
 /** Como `activar`, pero espera a que la pregunta o el diálogo estén cargados. */

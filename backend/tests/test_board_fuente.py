@@ -178,7 +178,7 @@ def test_mark_seen_sin_crudo_anota_replies(hub):
         hub.crudo = None
         hub.mark_seen(SID)
         assert not hub.replies.is_unread(SID)
-        assert agente(hub.board)["unread"] is False
+        assert agente(hub.board)["termino"] is False
 
     asyncio.run(esc())
 

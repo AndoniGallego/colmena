@@ -20,8 +20,9 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ tocar: [a: Aviso]; mas: [] }>()
 
-/** Valor que manda el servidor cuando el aviso no salió al celu por estar en la app. */
-const MOTIVO_EN_APP = 'en la app'
+/** Por qué un aviso no salió (todavía) al celu, según lo que anota el servidor. */
+const MOTIVOS: Record<string, string> = { 'en la app': 'tablero.avisos.enLaApp', agrupado: 'tablero.avisos.agrupado', 'en foco': 'tablero.avisos.enFoco', 'siguió': 'tablero.avisos.siguio' }
+const motivoTexto = (m: string) => t(MOTIVOS[m] ?? 'tablero.avisos.noLlego')
 const grupos = computed(() => agruparAvisos(props.items))
 const kindsAcento = computed(() => props.avisosDePiezas.filter((p) => p.acento).map((p) => p.kind))
 
@@ -63,7 +64,7 @@ function cardDeAviso(a: { pedido?: string }) {
           </span>
           <span v-if="a.cuerpo" class="body">{{ a.cuerpo }}</span>
           <span v-if="!a.entregado" class="meta">
-            <i class="off">{{ a.motivo === MOTIVO_EN_APP ? t('tablero.avisos.enLaApp') : t('tablero.avisos.noLlego') }}</i>
+            <i class="off">{{ motivoTexto(a.motivo) }}</i>
           </span>
         </span>
       </button>

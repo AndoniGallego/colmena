@@ -3,9 +3,11 @@ import { t } from '../../i18n'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   altoMax,
+  altoCerrado,
   anchoPara,
   anchoVentanaFijo,
   CASCADA_S,
+  TOPE_CASCADA_S,
   cuerpoVisible,
   morph,
   pillAbierto,
@@ -25,21 +27,27 @@ import { formaPara, type RectPastillaForma, pasosFinMorph, pasosVentana, ventana
 import { esCampoTextoNotch } from '../../lib/notchTeclado'
 import { puente } from '../../state/notch'
 import { gsap, isSoft } from '../../motion'
+import { ATRIBUTO_SALIENDO, duracionEnCurso, type MovimientoEnCurso } from '../../lib/notchMovimientoPanel'
 
 const props = defineProps<{
   modo: ModoNotch
   foco: boolean
   brillo?: string | null
-  pendientes?: number
   escuchando?: boolean
   /** Con la ventana Reunión guardada en el notch, el puntito vive en su pastilla y no se repite en la cara. */
   ocultarEscucha?: boolean
+  /** Cerrado y en orden: un círculo que abraza la colmena (sin texto). */
+  circular?: boolean
+  /** Etiqueta accesible de la cara (el resumen); sin ella, "Colmena". */
+  etiqueta?: string
 }>()
 const emit = defineEmits<{ alternar: [] }>()
 
 const pill = ref<HTMLElement | null>(null)
 const cara = ref<HTMLElement | null>(null)
 const cuerpo = ref<HTMLElement | null>(null)
+/** Lo fijo de abajo (la barra): fuera del scroll del cuerpo. */
+const pie = ref<HTMLElement | null>(null)
 const caraInner = ref<HTMLElement | null>(null)
 /** El botón de la cara más lo que se le sume al lado (la pastilla de reunión): da el ancho cerrado. */
 const caraFila = ref<HTMLElement | null>(null)
@@ -94,17 +102,25 @@ function medidas() {
   const caraH = inner.offsetHeight
   const abierto = props.modo !== 'cerrado'
   const cuerpoH = abierto && cuerpoEl ? cuerpoEl.scrollHeight : 0
+  const pieH = abierto && pie.value ? pie.value.offsetHeight : 0
   const ancho = anchoPara(props.modo, caraW, pantallaW)
   const bodyPad = abierto ? 12 : 0
-  let alto = caraH + cuerpoH + bodyPad
+  let alto = abierto ? caraH + cuerpoH + pieH + bodyPad : altoCerrado(caraH)
   const max = altoMax(pantallaH)
   if (alto > max) alto = max
-  return { ancho, alto, caraH, max, abierto, cuerpoEl }
+  return { ancho, alto, caraH, pieH, max, abierto, cuerpoEl }
 }
 
+/**
+ * Lo que entra en cascada: los bloques marcados (cabecera, tarjetas, Trabajando, Hoy, barra) o, si el modo no los
+ * marca, los hijos del cuerpo. Sin las tarjetas que están saliendo: matarles el tween cortaría su salida.
+ */
 function renglonesCuerpo(): HTMLElement[] {
+  const sinSalida = (els: Element[]) => els.filter((e) => !e.hasAttribute(ATRIBUTO_SALIENDO)) as HTMLElement[]
+  const bloques = pill.value ? sinSalida([...pill.value.querySelectorAll('[data-bloque]')]) : []
+  if (bloques.length) return bloques
   const el = cuerpo.value
-  return el ? ([...el.children] as HTMLElement[]) : []
+  return el ? sinSalida([...el.children]) : []
 }
 
 function prepararRenglonesOcultos() {
@@ -135,6 +151,8 @@ function cascada() {
   const kids = renglonesCuerpo()
   if (!kids.length) return
   gsap.killTweensOf(kids)
+  const delay = 0.12
+  const stagger = kids.length > 1 ? Math.min(CASCADA_S, (TOPE_CASCADA_S - delay) / (kids.length - 1)) : CASCADA_S
   gsap.fromTo(
     kids,
     { y: -10, opacity: 0 },
@@ -142,9 +160,9 @@ function cascada() {
       y: 0,
       opacity: 1,
       duration: 0.45,
-      stagger: CASCADA_S,
-      delay: 0.12,
-      ease: 'power2.out',
+      stagger,
+      delay,
+      ease: 'power3.out',
     },
   )
 }
@@ -158,12 +176,12 @@ function cancelarCierreEnCurso() {
   limpiarRenglones()
 }
 
-function aplicar(animarRenglones: boolean) {
+function aplicar(animarRenglones: boolean, acompanar: MovimientoEnCurso | null = null) {
   const m = medidas()
   if (!m || !pill.value) return
-  const { ancho, alto, caraH, max, abierto, cuerpoEl } = m
+  const { ancho, alto, caraH, pieH, max, abierto, cuerpoEl } = m
   if (cuerpoEl && abierto) {
-    const scrollMax = max - caraH - 12
+    const scrollMax = max - caraH - pieH - 12
     cuerpoEl.style.maxHeight = scrollMax > 0 ? `${scrollMax}px` : ''
   } else if (cuerpoEl) {
     cuerpoEl.style.maxHeight = ''
@@ -176,7 +194,7 @@ function aplicar(animarRenglones: boolean) {
     puente().tamano(v.ancho, v.alto, props.foco)
     ultimoVentana = v
   }
-  const { duration, ease } = morph(isSoft())
+  const { duration, ease } = acompanar ?? morph(isSoft())
   const radio = props.modo === 'cerrado' ? RADIO_CERRADO : RADIO_ABIERTO
   const extra = extraAnchoRenderPastilla(pill.value)
   const destRect = rectDestinoCentrado(
@@ -291,8 +309,10 @@ function aplicarCierre() {
   })
 }
 
+/** Con una animación del panel en curso (tarjeta que entra o sale, plegado) la pastilla la acompaña con su duración y curva. */
 function ajustarTamano() {
-  void nextTick(() => (cerrando.value ? aplicarCierre() : aplicar(false)))
+  const acompanar = isSoft() ? null : duracionEnCurso()
+  void nextTick(() => (cerrando.value ? aplicarCierre() : aplicar(false, acompanar)))
 }
 
 function sync(prev: ModoNotch | undefined) {
@@ -322,6 +342,13 @@ onMounted(() => {
   if (caraInner.value) ro.observe(caraInner.value)
   if (caraFila.value) ro.observe(caraFila.value)
   if (cuerpo.value) ro.observe(cuerpo.value)
+  if (pie.value) ro.observe(pie.value)
+})
+
+// El pie (la barra) aparece y desaparece con el panel: el que llega después de montar también se observa.
+watch(pie, (el, previo) => {
+  if (previo) ro?.unobserve(previo)
+  if (el) ro?.observe(el)
 })
 
 onBeforeUnmount(() => {
@@ -332,7 +359,15 @@ onBeforeUnmount(() => {
 
 watch(
   () => props.modo,
-  (m, prev) => sync(prev),
+  (m, prev) => {
+    // Si se abre con el puntero encima, la cara vuelve a su tamaño: abierta no lleva zoom.
+    if (m !== 'cerrado' && hoverTween && caraInner.value) {
+      hoverTween.kill()
+      hoverTween = null
+      gsap.set(caraInner.value, { scale: 1 })
+    }
+    sync(prev)
+  },
 )
 
 watch(
@@ -383,21 +418,26 @@ function onEnter(e: KeyboardEvent) {
   onAlternar()
 }
 
+/** Solo la cara cerrada se agranda apenas al pasar el puntero; abierto, el zoom del panel se ve raro. */
 function onHoverIn() {
-  if (isSoft() || !caraInner.value) return
+  if (isSoft() || !caraInner.value || props.modo !== 'cerrado') return
   hoverTween?.kill()
   hoverTween = gsap.to(caraInner.value, { scale: 1.04, duration: 0.35, ease: 'orq.spring' })
 }
 
 function onHoverOut() {
-  if (isSoft() || !caraInner.value) return
-  hoverTween?.kill()
-  hoverTween = gsap.to(caraInner.value, { scale: 1, duration: 0.35, ease: 'power2.out' })
+  if (isSoft() || !caraInner.value || !hoverTween) return
+  hoverTween.kill()
+  hoverTween = gsap.to(caraInner.value, { scale: 1, duration: 0.35, ease: 'power2.out', onComplete: () => (hoverTween = null) })
 }
 </script>
 
 <template>
-  <div ref="pill" class="pill" :class="{ abierto: pillAbierto(modo, cerrando) }">
+  <div
+    ref="pill"
+    class="pill"
+    :class="{ abierto: pillAbierto(modo, cerrando), circular: circular && !cerrando, redonda: circular, 'en-panel': modo === 'panel' && !cerrando }"
+  >
     <Transition name="pill-brillo-fade">
       <div
         v-if="brillo"
@@ -414,7 +454,7 @@ function onHoverOut() {
           type="button"
           class="face"
           :aria-expanded="modo === 'panel'"
-          :aria-label="t('notch.pill.colmena')"
+          :aria-label="etiqueta || t('notch.pill.colmena')"
           @click="onAlternar"
           @pointerdown="onFacePointerDown"
           @pointermove="onFacePointerMove"
@@ -426,15 +466,21 @@ function onHoverOut() {
         >
           <slot name="cara" />
           <span v-if="escuchando && !ocultarEscucha" class="escucha loop" role="img" :aria-label="t('notch.pill.escuchando')" />
-          <span v-if="(pendientes ?? 0) > 0" class="insignia" :aria-label="t('notch.pill.paraHacer', { n: pendientes })">{{ pendientes }}</span>
         </button>
         <Transition name="chip-reunion">
           <slot name="extra" />
         </Transition>
       </span>
+      <!-- Íconos de la fila (solo los pone el panel abierto): encima de la cara, sin mover su centro ni su ancho. -->
+      <Transition name="cara-acciones">
+        <div v-if="$slots.acciones" class="cara-acciones"><slot name="acciones" /></div>
+      </Transition>
     </div>
     <div v-show="cuerpoVisible(modo, cerrando)" ref="cuerpo" class="cuerpo">
       <slot name="cuerpo" />
+    </div>
+    <div v-if="$slots.pie" v-show="cuerpoVisible(modo, cerrando)" ref="pie" class="pie">
+      <slot name="pie" />
     </div>
   </div>
 </template>
@@ -485,6 +531,22 @@ function onHoverOut() {
   justify-content: center;
   box-sizing: border-box;
 }
+.cara-acciones {
+  position: absolute;
+  inset: 0 12px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.cara-acciones-enter-active,
+.cara-acciones-leave-active {
+  transition: opacity 150ms ease-out;
+}
+.cara-acciones-enter-from,
+.cara-acciones-leave-to {
+  opacity: 0;
+}
 .cara-fila {
   display: inline-flex;
   align-items: center;
@@ -511,7 +573,7 @@ function onHoverOut() {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 16px 7px 9px;
+  padding: 3px 16px 3px 4px;
   width: max-content;
   cursor: pointer;
   user-select: none;
@@ -519,6 +581,38 @@ function onHoverOut() {
   background: transparent;
   color: inherit;
   font: inherit;
+}
+/* Panel abierto: la colmena es el logo, centrada arriba, y el resumen va abajo, centrado. Las acciones (cara-acciones)
+   quedan a los costados, a la altura de la colmena. */
+.pill.en-panel .face {
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 4px;
+}
+.pill.en-panel .cara-fila {
+  align-items: flex-start;
+}
+.pill.en-panel .cara-acciones {
+  align-items: flex-start;
+}
+/* La forma redonda de la cara va también durante el cierre: la animación mide la cara y tiene que terminar en el
+   círculo, no en el óvalo del relleno de siempre. */
+.pill.redonda .face {
+  gap: 4px;
+  padding: 3px;
+}
+/*
+ * Cerrada y redonda, la pastilla abraza la cara: el ancho y el alto que deja la animación quedan sin efecto. Si en
+ * Windows una animación no llega a terminar, el círculo no queda estirado en óvalo. Al abrir o cerrar no hay clase
+ * circular (ni durante el cierre), así que el morph sigue igual.
+ */
+.pill.circular {
+  width: max-content !important;
+  height: max-content !important;
+}
+/* Con el puntito de la escucha el círculo se estira apenas a su derecha, sin salirse de la forma. */
+.pill.redonda .face:has(> :nth-child(2)) {
+  padding-right: 8px;
 }
 .escucha {
   flex: none;
@@ -539,17 +633,6 @@ function onHoverOut() {
     animation: none;
   }
 }
-.insignia {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: var(--r-pill);
-  background: var(--miel);
-  color: var(--accent-ink);
-  font: 700 10px/18px var(--font-mono);
-  text-align: center;
-}
 .face:focus-visible {
   outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
   outline-offset: -1px;
@@ -564,6 +647,11 @@ function onHoverOut() {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+.pie {
+  position: relative;
+  z-index: 1;
+  padding: 0 10px 10px;
 }
 :root[data-theme='light'] .pill {
   color-scheme: light;

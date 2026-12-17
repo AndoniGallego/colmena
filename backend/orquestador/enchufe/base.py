@@ -82,8 +82,17 @@ class NoTomado(TerminalesError):
     pass
 
 
+class QuedoEnLaEntrada(NoTomado):
+    """El texto quedó escrito en la entrada sin enviarse: seguro que no llegó como prompt."""
+
+
 class Ocupada(TerminalesError):
     pass
+
+
+def no_se_entrego(exc: BaseException) -> bool:
+    """True si el fallo garantiza que el prompt no llegó (con Tiempo o NoTomado genérico pudo llegar tarde)."""
+    return isinstance(exc, (NoExiste, NoDisponible, Ocupada, QuedoEnLaEntrada))
 
 
 class Tiempo(TerminalesError):

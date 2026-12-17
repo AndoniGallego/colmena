@@ -1,7 +1,7 @@
 import re
 import pytest
 from orquestador.enchufe import ids
-from orquestador import avisos, push, traspaso
+from orquestador import avisos, push
 
 VIEJO_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_:.-]*$")
 VIEJO_PANE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_:.-]{0,63}$")
@@ -21,7 +21,6 @@ def test_id_re_igual_que_antes(v):
     assert bool(ids.PANE_RE.match(v)) == bool(VIEJO_PANE.match(v))
 
 def test_un_solo_validador():
-    assert traspaso.ID_RE is ids.ID_RE
     assert avisos.PANE_RE is ids.PANE_RE and push.PANE_RE is ids.PANE_RE
 
 @pytest.mark.parametrize("v,tipo", [("w5", "espacio"), ("w5:tF", "linea"), ("w5:pH", "sesion"),

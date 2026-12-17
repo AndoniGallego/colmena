@@ -22,9 +22,9 @@ log = logging.getLogger(__name__)
 
 OPS = frozenset({"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "abrir", "mensaje", "cerrar", "cursor",
                  "programar", "tarea_ticket", "tarea", "estado_pedido", "despertadores",
-                 "cancelar_despertador", "proponer_commit", "revisor"})
+                 "cancelar_despertador", "proponer_commit", "revisor", "reportar_problema"})
 OPS_ACCION = frozenset({"abrir", "mensaje", "cerrar", "cursor", "programar", "tarea_ticket", "tarea"})
-MODOS_NO_PERMITIDOS = frozenset({"copiloto", "guia"})
+MODOS_NO_PERMITIDOS = frozenset({"copiloto"})
 
 MAX_PETICION = 16 * 1024
 MAX_ID = 64
@@ -54,10 +54,10 @@ class ErrorCanal(Exception):
         from .avisos_origen import TEXTOS_MCP
 
         mensaje = self.mensaje
-        que_hacer = TEXTOS_MCP.get(self.codigo)
+        que_hacer = self.extra.get("que_hacer") or TEXTOS_MCP.get(self.codigo)
         if que_hacer and que_hacer not in mensaje:
             mensaje = que_hacer if mensaje == self.codigo else f"{mensaje} {que_hacer}"
-        return {"codigo": self.codigo, "mensaje": mensaje, **self.extra}
+        return {"codigo": self.codigo, "mensaje": mensaje, **{k: v for k, v in self.extra.items() if k != "que_hacer"}}
 
 
 # --- Identidad ---

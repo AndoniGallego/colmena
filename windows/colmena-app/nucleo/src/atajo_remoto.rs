@@ -43,7 +43,7 @@ pub struct FilaInforme {
     pub ocupado: bool,
 }
 
-pub fn informe(activo: &[String; 4], ocupado: &[bool; 4]) -> Vec<FilaInforme> {
+pub fn informe(activo: &[String; Accion::TODAS.len()], ocupado: &[bool; Accion::TODAS.len()]) -> Vec<FilaInforme> {
     (0..Accion::TODAS.len())
         .map(|i| {
             let a = Accion::TODAS[i];
@@ -80,20 +80,20 @@ mod tests {
     #[test]
     fn prevalidar_rechaza_invalido_y_duplicado() {
         let a = Atajos::default();
-        assert_eq!(prevalidar(&a, Accion::Notas, "Win+K"), Err(FalloCambio::Invalido));
-        assert_eq!(prevalidar(&a, Accion::Notas, "ctrl+alt+k"), Err(FalloCambio::Invalido));
-        assert_eq!(prevalidar(&a, Accion::Notas, "Ctrl+Alt+M"), Err(FalloCambio::Duplicado(Accion::Notch)));
-        assert_eq!(prevalidar(&a, Accion::Notas, "Ctrl+Alt+N"), Ok(()));
-        assert_eq!(prevalidar(&a, Accion::Notas, "Ctrl+Shift+F12"), Ok(()));
+        assert_eq!(prevalidar(&a, Accion::Colmena, "Win+K"), Err(FalloCambio::Invalido));
+        assert_eq!(prevalidar(&a, Accion::Colmena, "ctrl+alt+k"), Err(FalloCambio::Invalido));
+        assert_eq!(prevalidar(&a, Accion::Colmena, "Ctrl+Alt+M"), Err(FalloCambio::Duplicado(Accion::Notch)));
+        assert_eq!(prevalidar(&a, Accion::Colmena, "Ctrl+Alt+N"), Ok(()));
+        assert_eq!(prevalidar(&a, Accion::Colmena, "Ctrl+Shift+F12"), Ok(()));
     }
 
     #[test]
     fn informe_en_orden_con_defectos() {
-        let activo = ["Ctrl+Alt+K".to_string(), "Ctrl+Alt+M".into(), "Ctrl+Alt+C".into(), "Ctrl+Alt+V".into()];
-        let filas = informe(&activo, &[false, true, false, false]);
-        assert_eq!(filas.iter().map(|f| f.accion).collect::<Vec<_>>(), ["notas", "notch", "colmena", "guia"]);
-        assert_eq!(filas[0], FilaInforme { accion: "notas", atajo: "Ctrl+Alt+K".into(), defecto: "Ctrl+Alt+N", ocupado: false });
-        assert!(filas[1].ocupado);
+        let activo = ["Ctrl+Alt+K".to_string(), "Ctrl+Alt+C".into(), "Ctrl+Alt+B".into()];
+        let filas = informe(&activo, &[true, false, false]);
+        assert_eq!(filas.iter().map(|f| f.accion).collect::<Vec<_>>(), ["notch", "colmena", "escribir"]);
+        assert_eq!(filas[0], FilaInforme { accion: "notch", atajo: "Ctrl+Alt+K".into(), defecto: "Ctrl+Alt+M", ocupado: true });
+        assert!(!filas[1].ocupado);
     }
 
     #[test]
@@ -102,8 +102,8 @@ mod tests {
         assert_eq!((ok.codigo, ok.activo.as_deref(), ok.otra), ("ok", Some("Ctrl+Alt+K"), None));
         let ocu = respuesta_cambio(&Ok(decidir_cambio("Ctrl+Alt+N", "Ctrl+Alt+K", false)), vec![]);
         assert_eq!((ocu.codigo, ocu.activo.as_deref()), ("ocupado", Some("Ctrl+Alt+N")));
-        let dup = respuesta_cambio(&Err(FalloCambio::Duplicado(Accion::Guia)), vec![]);
-        assert_eq!((dup.codigo, dup.activo, dup.otra), ("duplicado", None, Some("guia")));
+        let dup = respuesta_cambio(&Err(FalloCambio::Duplicado(Accion::Escribir)), vec![]);
+        assert_eq!((dup.codigo, dup.activo, dup.otra), ("duplicado", None, Some("escribir")));
         assert_eq!(respuesta_cambio(&Err(FalloCambio::Invalido), vec![]).codigo, "invalido");
         assert_eq!(respuesta_cambio(&Err(FalloCambio::Guardar("x".into())), vec![]).codigo, "fallo_pc");
     }

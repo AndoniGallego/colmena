@@ -100,3 +100,27 @@ describe('idioma de la suscripción', () => {
     expect(cuerpos(f)).toEqual([])
   })
 })
+
+describe('política de avisos', () => {
+  it('las prefs viejas pasan a «solo lista» una vez, los pedidos de pestaña suenan y después se respeta lo que elija Ando', async () => {
+    stubs('')
+    localStorage.setItem('orq.push.prefs', JSON.stringify({ asks: true, pestana: false, terminal: true, mrs: true }))
+    let mod = await fresh()
+    expect(mod.pushState.prefs.pestana).toBe(true)
+    expect(mod.pushState.prefs.asks).toBe(true)
+    expect(mod.pushState.prefs.terminal).toBe(false)
+    localStorage.setItem('orq.push.prefs', JSON.stringify({ ...mod.pushState.prefs, pestana: false, terminal: true }))
+    mod = await fresh()
+    expect(mod.pushState.prefs.pestana).toBe(false)
+    expect(mod.pushState.prefs.terminal).toBe(true)
+  })
+
+  it('desde la v2 solo se prenden los pedidos de pestaña', async () => {
+    stubs('')
+    localStorage.setItem('orq.push.prefs', JSON.stringify({ asks: true, pestana: false, terminal: true }))
+    localStorage.setItem('orq.push.politica', '2')
+    const mod = await fresh()
+    expect(mod.pushState.prefs.pestana).toBe(true)
+    expect(mod.pushState.prefs.terminal).toBe(true)
+  })
+})

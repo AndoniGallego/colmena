@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../motion', () => ({
-  gsap: { fromTo: vi.fn(), to: vi.fn(), set: vi.fn(), killTweensOf: vi.fn(), quickSetter: () => vi.fn(), isTweening: () => false },
+  gsap: { fromTo: vi.fn(), to: vi.fn(), set: vi.fn(), killTweensOf: vi.fn(), quickSetter: () => vi.fn(), getProperty: () => 0, isTweening: () => false },
   isSoft: () => true,
   useGsap: () => ({ run: (fn: () => void) => fn() }),
 }))

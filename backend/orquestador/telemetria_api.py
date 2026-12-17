@@ -6,9 +6,9 @@ from collections import OrderedDict
 from typing import Callable, Literal
 
 from fastapi import APIRouter, HTTPException, Path
-from pydantic import BaseModel, ConfigDict, constr
+from pydantic import BaseModel, ConfigDict, Field, constr
 
-from .telemetria import Telemetria, token
+from .telemetria import DETALLES_VISTA, VISTAS, Telemetria, token
 from .telemetria_resumen import PropuestasStore, semana_iso
 
 logger = logging.getLogger(__name__)
@@ -25,6 +25,22 @@ class ComandoNoBody(BaseModel):
 class PropuestaBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["hacer", "ignorar", "mas_adelante"]
+
+
+NombreVista = Literal[VISTAS]
+DetalleVista = Literal[DETALLES_VISTA]
+
+
+class VistaUso(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nombre: NombreVista
+    detalle: DetalleVista | None = None
+    n: int = Field(ge=1, le=1000)
+
+
+class VistasBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    vistas: list[VistaUso] = Field(min_length=1, max_length=40)
 
 
 def build_router(telemetria: Telemetria, wall: Callable[[], float] = time.time,
@@ -46,6 +62,13 @@ def build_router(telemetria: Telemetria, wall: Callable[[], float] = time.time,
                 telemetria.anotar("comando_sesion", resultado="no", codigo=None, proyecto=None)
         except Exception:
             pass
+        return {"ok": True}
+
+    @router.post("/telemetria/vistas")
+    async def vistas_usadas(body: VistasBody) -> dict:
+        """Lote agregado del front: cuántas veces se abrió cada vista, sin títulos ni contenido."""
+        for v in body.vistas:
+            telemetria.anotar("vista", nombre=v.nombre, detalle=v.detalle, n=v.n)
         return {"ok": True}
 
     @router.post("/telemetria/propuestas/{pid}")

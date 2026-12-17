@@ -109,7 +109,6 @@ async fn juntar(app: &AppHandle) -> Datos {
         arranque: cfg.arranque,
         webview2: tauri::webview_version().ok(),
         config_escribible: config_escribible(&estado),
-        uia: estado.nudo.uia.get().is_some(),
         consumo: crate::consumo::ultima_linea(),
     }
 }

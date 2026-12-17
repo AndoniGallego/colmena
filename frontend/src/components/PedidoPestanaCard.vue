@@ -15,8 +15,11 @@ import {
   textoTrabajando,
   textoVencePedidoPestana,
   tituloPedidoPestana,
+  venceUrgente,
 } from '../lib/pedidosPestana'
 import { useNow } from '../lib/time'
+import { TECLAS_ACEPTAR, atajoPedido, hayAtajosPedido } from '../lib/atajosPedido'
+import { etiquetaCombo } from '../lib/teclas'
 import { t } from '../i18n'
 import { nombreIa, nombreObreraDe } from '../lib/ias'
 import Icon from './Icon.vue'
@@ -85,6 +88,7 @@ const cuandoProgramada = computed(() => {
   if (!p) return ''
   return p.cuando ? t('tarjetas.pedidoPestana.paraLas', { cuando: p.cuando }) : p.cuando_texto || ''
 })
+const hermana = computed(() => props.pedido.relacion === 'hermana')
 const leyo = computed(() => props.pedido.leyo_otra_sesion?.nombre?.trim() ?? '')
 const obreraCursor = computed(() => nombreObreraDe(props.pedido.cursor?.ia, props.pedido.cursor?.iaDesconocida))
 const sinLanzar = computed(() => pedidoNoLanzable(props.pedido))
@@ -104,7 +108,27 @@ const carpetas = computed(() => {
   if (unicas.length === 1) return recortarCarpeta(unicas[0], props.compact ? 36 : 48)
   return t('tarjetas.pedidoPestana.carpetas', { n: unicas.length })
 })
-const vence = computed(() => textoVencePedidoPestana(props.pedido.vence, Math.floor(now.value / 1000)))
+const venceVivo = computed(() => {
+  const ahoraS = Math.floor(now.value / 1000)
+  return { texto: textoVencePedidoPestana(props.pedido.vence, ahoraS), urgente: venceUrgente(props.pedido.vence, ahoraS) }
+})
+/** Mientras la tarjeta tiene el foco el "vence" no cambia bajo los ojos de quien la está leyendo. */
+const venceQuieto = ref<{ texto: string; desde: number } | null>(null)
+/** Con foco el texto se congela como mucho 30 s y se suelta al entrar en los últimos 2 minutos o al vencer; el ámbar siempre es vivo. */
+const QUIETO_MAX_MS = 30_000
+const vence = computed(() => {
+  const q = venceQuieto.value
+  const suelto = !q || venceVivo.value.urgente || now.value - q.desde >= QUIETO_MAX_MS || props.pedido.vence * 1000 <= now.value
+  return suelto ? venceVivo.value.texto : q.texto
+})
+const urgente = computed(() => venceVivo.value.urgente)
+function onFocoEntra() {
+  venceQuieto.value ??= { texto: venceVivo.value.texto, desde: Date.now() }
+}
+function onFocoSale(e: FocusEvent) {
+  const dentro = e.relatedTarget instanceof Node && (e.currentTarget as HTMLElement).contains(e.relatedTarget)
+  if (!dentro) venceQuieto.value = null
+}
 const expandido = defineModel<boolean>('expandido', { default: false })
 
 const msgCorto = computed(() => {
@@ -125,39 +149,59 @@ const resumen = computed(() => {
   if (!esMulti.value) return ''
   const n = props.pedido.pestanas!.length
   const tarj = props.pedido.tarjeta?.trim()
-  if (tarj) return t('tarjetas.pedidoPestana.tarjetaNueva', { tarj, n })
-  return t('tarjetas.pedidoPestana.enOrigen', { n })
+  if (tarj) return t('tarjetas.pedidoPestana.tarjetaNueva', { tarj, n }, n)
+  return t('tarjetas.pedidoPestana.enOrigen', { n }, n)
 })
 
 function iconoTipo(tipo: 'claude' | 'terminal') {
   return tipo === 'claude' ? 'sparkle' : 'terminal'
 }
 
+/** El botón que se tocó: el spinner va adentro de ese, no en los dos. */
+const tocado = ref<'si' | 'no' | null>(null)
+const girando = (b: 'si' | 'no') => !!props.busy && tocado.value === b
+
 function onAbrir() {
   if (props.busy) return
+  tocado.value = 'si'
   if (enColmena.value) emit('abrir', props.pedido.id, { confirmo_colmena: true })
   else emit('abrir', props.pedido.id)
 }
 
 function onRechazar() {
   if (props.busy) return
+  tocado.value = 'no'
   emit('rechazar', props.pedido.id)
+}
+
+// Atajos solo en PC y con el foco en esta tarjeta. Lo peligroso (cierres, repo de Colmena) no se acepta con teclado.
+const atajos = hayAtajosPedido()
+const aceptarConAtajo = computed(() => atajos && !sinLanzar.value && !cualquierCierre.value && !enColmena.value)
+const kbdAceptar = etiquetaCombo('mod+enter')
+function onTecla(e: KeyboardEvent) {
+  if (!atajos || props.busy) return
+  if (atajoPedido(e, { aceptarConAtajo: aceptarConAtajo.value }) !== 'aceptar') return
+  e.preventDefault()
+  e.stopPropagation()
+  onAbrir()
 }
 
 </script>
 
 <template>
-  <article class="ppc" :class="{ compact, notch, multi: esMulti }">
+  <article class="ppc" :class="{ compact, notch, multi: esMulti }" tabindex="-1" @focusin="onFocoEntra" @focusout="onFocoSale" @keydown="onTecla">
     <header v-if="!notch" class="top">
       <span class="kicker"><Icon :name="cualquierCierre ? 'close' : esCursor ? 'sparkle' : 'terminal'" :size="13" /> {{ esCierre || esMcp || esMrSesion ? tituloPedidoPestana(pedido) : esCerrar ? t('tarjetas.pedidoPestana.cerrarTerminal') : esCursor ? obreraCursor : t('tarjetas.pedidoPestana.pedidoPestana') }}</span>
-      <span class="vence mono">{{ vence }}</span>
+      <span class="vence mono" :class="{ urgente }"><Transition name="vence-x" mode="out-in"><span :key="vence">{{ vence }}</span></Transition></span>
     </header>
     <p class="sesion">
       <template v-if="esMrSesion">
         {{ t('tarjetas.pedidoPestana.abrirSesionEn') }} <b class="mono">{{ pedido.mr_sesion!.rama }}</b> {{ t('tarjetas.pedidoPestana.deRepo') }} <b>{{ pedido.mr_sesion!.repo_corto }}</b>
       </template>
       <b v-else>{{ sesion }}</b>
-      <template v-if="esMrSesion" />
+      <!-- El compilador se come el espacio del principio de cada rama: va aparte. -->
+      <template v-if="!esMrSesion">{{ ' ' }}</template>
+      <span class="verbo"><template v-if="esMrSesion" />
       <template v-else-if="esCierre"> {{ t('tarjetas.pedidoPestana.pideCerrar', { que: objetivoTxt }) }}</template>
       <template v-else-if="esCerrar"> {{ t('tarjetas.pedidoPestana.pideCerrarTerminal') }}</template>
       <template v-else-if="esCursor"> {{ t('tarjetas.pedidoPestana.pideCursor', { obrera: obreraCursor }) }}</template>
@@ -167,14 +211,15 @@ function onRechazar() {
       </template>
       <template v-else-if="esCopia"> {{ t('tarjetas.pedidoPestana.pideCopia') }}</template>
       <template v-else-if="esTarea"> {{ t('tarjetas.pedidoPestana.pideTarea', { ticket: pedido.tarea?.ticket }) }}</template>
-      <template v-else-if="esMulti"> {{ t('tarjetas.pedidoPestana.pidePestanas', { n: pedido.pestanas!.length }) }}</template>
-      <template v-else> {{ t('tarjetas.pedidoPestana.pidePestana') }}</template>
-      <span v-if="notch" class="vence mono sesion-vence">{{ vence }}</span>
+      <template v-else-if="esMulti"> {{ t('tarjetas.pedidoPestana.pidePestanas', { n: pedido.pestanas!.length }, pedido.pestanas!.length) }}</template>
+      <template v-else> {{ t('tarjetas.pedidoPestana.pidePestana') }}</template></span>
+      <span v-if="notch" class="vence mono sesion-vence" :class="{ urgente }"><Transition name="vence-x" mode="out-in"><span :key="vence">{{ vence }}</span></Transition></span>
     </p>
     <p v-if="enColmena" class="colmena-aviso">
       <Icon name="warn" :size="14" class="colmena-ico" />
       <span>{{ t('tarjetas.pedidoPestana.repoColmena') }}</span>
     </p>
+    <p v-if="hermana" class="leyo">{{ t('tarjetas.pedidoPestana.hermana') }}</p>
     <p v-if="leyo" class="leyo">{{ t('tarjetas.pedidoPestana.leyo', { nombre: leyo }) }}</p>
     <p v-if="esMulti && resumen" class="tarjeta-nom">{{ resumen }}</p>
     <div v-if="cierre" class="term">
@@ -266,21 +311,25 @@ function onRechazar() {
         v-if="!sinLanzar"
         type="button"
         class="btn primary hit"
+        data-aceptar
         :disabled="busy"
         :class="{ peligro: cualquierCierre || enColmena }"
         :aria-label="botonAria"
+        :aria-keyshortcuts="aceptarConAtajo ? TECLAS_ACEPTAR : undefined"
+        :aria-busy="girando('si') || undefined"
         @click="onAbrir"
       >
-        {{ botonTxt }}
+        <span v-if="girando('si')" class="spin" aria-hidden="true" />{{ botonTxt }}<kbd v-if="aceptarConAtajo" class="kbd" aria-hidden="true">{{ kbdAceptar }}</kbd>
       </button>
       <button
         type="button"
         class="btn ghost hit"
         :disabled="busy"
         :aria-label="noAria"
+        :aria-busy="girando('no') || undefined"
         @click="onRechazar"
       >
-        {{ t('tarjetas.pedidoPestana.no') }}
+        <span v-if="girando('no')" class="spin" aria-hidden="true" />{{ t('tarjetas.pedidoPestana.no') }}
       </button>
     </div>
   </article>
@@ -295,6 +344,30 @@ function onRechazar() {
 }
 .ppc.compact {
   gap: 6px;
+}
+.ppc:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+/* Pistas de teclado: solo con mouse y teclado; en el celu no existen. */
+.kbd {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .ppc:focus-within .kbd {
+    display: inline-block;
+  }
+  .kbd {
+    padding: 0 5px;
+    border-radius: var(--r-xs);
+    font-family: var(--font-ui);
+    font-size: var(--t-xs);
+    font-weight: 500;
+    line-height: 1.5;
+    opacity: 0.72;
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
 }
 .top {
   display: flex;
@@ -314,6 +387,23 @@ function onRechazar() {
 .vence {
   font-size: var(--t-xs);
   color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+  transition: color 0.3s var(--ease-out);
+}
+/* Los últimos 2 minutos: ámbar, y el texto cambia con un fundido corto en vez de saltar. */
+.vence.urgente,
+.ppc.notch .sesion-vence.urgente {
+  color: var(--st-blocked);
+}
+.vence-x-enter-active {
+  transition: opacity 0.18s var(--ease-out);
+}
+.vence-x-leave-active {
+  transition: opacity 0.12s ease-in;
+}
+.vence-x-enter-from,
+.vence-x-leave-to {
+  opacity: 0;
 }
 .sesion {
   margin: 0;
@@ -401,7 +491,7 @@ function onRechazar() {
 }
 .tabs li {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
   align-items: baseline;
   gap: 6px 8px;
   font-size: var(--t-sm);
@@ -425,8 +515,8 @@ function onRechazar() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 42%;
   justify-self: end;
+  max-width: 100%;
 }
 .tab-cmd {
   grid-column: 2 / -1;
@@ -624,6 +714,11 @@ function onRechazar() {
   font-size: var(--t-md);
   transition: filter 0.2s, scale 0.25s var(--spring);
 }
+.btn .spin {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
 .primary {
   background: var(--accent-fill);
   color: var(--accent-fill-ink);
@@ -647,7 +742,14 @@ function onRechazar() {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* El nombre manda: entra entero hasta dos tercios; lo que se recorta es el verbo. */
 .ppc.notch .sesion b {
+  flex: none;
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ppc.notch .verbo {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -669,7 +771,9 @@ function onRechazar() {
   max-height: 7em;
 }
 @media (prefers-reduced-motion: reduce) {
-  .aviso-trabajo-enter-active {
+  .aviso-trabajo-enter-active,
+  .vence-x-enter-active,
+  .vence-x-leave-active {
     transition-duration: 0.01ms;
   }
 }

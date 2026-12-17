@@ -26,7 +26,7 @@ ERROR_CONFIG = "No pude leer la config: no puedo garantizar que la copia esté l
 CARPETAS_GENERICAS = frozenset(
     "src app api web docs test tests backend frontend lib tmp data home proyectos development".split()
 )
-DOCS_EXCLUIDOS = ("docs/specs", "docs/plans", "docs/research")
+DOCS_EXCLUIDOS = ("docs/specs", "docs/plans", "docs/research", "docs/decisiones")
 
 
 @dataclass(frozen=True)

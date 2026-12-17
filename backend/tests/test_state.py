@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from orquestador import almacen
-from orquestador.state import MAX_MENSAJES, MAX_TRASPASOS, StateStore
+from orquestador.state import MAX_MENSAJES, StateStore
 
 _DEFAULT_MESSAGES: list = []
 
@@ -131,15 +131,6 @@ def test_no_flush_file_unchanged_then_flush_readable(tmp_path):
     store.flush()
     again = StateStore(tmp_path)
     assert again.data.get("marker") == "alpha"
-
-
-def test_traspaso_cap(tmp_path):
-    store = StateStore(tmp_path)
-    for i in range(MAX_TRASPASOS + 10):
-        store.add_traspaso({"n": i})
-    store.flush()
-    assert len(store.traspasos()) == MAX_TRASPASOS
-    assert store.traspasos()[0]["n"] == 10
 
 
 def test_mensajes_cap(tmp_path):

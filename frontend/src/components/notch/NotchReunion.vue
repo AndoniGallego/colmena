@@ -2,16 +2,11 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { LineaReunion } from '../../state/reunion'
 import {
-  cargarNudo,
   cargarRepos,
   errorReunion,
-  mirando,
-  mostrarAhora,
-  nudoPrendido,
   nuevaReunion,
   pausar,
   preguntarUltimo,
-  puedeMostrar,
   repos,
   reunion,
   escuchar,
@@ -19,12 +14,10 @@ import {
   terminar,
   tocar,
   descartar,
-  anotar,
   guardarEnMemoria,
   guardandoMemoria,
 } from '../../state/reunion'
 import { abrirBiblioteca, abrirColmena } from '../../state/notch'
-import { pcNudoActivo } from '../../state/app'
 import { crearPuenteReunion, esZonaArrastre } from '../../lib/reunionVuelo'
 import { avisoAchicada, horaCorta } from '../../lib/reunionBarra'
 import { t } from '../../i18n'
@@ -44,21 +37,7 @@ function arrastrarVentana(ev: PointerEvent) {
 
 onMounted(() => {
   if (!reunion.value.reunion) void cargarRepos()
-  void cargarNudo()
 })
-
-const preguntaMostrar = ref('')
-const mostrable = computed(() => puedeMostrar(e.value, nudoPrendido.value, mirando.value))
-/** El motivo solo se muestra cuando el botón está apagado por una razón que el usuario puede cambiar. */
-const motivoMostrar = computed(() => (mirando.value === null ? mostrable.value.motivo : undefined))
-
-async function mostrarClick() {
-  void cargarNudo()
-  if (!mostrable.value.ok) return
-  const p = preguntaMostrar.value.trim()
-  await mostrarAhora(p)
-  if (errorReunion.value === null) preguntaMostrar.value = ''
-}
 
 /** Repos que el Copiloto puede mirar; vacío significa "Todos". */
 const elegidos = ref<string[]>([])
@@ -118,11 +97,10 @@ function verEnBiblioteca() {
   else abrirColmena()
 }
 
-const TIPO: Record<LineaReunion['tipo'], string> = textosVivos(['pregunta', 'requerimiento', 'clave', 'manual', 'mostrar'], (k) => t(`notch.reunion.tipo.${k}`))
+const TIPO: Record<LineaReunion['tipo'], string> = textosVivos(['pregunta', 'requerimiento', 'clave', 'manual'], (k) => t(`notch.reunion.tipo.${k}`))
 
 const respondiendo = (l: LineaReunion) => l.respuesta?.estado === 'buscando' || l.respuesta?.estado === 'en_cola'
-const conAcciones = (l: LineaReunion) => l.tipo !== 'mostrar'
-const tocable = (l: LineaReunion) => l.tipo !== 'mostrar' && l.tipo !== 'clave' && (!l.respuesta || l.respuesta.estado === 'error')
+const tocable = (l: LineaReunion) => l.tipo !== 'clave' && (!l.respuesta || l.respuesta.estado === 'error')
 
 /** El chip muestra el final de la ruta: lo que importa es el archivo, la ruta completa queda en el title. */
 const corto = (ruta: string) => ruta.split('/').filter(Boolean).slice(-2).join('/') || ruta
@@ -266,31 +244,6 @@ watch(scroller, (el) => {
         <button type="button" class="suave" @click="preguntarUltimo()">{{ t('notch.reunion.preguntarUltimo') }}</button>
       </div>
 
-      <div v-if="pcNudoActivo && puedeTerminar" class="mostrar">
-        <div class="mostrar-fila">
-          <input
-            v-model="preguntaMostrar"
-            type="text"
-            class="mostrar-campo"
-            maxlength="300"
-            :placeholder="t('notch.reunion.queMuestre')"
-            :aria-label="t('notch.reunion.queMuestre')"
-            enterkeyhint="send"
-            autocomplete="off"
-            spellcheck="false"
-            @keydown.enter.prevent="mostrarClick"
-          />
-          <button type="button" class="suave mostrar-boton" :disabled="!mostrable.ok" @click="mostrarClick">
-            <svg class="ojo" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M1.5 8S3.8 3.5 8 3.5 14.5 8 14.5 8 12.2 12.5 8 12.5 1.5 8 1.5 8Z" />
-              <circle cx="8" cy="8" r="2" />
-            </svg>
-            {{ t('notch.reunion.mostrame') }}
-          </button>
-        </div>
-        <p v-if="mirando !== null" class="nota mirando loop" role="status">{{ t('notch.reunion.mirando') }}</p>
-        <p v-else-if="motivoMostrar" class="nota" role="status">{{ motivoMostrar }}</p>
-      </div>
       </div>
 
       <div v-if="!e.lineas.length && ventana" class="vacio vacio-ventana" role="status">
@@ -311,19 +264,13 @@ watch(scroller, (el) => {
       </div>
       <div v-else ref="scroller" class="scroll">
         <TransitionGroup name="lin" tag="ul" class="lista">
-          <li v-for="l in e.lineas" :key="l.id" class="linea" :class="[`k-${l.tipo}`, { hay: !!l.respuesta, 'con-acc': conAcciones(l) }]">
+          <li v-for="l in e.lineas" :key="l.id" class="linea" :class="[`k-${l.tipo}`, { hay: !!l.respuesta, 'con-acc': true }]">
             <button type="button" class="texto" :disabled="!tocable(l)" :aria-label="`${TIPO[l.tipo]}: ${l.texto}`" @click="tocar(l.id)">
               <span class="tipo" :class="`t-${l.tipo}`">{{ TIPO[l.tipo] }}</span>
               <span class="cuerpo">{{ l.texto }}</span>
               <time v-if="ventana && l.ts" class="hora">{{ horaCorta(l.ts) }}</time>
             </button>
-            <div v-if="conAcciones(l)" class="acc-grupo">
-              <button v-if="!l.nota" type="button" class="acc" :aria-label="t('notch.reunion.anotar')" :title="t('notch.reunion.anotar')" @click.stop="anotar(l.id)">
-                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M9.5 2.5 13.5 6.5 11 9l-.5 3.5-7-7L7 5 9.5 2.5Z" />
-                  <path d="M5 11 2.5 13.5" />
-                </svg>
-              </button>
+            <div class="acc-grupo">
               <button
                 type="button"
                 class="acc"
@@ -337,8 +284,7 @@ watch(scroller, (el) => {
                 </svg>
               </button>
             </div>
-            <div v-if="l.nota" class="fila-nota">
-              <p class="sello">{{ t('notch.reunion.anotada') }}</p>
+            <div v-if="l.memoria || e.memoriaTrabajo" class="fila-nota">
               <span v-if="l.memoria" class="en-memoria" role="status">{{ t('notch.reunion.enMemoria') }}</span>
               <button
                 v-else-if="e.memoriaTrabajo"
@@ -574,7 +520,6 @@ button {
 }
 .en-ventana .extras > .aviso,
 .en-ventana .extras > .nota,
-.en-ventana .mostrar,
 .en-ventana .tope {
   margin-inline: 0;
   padding-inline: 0;
@@ -617,52 +562,6 @@ button {
   justify-self: start;
   background: color-mix(in srgb, var(--text) 9%, transparent);
   color: var(--text);
-}
-.mostrar {
-  display: grid;
-  gap: 6px;
-  padding: 0 6px;
-}
-.mostrar-fila {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.mostrar-campo {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--t-md);
-  transition: border-color 120ms ease-out;
-}
-.mostrar-campo::placeholder {
-  color: var(--text-3);
-}
-.mostrar-campo:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.mostrar-boton {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-left: 12px;
-}
-.mostrar-boton .ojo {
-  flex: none;
-}
-.mostrar .nota {
-  padding: 0 4px;
-}
-.mostrar .mirando {
-  color: var(--text-2);
-  animation: latido 1.6s ease-in-out infinite;
 }
 .terminar {
   background: transparent;
@@ -912,9 +811,6 @@ button:focus-visible {
 .en-ventana .fila-nota {
   margin-inline: 0;
 }
-.en-ventana .sello {
-  margin-inline: 0;
-}
 @media (hover: hover) and (pointer: fine) {
   .en-ventana .texto:hover:not(:disabled) {
     background: transparent;
@@ -1001,25 +897,12 @@ button:focus-visible {
     color 120ms ease-out,
     scale 150ms ease-out;
 }
-.sello {
-  justify-self: start;
-  margin: 0 8px;
-  padding: 1px 8px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--miel) 18%, transparent);
-  color: var(--text-2);
-  font: 600 var(--t-2xs) var(--font-mono);
-  letter-spacing: 0.01em;
-}
 .fila-nota {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
   margin: 0 8px;
-}
-.fila-nota .sello {
-  margin: 0;
 }
 .acc.mem {
   position: relative;
@@ -1175,14 +1058,10 @@ button:focus-visible {
   .hora {
     transition: none;
   }
-  .mostrar-campo {
-    transition: none;
-  }
   .onda i,
   .latido,
   .estado.e-escuchando .punto,
-  .resp.espera,
-  .mostrar .mirando {
+  .resp.espera {
     animation: none;
   }
 }

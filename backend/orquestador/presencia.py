@@ -17,6 +17,7 @@ class Presencia:
         self.sesiones: dict = {}
         self.escritorio: set[str] = set()
         self.endpoints: dict = {}
+        self.ultima_mirada: Optional[tuple[str, float]] = None
 
     def report(self, device: str, visible: bool, mirando: Optional[str] = None,
                escritorio: Optional[bool] = None, endpoint: Optional[str] = None) -> None:
@@ -39,8 +40,12 @@ class Presencia:
                 self.endpoints.pop(device, None)
             if mirando:
                 self.sesiones[device] = mirando
+                self.ultima_mirada = (mirando, self.clock())
             else:
                 self.sesiones.pop(device, None)
+
+    def destino(self) -> Optional[str]:
+        return self.ultima_mirada[0] if self.ultima_mirada else None
 
     def hay_escritorio(self) -> bool:
         return any(device in self.streams for device in self.escritorio)

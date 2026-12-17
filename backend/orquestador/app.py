@@ -36,7 +36,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
                mrs: Optional[MrsService] = None, redactor: Optional[Redactor] = None,
                entrada_interna: bool = True, enchufe=None,
                ganchos_socket: Optional[Path] = None,
-               recarga_socket: Optional[Path] = None, nudo_socket: Optional[Path] = None, entornos_runner=None,
+               recarga_socket: Optional[Path] = None, entornos_runner=None,
                mcp_socket: Optional[Path] = None, navegador_socket: Optional[Path] = None,
                kit_opts: Optional[dict] = None, piezas: Optional[list] = None,
                piezas_opts: Optional[dict] = None, piezas_paquete: str = "orquestador.piezas",
@@ -54,7 +54,7 @@ def create_app(cfg: Config, secret: bytes, state: StateStore, hub: Optional[Boar
     montar_middlewares(app, cfg, entrada_interna)
     # Antes que las rutas: el resumen semanal tiene que quedar antes que los arranques de las piezas.
     registrar_ciclo_de_vida(app, s, ganchos_socket=ganchos_socket, mcp_socket=mcp_socket,
-                            recarga_socket=recarga_socket, nudo_socket=nudo_socket,
+                            recarga_socket=recarga_socket,
                             navegador_socket=navegador_socket)
     montar_rutas(app, s, dist=dist, entornos_runner=entornos_runner, kit_opts=kit_opts, piezas=piezas,
                  piezas_opts=piezas_opts, piezas_paquete=piezas_paquete)

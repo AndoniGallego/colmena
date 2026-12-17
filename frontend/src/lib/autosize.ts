@@ -21,3 +21,10 @@ export function autosizeArea(el: Area, max: number) {
   el.style.minHeight = `${h}px`
   if (box) box.style.minHeight = ''
 }
+
+/** Tope del composer: 6 líneas; en celular además el 40% del alto visible (con el teclado abierto es poco) y nunca menos de 2 líneas. */
+export function topeComposer(linea: number, altoVisible: number, celular: boolean): number {
+  const porLineas = linea * 6 + 14
+  if (!celular) return porLineas
+  return Math.max(linea * 2 + 14, Math.min(porLineas, Math.floor(altoVisible * 0.4)))
+}

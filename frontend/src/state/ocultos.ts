@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 
-export type TipoOculto = 'nota' | 'tarea' | 'biblioteca'
+export type TipoOculto = 'tarea' | 'biblioteca'
 
 /** Borrados pendientes (aviso con Deshacer), como `tipo:id`: la UI los esconde hasta que se confirmen o se deshagan. */
 export const ocultos = shallowRef(new Set<string>())

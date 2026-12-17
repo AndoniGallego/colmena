@@ -48,7 +48,7 @@ const text = computed(() => props.label ?? ap.value.texto)
   gap: 5px;
 }
 .pill[data-st='working'] { --c: var(--st-working); --bg: var(--st-working-soft); }
-.pill[data-st='fondo'] { --c: var(--st-fondo); --bg: var(--st-fondo-soft); }
+.pill[data-st='danger'] { --c: var(--danger); --bg: var(--danger-soft); }
 .pill[data-st='blocked'] { --c: var(--st-blocked); --bg: var(--st-blocked-soft); }
 .pill[data-st='done'] { --c: var(--st-done); --bg: var(--st-done-soft); }
 .pill[data-st='unknown'] { --c: var(--st-unknown); --bg: transparent; box-shadow: var(--sombra-aro-2); }
@@ -64,7 +64,8 @@ const text = computed(() => props.label ?? ap.value.texto)
   place-items: center;
   width: 12px;
 }
-.pill[data-estado='blocked'] .glyph {
+.pill[data-estado='necesita'] .glyph,
+.pill[data-estado='trabada'] .glyph {
   animation: nudge 4.2s var(--ease-in-out) infinite;
   transform-origin: 50% 80%;
 }

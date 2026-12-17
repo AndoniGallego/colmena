@@ -16,7 +16,7 @@ from .telemetria import Telemetria
 log = logging.getLogger(__name__)
 
 LINEA_RE = re.compile(
-    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3} (info|aviso|error) (app|nudo|atajos|guia|reunion|tuneles|notch) \S.*$")
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3} (info|aviso|error) (app|atajos|reunion|tuneles|notch) \S.*$")
 LINEA_MAX = 600
 DIAS_GUARDADO = 7
 _ARCHIVO_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.log$")

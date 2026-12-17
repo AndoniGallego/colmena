@@ -16,6 +16,7 @@ import { enfocarPedidoPestana, pedidosPestana } from './pedidosPestana'
 import { closeSessionChat, openSessionChat, openSessionId } from './session'
 import { closeTerminal, openTerminal, openTerminalId } from './terminales'
 import { piezas } from '../piezas'
+import { registrarUso } from './usoRegistro'
 
 export const paleta = ref(false)
 export const recientes = ref<string[]>(loadRecientes())
@@ -130,6 +131,7 @@ export function ejecutar(d: Destino) {
 }
 
 export function elegir(e: Entrada) {
+  registrarUso('ctrlk_accion', e.destino.t)
   recientes.value = sumarReciente(recientes.value, e.id)
   saveRecientes(recientes.value)
   cerrarPaleta()

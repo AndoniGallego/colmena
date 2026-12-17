@@ -239,7 +239,7 @@ def test_audit_command_is_redacted(authed, on, fake, tmp_path):
     assert "zzz999" not in line["comando"] and len(line["dispositivo"]) == 80
 
 
-def _push_app(app, tmp_path, sent, fail=False, texto=True):
+def _push_app(app, tmp_path, sent, fail=False, texto=True, terminal=True):
     def sender(info, data, vapid, claims, timeout):
         if fail:
             raise RuntimeError("push caído")
@@ -247,7 +247,8 @@ def _push_app(app, tmp_path, sent, fail=False, texto=True):
 
     push = PushService(tmp_path, sender=sender)
     push.store.subs.append({"endpoint": "https://push.example/x", "keys": {"p256dh": "a", "auth": "b"},
-                            "prefs": {"asks": False, "blocked": False, "done": False, "texto": texto}, "device": "d"})
+                            "prefs": {"asks": False, "blocked": False, "done": False, "texto": texto,
+                                      "terminal": terminal}, "device": "d"})
     app.state.tacciones.notify = lambda t, b, tag, pane="": push.dispatch_terminal(t, b, tag, pane)
     return push
 
@@ -257,6 +258,15 @@ def test_ctrl_c_sends_push_even_with_other_prefs_off(authed, on, tmp_path):
     _push_app(authed.app, tmp_path, sent)
     assert authed.post("/api/terminales/ctrl-c", json=body(authed, "w1:p5")).status_code == 200
     assert len(sent) == 1 and sent[0]["kind"] == "terminal" and sent[0]["title"].startswith("Ctrl+C en")
+
+
+def test_con_terminal_apagada_solo_suena_el_pin_incorrecto(authed, on, tmp_path):
+    sent: list = []
+    push = _push_app(authed.app, tmp_path, sent, terminal=False)
+    assert authed.post("/api/terminales/ctrl-c", json=body(authed, "w1:p5")).status_code == 200
+    assert sent == [] and push.avisos.items[-1]["kind"] == "terminal"
+    authed.post("/api/terminales/ventana", json={"pin": "00000000"})
+    assert [m["title"] for m in sent] == ["PIN incorrecto al abrir la escritura"]
 
 
 def test_push_text_off_is_generic(authed, on, tmp_path):
@@ -589,7 +599,7 @@ def test_id_is_spent_once_keys_were_sent_even_if_herdr_fails(authed, on, fake, c
     """Un `pane run` que vence por tiempo pudo haber corrido: reintentar con el mismo id no lo repite."""
     from orquestador.enchufe import TerminalesError
 
-    fake.fallas["ejecutar"] = TerminalesError("herdr no respondió a tiempo")
+    fake.fallas["ejecutar"] = TerminalesError("las terminales no respondieron a tiempo")
     token = open_window(authed)
     assert cmd(authed, token, comando="make deploy").status_code == 502
     r = cmd(authed, token, comando="make deploy")
@@ -1102,57 +1112,14 @@ def test_abrir_pedido_copiloto_no_necesita_su_carpeta_en_plan_cwds(tmp_path, mon
                                                   grupo=None, permiso="default"))
 
 
-def test_modo_guia_solo_en_su_carpeta(tmp_path, monkeypatch):
-    import asyncio
-
-    import pytest
-    from orquestador.guardian import lanzador as lz
-
-    cop = tmp_path / "reunion-copiloto"
-    gui = tmp_path / "guia"
-    cop.mkdir()
-    gui.mkdir()
-    monkeypatch.setattr(lz, "CARPETA_COPILOTO", cop)
-    monkeypatch.setattr(lz, "CARPETA_GUIA", gui)
-    ta, g, tacc = _ta_guardian(tmp_path)
-    ta.plan_cwds = lambda: []
-    with pytest.raises(ValueError):
-        asyncio.run(ta.abrir_desde_pedido_pestana(tacc.Ctx(), _item_copiloto(str(cop)), idempotencia="gui00001",
-                                                  grupo=None, permiso="guia"))
-    assert not g.calls_of("crear_espacio") and not g.calls_of("arrancar_claude")
-    asyncio.run(ta.abrir_desde_pedido_pestana(tacc.Ctx(), _item_copiloto(str(gui)), idempotencia="gui00002",
-                                              grupo=None, permiso="guia"))
-    llamadas = g.calls_of("arrancar_claude")
-    assert len(llamadas) == 1 and llamadas[0][-1] == "guia"
-
-
-def test_dirs_extra_con_permiso_guia_es_error(tmp_path, monkeypatch):
-    import asyncio
-
-    import pytest
-    from orquestador.guardian import lanzador as lz
-
-    gui = tmp_path / "guia"
-    gui.mkdir()
-    monkeypatch.setattr(lz, "CARPETA_GUIA", gui)
-    ta, g, tacc = _ta_guardian(tmp_path)
-    with pytest.raises(ValueError):
-        asyncio.run(ta.abrir_desde_pedido_pestana(tacc.Ctx(), _item_copiloto(str(gui)), idempotencia="gui00003",
-                                                  grupo=None, permiso="guia", dirs_extra=[str(tmp_path)]))
-    assert not g.calls_of("crear_espacio")
-
-
-def test_abrir_guia_o_copiloto_no_avisa_al_celu_y_una_pestana_comun_si(tmp_path, monkeypatch):
+def test_abrir_copiloto_no_avisa_al_celu_y_una_pestana_comun_si(tmp_path, monkeypatch):
     import asyncio
 
     from orquestador.guardian import lanzador as lz
 
     cop = tmp_path / "reunion-copiloto"
-    gui = tmp_path / "guia"
     cop.mkdir()
-    gui.mkdir()
     monkeypatch.setattr(lz, "CARPETA_COPILOTO", cop)
-    monkeypatch.setattr(lz, "CARPETA_GUIA", gui)
     ta, g, tacc = _ta_guardian(tmp_path)
     ta.plan_cwds = lambda: [str(tmp_path)]
     avisos = []
@@ -1161,8 +1128,6 @@ def test_abrir_guia_o_copiloto_no_avisa_al_celu_y_una_pestana_comun_si(tmp_path,
         avisos.append(titulo)
 
     ta.notify = notify
-    asyncio.run(ta.abrir_desde_pedido_pestana(tacc.Ctx(), _item_copiloto(str(gui)), idempotencia="sil00001",
-                                              grupo=None, permiso="guia"))
     asyncio.run(ta.abrir_desde_pedido_pestana(tacc.Ctx(), _item_copiloto(str(cop)), idempotencia="sil00002",
                                               grupo=None, permiso="copiloto"))
     assert avisos == []
@@ -1181,9 +1146,7 @@ IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/
     ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "desde la PC"),
     ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "desde una Mac"),
     ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36", "desde la notebook"),
-    ("tarea programada", "desde una tarea programada"),
     ("copiloto", "desde el Zumbido"),
-    ("guia", "desde la Exploradora"),
     ("", ""),
     ("algo raro", "desde otro aparato"),
 ])

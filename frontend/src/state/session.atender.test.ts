@@ -24,7 +24,7 @@ const { atenderSesion, openSessionChat, openSessionId, sesionAtendida } = await 
 const sid = '11111111-aaaa-bbbb-cccc-dddddddddddd'
 const page = { items: [], before: null, status_line: null, title: 'S', status: 'idle' as const, pane_id: 'w1:p1' }
 
-const board = (agent: { unread?: boolean; status?: string }) => ({
+const board = (agent: { termino?: boolean; status?: string }) => ({
   workspaces: [
     {
       id: 'w1',
@@ -51,7 +51,7 @@ beforeEach(() => {
     executeMensaje: vi.fn().mockResolvedValue(undefined),
     getTranscript: vi.fn().mockResolvedValue(page),
   } as unknown as Api)
-  boardState.value = { ...boardState.value, board: board({ unread: false, status: 'idle' }) as never, connection: 'live' }
+  boardState.value = { ...boardState.value, board: board({ termino: false, status: 'idle' }) as never, connection: 'live' }
 })
 
 afterEach(() => {
@@ -61,7 +61,7 @@ afterEach(() => {
 
 describe('atender sesión', () => {
   it('abrir a la vista marca seen y emite sesionAtendida', async () => {
-    boardState.value = { ...boardState.value, board: board({ unread: true, status: 'idle' }) as never }
+    boardState.value = { ...boardState.value, board: board({ termino: true, status: 'idle' }) as never }
     openSessionChat(sid)
     await flush()
     expect(markSeenMock).toHaveBeenCalledWith(sid)
@@ -69,12 +69,12 @@ describe('atender sesión', () => {
   })
 
   it('sesión abierta que pasa a done sin interacción no llama markSeen', async () => {
-    boardState.value = { ...boardState.value, board: board({ unread: false, status: 'idle' }) as never }
+    boardState.value = { ...boardState.value, board: board({ termino: false, status: 'idle' }) as never }
     openSessionChat(sid)
     await flush()
     markSeenMock.mockClear()
     sesionAtendida.value = null
-    boardState.value = { ...boardState.value, board: board({ unread: false, status: 'done' }) as never }
+    boardState.value = { ...boardState.value, board: board({ termino: false, status: 'done' }) as never }
     await flush()
     expect(markSeenMock).not.toHaveBeenCalled()
     expect(sesionAtendida.value).toBeNull()
@@ -82,7 +82,7 @@ describe('atender sesión', () => {
 
   it('atenderSesion sin estar a la vista no marca', async () => {
     openSessionId.value = sid
-    boardState.value = { ...boardState.value, board: board({ unread: true, status: 'idle' }) as never }
+    boardState.value = { ...boardState.value, board: board({ termino: true, status: 'idle' }) as never }
     await flush()
     markSeenMock.mockClear()
     sesionAtendida.value = null
@@ -92,9 +92,9 @@ describe('atender sesión', () => {
     expect(sesionAtendida.value).toBeNull()
   })
 
-  it('atenderSesion a la vista con unread marca', async () => {
+  it('atenderSesion a la vista con Terminó marca', async () => {
     openSessionId.value = sid
-    boardState.value = { ...boardState.value, board: board({ unread: true, status: 'idle' }) as never }
+    boardState.value = { ...boardState.value, board: board({ termino: true, status: 'idle' }) as never }
     await flush()
     markSeenMock.mockClear()
     atenderSesion()

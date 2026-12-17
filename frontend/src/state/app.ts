@@ -25,7 +25,7 @@ export interface ArranqueOpts {
   presencia?: boolean
   ligero?: boolean
   pcNudo?: boolean
-  /** Ventana "Reunión" de la app de Windows: sigue la reunión pero no atiende al nudo, la guía ni el lector. */
+  /** Ventana "Reunión" de la app de Windows: sigue la reunión pero no atiende pedidos de la PC ni el lector. */
   vistaReunion?: boolean
 }
 
@@ -34,19 +34,13 @@ export const opcionesArranque = (): ArranqueOpts => arranqueOpts
 
 /**
  * Reacciones del arranque a eventos del servidor que viven en módulos que a su vez leen app.ts
- * (notas, permisos, diálogo, reunión, guía, terminal vivo). Las registra state/enganches.ts, que
+ * (permisos, diálogo, reunión, guía, terminal vivo). Las registra state/enganches.ts, que
  * importa main.ts: así app.ts no depende de ellos y no hay ciclo.
  */
 export interface Enganches {
-  onNotas(d: { version: number; pendientes: number }): void
-  cargarNotas(): void
   onPermisos(pedidos: PedidoPermiso[]): void
-  onNudo(orden: unknown, device: string): void
   onNavegador(orden: unknown, device: string): void
-  onAtajosPcPedido(pedido: unknown, device: string): void
-  onAtajosPc(data: unknown): void
   onReunion(evento: string, data: unknown, device: string): void
-  onGuia(data: unknown, device: string): void
   onPcListo(device: string): void
   abrirVivo(paneId: string, titulo: string): void
 }
@@ -102,6 +96,9 @@ export const silenciadasEvent = shallowRef<{ silenciadas: string[]; n: number } 
 let silenciadasEventN = 0
 /** El servidor terminó un refresco de MRs: la sección vuelve a pedir la lista. */
 export const mrsEvent = ref(0)
+/** El diario cambió (`abrir`: mostrar el "Buen día"); `n` sube en cada evento. */
+export const diarioEvent = shallowRef<{ version: number; abrir: boolean; error: boolean; n: number } | null>(null)
+let diarioEventN = 0
 /** Cierres esperando que las sesiones guarden en Engram, por id de lote; el servidor los empuja en cada cambio. */
 export const guardados = reactive<Record<string, Guardado>>({})
 function startBoard() {
@@ -122,17 +119,14 @@ function startBoard() {
     onDesplegadas: (desplegadas) => (desplegadasEvent.value = { desplegadas, n: ++desplegadasEventN }),
     onSilenciadas: (silenciadas) => (silenciadasEvent.value = { silenciadas, n: ++silenciadasEventN }),
     onMrs: (version) => (mrsEvent.value = version),
-    onNotas: (d) => enganches.onNotas?.(d),
+    onDiario: (e) => (diarioEvent.value = { ...e, n: ++diarioEventN }),
     onDespertadores: () => void import('./despertadores').then((m) => m.onDespertadoresEvent()).catch(() => undefined),
+    onProblemas: () => void import('./problemas').then((m) => m.onProblemasEvent()).catch(() => undefined),
     onPermisos: (pedidos: PedidoPermiso[]) => enganches.onPermisos?.(pedidos),
     onPermisosAjustes: (ajustes) => (permisosAjustesEvent.value = { ajustes, n: ++permisosAjustesEventN }),
     onGuardado: (g) => (guardados[g.id] = g),
-    onNudo: (orden, device) => enganches.onNudo?.(orden, device),
     onNavegador: (orden, device) => enganches.onNavegador?.(orden, device),
-    onAtajosPcPedido: (pedido, device) => enganches.onAtajosPcPedido?.(pedido, device),
-    onAtajosPc: (data) => enganches.onAtajosPc?.(data),
     onReunion: (evento, data, device) => enganches.onReunion?.(evento, data, device),
-    onGuia: (data, device) => enganches.onGuia?.(data, device),
     onPcListo: (device) => enganches.onPcListo?.(device),
     onAbrirTerminal: (e) =>
       manejarAbrirTerminalSse(e, { presenciaActiva: arranqueOpts.presencia !== false, esEscritorio: desktop.value }, (paneId, titulo) => {
@@ -265,11 +259,16 @@ export const executeClose: Api['executeClose'] = (...args) => api.executeClose(.
 export const getLimpieza: Api['getLimpieza'] = (...args) => api.getLimpieza(...args)
 export const previewLimpieza: Api['previewLimpieza'] = (...args) => api.previewLimpieza(...args)
 export const ejecutarLimpieza: Api['ejecutarLimpieza'] = (...args) => api.ejecutarLimpieza(...args)
+export const getDiario: Api['getDiario'] = (...args) => api.getDiario(...args)
+export const refrescarDiarioApi: Api['refrescarDiario'] = () => api.refrescarDiario()
+export const confirmarBuenDia: Api['confirmarBuenDia'] = () => api.confirmarBuenDia()
+export const getDestinoNotch: Api['getDestinoNotch'] = () => api.getDestinoNotch()
 export const getDialog: Api['getDialog'] = (...args) => api.getDialog(...args)
 export const getPregunta: Api['getPregunta'] = (...args) => api.getPregunta(...args)
 export const responderPregunta: Api['responderPregunta'] = (...args) => api.responderPregunta(...args)
 export const correrComando: Api['correrComando'] = (...args) => api.correrComando(...args)
 export const telemetriaComandoNo: Api['telemetriaComandoNo'] = (...args) => api.telemetriaComandoNo(...args)
+export const telemetriaVistas: Api['telemetriaVistas'] = (...args) => api.telemetriaVistas(...args)
 export const marcarPropuesta: Api['marcarPropuesta'] = (...args) => api.marcarPropuesta(...args)
 export const answerDialog: Api['answerDialog'] = (...args) => api.answerDialog(...args)
 export const decidirPermiso: Api['decidirPermiso'] = (...args) => api.decidirPermiso(...args)
@@ -288,7 +287,7 @@ export const setPlegadas: Api['setPlegadas'] = (plegadas) => api.setPlegadas(ple
 export const setDesplegadas: Api['setDesplegadas'] = (desplegadas) => api.setDesplegadas(desplegadas)
 export const setSilencio: Api['setSilencio'] = (sid, on) => api.setSilencio(sid, on)
 export const irAPc: Api['irAPc'] = (sid) => api.irAPc(sid)
-export const pasarAModoAuto: Api['pasarAModoAuto'] = (sid, pin) => api.pasarAModoAuto(sid, pin)
+export const cambiarAutonomia: Api['cambiarAutonomia'] = (sid, nivel, pin) => api.cambiarAutonomia(sid, nivel, pin)
 export const accionGuardado: Api['accionGuardado'] = (loteId, accion) => api.accionGuardado(loteId, accion)
 export const marcarAvisosDe: Api['marcarAvisosDe'] = (...args) => api.marcarAvisosDe(...args)
 export const getAvisos: Api['getAvisos'] = (...args) => api.getAvisos(...args)
@@ -319,10 +318,6 @@ export const previewTerminal: Api['previewTerminal'] = (...a) => api.previewTerm
 export const terminalCtrlC: Api['terminalCtrlC'] = (...a) => api.terminalCtrlC(...a)
 export const cerrarTerminal: Api['cerrarTerminal'] = (...a) => api.cerrarTerminal(...a)
 export const renombrarTerminal: Api['renombrarTerminal'] = (...a) => api.renombrarTerminal(...a)
-export const listarNotas: Api['listarNotas'] = () => api.listarNotas()
-export const crearNotaApi: Api['crearNota'] = (...a) => api.crearNota(...a)
-export const editarNotaApi: Api['editarNota'] = (...a) => api.editarNota(...a)
-export const borrarNotaApi: Api['borrarNota'] = (...a) => api.borrarNota(...a)
 export const repetirPreparar: Api['repetirPreparar'] = (...a) => api.repetirPreparar(...a)
 export const repetirConfirmar: Api['repetirConfirmar'] = (...a) => api.repetirConfirmar(...a)
 export const abrirVentana: Api['abrirVentana'] = (...a) => api.abrirVentana(...a)
@@ -351,7 +346,6 @@ export function markSeen(sessionId: string) {
 }
 
 /** Da por leída la pregunta de una sesión; el tablero nuevo llega por el stream. */
-export const marcarPreguntaVista: Api['marcarPreguntaVista'] = (sessionId) => api.marcarPreguntaVista(sessionId)
 
 export async function revokeAllSessions(): Promise<boolean> {
   try {
@@ -387,7 +381,6 @@ export async function boot(opts: { quiet?: boolean; gate?: Promise<unknown> } = 
     dispatch({ type: 'board', board: b })
     auth.value = 'ready'
     startBoard()
-    enganches.cargarNotas?.()
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) auth.value = 'login'
     else if (e instanceof ApiError && e.status === 403) auth.value = 'forbidden'

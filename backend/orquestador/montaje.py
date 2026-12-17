@@ -26,19 +26,19 @@ from .consumo import build_router as consumo_router
 from .cursor_api import build_router as cursor_router
 from .ias_api import build_router as ias_router
 from .despertadores_api import build_router as despertadores_router
+from .diario_api import build_router as diario_router
+from .problemas_api import build_router as problemas_router
+from .regla_error_api import build_router as regla_error_router
 from .engram_orden_api import build_router as engram_orden_router
 from .entornos import build_router as entornos_router
 from .eventos_api import build_router as eventos_router
-from .guia_api import build_router as guia_router
 from .kit_vista import build_router as kit_router
 from .limpieza_api import build_router as limpieza_router
 from .memoria_api import build_router as memoria_router
-from .modo_auto_api import build_router as modo_auto_router
+from .autonomia_api import build_router as autonomia_router
 from .mrs_api import build_router as mrs_router
-from .notas_api import build_router as notas_router
 from .pedidos_api import build_router as pedidos_router
 from .permisos_api import build_router as permisos_router
-from .programadas_api import build_router as programadas_router
 from .registro_app import build_router as registro_app_router
 from .reunion_api import build_router as reunion_router
 from .sesiones_api import build_router as sesiones_router
@@ -49,7 +49,6 @@ from .terminales_api import build_router as terminales_router, tctx
 from .transcripts_api import build_router as transcripts_router
 from .uso_api import build_router as uso_router
 from .vivo_api import build_router as vivo_router
-from .atajos_pc_api import build_router as atajos_pc_router
 from .navegador_pc_api import build_router as navegador_pc_router
 
 KEEPALIVE = 15.0
@@ -82,18 +81,19 @@ def montar_rutas(app: FastAPI, s: Servicios, *, dist: Optional[Path], entornos_r
     api = APIRouter(prefix="/api", dependencies=[Depends(auth.require_session)])
     public.include_router(actualizacion_router(s.data_directory / "actualizaciones", lambda: s.cfg.app_origin))
     _sesiones_y_tablero(api, s, app)
-    _reunion_guia_y_eventos(api, s, dist)
+    _reunion_y_eventos(api, s, dist)
     api.include_router(despertadores_router(s.despertadores, lambda p: (s.agente_del_board(p) or (None,))[0]))
+    api.include_router(problemas_router(s.problemas, lambda: s.emit_all("problemas", {})))
+    api.include_router(regla_error_router(s.regla_error))
     _acceso_pedidos_y_terminales(public, api, s)
     _memoria_biblioteca_y_avisos(api, s)
     _cambios_y_commits(api, s)
-    _cursor_programadas_y_telemetria(api, s)
+    _cursor_y_telemetria(api, s)
     api.include_router(mrs_router(s.mrs, s.redactor, s.limiter, verify_pin, s.cfg.pin))
     api.include_router(entornos_router(s.cfg, entornos_runner))
     api.include_router(kit_router(**(kit_opts or {})))
     _piezas(api, s, piezas, piezas_opts, piezas_paquete)
     api.include_router(navegador_pc_router(s.navegador_pc))
-    api.include_router(atajos_pc_router(s.atajos_pc))
 
     app.include_router(vivo_router(abrir_vivo=s.abrir_vivo, app_state=app.state, cupos_vivo=s.cupos_vivo,
                                    enchufe=s.enchufe, escritura=s.escritura, secret=s.secret, tacciones=s.tacciones,
@@ -107,21 +107,20 @@ def _sesiones_y_tablero(api: APIRouter, s: Servicios, app: FastAPI) -> None:
     hub = s.hub
     api.include_router(tablero_router(hub=hub, state=s.state, emit_all=s.emit_all, app_state=app.state))
     api.include_router(sesiones_router(digests=s.digests, enchufe=s.enchufe, handoffs_dir=s.handoffs_dir, hub=hub,
-                                       mensajes=s.mensajes, pregunta_sesion=s.pregunta_sesion, traspasos=s.traspasos))
-    api.include_router(modo_auto_router(dialogos=s.dialogos, hub=hub, enchufe=s.enchufe))
-    api.include_router(cierre_router(cierres=s.cierres, guardado=s.guardado, mudanzas=s.mudanzas, sombra=s.sombra))
+                                       mensajes=s.mensajes, pregunta_sesion=s.pregunta_sesion))
+    api.include_router(autonomia_router(dialogos=s.dialogos, hub=hub, enchufe=s.enchufe))
+    api.include_router(cierre_router(cierres=s.cierres, guardado=s.guardado))
     api.include_router(limpieza_router(cierres=s.cierres, guardado=s.guardado, hub=hub, limpieza=s.limpieza,
                                        copias_huerfanas=lambda abiertos: s.tacciones.copias_huerfanas(abiertos)))
     api.include_router(permisos_router(dialogos=s.dialogos, hub=hub, permisos=s.permisos, state=s.state, cfg=s.cfg,
                                        emit_all=s.emit_all))
 
 
-def _reunion_guia_y_eventos(api: APIRouter, s: Servicios, dist: Path) -> None:
-    api.include_router(reunion_router(reunion=s.reunion, guia=s.guia, repos_reunion=s.repos_reunion,
+def _reunion_y_eventos(api: APIRouter, s: Servicios, dist: Path) -> None:
+    api.include_router(reunion_router(reunion=s.reunion, repos_reunion=s.repos_reunion,
                                       ctx_reunion=s.ctx_reunion, tctx=tctx, lanzar_reunion=s.lanzar_reunion))
-    api.include_router(guia_router(s.guia))
-    api.include_router(eventos_router(build_cache={}, build_id=build_id, cfg=s.cfg, dist=dist, guia=s.guia,
-                                      hub=s.hub, keepalive=lambda: KEEPALIVE, atajos_pc=s.atajos_pc, navegador_pc=s.navegador_pc, nudo=s.nudo, push=s.push,
+    api.include_router(eventos_router(build_cache={}, build_id=build_id, cfg=s.cfg, dist=dist,
+                                      hub=s.hub, keepalive=lambda: KEEPALIVE, navegador_pc=s.navegador_pc, push=s.push,
                                       reunion=s.reunion))
 
 
@@ -148,8 +147,9 @@ def _memoria_biblioteca_y_avisos(api: APIRouter, s: Servicios) -> None:
     api.include_router(memoria_router(s.memoria))
     api.include_router(engram_orden_router(s.orden_memorias))
     api.include_router(biblioteca_router(s.library))
-    api.include_router(avisos_router(push=s.push, hub=s.hub, mrs=s.mrs, nudo=s.nudo,
-                                     enviar_cierre_dia=s.enviar_cierre_dia))
+    api.include_router(avisos_router(push=s.push, hub=s.hub, mrs=s.mrs, pc_objetivo=lambda: s.navegador_pc.pc_objetivo(),
+                                     enviar_cierre_dia=s.enviar_cierre_dia, diario=s.diario))
+    api.include_router(diario_router(s.diario))
 
 
 def _cambios_y_commits(api: APIRouter, s: Servicios) -> None:
@@ -159,11 +159,9 @@ def _cambios_y_commits(api: APIRouter, s: Servicios) -> None:
                                         mensajes=s.mensajes))
 
 
-def _cursor_programadas_y_telemetria(api: APIRouter, s: Servicios) -> None:
+def _cursor_y_telemetria(api: APIRouter, s: Servicios) -> None:
     api.include_router(cursor_router(s.cursor_runner))
     api.include_router(ias_router(s.ias))
-    api.include_router(programadas_router(s.programadas, s.limiter, verify_pin, s.cfg.pin))
-    api.include_router(notas_router(s.notas, s.emit_all))
     api.include_router(consumo_router(s.telemetria, s.medidor_back, vigilante=s.vigilante_back))
     api.include_router(registro_app_router(s.registro_app, s.telemetria))
     api.include_router(telemetria_router(s.telemetria, propuestas=s.propuestas,

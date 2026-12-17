@@ -11,7 +11,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from orquestador.ganchos.copiloto_bash import definicion as definicion_bash
 from orquestador.ganchos.definiciones import SCRIPT, definiciones_hooks
 from orquestador.contexto_ia import contexto_claude, fusionar_settings
 
@@ -20,8 +19,10 @@ MODOS_PERMITIDOS = frozenset({"default", "acceptEdits", "plan", "auto", "dontAsk
 MODOS_POR_LANZAMIENTO = frozenset({"default", "plan"})
 # Único modo que se alcanza por la vía de elevación (con PIN desde la app); nunca por un lanzamiento común.
 MODO_ELEVADO = "auto"
+# Niveles del selector de autonomía (Supervisada, Acepta ediciones, Automática). Solo por cambiar_modo.
+NIVELES = ("default", "acceptEdits", "auto")
 # Modos que solo valen en una carpeta fija: llegan por el enchufe, pero el núcleo los rechaza en otra carpeta.
-MODOS_INTERNOS = frozenset({"copiloto", "guia"})
+MODOS_INTERNOS = frozenset({"copiloto"})
 REPO_ROOT = Path(__file__).resolve().parents[3]
 AJUSTES_COPILOTO = "ajustes-copiloto.json"
 MAX_DIRS_EXTRA = 32
@@ -80,7 +81,7 @@ def dirs_extra_validos(dirs: object, entorno: Mapping[str, str] | None = None) -
     return out
 
 
-CARPETAS_INTERNAS = {"copiloto": "reunion-copiloto", "guia": "guia"}
+CARPETAS_INTERNAS = {"copiloto": "reunion-copiloto"}
 
 
 def carpeta_interna(modo: str, entorno: Mapping[str, str]) -> Path:
@@ -100,17 +101,12 @@ def carpeta_copiloto(entorno: Mapping[str, str]) -> Path:
     return carpeta_interna("copiloto", entorno)
 
 
-def carpeta_guia(entorno: Mapping[str, str]) -> Path:
-    return carpeta_interna("guia", entorno)
-
-
 CARPETA_COPILOTO = carpeta_copiloto(os.environ)
-CARPETA_GUIA = carpeta_guia(os.environ)
 ARGS_COPILOTO = (
     "--permission-mode",
     "dontAsk",
     "--tools",
-    "Read,Grep,Glob,Bash",
+    "Read,Grep,Glob",
     "--setting-sources",
     "project,local",
     "--strict-mcp-config",
@@ -147,7 +143,7 @@ _ALLOWLIST = frozenset({"HOME", "USER", "LOGNAME", "SHELL", "LANG", "COLORTERM",
 
 
 def carpeta_de_modo(modo: str) -> Path:
-    return CARPETA_GUIA if modo == "guia" else CARPETA_COPILOTO
+    return CARPETA_COPILOTO
 
 
 def es_carpeta_interna(modo: str, cwd: str) -> bool:
@@ -241,14 +237,6 @@ def ajustes_de(raw: dict | None, entorno: Mapping[str, str]) -> AjustesGuardian:
     )
 
 
-def _path_copiloto(path: str) -> str:
-    """El Copiloto corre `orquestador nudo`: suma el bin del venv del guardián si el ejecutable está ahí."""
-    bin_dir = str(Path(sys.executable).parent)
-    if not os.path.isfile(os.path.join(bin_dir, "orquestador")) or bin_dir in path.split(os.pathsep):
-        return path
-    return f"{path}{os.pathsep}{bin_dir}" if path else bin_dir
-
-
 def entorno_hijo(base: Mapping[str, str], sesion_id: str, ajustes: AjustesGuardian,
                  copiloto: bool = False, ayudante: str = "", contexto: Mapping | None = None) -> dict[str, str]:
     nombres = set(ajustes.env_extra) - {"CLAUDECODE"}
@@ -259,7 +247,7 @@ def entorno_hijo(base: Mapping[str, str], sesion_id: str, ajustes: AjustesGuardi
         and not clave.startswith("HERDR_")
     }
     out["TERM"] = "xterm-256color"
-    out["PATH"] = _path_copiloto(ajustes.path) if copiloto else ajustes.path
+    out["PATH"] = ajustes.path
     out["COLMENA_SESION"] = sesion_id
     out["COLMENA_TERMINAL"] = "1"
     if ayudante:
@@ -286,8 +274,8 @@ def argv_claude(
     if (session_id is None) == (resume is None):
         raise ValueError("exactamente uno de session_id o resume")
     if elevado:
-        if modo != MODO_ELEVADO:
-            raise ValueError("la elevación solo admite el modo auto")
+        if modo not in NIVELES:
+            raise ValueError("el cambio de nivel solo admite default, acceptEdits o auto")
     elif modo is not None and modo not in MODOS_POR_LANZAMIENTO | MODOS_INTERNOS:
         raise ValueError("modo de permisos por lanzamiento inválido")
     clave, valor = ("--session-id", session_id) if session_id is not None else ("--resume", resume)
@@ -301,7 +289,6 @@ def argv_claude(
         # --mcp-config toma varios valores: va antes de otras opciones para que nunca se trague un argumento suelto.
         argv = [ajustes.claude_bin, clave, valor, "--settings", str(ajustes_copiloto(settings)), *args_memoria(modo, ajustes.memoria_contenedor, ajustes.memoria_trabajo), *ARGS_COPILOTO]
         # `blockReadsOutsideWorkingDirectories` ignora additionalDirectories del proyecto: solo --add-dir cuenta.
-        # La guía nunca lleva --add-dir: solo ve su carpeta.
         if modo == "copiloto":
             for ruta in dirs_extra_validos(dirs_extra or [], entorno):
                 argv += ["--add-dir", ruta]
@@ -313,8 +300,8 @@ def argv_claude(
     base += ["--settings", str(settings)]
     argv = [*base, "--permission-mode", modo if modo is not None else ajustes.permission_mode]
     if contexto:
-        # Un solo --settings: el de los ganchos más la ventana de autocompactado (el modelo no se conoce acá).
-        argv = fusionar_settings(argv, contexto_claude(contexto.get("avisa"), contexto.get("compacta"))[1])
+        # Un solo --settings: el de los ganchos más la ventana de autocompactado (modelo: ANTHROPIC_MODEL, settings del usuario u opus).
+        argv = fusionar_settings(argv, contexto_claude(contexto.get("avisa"), contexto.get("compacta"), entorno=entorno)[1])
     return argv
 
 
@@ -354,19 +341,15 @@ def ajustes_copiloto(settings: Path) -> Path:
 
 
 def escribir_hooks(directorio: Path, espera: int, protegidos: list[str] | None = None) -> Path:
-    """Escribe hooks.json y, al lado, los ajustes del Copiloto (hooks + límite de Bash + bloqueo de lecturas).
+    """Escribe hooks.json y, al lado, los ajustes del Copiloto (hooks + bloqueo de lecturas).
 
     `workingDirectoriesExclude` solo vale en --settings: por eso va acá y no en la carpeta del Copiloto.
     """
     directorio.mkdir(parents=True, mode=0o700, exist_ok=True)
     hooks = definiciones_hooks(SCRIPT, espera, origen="settings")
     excluir = list(rutas_protegidas(os.environ) if protegidos is None else protegidos)
-    # El hook que limita Bash al nudo va también acá: corre aunque no se cargue el settings del proyecto.
-    hooks_copiloto = {evento: list(bloques) for evento, bloques in hooks.items()}
-    for evento, bloques in definicion_bash(sys.executable).items():
-        hooks_copiloto.setdefault(evento, []).extend(bloques)
     _escribir_json(directorio / AJUSTES_COPILOTO, {
-        "hooks": hooks_copiloto,
+        "hooks": hooks,
         "permissions": {"blockReadsOutsideWorkingDirectories": True, "workingDirectoriesExclude": excluir},
     })
     return _escribir_json(directorio / "hooks.json", {"hooks": hooks})

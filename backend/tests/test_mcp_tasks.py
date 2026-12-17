@@ -50,7 +50,8 @@ def test_handlers_cubren_las_acciones_y_el_estado(tmp_path):
     ops, _ = _armar(tmp_path)
     assert set(ops.handlers()) == {"abrir", "cerrar", "cursor", "mensaje", "programar", "tarea_ticket",
                                    "tarea", "revisor", "estado_pedido", "despertadores", "cancelar_despertador"}
-    assert set(ops.handlers()) | {"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "proponer_commit"} == \
+    assert set(ops.handlers()) | {"sesiones", "leer_sesion", "pedidos", "buscar_memoria", "proponer_commit",
+                                          "reportar_problema"} == \
         mcp_canal.OPS
 
 
@@ -69,6 +70,53 @@ def test_abrir_ignora_una_accion_colada_en_los_argumentos(tmp_path):
     assert _error(ops.abrir(YO, {"carpeta": str(tmp_path), "mensaje": "x", "accion": "cerrar",
                                  "terminal": "t"})).codigo == "argumentos_invalidos"
     assert store._items == {}
+
+
+def test_abrir_relacion_hermana_viaja_al_item(tmp_path):
+    ops, store = _armar(tmp_path)
+    res = asyncio.run(ops.abrir(YO, {"carpeta": str(tmp_path), "mensaje": "hacé x", "relacion": "hermana"}))
+    assert store.get(res["pedido_id"])["relacion"] == "hermana"
+
+
+def test_abrir_relacion_hija_es_el_default_y_no_marca_el_item(tmp_path):
+    ops, store = _armar(tmp_path)
+    res = asyncio.run(ops.abrir(YO, {"carpeta": str(tmp_path), "mensaje": "hacé x", "relacion": "hija"}))
+    assert "relacion" not in store.get(res["pedido_id"])
+
+
+def test_abrir_relacion_invalida_se_rechaza(tmp_path):
+    ops, store = _armar(tmp_path)
+    assert _error(ops.abrir(YO, {"carpeta": str(tmp_path), "mensaje": "x", "relacion": "prima"})
+                  ).codigo == "argumentos_invalidos"
+    assert store._items == {}
+
+
+def test_schema_de_abrir_declara_relacion():
+    prop = mcp_colmena._POR_NOMBRE["colmena_abrir"][4]["properties"]["relacion"]
+    assert prop["enum"] == ["hija", "hermana"] and prop["default"] == "hija"
+
+
+def test_abrir_relacion_null_es_hija(tmp_path):
+    ops, store = _armar(tmp_path)
+    res = asyncio.run(ops.abrir(YO, {"carpeta": str(tmp_path), "mensaje": "x", "relacion": None}))
+    assert "relacion" not in store.get(res["pedido_id"])
+
+
+def test_tarea_y_tarea_ticket_aceptan_relacion(tmp_path):
+    ops, store = _armar(tmp_path)
+    res = asyncio.run(ops.tarea(YO, {"carpeta": str(tmp_path), "tarea": "hacé x", "relacion": "hermana"}))
+    assert store.get(res["pedido_id"])["relacion"] == "hermana"
+    ops, store = _armar(tmp_path)
+    res = asyncio.run(ops.tarea_ticket(YO, {"ticket": "ABC-1", "carpeta": str(tmp_path), "relacion": "hermana"}))
+    assert store.get(res["pedido_id"])["relacion"] == "hermana"
+    assert _error(ops.tarea_ticket(YO, {"ticket": "ABC-2", "carpeta": str(tmp_path), "relacion": "prima"})
+                  ).codigo == "argumentos_invalidos"
+
+
+def test_schema_de_tareas_y_descripcion_de_abrir_dicen_la_relacion():
+    for n in ("colmena_abrir", "colmena_tarea", "colmena_tarea_ticket"):
+        assert mcp_colmena._POR_NOMBRE[n][4]["properties"]["relacion"]["enum"] == ["hija", "hermana"]
+    assert "reina" in mcp_colmena._POR_NOMBRE["colmena_abrir"][4]["properties"]["relacion"]["description"]
 
 
 def test_descarte_se_devuelve_como_error_con_el_motivo(tmp_path):

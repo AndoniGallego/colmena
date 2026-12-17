@@ -26,7 +26,7 @@ import { useAttachments } from '../state/attachments'
 import { useFileIntake } from '../state/pegar'
 import { useVozInput } from '../state/voz'
 import { finePointer, haptic } from '../motion'
-import { autosizeArea } from '../lib/autosize'
+import { autosizeArea, topeComposer } from '../lib/autosize'
 import AttachButton from './AttachButton.vue'
 import AttachChips from './AttachChips.vue'
 import VozButton from './VozButton.vue'
@@ -64,7 +64,8 @@ function autosize() {
   const el = ta.value
   if (!el) return
   const line = parseFloat(getComputedStyle(el).lineHeight) || 21
-  autosizeArea(el, line * 6 + 14)
+  const celular = typeof matchMedia === 'function' && matchMedia('(max-width: 1023px)').matches
+  autosizeArea(el, topeComposer(line, window.visualViewport?.height ?? window.innerHeight, celular))
 }
 
 const draft = useDraft(text, () => sessionDraft(props.paneId), () => nextTick(autosize))
@@ -695,6 +696,15 @@ textarea {
 }
 @media (min-width: 1024px) {
   textarea { min-height: 62px; }
+}
+/* En celular el tope es el 40% del alto visible y el resto se desplaza dentro, con el cursor a la vista. */
+@media (max-width: 1023px) {
+  textarea {
+    max-height: 40dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 7px;
+  }
 }
 .field.bang {
   border-color: var(--miel);

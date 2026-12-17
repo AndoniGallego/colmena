@@ -145,14 +145,16 @@ function entrar(soft: boolean): gsap.core.Timeline | null {
     const tl = gsap.timeline({ onComplete: () => (entrada = null) })
     const todo = q(PARTES)
     if (soft) {
-      tl.fromTo(todo, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power1.out', clearProps: 'opacity' })
+      if (todo.length) tl.fromTo(todo, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power1.out', clearProps: 'opacity' })
       return tl
     }
     const e = props.escena
     const maxRank = Math.max(1, ...e.nodos.map((n) => n.rank), ...(seq.value ? e.aristas.map((a) => a.rank) : [0]))
     const paso = seq.value ? Math.min(0.2, 2.2 / maxRank) : Math.min(0.16, 1.3 / maxRank)
     const tNodo = (r: number) => (seq.value ? 0 : 0.1 + r * paso)
-    tl.fromTo(q('.gr'), { opacity: 0, scale: 0.975, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.7, stagger: 0.08, ease: 'power2.out', clearProps: 'all' }, 0)
+    // Solo la arquitectura tiene grupos: sin `.gr`, GSAP avisaría «target not found».
+    const grupos = q('.gr')
+    if (grupos.length) tl.fromTo(grupos, { opacity: 0, scale: 0.975, transformOrigin: '50% 50%' }, { opacity: 1, scale: 1, duration: 0.7, stagger: 0.08, ease: 'power2.out', clearProps: 'all' }, 0)
     const enRank = new Map<number, number>()
     for (const el of q('.nd-in')) {
       const r = Number(el.dataset.r ?? 0)
@@ -160,7 +162,8 @@ function entrar(soft: boolean): gsap.core.Timeline | null {
       enRank.set(r, k + 1)
       tl.fromTo(el, { opacity: 0, y: 10, scale: 0.9, transformOrigin: '50% 50%' }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: 'orq.spring', clearProps: 'all' }, tNodo(r) + Math.min(k, 6) * 0.045)
     }
-    if (seq.value) tl.fromTo(q('.ll'), { opacity: 0 }, { opacity: 1, duration: 0.6, stagger: 0.05, ease: 'power1.out', clearProps: 'opacity' }, 0.2)
+    const lineas = q('.ll')
+    if (seq.value && lineas.length) tl.fromTo(lineas, { opacity: 0 }, { opacity: 1, duration: 0.6, stagger: 0.05, ease: 'power1.out', clearProps: 'opacity' }, 0.2)
     for (const g of q('.ar')) {
       const r = Number(g.dataset.r ?? 0)
       const t0 = seq.value ? 0.45 + r * paso : tNodo(r) + 0.3

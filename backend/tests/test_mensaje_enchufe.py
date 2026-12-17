@@ -23,7 +23,7 @@ def test_prompt_va_al_enchufe_con_el_mismo_id(tmp_path):
     assert t.calls_of("mandar_prompt") == [("mandar_prompt", "w1:p1", "hola")]
 
 
-@pytest.mark.parametrize("error", [NoTomado("boom"), Tiempo("herdr no respondió a tiempo")])
+@pytest.mark.parametrize("error", [NoTomado("boom"), Tiempo("las terminales no respondieron a tiempo")])
 def test_falla_queda_incierta_con_el_mensaje_de_hoy(tmp_path, error):
     t = FakeTerminales.desde_snapshot(make_snapshot())
     t.fallas["mandar_prompt"] = error

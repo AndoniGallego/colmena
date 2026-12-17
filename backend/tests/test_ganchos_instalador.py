@@ -37,7 +37,8 @@ def test_definiciones_forma():
     defs = d.definiciones_hooks(SCRIPT, espera=120)
     assert set(defs) == set(d.EVENTOS_ASYNC) | {"PermissionRequest"}
     for ev in d.EVENTOS_ASYNC:
-        (h,) = defs[ev][0]["hooks"]
+        (h, *resto) = defs[ev][0]["hooks"]
+        assert len(resto) == (1 if ev == "UserPromptSubmit" else 0)
         assert h["async"] is True and h["timeout"] == 10 and "COLMENA_GANCHO_ORIGEN=global" in h["command"]
         assert h["command"].startswith("COLMENA_GANCHO_ORIGEN=global python3 -I -S ")
         assert str(SCRIPT.resolve()) in h["command"]
@@ -90,7 +91,7 @@ def test_instalar_agrega_solo_marcadas(tmp_path):
     assert r.cambio and r.respaldo.exists() and datos["model"] == "x"
     assert AJENO in datos["hooks"]["PreToolUse"][0]["hooks"] and PARECIDO in datos["hooks"]["PreToolUse"][0]["hooks"]
     for ev in list(d.EVENTOS_ASYNC) + ["PermissionRequest"]:
-        assert len(colmena(datos["hooks"][ev])) == 1
+        assert len(colmena(datos["hooks"][ev])) == (2 if ev == "UserPromptSubmit" else 1)
 
 
 def test_instalar_dos_veces_no_duplica_y_actualiza_timeout(tmp_path):
@@ -142,7 +143,7 @@ def test_instalar_settings_inexistente(tmp_path):
     assert manifest["respaldo"] is None
     datos = leer(s)
     for ev in list(d.EVENTOS_ASYNC) + ["PermissionRequest"]:
-        assert len(colmena(datos["hooks"][ev])) == 1
+        assert len(colmena(datos["hooks"][ev])) == (2 if ev == "UserPromptSubmit" else 1)
 
 
 def test_instalar_json_invalido_no_toca(tmp_path):

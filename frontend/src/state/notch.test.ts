@@ -1,14 +1,18 @@
 import { nextTick } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Board } from '../api/types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Agent, Api, Board } from '../api/types'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { matchMedia: () => ({ matches: false, addEventListener() {} }), addEventListener() {} })
   vi.stubGlobal('location', { search: '', pathname: '/notch' })
 })
 
-const { boardState } = await import('./app')
-const { asignacion, abrirColmena, abrirNotas, abrirSesion, alternarPanel, celdas, cerrarNotas, modo, setPuente } = await import('./notch')
+vi.mock('../motion', () => ({ haptic: vi.fn() }))
+
+const { boardState, diarioEvent, init } = await import('./app')
+// state/notch las carga diferidas con cada tablero: ya cargadas, no quedan colgadas al terminar el archivo.
+await Promise.all([import('./notchRespuesta'), import('./notchTarjetas')])
+const { abrirColmena, abrirSesion, alternarPanel, ayerAbierto, BUEN_DIA_MS, buenDia, modo, setPuente } = await import('./notch')
 
 const NOW = Date.parse('2026-11-04T18:00:00Z')
 const hace = (min: number) => new Date(NOW - min * 60_000).toISOString()
@@ -59,20 +63,21 @@ beforeEach(() => {
 })
 
 describe('state/notch', () => {
-  it('las celdas siguen al tablero y cada sesión conserva su lugar', async () => {
+  it('el enjambre sigue al tablero y cada sesión conserva su lugar', async () => {
+    const { abejas } = await import('./notchEnjambre')
     boardState.value = {
       ...boardState.value,
       board: board([ag('p1', 's1', { status: 'blocked' }), ag('p2', 's2', { status: 'working' })]),
     }
     await nextTick()
-    const antes = [...asignacion.value]
+    const antes = abejas.value.map((b) => [b.lugar, b.pane_id])
     boardState.value = {
       ...boardState.value,
       board: board([ag('p2', 's2', { status: 'blocked' }), ag('p1', 's1')]),
     }
     await nextTick()
-    expect(asignacion.value).toEqual(antes)
-    expect(celdas.value[antes.indexOf('p2')]).toBe('te-toca')
+    expect(abejas.value.map((b) => [b.lugar, b.pane_id])).toEqual(antes)
+    expect(abejas.value.find((b) => b.pane_id === 'p2')?.estado).toBe('te-toca')
   })
 
   it('abrir una sesión pasa por el puente', () => {
@@ -117,30 +122,93 @@ describe('state/notch', () => {
     expect(modo.value).toBe('cerrado')
   })
 
-  it('alternar con la cajita de la guía abierta la oculta en vez de abrir el panel', () => {
-    modo.value = 'guia'
-    alternarPanel()
-    expect(modo.value).toBe('cerrado')
+})
+
+describe('Buen día', () => {
+  const confirmar = vi.fn(async () => undefined)
+  let n = 0
+  const evento = async (abrir: boolean) => {
+    diarioEvent.value = { version: ++n, abrir, error: false, n }
+    await nextTick()
+  }
+
+  beforeEach(() => {
+    vi.useRealTimers()
+    confirmar.mockClear()
+    buenDia.value = false
+    ayerAbierto.value = false
+    init({ confirmarBuenDia: confirmar } as unknown as Api)
   })
 
-  it('abrirNotas pasa a modo notas y cerrarNotas vuelve a cerrado', () => {
-    modo.value = 'cerrado'
-    abrirNotas()
-    expect(modo.value).toBe('notas')
-    cerrarNotas()
-    expect(modo.value).toBe('cerrado')
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
-  it('cerrarNotas no toca otro modo', () => {
-    modo.value = 'panel'
-    cerrarNotas()
+  it('con abrir y el notch cerrado abre el panel con el Buen día y Ayer desplegado, y lo confirma', async () => {
+    await evento(true)
     expect(modo.value).toBe('panel')
-    modo.value = 'cerrado'
+    expect(buenDia.value).toBe(true)
+    expect(ayerAbierto.value).toBe(true)
+    expect(confirmar).toHaveBeenCalledTimes(1)
   })
 
-  it('tocar la cara con notas abierta la cierra en vez de abrir el panel', () => {
-    abrirNotas()
-    alternarPanel()
+  it('un evento diario sin abrir no abre nada', async () => {
+    await evento(false)
     expect(modo.value).toBe('cerrado')
+    expect(buenDia.value).toBe(false)
+    expect(confirmar).not.toHaveBeenCalled()
+  })
+
+  it('con el panel ya abierto lo muestra en el lugar, sin cambiar de modo, y lo confirma', async () => {
+    modo.value = 'panel'
+    await nextTick()
+    await evento(true)
+    expect(modo.value).toBe('panel')
+    expect(buenDia.value).toBe(true)
+    expect(ayerAbierto.value).toBe(true)
+    expect(confirmar).toHaveBeenCalledTimes(1)
+  })
+
+  it('en otro modo espera a que vuelva a cerrado para abrir, y recién ahí confirma', async () => {
+    modo.value = 'reunion'
+    await nextTick()
+    await evento(true)
+    expect(modo.value).toBe('reunion')
+    expect(confirmar).not.toHaveBeenCalled()
+    modo.value = 'cerrado'
+    await nextTick()
+    expect(modo.value).toBe('panel')
+    expect(buenDia.value).toBe(true)
+    expect(confirmar).toHaveBeenCalledTimes(1)
+  })
+
+  it(`a los BUEN_DIA_MS el Buen día se va y el panel sigue`, async () => {
+    // Solo los timers: las cargas diferidas de módulos de los tests de arriba siguen su curso.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await evento(true)
+    expect(buenDia.value).toBe(true)
+    vi.advanceTimersByTime(BUEN_DIA_MS - 1)
+    expect(buenDia.value).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(buenDia.value).toBe(false)
+    expect(modo.value).toBe('panel')
+  })
+
+  it('si Ando abre el panel mientras espera, se muestra ahí y se confirma', async () => {
+    modo.value = 'reunion'
+    await nextTick()
+    await evento(true)
+    modo.value = 'panel'
+    await nextTick()
+    expect(buenDia.value).toBe(true)
+    expect(ayerAbierto.value).toBe(true)
+    expect(confirmar).toHaveBeenCalledTimes(1)
+  })
+
+  it('al cerrar el panel, Ayer vuelve a plegarse', async () => {
+    await evento(true)
+    modo.value = 'cerrado'
+    await nextTick()
+    expect(ayerAbierto.value).toBe(false)
   })
 })

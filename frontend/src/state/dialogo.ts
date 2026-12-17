@@ -6,6 +6,7 @@ import { newId } from '../lib/reply'
 import { haptic } from '../motion'
 import { answerDialog, decidirPermiso, getDialog } from './app'
 import { detalleApi } from '../lib/errores'
+import { marcarRetomado, soltarRetomado } from './retomando'
 
 type Phase = 'idle' | 'sending' | 'verifying' | 'done'
 
@@ -66,11 +67,17 @@ const DONE_FLASH_MS = 1600
 let token = 0
 let verifyTimer: ReturnType<typeof setTimeout> | undefined
 let doneTimer: ReturnType<typeof setTimeout> | undefined
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+const RETRY_MARGIN_MS = 250
+/** Tras contestar, la terminal tarda unos segundos en cerrar el diálogo: lo que lea a medias no es «no reconocido». */
+const GRACIA_TRAS_CONTESTAR_MS = 8000
+let contestadoEn = 0
 
 export function resetDialog(sessionId: string | null) {
   token++
   clearTimeout(verifyTimer)
   clearTimeout(doneTimer)
+  clearTimeout(retryTimer)
   dlg.sessionId = sessionId
   dlg.view = null
   dlg.loading = false
@@ -81,6 +88,7 @@ export function resetDialog(sessionId: string | null) {
   dlg.pin = closedPin()
   dlg.sent = []
   trackedPedidoId = null
+  contestadoEn = 0
 }
 
 function trackPedido(view: DialogView) {
@@ -96,7 +104,21 @@ export async function loadDialog(sessionId: string, opts: { keepNotice?: boolean
     const view = await getDialog(sessionId)
     if (mine !== token) return
     const same = !!dlg.view && !!huellaOf(view) && huellaOf(dlg.view) === huellaOf(view)
+    clearTimeout(retryTimer)
+    const gracia = contestadoEn + GRACIA_TRAS_CONTESTAR_MS - Date.now()
+    if (view.tipo === 'desconocido' && gracia > 0) {
+      // Un solo reintento al terminar la gracia: si sigue sin reconocerse, ahí sí se muestra.
+      dlg.view = { tipo: 'ninguno' }
+      retryTimer = setTimeout(() => void loadDialog(sessionId, { keepNotice: true }), gracia + RETRY_MARGIN_MS)
+      trackPedido(dlg.view)
+      dlg.loadError = null
+      return
+    }
     dlg.view = freezeSent(view, dlg.sent)
+    if (view.tipo === 'ninguno' && view.reintentarEn) {
+      // Un solo reintento, sin polling: si el tablero no cambia, nadie más vuelve a pedir el diálogo.
+      retryTimer = setTimeout(() => void loadDialog(sessionId, { keepNotice: true }), view.reintentarEn * 1000 + RETRY_MARGIN_MS)
+    }
     trackPedido(dlg.view)
     dlg.loadError = null
     if (!opts.keepNotice && !same) {
@@ -120,6 +142,7 @@ export async function loadDialog(sessionId: string, opts: { keepNotice?: boolean
 
 function succeed(choice: DialogChoice | null, interrumpida: boolean) {
   clearTimeout(verifyTimer)
+  contestadoEn = Date.now()
   dlg.phase = 'done'
   dlg.notice = null
   dlg.noticeKind = null
@@ -134,6 +157,9 @@ function succeed(choice: DialogChoice | null, interrumpida: boolean) {
 
 async function submit(body: DialogAnswerRequest, choice: DialogChoice | null): Promise<Outcome | null> {
   if (dlg.phase !== 'idle') return null
+  // Con «No» Claude frena a esperar instrucciones: no retoma.
+  const sigue = choice !== 'no' ? dlg.sessionId : null
+  if (sigue) marcarRetomado(sigue)
   dlg.phase = 'sending'
   dlg.notice = null
   dlg.noticeKind = null
@@ -150,6 +176,7 @@ async function submit(body: DialogAnswerRequest, choice: DialogChoice | null): P
       succeed(null, false)
       return out
     }
+    if (sigue) soltarRetomado(sigue)
     dlg.phase = 'idle'
     if (e instanceof ApiError && e.status === 401 && out.kind !== 'pin') return out
     if (out.kind !== 'pin' && out.kind !== 'limit') {
@@ -231,6 +258,8 @@ async function decidir(
   if (dlg.phase !== 'idle' || dlg.view?.tipo !== 'pedido' || !dlg.sessionId) return null
   if (dlg.view.pedido.id !== pedidoId) return null
   const { pedido } = dlg.view
+  const sigue = accion !== 'rechazar' ? dlg.sessionId : null
+  if (sigue) marcarRetomado(sigue)
   dlg.phase = 'sending'
   dlg.notice = null
   dlg.noticeKind = null
@@ -249,6 +278,7 @@ async function decidir(
     return null
   } catch (e) {
     clearTimeout(verifyTimer)
+    if (sigue) soltarRetomado(sigue)
     dlg.phase = 'idle'
     const out = outcomeFor(e)
     if (e instanceof ApiError && e.status === 409) {

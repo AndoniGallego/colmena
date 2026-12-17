@@ -3,14 +3,14 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .avisos_api import NUDO_PID_RE
+from .avisos_api import PC_PID_RE
 from .navegador_pc import NavegadorStore
 from .presencia import DEVICE_RE
 
 
 class NavegadorRespuestaBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id: str = Field(..., pattern=NUDO_PID_RE.pattern)
+    id: str = Field(..., pattern=PC_PID_RE.pattern)
     device: str = Field(..., pattern=DEVICE_RE.pattern)
     token: str = Field(..., min_length=1, max_length=64)
     resultado: dict

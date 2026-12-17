@@ -6,13 +6,15 @@ from .base import (
     NoExiste,
     NoTomado,
     Ocupada,
+    QuedoEnLaEntrada,
     Terminales,
     TerminalesError,
     Tiempo,
+    no_se_entrego,
 )
 from .fake import FakeTerminales
 from .guardian import ClienteGuardian
-from .herdr import VARIABLES_PROPIAS, sesion_propia
+from .snapshot import VARIABLES_PROPIAS, sesion_propia
 from .modelo import Creado, InfoProceso, TomaPrompt
 from .mux import Mux, crear_terminales
 from .vista import como_snapshot
@@ -24,6 +26,8 @@ __all__ = [
     "NoDisponible",
     "NoTomado",
     "Ocupada",
+    "QuedoEnLaEntrada",
+    "no_se_entrego",
     "Tiempo",
     "GrupoRequerido",
     "Ilegible",

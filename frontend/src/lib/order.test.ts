@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Agent, AgentStatus, Workspace } from '../api/types'
 import {
+  aplicarOrdenCongelado,
   aplicarOrdenManual,
   aplicarOrdenPestanas,
   claveGrupoPestanas,
   findFirst,
+  sesionDeAtencion,
   idDePane,
   indiceVecinoQuieto,
   moverEnOrden,
@@ -13,13 +15,11 @@ import {
   sortWorkspaces,
   trackAttention,
   wsEsActivoParaOrden,
-  wsFlags,
-  wsNeedsUser,
   agentEsActivoParaOrden,
   type AttentionSince,
 } from './order'
 
-const ag = (pane: string, status: AgentStatus, mins: number, asks = false, unread = false): Agent => ({
+const ag = (pane: string, status: AgentStatus, mins: number, asks = false, termino = false): Agent => ({
   pane_id: pane,
   kind: 'claude',
   status,
@@ -28,7 +28,7 @@ const ag = (pane: string, status: AgentStatus, mins: number, asks = false, unrea
   doing: '',
   pending: '',
   asks_user: asks,
-  unread,
+  termino,
   last_activity: new Date(1_700_000_000_000 - mins * 60_000).toISOString(),
 })
 const ws = (id: string, number: number, agents: Agent[], status: AgentStatus = 'idle'): Workspace => ({
@@ -125,16 +125,16 @@ describe('aplicarOrdenManual', () => {
     expect(again.map((w) => w.id)).toEqual(['quiet', 'asks'])
   })
 
-  it('sin leer no sube arriba y queda en orden manual', () => {
+  it('Terminó no sube arriba y queda en orden manual', () => {
     const since: AttentionSince = new Map()
     const base = [
       ws('quiet', 1, [ag('q', 'idle', 5)]),
-      ws('unread', 2, [ag('u', 'idle', 1, false, true)]),
+      ws('termino', 2, [ag('u', 'idle', 1, false, true)]),
     ]
     trackAttention(base, since, 100)
-    const manual = ['quiet', 'unread']
+    const manual = ['quiet', 'termino']
     const ordenado = aplicarOrdenManual(sortWorkspaces(base, since), manual, (w) => w.id)
-    expect(ordenado.map((w) => w.id)).toEqual(['quiet', 'unread'])
+    expect(ordenado.map((w) => w.id)).toEqual(['quiet', 'termino'])
     expect(wsEsActivoParaOrden(base[1]!)).toBe(false)
   })
 
@@ -226,11 +226,11 @@ describe('aplicarOrdenPestanas', () => {
     expect(aplicarOrdenPestanas(sortAgents(base, since), manual).map(idDePane)).toEqual(['quiet', 'asks'])
   })
 
-  it('sin leer no cuenta activa para orden de pestañas', () => {
+  it('Terminó no cuenta activa para orden de pestañas', () => {
     expect(agentEsActivoParaOrden(ag('u', 'idle', 1, false, true))).toBe(false)
     expect(agentEsActivoParaOrden(ag('a', 'idle', 1, true))).toBe(true)
-    const base = [ag('quiet', 'idle', 5), ag('unread', 'idle', 1, false, true)]
-    expect(aplicarOrdenPestanas(sortAgents(base), ['quiet', 'unread']).map(idDePane)).toEqual(['quiet', 'unread'])
+    const base = [ag('quiet', 'idle', 5), ag('termino', 'idle', 1, false, true)]
+    expect(aplicarOrdenPestanas(sortAgents(base), ['quiet', 'termino']).map(idDePane)).toEqual(['quiet', 'termino'])
   })
 })
 
@@ -250,7 +250,7 @@ describe('findFirst', () => {
   it('devuelve la primera sesión del estado según el orden del tablero', () => {
     expect(findFirst(list, 'blocked', since)).toEqual({ wsId: 'w2', paneId: 'p2' })
     expect(findFirst(list, 'asks', since)).toEqual({ wsId: 'w3', paneId: 'p3' })
-    expect(findFirst(list, 'unread', since)).toEqual({ wsId: 'w3', paneId: 'p3' })
+    expect(findFirst(list, 'termino', since)).toEqual({ wsId: 'w3', paneId: 'p3' })
     expect(findFirst(list, 'working', since)).toEqual({ wsId: 'w1', paneId: 'p1' })
   })
   it('null si no hay', () => {
@@ -258,16 +258,38 @@ describe('findFirst', () => {
   })
 })
 
-describe('pregunta pendiente (marcada como leída)', () => {
-  const pend = (pane: string): Agent => ({ ...ag(pane, 'idle', 1, false), pendiente: true })
-  it('no cuenta como pregunta ni pide atención', () => {
-    const w = ws('p', 1, [pend('a')])
-    expect(wsFlags(w).asks).toBe(false)
-    expect(wsNeedsUser(w)).toBe(false)
-    expect(agentEsActivoParaOrden(pend('a'))).toBe(false)
+describe('sesionDeAtencion', () => {
+  const list = [
+    ws('w1', 1, [ag('p1', 'working', 1)], 'working'),
+    ws('w2', 2, [ag('p2', 'blocked', 9, true)], 'blocked'),
+    ws('w3', 3, [ag('p3', 'idle', 2, true, true)]),
+  ]
+  const since: AttentionSince = new Map([['w2', 10], ['w3', 20]])
+  it('el chip de bloqueadas lleva a la sesión con el permiso; el de preguntas, a la que pregunta', () => {
+    expect(sesionDeAtencion(list, 'blocked', since)).toBe('p2')
+    expect(sesionDeAtencion(list, 'asks', since)).toBe('p3')
   })
-  it('no sube la tarjeta por encima de una que sí pregunta', () => {
-    const list = [ws('pend', 1, [pend('a')]), ws('asks', 2, [ag('b', 'idle', 9, true)])]
-    expect(sortWorkspaces(list, new Map()).map((w) => w.id)).toEqual(['asks', 'pend'])
+  it('los demás chips (terminó, trabajando) siguen desplazando el tablero: null', () => {
+    expect(sesionDeAtencion(list, 'termino', since)).toBeNull()
+    expect(sesionDeAtencion(list, 'working', since)).toBeNull()
+  })
+  it('sin session_id no hay chat que abrir', () => {
+    const sin = [ws('w9', 1, [{ ...ag('p9', 'blocked', 1), session_id: null }], 'blocked')]
+    expect(sesionDeAtencion(sin, 'blocked', since)).toBeNull()
+  })
+})
+
+
+describe('aplicarOrdenCongelado', () => {
+  const id = (x: { id: string }) => x.id
+  const it3 = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  it('sin congelar deja el orden que llega', () => {
+    expect(aplicarOrdenCongelado(it3, null, id).map(id)).toEqual(['a', 'b', 'c'])
+  })
+  it('congelado mantiene cada tarjeta donde estaba aunque el orden automático cambie', () => {
+    expect(aplicarOrdenCongelado([{ id: 'c' }, { id: 'a' }, { id: 'b' }], ['a', 'b', 'c'], id).map(id)).toEqual(['a', 'b', 'c'])
+  })
+  it('las tarjetas nuevas van arriba y las que ya no están se ignoran', () => {
+    expect(aplicarOrdenCongelado([{ id: 'n' }, { id: 'c' }, { id: 'a' }], ['a', 'b', 'c'], id).map(id)).toEqual(['n', 'a', 'c'])
   })
 })

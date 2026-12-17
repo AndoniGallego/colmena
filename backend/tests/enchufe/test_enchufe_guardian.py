@@ -745,3 +745,68 @@ def test_fake_subir_a_auto_registra():
     f = FakeTerminales()
     asyncio.run(f.subir_a_auto("g1:p1"))
     assert f.calls_of("subir_a_auto") == [("subir_a_auto", "g1:p1")]
+
+
+def test_cambiar_modo_manda_el_nivel_y_exige_eco():
+    g = GuardianEnchufe()
+    pedidos: list = []
+
+    async def cambiar_modo(sesion_id, modo):
+        pedidos.append((sesion_id, modo))
+        return {"modo": modo, "relanzado": True}
+
+    g.cambiar_modo = cambiar_modo  # type: ignore[attr-defined]
+
+    async def caso(c):
+        assert "cambiar_modo" in c.capacidades
+        await c.cambiar_modo("g1:p2", "acceptEdits")
+        assert pedidos == [("g1:p2", "acceptEdits")]
+
+    asyncio.run(_con_cliente(g, caso))
+
+
+def test_cambiar_modo_sin_eco_es_guardian_viejo():
+    g = GuardianEnchufe()
+
+    async def cambiar_modo(sesion_id, modo):
+        return {"modo": "auto"}
+
+    g.cambiar_modo = cambiar_modo  # type: ignore[attr-defined]
+
+    async def caso(c):
+        with pytest.raises(NoDisponible, match="Actualizá el guardián"):
+            await c.cambiar_modo("g1:p2", "default")
+
+    asyncio.run(_con_cliente(g, caso))
+
+
+def test_cambiar_modo_rechaza_otro_nivel_sin_pedir():
+    c = ClienteGuardian(Path("/x"), timeout=1.0)
+    with pytest.raises(ValueError):
+        asyncio.run(c.cambiar_modo("g1:p2", "bypassPermissions"))
+    assert c._timeout_de("cambiar_modo") == 45.0
+
+
+def test_fake_cambiar_modo_registra():
+    from orquestador.enchufe import FakeTerminales
+
+    f = FakeTerminales()
+    asyncio.run(f.cambiar_modo("g1:p1", "default"))
+    assert f.calls_of("cambiar_modo") == [("cambiar_modo", "g1:p1", "default")]
+
+
+def test_cambiar_modo_con_guardian_viejo_pide_actualizarlo():
+    from orquestador.guardian.protocolo import INVALIDO, ErrorProtocolo
+
+    g = GuardianEnchufe()
+
+    async def cambiar_modo(sesion_id, modo):
+        raise ErrorProtocolo(INVALIDO, "operación inválida")
+
+    g.cambiar_modo = cambiar_modo  # type: ignore[attr-defined]
+
+    async def caso(c):
+        with pytest.raises(NoDisponible, match="Actualizá el guardián"):
+            await c.cambiar_modo("g1:p2", "default")
+
+    asyncio.run(_con_cliente(g, caso))

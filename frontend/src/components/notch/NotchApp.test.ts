@@ -47,16 +47,21 @@ vi.mock('../../motion', async () => {
   }
 })
 
-vi.mock('../logo/LogoPanal.vue', () => ({
-  default: { name: 'LogoPanal', props: ['size', 'cells', 'live', 'loader', 'intro'], template: '<span />' },
+vi.mock('../BrandMark.vue', () => ({
+  default: { name: 'BrandMark', props: ['size', 'live', 'loader', 'intro'], template: '<span class="brand-mark-stub" />' },
 }))
 
 vi.mock('./NotchAviso.vue', () => ({
   default: { name: 'NotchAviso', props: ['aviso', 'sesion', 'now'], template: '<div class="aviso-stub" />' },
 }))
 
+vi.mock('./NotchBarra.vue', () => ({ default: { name: 'NotchBarra', template: '<div />' } }))
+vi.mock('../../state/notchBarra', async () => {
+  const { ref: r } = await import('vue')
+  return { textoBarra: r(''), enfocarBarra: r(0) }
+})
 vi.mock('./NotchPanel.vue', () => ({
-  default: { name: 'NotchPanel', props: ['grupos', 'now'], template: '<div class="panel-stub" />' },
+  default: { name: 'NotchPanel', props: ['sesiones', 'now'], template: '<div class="panel-stub" />' },
 }))
 
 vi.mock('./NotchReunion.vue', () => ({
@@ -75,9 +80,7 @@ vi.mock('../../state/app', async (importOriginal) => {
 vi.mock('../../state/notch', () => ({
   iniciarContadorBandeja: () => () => {},
   modo,
-  celdas: computed(() => []),
   enVivo: ref(false),
-  grupos: computed(() => []),
   sesiones: computed(() => []),
   alternarPanel: vi.fn(),
   cerrarPanel: vi.fn(),
@@ -170,6 +173,28 @@ describe('NotchApp brillo en pastilla', () => {
   })
 })
 
+describe('NotchApp cara', () => {
+  it("con auth 'ready' la cara es el enjambre, no el panal ni la abeja vieja", async () => {
+    auth.value = 'ready'
+    avisoActual.value = null
+    modo.value = 'cerrado'
+    const { default: NotchApp } = await import('./NotchApp.vue')
+    const html = await renderToString(createSSRApp({ render: () => h(NotchApp) }))
+    expect(html).toContain('class="notch-enjambre"')
+    expect(html).not.toContain('notch-abeja')
+  })
+
+  // Mientras carga, la cara es el logo (el panal) en su versión cargador.
+  it("con auth 'checking' la cara es el logo cargando", async () => {
+    auth.value = 'checking'
+    avisoActual.value = null
+    modo.value = 'cerrado'
+    const { default: NotchApp } = await import('./NotchApp.vue')
+    const html = await renderToString(createSSRApp({ render: () => h(NotchApp) }))
+    expect(html).toContain('brand-mark-stub')
+  })
+})
+
 describe('NotchApp reunión', () => {
   it("con modo = 'reunion' monta el panel de la reunión", async () => {
     auth.value = 'ready'
@@ -193,5 +218,37 @@ describe('NotchApp reunión', () => {
     const con = await renderToString(createSSRApp({ render: () => h(NotchApp) }))
     expect(con).toContain('class="escucha loop"')
     expect(con).toContain('Escuchando una reunión')
+  })
+})
+
+// Decisión de Ando (T13): una sola fila arriba. En modo panel, los íconos (Abrir Colmena) van en la fila de la cara
+// de la pastilla y el "Buen día" reemplaza ahí al resumen; en los otros modos la fila no cambia.
+describe('NotchApp una sola fila arriba', () => {
+  const fila = (html: string) => html.slice(html.indexOf('class="cara"'), html.indexOf('class="cuerpo"'))
+
+  it('en modo panel, Abrir Colmena está en la fila de la cara; cerrado o con aviso, no', async () => {
+    auth.value = 'ready'
+    avisoActual.value = null
+    const { default: NotchApp } = await import('./NotchApp.vue')
+    modo.value = 'panel'
+    const enPanel = fila(await renderToString(createSSRApp({ render: () => h(NotchApp) })))
+    expect(enPanel).toContain('data-abrir-colmena')
+    expect(enPanel).toContain('aria-label=')
+    modo.value = 'cerrado'
+    expect(fila(await renderToString(createSSRApp({ render: () => h(NotchApp) })))).not.toContain('data-abrir-colmena')
+  })
+
+  it('con el Buen día y el panel abierto, la cara dice "Buen día"', async () => {
+    auth.value = 'ready'
+    avisoActual.value = null
+    modo.value = 'panel'
+    const { buenDia } = await import('../../state/notchEstado')
+    buenDia.value = true
+    try {
+      const { default: NotchApp } = await import('./NotchApp.vue')
+      expect(fila(await renderToString(createSSRApp({ render: () => h(NotchApp) })))).toMatch(/Buen día|Good morning/)
+    } finally {
+      buenDia.value = false
+    }
   })
 })

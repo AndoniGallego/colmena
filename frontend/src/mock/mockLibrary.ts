@@ -110,7 +110,7 @@ const RESUMEN = () =>
         { id: 'p1', texto: tx('Permitir sin preguntar los comandos de solo lectura del compose', 'Allow the compose read-only commands without asking'), regla: 'docker compose ps' },
         { id: 'p2', texto: tx('Avisar antes cuando una sesión repite la misma lectura', 'Warn earlier when a session repeats the same read') },
       ],
-      mas_adelante: [{ id: 'p3', texto: tx('Agrupar los avisos de las Obreras', 'Group the worker alerts') }],
+      mas_adelante: [{ id: 'p3', texto: tx('Agrupar los avisos de las abejas', 'Group the bee alerts') }],
       seguimiento: [{ id: 'p4', texto: tx('Menos permisos repetidos en api-pagos-demo', 'Fewer repeated permissions in api-pagos-demo'), base: 14, valor: 9, tendencia: 'bajo' }],
       volvio: [],
     },
@@ -189,8 +189,8 @@ function build(): LibItem[] {
   n = 0
   const S = sesiones()
   const CAPTURA_SRC = SVG(180, tx('Captura', 'Screenshot'))
-  const captura = (id: string, nombre: string) => base('image', { id, ...S.a, source: 'captura', ts: hoursAgo(0.2), title: tx('Captura del navegador', 'Browser screenshot'), nombre, mime: 'image/png', src: CAPTURA_SRC })
-  const diag = (obj: { titulo: string }, id?: string) => base('diagrama', { ...(id ? { id } : {}), ...S.a, source: 'chat', ts: hoursAgo(0.1), title: obj.titulo, diagrama_raw: JSON.stringify(obj), servible: false })
+  const captura = (id: string, nombre: string) => base('image', { id, ...S.b, source: 'captura', ts: hoursAgo(0.2), title: tx('Captura del navegador', 'Browser screenshot'), nombre, mime: 'image/png', src: CAPTURA_SRC })
+  const diag = (obj: { titulo: string }, id?: string) => base('diagrama', { ...(id ? { id } : {}), ...S.b, source: 'chat', ts: hoursAgo(0.1), title: obj.titulo, diagrama_raw: JSON.stringify(obj), servible: false })
   return [
     base('html', { id: MOCK_LIB_IDS.html, ...S.b, source: 'Artifact', ts: hoursAgo(0.3), title: tx('Panel de recetas', 'Recipes panel'), description: tx('Resumen de recetas por categoría', 'Recipe summary by category'), nombre: 'panel-recetas.html', url: 'https://claude.ai/artifact/AbCdEf123456', version: 3, versions: [{ version: 3, ts: hoursAgo(0.3) }, { version: 2, ts: hoursAgo(2) }, { version: 1, ts: hoursAgo(5) }], src: PAGE(tx('Panel de recetas', 'Recipes panel'), 205) }),
     base('html', { ...S.b, source: 'Artifact', ts: hoursAgo(2), title: tx('Mapa de la lista de compras', 'Shopping list map'), nombre: 'lista-compras.html', url: 'https://claude.ai/artifact/ZxCvBn987654', src: PAGE(tx('Mapa de la lista de compras', 'Shopping list map'), 150) }),
@@ -200,7 +200,7 @@ function build(): LibItem[] {
     base('pdf', { ...S.c, ts: hoursAgo(7), title: tx('Informe de rendimiento', 'Performance report'), nombre: 'rendimiento.pdf', mime: 'application/pdf', size: 1_400_000, servible: false, motivo: tx('Sin vista previa en la demo', 'No preview in the demo') }),
     base('video', { ...S.a, ts: hoursAgo(26), title: tx('Grabación del checkout', 'Checkout recording'), nombre: 'checkout.webm', mime: 'video/webm', size: 4_800_000, servible: false, motivo: tx('Sin vista previa en la demo', 'No preview in the demo') }),
     base('text', { ...S.a, ts: hoursAgo(27), title: tx('Traspaso de la sesión', 'Session handoff'), nombre: 'handoff.md', mime: 'text/markdown', size: 800 }),
-    base('diagrama', { id: MOCK_LIB_IDS.secuencia, ...S.a, source: 'chat', ts: hoursAgo(28), title: tx('Pago con tarjeta', 'Card payment'), diagrama_raw: diagramaProceso(tx('Pago con tarjeta', 'Card payment')), servible: false }),
+    base('diagrama', { id: MOCK_LIB_IDS.secuencia, ...S.b, source: 'chat', ts: hoursAgo(28), title: tx('Pago con tarjeta', 'Card payment'), diagrama_raw: diagramaProceso(tx('Pago con tarjeta', 'Card payment')), servible: false }),
     base('pruebas', { ...S.a, source: 'pruebas', ts: hoursAgo(0.15), title: tx('Checkout con tarjeta', 'Card checkout'), description: tx('1 ok · 1 falla · 1 omitida', '1 ok · 1 failed · 1 skipped'), servible: false, mime: 'application/json', pruebas_raw: PRUEBAS_EJEMPLO(), evidencias: {} }),
     base('reunion', { id: MOCK_LIB_IDS.reunion, ...S.b, source: 'reunion', ts: hoursAgo(0.6), title: tx('Planificación de la semana', 'Weekly planning'), servible: false, mime: 'application/json', reunion_raw: REUNION(), tiene_charla: true }),
     base('resumen', { id: MOCK_LIB_IDS.resumen, ...S.b, source: 'resumen', ts: hoursAgo(3), title: tx('Resumen semanal', 'Weekly summary'), servible: false, mime: 'application/json', resumen_raw: RESUMEN() }),

@@ -48,17 +48,4 @@ def build_router(*, hub, subagentes, transcripts) -> APIRouter:
         hub.mark_seen(session_id)
         return Response(status_code=204)
 
-    @router.post("/sessions/{session_id}/pregunta-vista", status_code=204)
-    async def pregunta_vista(session_id: str):
-        if not SESSION_ID.match(session_id):
-            raise HTTPException(status_code=400, detail="session_id inválido")
-        try:
-            agent = find_session_agent(await hub.current(), session_id)
-        except (TerminalesError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=502, detail=f"Las terminales no responden: {exc}")
-        if agent is None:
-            raise HTTPException(status_code=404, detail="sesión no encontrada")
-        hub.mark_pregunta_vista(session_id)
-        return Response(status_code=204)
-
     return router

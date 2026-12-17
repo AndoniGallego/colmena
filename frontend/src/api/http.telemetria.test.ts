@@ -57,3 +57,21 @@ describe('marcarPropuesta', () => {
     expect(onUnauthorized).toHaveBeenCalled()
   })
 })
+
+describe('telemetriaVistas', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('hace POST del lote y un 401 no desloguea', async () => {
+    const f = vi.fn().mockResolvedValue(respuesta(200, { ok: true }))
+    vi.stubGlobal('fetch', f)
+    await createHttpApi(vi.fn()).telemetriaVistas([{ nombre: 'kit', n: 2 }])
+    expect(f).toHaveBeenCalledWith(
+      '/api/telemetria/vistas',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ vistas: [{ nombre: 'kit', n: 2 }] }) }),
+    )
+    const onUnauthorized = vi.fn()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(401, { detail: 'no' })))
+    await expect(createHttpApi(onUnauthorized).telemetriaVistas([{ nombre: 'kit', n: 1 }])).rejects.toBeInstanceOf(ApiError)
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+})

@@ -1,27 +1,5 @@
-"""Errores de copias, tareas nuevas, mudanzas, traspasos y variantes."""
+"""Errores de copias, tareas nuevas, traspasos y variantes."""
 TEXTOS = {
-    # mudanza.py
-    "Esa sesión ya está en la terminal propia": "That session is already in Colmena's own terminal",
-    "Sesión inválida": "Invalid session",
-    "Esa mudanza ya se hizo": "That move was already done",
-    "Esa conversación ya está abierta en la terminal propia": "That conversation is already open in Colmena's own terminal",
-    "No pude ver el proceso de Claude: no toqué nada": "Couldn't see the Claude process. Nothing was changed.",
-    "No encuentro la conversación guardada: no la muevo": "Couldn't find the saved conversation, so it wasn't moved",
-    "La conversación está guardada en otra carpeta: no la muevo": "The conversation is saved in another folder, so it wasn't moved",
-    "Se puso a trabajar: no toqué nada": "It started working. Nothing was changed.",
-    "Cerré la sesión en Herdr pero no pude confirmar que terminó, así que no la abrí en la terminal propia. La conversación está guardada ({ref}); revisá Herdr y después usá Volver a abrir.":
-        "I closed the session in Herdr but couldn't confirm it finished, so I didn't open it in Colmena's own terminal. The conversation is saved ({ref}). Check Herdr, then use Reopen.",
-    "No encuentro esa mudanza": "Couldn't find that move",
-    "Esa mudanza no está pendiente": "That move isn't pending",
-    "Esa conversación sigue abierta en Herdr: no la abro de nuevo": "That conversation is still open in Herdr, so I didn't open it again",
-    "La terminal propia no responde: no toqué nada": "Colmena's own terminal isn't responding. Nothing was changed.",
-    "Claude no pudo retomar la conversación en la terminal propia": "Claude couldn't pick the conversation back up in Colmena's own terminal",
-    "Herdr no responde: no toqué nada": "Herdr isn't responding. Nothing was changed.",
-    "Cerré la sesión en Herdr pero la terminal propia no pudo retomarla. La conversación no se perdió ({ref}): usá Volver a abrir cuando la terminal propia ande.":
-        "I closed the session in Herdr but Colmena's own terminal couldn't resume it. The conversation isn't lost ({ref}). Use Reopen when the terminal is working again.",
-    "Herdr no responde: no abrí nada": "Herdr isn't responding. Nothing was opened.",
-    "Claude todavía no terminó en Herdr: no la abro de nuevo": "Claude hasn't finished in Herdr yet, so I didn't open it again",
-    "No hay terminal propia configurada: no toqué nada": "Colmena's own terminal isn't set up. Nothing was changed.",
     # preparar_copia.py
     "ruta no permitida: {ruta}": "path not allowed: {ruta}",
     "`copiar` tiene que ser una lista de hasta {n} rutas": "`copiar` has to be a list of up to {n} paths",

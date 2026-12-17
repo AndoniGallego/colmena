@@ -4,12 +4,12 @@ import { claveGrupoPestanas } from './order'
 import { agentesVisibles, direccionDeSalto, proximaQueEspera, sesionDeTarjeta, sesionNDeLaAbierta } from './saltos'
 
 const ag = (sid: string | null, o: Partial<Agent> = {}): Agent =>
-  ({ pane_id: `p-${sid}`, session_id: sid, status: 'idle', asks_user: false, unread: false, ...o }) as unknown as Agent
+  ({ pane_id: `p-${sid}`, session_id: sid, status: 'idle', asks_user: false, termino: false, ...o }) as unknown as Agent
 const ws = (id: string, ...tabs: Agent[][]): Workspace =>
   ({ id, number: 1, label: id, tabs: tabs.map((agents, i) => ({ id: `${id}t${i}`, label: 't', agents })) }) as unknown as Workspace
 
 describe('sesionDeTarjeta', () => {
-  const lista = [ws('a', [ag('a1'), ag('a2', { unread: true })]), ws('b', [ag('b1')]), ws('c', [])]
+  const lista = [ws('a', [ag('a1'), ag('a2', { termino: true })]), ws('b', [ag('b1')]), ws('c', [])]
 
   it('tarjeta inexistente: null', () => {
     expect(sesionDeTarjeta(lista, 4)).toBeNull()
@@ -25,7 +25,7 @@ describe('sesionDeTarjeta', () => {
     expect(sesionDeTarjeta(lista, 3)).toBeNull()
   })
   it('ignora sesiones sin session_id', () => {
-    expect(sesionDeTarjeta([ws('x', [ag(null, { unread: true }), ag('x2')])], 1)).toBe('x2')
+    expect(sesionDeTarjeta([ws('x', [ag(null, { termino: true }), ag('x2')])], 1)).toBe('x2')
   })
 })
 
@@ -48,7 +48,7 @@ describe('proximaQueEspera', () => {
     expect(proximaQueEspera(lista, 'c1')).toBe('a1')
   })
   it('si la única que espera es la actual, devuelve esa misma', () => {
-    expect(proximaQueEspera([ws('a', [ag('a1', { unread: true })])], 'a1')).toBe('a1')
+    expect(proximaQueEspera([ws('a', [ag('a1', { termino: true })])], 'a1')).toBe('a1')
   })
 })
 

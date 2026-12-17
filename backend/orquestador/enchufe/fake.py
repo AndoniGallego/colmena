@@ -15,7 +15,7 @@ from .base import (
     _CONFIRMAR_PROMPT,
     _LANZAMIENTO_SHELL,
 )
-from .herdr import tablero_de_snapshot
+from .snapshot import tablero_de_snapshot
 from .ids import tipo_de_id
 from .modelo import (
     Creado,
@@ -155,6 +155,9 @@ class FakeTerminales:
 
     async def subir_a_auto(self, sesion_id: str) -> None:
         self._registrar("subir_a_auto", sesion_id)
+
+    async def cambiar_modo(self, sesion_id: str, modo: str) -> None:
+        self._registrar("cambiar_modo", sesion_id, modo)
 
     async def renombrar(self, objetivo_id: str, nombre: str) -> None:
         self._registrar("renombrar", objetivo_id, nombre)

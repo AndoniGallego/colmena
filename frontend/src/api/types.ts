@@ -1,5 +1,7 @@
 import type { Estado } from '../lib/estado'
+import type { CampoFormulario } from '../lib/formulario'
 import type { Ia } from '../lib/ias'
+import type { VistaUso } from '../lib/usoVistas'
 export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown'
 export type FondoTipo = 'cursor' | 'agente' | 'comando' | 'workflow'
 export interface FondoTarea {
@@ -8,7 +10,6 @@ export interface FondoTarea {
   texto: string
   desde: number
 }
-export type AgentDisplayStatus = AgentStatus | 'fondo'
 
 export interface CtxCompact {
   ts: string
@@ -29,6 +30,26 @@ export interface AgentCtx {
 
 export type PermisosAjustes = { desde_app: boolean; origen: 'app' | 'config'; espera: number }
 
+/** Lo último que hace la sesión: el paso del plan, si no la última herramienta, si no el título. */
+export interface Paso {
+  texto: string
+  fuente: 'plan' | 'herramienta' | 'titulo'
+  avance?: string
+  falla?: boolean
+  herramienta?: string
+}
+
+export interface TrabajadorAbeja {
+  id: string
+  nombre: string
+  ia: string
+  /** corriendo | ok | error | vencido | cancelado | interrumpido */
+  estado: string
+  inicio: number
+  fin: number | null
+  tipo: string
+}
+
 export interface Agent {
   pane_id: string
   kind: string
@@ -46,18 +67,20 @@ export interface Agent {
   /** Avance del plan que Claude va reenviando (bloque ```plan); null si no hay uno sin terminar. */
   plan?: { id: string; titulo: string; hechos: number; total: number; actual: string; falla: boolean } | null
   asks_user: boolean
-  /** La pregunta del último turno se marcó como leída: no pide atención hasta que haya un turno nuevo. */
-  pendiente?: boolean
   /** Cuántas preguntas con opciones dejó al final; 0 si pregunta sin opciones o no pregunta. */
   preguntas?: number
-  /** Terminó un turno que todavía no viste en ningún dispositivo. */
-  unread?: boolean
+  /** Terminó de verdad (cerró con un estado sin pide, sin abejas trabajando ni traba) y todavía no lo miraste en ningún dispositivo. */
+  termino?: boolean
   last_activity: string | null
   fondo?: FondoTarea[]
   /** La sesión parece trabada o en loop; el servidor la saca solo cuando se va la condición. */
   traba?: Traba
+  /** Qué está haciendo ahora; null en tableros viejos. */
+  paso?: Paso | null
   /** Agentes de fondo de la sesión que siguen trabajando; ausente si no hay. */
   subagentes_trabajando?: number
+  /** Trabajadores de fondo (Cursor, Codex, Gemini, Claude) que lanzó la sesión: los que corren y los que volvieron hace poco. */
+  trabajadores?: TrabajadorAbeja[]
   origen?: { session_id?: string; pane_id?: string }
   ctx?: AgentCtx | null
   /** Tokens y costo equivalente en la API de lo que la sesión usó hoy. */
@@ -245,6 +268,8 @@ export interface TranscriptPage {
   status: AgentStatus
   pane_id: string
   status_line: StatusLine
+  /** Inicio del turno en curso: último mensaje de rol usuario, de Ando o automático. Vacío con servidores viejos. */
+  turno_ts?: string
 }
 
 export interface Upload {
@@ -480,9 +505,11 @@ export interface BoardHandlers {
   onAviso?: (id: number) => void
   onAvisosLeidos?: (tags: string[]) => void
   onMrs?: (version: number) => void
-  onNotas?: (d: { version: number; pendientes: number }) => void
+  /** El diario cambió; `abrir` pide mostrar el "Buen día". */
+  onDiario?: (e: { version: number; abrir: boolean; error: boolean }) => void
   /** Cambió algún despertador: la app vuelve a pedir la lista. */
   onDespertadores?: () => void
+  onProblemas?: () => void
   onPermisos?: (pedidos: PedidoPermiso[]) => void
   onPermisosAjustes?: (a: PermisosAjustes) => void
   onGuardado?: (g: Guardado) => void
@@ -495,15 +522,8 @@ export interface BoardHandlers {
   onPlegadas?: (plegadas: string[]) => void
   onDesplegadas?: (desplegadas: string[]) => void
   onSilenciadas?: (silenciadas: string[]) => void
-  onNudo?: (orden: unknown, device: string) => void
   /** Evento `navegador`: orden de una sesión para el Navegador de Colmena; solo la atiende el notch de la PC. */
   onNavegador?: (orden: unknown, device: string) => void
-  /** Evento `atajos_pc_pedido`: cambio de un atajo de la app de Windows; solo lo atiende el notch de la PC. */
-  onAtajosPcPedido?: (pedido: unknown, device: string) => void
-  /** Evento `atajos_pc`: último informe de los atajos de la PC; llega a todos los clientes. */
-  onAtajosPc?: (data: unknown) => void
-  /** Evento `guia` de la guía por atajo (G2); solo llega a la PC dueña. */
-  onGuia?: (data: unknown, device: string) => void
   /** Eventos `reunion-*` del copiloto de reuniones; `device` es el id de esta conexión. */
   onReunion?: (evento: string, data: unknown, device: string) => void
   /** La conexión de la app de Windows (`pc=1`) quedó abierta, la primera vez y cada reconexión. */
@@ -602,6 +622,8 @@ export interface PedidoPestana {
   leyo_otra_sesion?: { nombre: string; ts: number }
   /** Toca el repo de Colmena: la tarjeta lo muestra en rojo y aprobarlo manda `confirmo_colmena`. */
   colmena?: boolean
+  /** La sesión nueva cuelga de la madre de quien pide (y los avisos van a la madre), no de quien pide. */
+  relacion?: 'hermana'
   origen: PedidoPestanaOrigen
   ts: number
   vence: number
@@ -732,6 +754,8 @@ export interface PermisoView {
   mas_en_terminal: boolean
   archivo: string
   replace_all: boolean
+  /** Motivo del PreToolUse que pidió confirmación (el piso de Colmena); vacío si no lo pidió un gancho. */
+  aviso?: string
 }
 
 export interface PreguntaOpcion {
@@ -775,6 +799,8 @@ export interface PedidoPermiso {
   categoria?: CategoriaPermiso | null
   regla_politica?: string | null
   motivo_politica?: string | null
+  /** Motivo del piso fijo (git push, glab/gh, red…): Colmena siempre lo pregunta, en cualquier nivel de autonomía. */
+  piso?: string | null
 }
 
 export interface RegistroPermiso {
@@ -790,8 +816,9 @@ export interface RegistroPermiso {
   sesion?: string | null
   tool_use_id?: string
   encargo_id?: string
-  quien?: 'politica' | 'usuario' | 'centinela'
-  decision?: 'permitir' | 'rechazar' | 'siempre'
+  quien?: 'politica' | 'usuario' | 'centinela' | 'colmena'
+  decision?: 'permitir' | 'rechazar' | 'siempre' | 'descartado'
+  motivo?: string
   objecion?: { nota: string; hora?: string }
 }
 
@@ -803,7 +830,7 @@ export interface DecidirPermisoRequest {
 }
 
 export type DialogView =
-  | { tipo: 'ninguno' }
+  | { tipo: 'ninguno'; reintentarEn?: number }
   | { tipo: 'desconocido'; paneId: string; pantalla: string }
   | { tipo: 'permiso'; huella: string; paneId: string; permiso: PermisoView }
   | { tipo: 'pregunta'; huella: string; paneId: string; pregunta: PreguntaView }
@@ -827,12 +854,48 @@ export interface DialogAnswerResult {
 
 export type ConnectionState = 'connecting' | 'live' | 'reconnecting'
 
+export type BloquePregunta =
+  | { tipo: 'opciones'; pregunta: string; opciones: { label: string; detalle: string; recomendada: boolean }[] }
+  | { tipo: 'formulario'; titulo: string; campos: CampoFormulario[] }
+
 export interface PreguntaSesion {
   sig: string
   session_id: string
   pane_id: string
   nombre: string
   preguntas: { pregunta: string; opciones: { label: string; detalle: string; recomendada: boolean }[] }[]
+  /** Tarjetas ```opciones y ```formulario en el orden en que las dejó Claude; [] si el servidor no lo manda. */
+  bloques: BloquePregunta[]
+}
+
+export type EstadoFuenteDiario = 'ok' | 'cargando' | 'fallo' | 'sin_configurar'
+export type TipoRenglonDiario = 'seguir' | 'ticket' | 'sesion'
+
+export interface RenglonDiarioHoy {
+  id: string
+  texto: string
+  tipo: TipoRenglonDiario
+  /** null si no se puede accionar (ticket sin host, sesión que ya no está). */
+  ref: string | null
+  /** Solo https. */
+  url?: string
+}
+
+export interface RenglonDiarioAyer {
+  texto: string
+  estado: string
+}
+
+export interface Diario {
+  dia: string
+  generado: string | null
+  estado: 'armando' | 'listo'
+  fuentes: Record<string, { estado: EstadoFuenteDiario; detalle: string }>
+  hoy: RenglonDiarioHoy[]
+  ayer: RenglonDiarioAyer[]
+  hosts: string[]
+  redaccion: 'llm' | 'codigo' | null
+  aviso: string | null
 }
 
 export interface RespuestaPreguntaRequest {
@@ -1044,7 +1107,7 @@ export interface AvisosPage {
 
 export interface SubscribeOpts {
   presencia?: boolean
-  /** La página del notch dentro de la app de Windows atiende las órdenes del nudo. */
+  /** La página del notch dentro de la app de Windows atiende las órdenes de la PC (navegador, atajos, reunión). */
   pcNudo?: boolean
   /** La ventana de reunión: usa pc=1 para la reunión, pero no es destino de atajos ni de navegador. */
   vistaReunion?: boolean
@@ -1065,7 +1128,7 @@ export interface Api {
   setDesplegadas(desplegadas: string[]): Promise<void>
   setSilencio(sid: string, on: boolean): Promise<void>
   irAPc(sid: string): Promise<void>
-  pasarAModoAuto(sid: string, pin: string): Promise<void>
+  cambiarAutonomia(sid: string, nivel: 'default' | 'acceptEdits' | 'auto', pin?: string): Promise<void>
   getPermisosAjustes(): Promise<PermisosAjustes>
   setPermisosAjustes(desdeApp: boolean, pin?: string): Promise<PermisosAjustes>
   setOrdenPestanas(grupo: string, orden: string[]): Promise<void>
@@ -1094,19 +1157,24 @@ export interface Api {
   transcribirVoz(audio: Blob, signal: AbortSignal): Promise<VozResultado>
   abrirEnPc(paneId: string, titulo: string): Promise<AbrirEnPcResult>
   markSeen(sessionId: string): Promise<void>
-  /** Da por leída la pregunta del turno actual (pasa a Pendiente). */
-  marcarPreguntaVista(sessionId: string): Promise<void>
   getClaudeUso(): Promise<import('../lib/usoClaude').ClaudeUso>
-  proponerVariante(body: Record<string, string>): Promise<ChatMessage>
   executeMensaje(body: MensajeRequest): Promise<MensajeResult>
   stopSession(paneId: string): Promise<void>
   previewClose(tipo: CloseTipo, targetId: string): Promise<ClosePreview>
   executeClose(body: CloseRequest): Promise<CloseResult>
   getDialog(sessionId: string): Promise<DialogView>
   getPregunta(sessionId: string): Promise<PreguntaSesion>
+  /** El diario de hoy; lo de ayer viene adentro (`ayer`). */
+  getDiario(): Promise<Diario>
+  refrescarDiario(): Promise<Diario>
+  /** El "Buen día" ya se mostró: queda gastado por hoy. */
+  confirmarBuenDia(): Promise<void>
+  /** La sesión a la que apunta el notch (la que tiene el foco en la PC); null si no hay. */
+  getDestinoNotch(): Promise<string | null>
   responderPregunta(sessionId: string, body: RespuestaPreguntaRequest): Promise<{ ok: boolean }>
   correrComando(sessionId: string, body: { mid: string; indice: number; comando: string }): Promise<{ ok: boolean; comando: string; cwd?: string }>
   telemetriaComandoNo(clave: string): Promise<void>
+  telemetriaVistas(vistas: VistaUso[]): Promise<void>
   marcarPropuesta(id: string, decision: DecisionPropuesta): Promise<{ id: string; estado: string }>
   answerDialog(body: DialogAnswerRequest): Promise<DialogAnswerResult>
   decidirPermiso(id: string, req: DecidirPermisoRequest): Promise<PedidoPermiso>
@@ -1144,10 +1212,6 @@ export interface Api {
   cerrarTerminal(body: TerminalAccion): Promise<void>
   /** Renombra un grupo (g1) o una pestaña (g1:t1) del guardián. */
   renombrarTerminal(body: { tipo: 'grupo' | 'pestana'; id: string; nombre: string }): Promise<void>
-  listarNotas(): Promise<{ notas: Nota[]; pendientes: number; version: number }>
-  crearNota(b: { tipo: TipoNota; texto: string; origen?: OrigenNota }): Promise<Nota>
-  editarNota(id: string, b: { texto?: string; tipo?: TipoNota; hecha?: boolean }): Promise<Nota>
-  borrarNota(id: string): Promise<void>
   repetirPreparar(body: TerminalAccion): Promise<RepetirPrep>
   repetirConfirmar(body: { id: string; pane_id: string; huella2: string; ejecutar: boolean }): Promise<boolean>
   getTerminalAuditoria(limit: number): Promise<TerminalAuditoria[]>
@@ -1162,20 +1226,4 @@ export interface Api {
   reindexarMemoria(): Promise<void>
   borrarMemoria(): Promise<void>
   getMemoriaCita(ref: MemoriaCitaRef): Promise<MemoriaCita>
-}
-
-export type TipoNota = 'recordatorio' | 'apunte'
-export interface OrigenNota {
-  sid: string
-  nombre: string
-  ts: string
-}
-export interface Nota {
-  id: string
-  tipo: TipoNota
-  texto: string
-  hecha_at: string | null
-  creada_at: string
-  editada_at: string
-  origen: OrigenNota | null
 }

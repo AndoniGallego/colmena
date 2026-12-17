@@ -14,7 +14,7 @@ const base = (): LimpiezaItem[] => [
   { tipo: 'tab', target_id: 'm5:t1', workspace: tx('App de recetas', 'Recipes app'), label: tx('Favoritos', 'Favorites'), razones: [{ tipo: 'quieto', dias: 8 }], sesiones: [ses('s-m5', tx('Favoritos y lista de compras', 'Favorites and shopping list'), tx('Te dejé una pregunta sobre los íconos.', 'I left you a question about the icons.'))], terminales: 1, marcado: false, bloqueado: 'sin_leer' },
 ]
 
-/** Mock de limpieza: seis candidatas (una mergeada, una sin Claude, una con proceso, una sin leer, un workspace entero). */
+/** Mock de limpieza: seis candidatas (una mergeada, una sin Claude, una con proceso, una que terminó sin mirar, un workspace entero). */
 export function createMockLimpieza(): Pick<Api, 'getLimpieza' | 'previewLimpieza' | 'ejecutarLimpieza'> {
   const cerradas = new Set<string>()
   const vivas = () => base().filter((i) => !cerradas.has(i.target_id))

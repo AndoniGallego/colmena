@@ -105,6 +105,13 @@ describe('WorkspaceCard manija', () => {
     expect(html).toContain('aria-label="Mover tarjeta"')
   })
 
+  it('ya no hay punto de respuesta nueva: el estado de la tarjeta dice Terminó', async () => {
+    const wsFin: Workspace = { ...ws, tabs: [{ id: 'w1:t1', label: '1', agents: [{ ...ag('p1'), termino: true, estado: { hizo: 'Listo' } }] }] }
+    const html = await renderToString(createSSRApp({ render: () => h(WorkspaceCard, { ws: wsFin, now: Date.now() }) }))
+    expect(html).not.toContain('new-dot')
+    expect(html).not.toContain('Respuesta nueva')
+    expect(readFileSync('src/components/WorkspaceCard.vue', 'utf8')).not.toMatch(/\.new-dot/)
+  })
   it('la manija de tarjeta no participa del layout flex (posición absoluta)', () => {
     const src = readFileSync('src/components/WorkspaceCard.vue', 'utf8')
     expect(src).toMatch(/\.ws-grip\s*\{[\s\S]*?position:\s*absolute/)
@@ -158,14 +165,14 @@ describe('WorkspaceCard manija', () => {
     expect(src).not.toMatch(/ws-body[\s\S]*?:class="\{ hidden: plegada \}"/)
   })
 
-  it('manija en tarjeta sin leer (reorder habilitado)', async () => {
+  it('manija en tarjeta que terminó (reorder habilitado)', async () => {
     const wsUnread: Workspace = {
       ...ws,
       tabs: [
         {
           id: 'w1:t1',
           label: '1',
-          agents: [{ ...ag('p1'), unread: true }],
+          agents: [{ ...ag('p1'), termino: true }],
         },
       ],
     }
@@ -201,7 +208,7 @@ describe('WorkspaceCard manija', () => {
     })
     await w.find('.dots').trigger('click')
     const items = w.findAll('[role="menuitem"]')
-    expect(items.map((n) => n.text())).toEqual(expect.arrayContaining(['Subir', 'Bajar', 'Cerrar workspace']))
+    expect(items.map((n) => n.text())).toEqual(expect.arrayContaining(['Subir', 'Bajar', 'Cerrar espacio']))
     await items.find((n) => n.text().includes('Subir'))!.trigger('click')
     expect(w.emitted('reorder-move')?.[0]).toEqual([-1])
     await items.find((n) => n.text().includes('Bajar'))!.trigger('click')

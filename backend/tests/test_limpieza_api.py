@@ -124,7 +124,7 @@ def test_session_resumed_between_review_and_close_is_skipped(authed, world, ench
 
 def test_reply_arrives_between_review_and_close_is_skipped(authed, world, enchufe):
     huellas = {"w1:t1": huella(authed, "w1:t1")}
-    world["board"]["workspaces"][0]["tabs"][0]["agents"][0]["unread"] = True
+    world["board"]["workspaces"][0]["tabs"][0]["agents"][0]["termino"] = True
     events = sse(ejecutar(authed, ["w1:t1"], huellas=huellas).text)
     assert events[0][1]["ok"] is False and not closes(enchufe)
 

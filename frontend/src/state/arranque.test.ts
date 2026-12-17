@@ -42,11 +42,3 @@ describe('arranque del notch', () => {
   })
 })
 
-describe('notas al arrancar', () => {
-  it('boot carga las notas', async () => {
-    const listarNotas = vi.fn().mockResolvedValue({ notas: [], pendientes: 0, version: 1 })
-    init({ getBoard: vi.fn().mockResolvedValue(boardVacio), subscribeBoard: vi.fn(() => () => {}), listarNotas } as unknown as Api)
-    await boot()
-    await vi.waitFor(() => expect(listarNotas).toHaveBeenCalled())
-  })
-})

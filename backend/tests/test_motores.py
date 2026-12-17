@@ -137,7 +137,7 @@ def test_env_obrera_claude_corta_los_ganchos(monkeypatch):
 
 def test_nombres_visibles():
     assert [nombre_obrera(i) for i in ("cursor", "codex", "gemini", "claude")] == [
-        "Obrera Cursor", "Obrera Codex", "Obrera Gemini", "Obrera Claude (de fondo)"]
+        "abeja Cursor", "abeja Codex", "abeja Gemini", "abeja Claude (de fondo)"]
 
 
 def _settings(argv):
@@ -148,10 +148,40 @@ def _settings(argv):
 
 def test_contexto_claude_env_y_argv_con_ventana_de_1m():
     from orquestador.motores import contexto_claude
-    env, argv = contexto_claude(40, 60, "")
+    env, argv = contexto_claude(40, 60, "opus")
     assert env == {"COLMENA_CTX_SAVE_PCT": "40", "COLMENA_CTX_WARN_PCT": "60"}
     assert argv[0] == "--settings" and _settings(argv) == {"env": env, "autoCompactWindow": 600_000}
+
+
+def test_contexto_claude_modelo_no_reconocido_usa_200k():
+    from orquestador.motores import contexto_claude
+    assert _settings(contexto_claude(40, 60, "desconocido")[1])["autoCompactWindow"] == 120_000
     assert _settings(contexto_claude(40, 60, "opus")[1])["autoCompactWindow"] == 600_000
+
+
+def test_contexto_claude_sin_modelo_resuelve_entorno_settings_y_opus_por_defecto(tmp_path, monkeypatch):
+    import json
+    from orquestador.motores import contexto_claude
+
+    def ventana(*a, **k):
+        return _settings(contexto_claude(40, 60, *a, **k)[1])["autoCompactWindow"]
+
+    assert ventana("") == 600_000 and ventana() == 600_000  # HOME aislado sin settings: opus
+    assert ventana("", entorno={"ANTHROPIC_MODEL": "claude-haiku-4-5"}) == 120_000
+    casa = tmp_path / "home"
+    (casa / ".claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(casa))
+    (casa / ".claude" / "settings.json").write_text(json.dumps({"model": "sonnet"}))
+    assert ventana("") == 120_000
+    assert ventana("", entorno={"ANTHROPIC_MODEL": "opus"}) == 600_000
+    assert ventana("opus", entorno={"ANTHROPIC_MODEL": "sonnet"}) == 600_000
+
+
+def test_contexto_claude_sonnet_sin_1m_usa_ventana_de_200k():
+    from orquestador.motores import contexto_claude
+    assert _settings(contexto_claude(40, 60, "sonnet")[1])["autoCompactWindow"] == 120_000
+    assert _settings(contexto_claude(40, 60, "claude-sonnet-4-6[1m]")[1])["autoCompactWindow"] == 600_000
+    assert _settings(contexto_claude(40, 60, "claude-modelo-nuevo")[1])["autoCompactWindow"] == 120_000
 
 
 def test_contexto_claude_haiku_usa_ventana_de_200k():

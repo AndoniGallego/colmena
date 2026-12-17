@@ -279,7 +279,7 @@ def test_aviso_que_falla_no_frena_la_senal_de_permisos():
     senales = []
 
     class Permisos:
-        async def senal(self, sid, evento, tool_use_id):
+        async def senal(self, sid, evento, tool_use_id, mensaje=None):
             senales.append((sid, evento))
 
     def rompe(msg, pane):
@@ -299,7 +299,7 @@ def test_enrutador_avisa_al_detector_en_herramientas_y_prompt():
     vistos = []
 
     class Permisos:
-        async def senal(self, sid, evento, tool_use_id):
+        async def senal(self, sid, evento, tool_use_id, mensaje=None):
             pass
 
     enr = Enrutador(SimpleNamespace(recibir=lambda msg, pane: False), Permisos(), SimpleNamespace(board=None),
@@ -330,7 +330,7 @@ def test_enrutador_pasa_stop_a_al_stop_y_tolera_errores():
     vistos = []
 
     class Permisos:
-        async def senal(self, sid, evento, tool_use_id):
+        async def senal(self, sid, evento, tool_use_id, mensaje=None):
             pass
 
     def armar(al_stop):
@@ -348,3 +348,158 @@ def test_enrutador_pasa_stop_a_al_stop_y_tolera_errores():
         raise RuntimeError("x")
 
     asyncio.run(armar(rompe).manejar(MensajeGancho("Stop", "global", ids, {}), conexion))
+
+
+def _pr_real(cmd):
+    # Payload real de Claude Code 2.1.34x: PermissionRequest sin tool_use_id.
+    return MensajeGancho(
+        "PermissionRequest",
+        "global",
+        Ids(None, "w1:p1", None, None, SID),
+        {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": "/home/u/p"},
+    )
+
+
+def _herr(evento, tid, cmd):
+    return MensajeGancho(
+        evento, "global", Ids(None, "w1:p1", None, None, SID),
+        {"tool_name": "Bash", "tool_use_id": tid, "tool_input": {"command": cmd}},
+    )
+
+
+def _con_cliente(app, esc):
+    with TestClient(app, base_url="https://testserver", headers=ORIGIN, client=("127.0.0.1", 5000)) as client:
+        from conftest import PIN
+
+        assert client.post("/api/login", json={"pin": PIN}).status_code == 200
+        client.get("/api/board")
+        client.portal.call(esc)
+
+
+def test_enrutador_pr_sin_tool_use_id_contestado_en_terminal_lo_resuelve_su_post(app_con_push):
+    app = app_con_push
+
+    async def esc():
+        enr = Enrutador(app.state.estados, app.state.permisos, app.state.hub)
+        if app.state.hub.board is None:
+            await app.state.hub.refresh()
+        await enr.manejar(_herr("PreToolUse", "toolu_1", "rm -rf build"), FakeConexion())
+        c = FakeConexion()
+        t = asyncio.create_task(enr.manejar(_pr_real("rm -rf build"), c))
+        await esperar_pedido_abierto(app.state.permisos)
+        p = app.state.permisos.abierto_para(SID)
+        await enr.manejar(_herr("PostToolUse", "toolu_otro", "ls"), FakeConexion())
+        assert p.estado == "abierto"
+        await enr.manejar(_herr("PostToolUse", "toolu_1", "rm -rf build"), FakeConexion())
+        await asyncio.wait_for(t, 1)
+        assert p.estado == "terminal" and c.respuestas == []
+
+    _con_cliente(app, esc)
+
+
+def test_enrutador_dos_pr_distintos_sin_tool_use_id_seguidos_son_dos_tarjetas(app_con_push):
+    app = app_con_push
+
+    async def esc():
+        enr = Enrutador(app.state.estados, app.state.permisos, app.state.hub)
+        if app.state.hub.board is None:
+            await app.state.hub.refresh()
+        t1 = asyncio.create_task(enr.manejar(_pr_real("rm -rf a"), FakeConexion()))
+        t2 = asyncio.create_task(enr.manejar(_pr_real("rm -rf b"), FakeConexion()))
+        await asyncio.sleep(0.05)
+        comandos = sorted(x["entrada"]["command"] for x in app.state.permisos.listar())
+        assert comandos == ["rm -rf a", "rm -rf b"]
+        for x in app.state.permisos.listar():
+            await app.state.permisos.decidir(x["id"], "permitir")
+        await asyncio.wait_for(asyncio.gather(t1, t2), 1)
+
+    _con_cliente(app, esc)
+
+
+def _pr_sub(cmd, agente="sub1"):
+    m = _pr_real(cmd)
+    return MensajeGancho(m.evento, m.origen, m.ids, {**m.datos, "agent_id": agente})
+
+
+def _auditoria(app):
+    ruta = app.state.permisos.auditoria.path
+    return [json.loads(l) for l in ruta.read_text().splitlines()] if ruta.is_file() else []
+
+
+def test_enrutador_dos_pr_identicos_de_subagente_en_paralelo_son_dos_tarjetas(app_con_push):
+    app = app_con_push
+
+    async def esc():
+        enr = Enrutador(app.state.estados, app.state.permisos, app.state.hub)
+        if app.state.hub.board is None:
+            await app.state.hub.refresh()
+        t1 = asyncio.create_task(enr.manejar(_pr_sub("glab mr note 12 -m hola"), FakeConexion()))
+        t2 = asyncio.create_task(enr.manejar(_pr_sub("glab mr note 12 -m hola"), FakeConexion()))
+        await asyncio.sleep(0.05)
+        assert len(app.state.permisos.listar()) == 2
+        for x in app.state.permisos.listar():
+            await app.state.permisos.decidir(x["id"], "permitir")
+        await asyncio.wait_for(asyncio.gather(t1, t2), 1)
+
+    _con_cliente(app, esc)
+
+
+def test_enrutador_dos_pr_identicos_del_hilo_principal_en_un_segundo_son_dos_tarjetas(app_con_push):
+    app = app_con_push
+
+    async def esc():
+        enr = Enrutador(app.state.estados, app.state.permisos, app.state.hub)
+        if app.state.hub.board is None:
+            await app.state.hub.refresh()
+        t1 = asyncio.create_task(enr.manejar(_pr_real("rm -rf a"), FakeConexion()))
+        t2 = asyncio.create_task(enr.manejar(_pr_real("rm -rf a"), FakeConexion()))
+        await asyncio.sleep(0.05)
+        assert len(app.state.permisos.listar()) == 2
+        for x in app.state.permisos.listar():
+            await app.state.permisos.decidir(x["id"], "rechazar")
+        await asyncio.wait_for(asyncio.gather(t1, t2), 1)
+
+    _con_cliente(app, esc)
+
+
+def test_enrutador_reenvio_con_tool_use_id_queda_auditado(app_con_push, caplog):
+    app = app_con_push
+
+    async def esc():
+        enr = Enrutador(app.state.estados, app.state.permisos, app.state.hub)
+        if app.state.hub.board is None:
+            await app.state.hub.refresh()
+        t1 = asyncio.create_task(enr.manejar(pr(), FakeConexion()))
+        await esperar_pedido_abierto(app.state.permisos)
+        c2 = FakeConexion()
+        await asyncio.wait_for(enr.manejar(pr(), c2), 1)
+        assert c2.cerrada.is_set()
+        await enr.manejar(_herr("PostToolUse", "t1", "touch foo"), FakeConexion())
+        await asyncio.wait_for(t1, 1)
+
+    with caplog.at_level("WARNING", logger="orquestador.permisos"):
+        _con_cliente(app, esc)
+    descartes = [l for l in _auditoria(app) if l["tipo"] == "descartado"]
+    assert len(descartes) == 1 and "duplicado" in descartes[0]["motivo"]
+    assert any("descartado" in r.getMessage() for r in caplog.records)
+
+
+def test_enrutador_stop_del_hilo_principal_no_resuelve_pedido_de_subagente(app_con_push):
+    app = app_con_push
+
+    async def esc():
+        enr = Enrutador(app.state.estados, app.state.permisos, app.state.hub)
+        if app.state.hub.board is None:
+            await app.state.hub.refresh()
+        t = asyncio.create_task(enr.manejar(_pr_sub("glab mr note 1"), FakeConexion()))
+        await esperar_pedido_abierto(app.state.permisos)
+        p = app.state.permisos.abierto_para(SID)
+        ids = Ids(None, "w1:p1", None, None, SID)
+        await enr.manejar(MensajeGancho("Stop", "global", ids, {}), FakeConexion())
+        await enr.manejar(MensajeGancho("UserPromptSubmit", "global", ids, {"prompt_id": "x"}), FakeConexion())
+        assert p.estado == "abierto"
+        await enr.manejar(MensajeGancho("SubagentStop", "global", ids, {"agent_id": "sub1"}), FakeConexion())
+        await asyncio.wait_for(t, 1)
+        assert p.estado == "terminal"
+
+    _con_cliente(app, esc)

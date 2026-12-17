@@ -28,4 +28,12 @@ describe('SegmentsView con bloques comando', () => {
     })
     expect(w.findComponent(ComandoCard).props('cwd')).toBe('/srv/app')
   })
+  it('pasa a las tarjetas si la sesión está ocupada y si la conversación ya siguió', () => {
+    const b = '```comando\n' + JSON.stringify({ comando: 'ls', motivo: 'm' }) + '\n```'
+    const w = mount(SegmentsView, {
+      props: { segments: parseSegments(b), sessionId: 's1', cmid: 'mid-aaaaaaaa', cstart: 0, comandoOcupada: 'ocupada', answer: 'dale' },
+    })
+    expect(w.findComponent(ComandoCard).props('ocupada')).toBe('ocupada')
+    expect(w.findComponent(ComandoCard).props('vieja')).toBe(true)
+  })
 })

@@ -1,6 +1,8 @@
 import { IAS } from '../lib/ias'
-import type { PermisosAjustes, CopiaCierre, Agent, AgentCtx, CtxCompact, CloseBlocker, ClosePane, ClosePreview, CloseResult, Guardado, GuardadoPane, GuardadoTarget, CloseSession, AgentStatus, CtxLevel, StatusLine, Board, ChatMessage, Digest, DigestTurn, Subagente, SubagenteEstado, TranscriptItem, TranscriptPage, Upload, VideoEstado, VozEstado, VozResultado, LibItem, LibKind, LibListing, LibSession, Terminal, TerminalEstado, TerminalSalida, TerminalConfig, TerminalPreview, RepetirPrep, TerminalAuditoria, LimpiezaCandidatos, LimpiezaItem, LimpiezaPreviewItem, LimpiezaRazon, Aviso, AvisoKindBase, AvisosPage, Consumo, MemoriaCita, MemoriaEstado, PasoMemoria, ReporteFila, PedidoPestana, PedidoPestanaEstado, PedidoResuelto, PedidoPestanaTab, PedidoPestanaCierre, ObjetivoCierre, VistaCierrePedido } from './types'
+import type { PermisosAjustes, CopiaCierre, Agent, AgentCtx, CtxCompact, CloseBlocker, ClosePane, ClosePreview, CloseResult, Guardado, GuardadoPane, GuardadoTarget, CloseSession, AgentStatus, CtxLevel, StatusLine, Board, BloquePregunta, Diario, EstadoFuenteDiario, Paso, RenglonDiarioAyer, RenglonDiarioHoy, ChatMessage, Digest, DigestTurn, Subagente, SubagenteEstado, TrabajadorAbeja, TranscriptItem, TranscriptPage, Upload, VideoEstado, VozEstado, VozResultado, LibItem, LibKind, LibListing, LibSession, Terminal, TerminalEstado, TerminalSalida, TerminalConfig, TerminalPreview, RepetirPrep, TerminalAuditoria, LimpiezaCandidatos, LimpiezaItem, LimpiezaPreviewItem, LimpiezaRazon, Aviso, AvisoKindBase, AvisosPage, Consumo, MemoriaCita, MemoriaEstado, PasoMemoria, ReporteFila, PedidoPestana, PedidoPestanaEstado, PedidoResuelto, PedidoPestanaTab, PedidoPestanaCierre, ObjetivoCierre, VistaCierrePedido } from './types'
 import { toEstado } from '../lib/estado'
+import { toFormulario } from '../lib/formulario'
+import { toOpciones } from '../lib/opciones'
 import { normalizeTraba } from '../lib/trabas'
 import { MAX_FILES, isUploadId } from '../lib/attachments'
 
@@ -14,6 +16,82 @@ const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : 
 
 let seq = 0
 export const localId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(seq++).toString(36)}`
+
+const FUENTES_PASO = ['plan', 'herramienta', 'titulo']
+
+export function normalizePaso(raw: any): Paso | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  if (!FUENTES_PASO.includes(raw.fuente) || typeof raw.texto !== 'string') return null
+  return {
+    texto: raw.texto,
+    fuente: raw.fuente,
+    ...(typeof raw.avance === 'string' && raw.avance ? { avance: raw.avance } : {}),
+    ...(raw.falla === true ? { falla: true } : {}),
+    ...(typeof raw.herramienta === 'string' && raw.herramienta ? { herramienta: raw.herramienta } : {}),
+  }
+}
+
+export function normalizeBloques(raw: unknown): BloquePregunta[] {
+  const out: BloquePregunta[] = []
+  for (const b of Array.isArray(raw) ? raw : []) {
+    if (!b || typeof b !== 'object') continue
+    if (b.tipo === 'opciones') {
+      const o = toOpciones(b)
+      if (o) out.push({ tipo: 'opciones', pregunta: o.pregunta, opciones: o.opciones })
+    } else if (b.tipo === 'formulario') {
+      const f = toFormulario(b)
+      if (f) out.push({ tipo: 'formulario', titulo: f.titulo, campos: f.campos })
+    }
+  }
+  return out
+}
+
+const ESTADOS_FUENTE: EstadoFuenteDiario[] = ['ok', 'cargando', 'fallo', 'sin_configurar']
+const TIPOS_DIARIO = ['seguir', 'ticket', 'sesion']
+
+const urlHttps = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null
+  try {
+    return new URL(v).protocol === 'https:' ? v : null
+  } catch {
+    return null
+  }
+}
+
+export function normalizeDiario(raw: any): Diario {
+  const o = raw && typeof raw === 'object' ? raw : {}
+  const fuentes: Diario['fuentes'] = {}
+  for (const [k, v] of Object.entries(o.fuentes && typeof o.fuentes === 'object' ? o.fuentes : {})) {
+    const f = v as any
+    fuentes[k] = { estado: ESTADOS_FUENTE.includes(f?.estado) ? f.estado : 'fallo', detalle: str(f?.detalle) }
+  }
+  const hoy: RenglonDiarioHoy[] = []
+  for (const r of Array.isArray(o.hoy) ? o.hoy : []) {
+    if (!r || typeof r.texto !== 'string' || !r.texto || !TIPOS_DIARIO.includes(r.tipo)) continue
+    const url = urlHttps(r.url)
+    hoy.push({
+      id: str(r.id, `${r.tipo}-${hoy.length}`),
+      texto: r.texto,
+      tipo: r.tipo,
+      ref: typeof r.ref === 'string' && r.ref ? r.ref : null,
+      ...(url ? { url } : {}),
+    })
+  }
+  const ayer: RenglonDiarioAyer[] = (Array.isArray(o.ayer) ? o.ayer : [])
+    .filter((r: any) => r && typeof r.texto === 'string' && r.texto)
+    .map((r: any) => ({ texto: r.texto, estado: str(r.estado) }))
+  return {
+    dia: str(o.dia),
+    generado: typeof o.generado === 'string' ? o.generado : null,
+    estado: o.estado === 'armando' ? 'armando' : 'listo',
+    fuentes,
+    hoy,
+    ayer,
+    hosts: (Array.isArray(o.hosts) ? o.hosts : []).filter((h: unknown): h is string => typeof h === 'string'),
+    redaccion: o.redaccion === 'llm' || o.redaccion === 'codigo' ? o.redaccion : null,
+    aviso: typeof o.aviso === 'string' && o.aviso ? o.aviso : null,
+  }
+}
 
 const ESTADOS: TerminalEstado[] = ['prompt', 'corriendo', 'desconocido']
 
@@ -148,18 +226,35 @@ function normalizeAgent(a: any): Agent {
     doing: str(a?.doing),
     pending: str(a?.pending),
     estado: toEstado(a?.estado),
+    paso: normalizePaso(a?.paso),
     asks_user: Boolean(a?.asks_user),
-    pendiente: Boolean(a?.pendiente),
     preguntas: typeof a?.preguntas === 'number' && a.preguntas > 0 ? Math.floor(a.preguntas) : 0,
-    unread: Boolean(a?.unread),
+    termino: a?.termino === true,
     last_activity: a?.last_activity ? String(a.last_activity) : null,
     fondo: normalizeFondo(a?.fondo),
     traba: normalizeTraba(a?.traba),
     ...(subagentesN(a?.subagentes_trabajando) > 0 ? { subagentes_trabajando: subagentesN(a?.subagentes_trabajando) } : {}),
+    ...(normalizeTrabajadores(a?.trabajadores).length ? { trabajadores: normalizeTrabajadores(a?.trabajadores) } : {}),
     ...(normalizeOrigen(a?.origen) ? { origen: normalizeOrigen(a?.origen) } : {}),
     ctx: normalizeCtx(a?.ctx),
     uso: normalizeUsoHoy(a?.uso),
   }
+}
+
+function normalizeTrabajadores(raw: any): TrabajadorAbeja[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && t.id)
+    .slice(0, 20)
+    .map((t) => ({
+      id: t.id,
+      nombre: str(t.nombre).slice(0, 200),
+      ia: str(t.ia, 'cursor'),
+      estado: str(t.estado),
+      inicio: typeof t.inicio === 'number' ? t.inicio : 0,
+      fin: typeof t.fin === 'number' ? t.fin : null,
+      tipo: str(t.tipo, 'obrera'),
+    }))
 }
 
 function normalizeOrigen(raw: any): Agent['origen'] {
@@ -764,6 +859,7 @@ export function normalizePedidosPestana(raw: unknown): PedidoPestana[] {
         out.leyo_otra_sesion = { nombre: str(leyo.nombre).slice(0, 120), ts: leyo.ts }
       }
       if (p.colmena === true) out.colmena = true
+      if (p.relacion === 'hermana') out.relacion = 'hermana'
       if (p.accion === 'mensaje' || p.accion === 'programada' || p.accion === 'tarea') return pedidoMcp(out, p)
       if (p.accion === 'mr_sesion') return pedidoMrSesion(out, p.mr_sesion)
       if (p.accion === 'cursor') return pedidoCursor(out, p)

@@ -370,5 +370,452 @@
    ],
    "sig": "sesion-2:yec2ef"
   }
+ ],
+ "to_formulario": [
+  {
+   "nombre": "básico con opciones y texto",
+   "entrada": {
+    "titulo": "Arranque",
+    "campos": [
+     {
+      "id": "base",
+      "pregunta": "¿Desde qué rama?",
+      "opciones": [
+       {
+        "label": "main",
+        "recomendada": true
+       },
+       {
+        "label": "develop",
+        "detalle": "la de trabajo"
+       }
+      ]
+     },
+     {
+      "id": "nota",
+      "pregunta": "Algo más",
+      "texto": true
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "Arranque",
+    "campos": [
+     {
+      "id": "base",
+      "pregunta": "¿Desde qué rama?",
+      "opciones": [
+       {
+        "label": "main",
+        "detalle": "",
+        "recomendada": true
+       },
+       {
+        "label": "develop",
+        "detalle": "la de trabajo",
+        "recomendada": false
+       }
+      ],
+      "texto": false,
+      "opcional": false
+     },
+     {
+      "id": "nota",
+      "pregunta": "Algo más",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "campo opcional",
+   "entrada": {
+    "campos": [
+     {
+      "id": "n",
+      "pregunta": "Nota",
+      "texto": true,
+      "opcional": true
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "",
+    "campos": [
+     {
+      "id": "n",
+      "pregunta": "Nota",
+      "opciones": [],
+      "texto": true,
+      "opcional": true
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "id repetido: se descarta el segundo",
+   "entrada": {
+    "campos": [
+     {
+      "id": "a",
+      "pregunta": "uno",
+      "texto": true
+     },
+     {
+      "id": "a",
+      "pregunta": "dos",
+      "texto": true
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "",
+    "campos": [
+     {
+      "id": "a",
+      "pregunta": "uno",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "id vacío: c{pos}",
+   "entrada": {
+    "campos": [
+     {
+      "id": "",
+      "pregunta": "uno",
+      "texto": true
+     },
+     {
+      "pregunta": "dos",
+      "texto": true
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "",
+    "campos": [
+     {
+      "id": "c1",
+      "pregunta": "uno",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c2",
+      "pregunta": "dos",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "sin opciones ni texto: se descarta",
+   "entrada": {
+    "campos": [
+     {
+      "id": "a",
+      "pregunta": "x"
+     },
+     {
+      "id": "b",
+      "pregunta": "ok",
+      "texto": true
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "",
+    "campos": [
+     {
+      "id": "b",
+      "pregunta": "ok",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "con opciones el texto se ignora",
+   "entrada": {
+    "campos": [
+     {
+      "id": "a",
+      "pregunta": "x",
+      "texto": true,
+      "opciones": [
+       {
+        "label": "  Sí  "
+       },
+       {
+        "label": ""
+       }
+      ]
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "",
+    "campos": [
+     {
+      "id": "a",
+      "pregunta": "x",
+      "opciones": [
+       {
+        "label": "Sí",
+        "detalle": "",
+        "recomendada": false
+       }
+      ],
+      "texto": false,
+      "opcional": false
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "más campos que el tope: se corta",
+   "entrada": {
+    "campos": [
+     {
+      "id": "c0",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c1",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c2",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c3",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c4",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c5",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c6",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c7",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c8",
+      "pregunta": "p",
+      "texto": true
+     },
+     {
+      "id": "c9",
+      "pregunta": "p",
+      "texto": true
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "",
+    "campos": [
+     {
+      "id": "c0",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c1",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c2",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c3",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c4",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c5",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c6",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     },
+     {
+      "id": "c7",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "más opciones que el tope: se cortan",
+   "entrada": {
+    "campos": [
+     {
+      "id": "a",
+      "pregunta": "p",
+      "opciones": [
+       {
+        "label": "o0"
+       },
+       {
+        "label": "o1"
+       },
+       {
+        "label": "o2"
+       },
+       {
+        "label": "o3"
+       },
+       {
+        "label": "o4"
+       },
+       {
+        "label": "o5"
+       },
+       {
+        "label": "o6"
+       },
+       {
+        "label": "o7"
+       },
+       {
+        "label": "o8"
+       }
+      ]
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "",
+    "campos": [
+     {
+      "id": "a",
+      "pregunta": "p",
+      "opciones": [
+       {
+        "label": "o0",
+        "detalle": "",
+        "recomendada": false
+       },
+       {
+        "label": "o1",
+        "detalle": "",
+        "recomendada": false
+       },
+       {
+        "label": "o2",
+        "detalle": "",
+        "recomendada": false
+       },
+       {
+        "label": "o3",
+        "detalle": "",
+        "recomendada": false
+       },
+       {
+        "label": "o4",
+        "detalle": "",
+        "recomendada": false
+       },
+       {
+        "label": "o5",
+        "detalle": "",
+        "recomendada": false
+       }
+      ],
+      "texto": false,
+      "opcional": false
+     }
+    ]
+   }
+  },
+  {
+   "nombre": "sin campos no es formulario",
+   "entrada": {
+    "campos": []
+   },
+   "salida": null
+  },
+  {
+   "nombre": "título con espacios y saltos",
+   "entrada": {
+    "titulo": " Dos   datos\n ya ",
+    "campos": [
+     {
+      "id": "A b",
+      "pregunta": "p",
+      "texto": true
+     }
+    ]
+   },
+   "salida": {
+    "titulo": "Dos datos ya",
+    "campos": [
+     {
+      "id": "a-b",
+      "pregunta": "p",
+      "opciones": [],
+      "texto": true,
+      "opcional": false
+     }
+    ]
+   }
+  }
  ]
 }

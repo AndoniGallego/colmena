@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { disablePush, enablePush, probarEnvio, pushState, refreshPush, runProbarAviso, setPushPref, testCierre, testPush } from '../state/push'
+import { cargarFoco, entrarEnFoco, foco, horaFoco, salirDelFoco } from '../state/foco'
 import { piezas } from '../piezas'
 import { gsap, isSoft, ring, useGsap } from '../motion'
 import Icon from './Icon.vue'
@@ -75,9 +76,11 @@ const rows = computed(() => {
     ...notifPiezas.map((n) => ({ ...n.pref, probar: () => probarEnvio(n.probar), probarEtiqueta: n.probarEtiqueta })),
     { key: 'cierre', label: t('secciones.avisos.fila.cierre'), hint: t('secciones.avisos.fila.cierreHint'), probar: testCierre, probarEtiqueta: t('secciones.avisos.fila.cierreProbar') },
     { key: 'mrs', label: t('secciones.avisos.fila.mrs'), hint: t('secciones.avisos.fila.mrsHint') },
+    { key: 'mrsinfo', label: t('secciones.avisos.fila.mrsinfo'), hint: t('secciones.avisos.fila.mrsinfoHint') },
     { key: 'entornos', label: t('secciones.avisos.fila.entornos'), hint: t('secciones.avisos.fila.entornosHint') },
     { key: 'pestana', label: t('secciones.avisos.fila.pestana'), hint: t('secciones.avisos.fila.pestanaHint') },
     { key: 'trabada', label: t('secciones.avisos.fila.trabada'), hint: t('secciones.avisos.fila.trabadaHint') },
+    { key: 'terminal', label: t('secciones.avisos.fila.terminal'), hint: t('secciones.avisos.fila.terminalHint') },
   ]
   return all
 })
@@ -117,7 +120,23 @@ watch(
   },
 )
 
-onMounted(() => void refreshPush())
+/** Hora de salida elegida para el foco (HH:MM); vacía, hasta que lo apague. */
+const horaSalida = ref('')
+watch(() => foco.hasta, (h) => (horaSalida.value = horaFoco(h)), { immediate: true })
+
+function alternarFocoAjustes() {
+  if (foco.activo) void salirDelFoco()
+  else void entrarEnFoco(horaSalida.value || undefined)
+}
+
+function cambiarHoraSalida() {
+  if (foco.activo) void entrarEnFoco(horaSalida.value || undefined)
+}
+
+onMounted(() => {
+  void refreshPush()
+  void cargarFoco()
+})
 </script>
 
 <template>
@@ -133,6 +152,19 @@ onMounted(() => void refreshPush())
       <span class="n-title">{{ t('secciones.avisos.titulo') }}</span>
       <span v-if="pushState.status === 'on'" class="n-chip">{{ t('secciones.avisos.activadas') }}</span>
     </header>
+
+    <div class="n-foco" role="group" :aria-label="t('secciones.avisos.foco.titulo')">
+      <button class="n-row" role="switch" :aria-checked="foco.activo" :disabled="foco.busy" @click="alternarFocoAjustes">
+        <span class="n-row-txt">{{ t('secciones.avisos.foco.titulo') }}<small>{{ t('secciones.avisos.foco.hint') }}</small></span>
+        <i class="n-sw" aria-hidden="true" />
+      </button>
+      <label class="n-foco-hora">
+        <span>{{ t('secciones.avisos.foco.hasta') }}</span>
+        <input v-model="horaSalida" type="time" :aria-label="t('secciones.avisos.foco.hasta')" @change="cambiarHoraSalida" />
+        <small v-if="!horaSalida">{{ t('secciones.avisos.foco.sinHora') }}</small>
+      </label>
+      <InlineAlert v-if="foco.error">{{ foco.error }}</InlineAlert>
+    </div>
 
     <Transition name="nswap" mode="out-in">
       <div :key="pushState.status" class="n-body">
@@ -192,6 +224,7 @@ onMounted(() => void refreshPush())
                 <i class="n-sw" aria-hidden="true" />
               </button>
             </template>
+            <p class="n-hint n-solo-lista">{{ t('secciones.avisos.soloLista') }}</p>
             <button class="n-row n-row-text" role="switch" :aria-checked="pushState.prefs.texto" @click="setPushPref('texto', !pushState.prefs.texto)">
               <span class="n-row-txt">{{ t('secciones.avisos.mostrarTexto') }}<small>{{ t('secciones.avisos.mostrarTextoHint') }}</small></span>
               <i class="n-sw" aria-hidden="true" />
@@ -294,6 +327,12 @@ onMounted(() => void refreshPush())
   box-shadow: var(--sombra-aro-accent);
 }
 .n-body { display: grid; gap: 8px; padding: 0 6px; }
+.n-foco { display: grid; gap: 6px; padding: 0 6px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.n-foco .n-row:disabled { opacity: 0.6; }
+.n-foco-hora { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--t-sm); color: var(--text-3); }
+.n-foco-hora input { min-height: 36px; padding: 0 8px; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--text); background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.n-foco-hora small { font-size: var(--t-xs); color: var(--text-4); }
+.n-solo-lista { margin: 4px 0 0; font-size: var(--t-xs); }
 .n-note, .n-hint, .n-err {
   margin: 0;
   font-size: var(--t-sm);

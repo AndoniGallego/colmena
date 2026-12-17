@@ -519,3 +519,47 @@ def test_subir_a_auto_ocupada_viaja_con_su_codigo():
         assert msg["error"]["codigo"] == "ocupada"
 
     asyncio.run(run())
+
+
+def _servidor_con_cambiar(error=None):
+    g = GuardianFalso()
+    llamadas = []
+
+    async def cambiar_modo(sesion_id, modo):
+        llamadas.append((sesion_id, modo))
+        if error is not None:
+            raise error
+        return {"modo": modo, "relanzado": True, "estado": "idle", "listo": True}
+
+    g.cambiar_modo = cambiar_modo  # type: ignore[attr-defined]
+    return ServidorGuardian(g, "1", lambda: None), llamadas
+
+
+def test_cambiar_modo_acepta_los_tres_niveles():
+    srv, llamadas = _servidor_con_cambiar()
+
+    async def run():
+        pedidos = b""
+        for i, modo in enumerate(["default", "acceptEdits", "auto"], start=1):
+            pedidos += (json.dumps({"id": i, "op": "cambiar_modo", "args": {"sesion_id": "g1:p1", "modo": modo}}) + "\n").encode()
+        buf, _ = await _atender_uno(srv, pedidos)
+        assert [m["res"]["modo"] for m in _lineas(buf)] == ["default", "acceptEdits", "auto"]
+        assert llamadas == [("g1:p1", "default"), ("g1:p1", "acceptEdits"), ("g1:p1", "auto")]
+
+    asyncio.run(run())
+
+
+def test_cambiar_modo_rechaza_lo_demas_sin_llamar():
+    srv, llamadas = _servidor_con_cambiar()
+
+    async def run():
+        pedidos = b""
+        malos = ["bypassPermissions", "dontAsk", "plan", "manual", "copiloto", 3, None]
+        for i, modo in enumerate(malos, start=1):
+            pedidos += (json.dumps({"id": i, "op": "cambiar_modo", "args": {"sesion_id": "g1:p1", "modo": modo}}) + "\n").encode()
+        buf, _ = await _atender_uno(srv, pedidos)
+        msgs = _lineas(buf)
+        assert len(msgs) == len(malos) and all(m["error"]["codigo"] == INVALIDO for m in msgs)
+        assert llamadas == []
+
+    asyncio.run(run())

@@ -13,7 +13,6 @@ vi.mock('../motion', () => ({
 }))
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/time', () => ({ useNow: () => ref(Date.now()), ago: () => 'hace 1 min' }))
-vi.mock('../state/mudanza', () => ({ iniciarMudanza: vi.fn() }))
 vi.mock('../state/ordenTablero', () => ({
   ordenGuardado: ref([]),
   ordenError: ref(''),
@@ -40,7 +39,7 @@ vi.mock('./WorkspaceCard.vue', () => ({
     },
   },
 }))
-for (const n of ['LimpiezaChip', 'MudanzaChip', 'MudanzaSheet', 'NuevaTerminalSheet', 'RetomarSesionSheet', 'Icon', 'EmptyState'])
+for (const n of ['LimpiezaChip', 'NuevaTerminalSheet', 'RetomarSesionSheet', 'Icon', 'EmptyState'])
   vi.doMock(`./${n}.vue`, () => ({ default: { render: () => null } }))
 vi.mock('./ViewFrame.vue', () => ({
   default: { props: ['title'], render(this: { $slots: { default?: () => unknown } }) { return this.$slots.default?.() } },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Board, PedidoResuelto } from '../api/types'
-import { GRACIA_ARRANQUE_S, resueltoSigueVivo } from './pedidosPestana'
+import { GRACIA_ARRANQUE_S, RECHAZADA_VISIBLE_S, resueltoSigueVivo } from './pedidosPestana'
 
 const ahora = 1_000_000
 const tablero = {
@@ -31,7 +31,9 @@ describe('resueltoSigueVivo', () => {
     expect(resueltoSigueVivo(lanzada({ pane_id: 'w9:p7' }), null, ahora)).toBe(true)
   })
 
-  it('las «Rechazada» no dependen del tablero', () => {
-    expect(resueltoSigueVivo(lanzada({ estado: 'rechazada', pane_id: 'w9:p7' }), tablero, ahora)).toBe(true)
+  it('una «Rechazada» se ve unos segundos y se va sola, sin depender del tablero', () => {
+    expect(resueltoSigueVivo(lanzada({ estado: 'rechazada', pane_id: 'w9:p7', ts: ahora - 2 }), tablero, ahora)).toBe(true)
+    expect(resueltoSigueVivo(lanzada({ estado: 'rechazada', pane_id: 'w9:p7', ts: ahora - RECHAZADA_VISIBLE_S - 1 }), tablero, ahora)).toBe(false)
+    expect(resueltoSigueVivo(lanzada({ estado: 'rechazada', ts: ahora - RECHAZADA_VISIBLE_S - 1 }), null, ahora)).toBe(false)
   })
 })

@@ -28,5 +28,5 @@ def test_reunion_y_voz_con_parametros():
 
 
 def test_codigos_viajan_igual_y_terminales_traduce_el_motivo():
-    assert en("sin_guia") == "sin_guia"
+    assert en("sin_pc") == "sin_pc"
     assert en("Las terminales no responden: Ocupado.") == "The terminals aren't responding: Busy."

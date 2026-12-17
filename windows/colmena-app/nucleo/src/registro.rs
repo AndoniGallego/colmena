@@ -30,9 +30,7 @@ impl Nivel {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Origen {
     App,
-    Nudo,
     Atajos,
-    Guia,
     Reunion,
     Tuneles,
     Notch,
@@ -42,9 +40,7 @@ impl Origen {
     pub fn as_str(self) -> &'static str {
         match self {
             Origen::App => "app",
-            Origen::Nudo => "nudo",
             Origen::Atajos => "atajos",
-            Origen::Guia => "guia",
             Origen::Reunion => "reunion",
             Origen::Tuneles => "tuneles",
             Origen::Notch => "notch",

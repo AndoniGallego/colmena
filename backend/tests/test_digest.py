@@ -179,3 +179,19 @@ def test_sin_bloques_resume_kanban_timeline_y_grafico():
     texto = ('Listo.\n```grafico\n{"tipo": "barras", "titulo": "Carga", "etiquetas": ["a"], "series": [{"nombre": "x", "valores": [1]}]}\n```\n'
              '```kanban\n{"titulo": "Tareas", "columnas": []}\n```\n```timeline\n{"hitos": []}\n```\n')
     assert sin_bloques(texto) == "Listo.\nGráfico: Carga.\n\nTablero: Tareas.\n\nLínea de tiempo."
+
+
+def _linea(tipo, content, **extra):
+    return json.dumps({"type": tipo, "message": {"content": content}, **extra}) + "\n"
+
+
+def test_ultima_herramienta(tmp_path):
+    p = tmp_path / "x.jsonl"
+    p.write_text(_linea("assistant", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "make test"}}]))
+    assert parse_transcript(p).ultima_herramienta == {"nombre": "Bash", "resumen": "make test"}
+    with p.open("a") as f:
+        f.write(_linea("user", [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]))
+    assert parse_transcript(p).ultima_herramienta == {"nombre": "Bash", "resumen": "make test"}
+    with p.open("a") as f:
+        f.write(_linea("user", "ahora otra cosa"))
+    assert parse_transcript(p).ultima_herramienta is None

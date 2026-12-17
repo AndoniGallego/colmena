@@ -66,6 +66,12 @@ _PESTANA = _obj({
 }, ("nombre", "tipo"))
 
 # (nombre, op del canal, es acción, descripción, inputSchema)
+_RELACION = {"type": "string", "enum": ["hija", "hermana"], "default": "hija",
+             "description": "Valor de código: «hija» (default) es una abeja de esta sesión y le avisa a ella al "
+                            "terminar; «hermana» es otra abeja de la misma reina que esta sesión (o de ninguna) y los "
+                            "avisos de fin o traba van a la reina, no a quien pide"}
+
+
 HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
     ("colmena_sesiones", "sesiones", False,
      "Lista las sesiones de Colmena (sin el copiloto ni la guía). Devuelve id, nombre, estado y carpeta de cada una.",
@@ -90,7 +96,8 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
            "nombre": _str(60, desc="Etiqueta corta de la pestaña"),
            "tarjeta": _str(60, desc="Nombre de la tarjeta nueva; si falta va al grupo de la sesión que pide"),
            "pestanas": {"type": "array", "minItems": 1, "maxItems": 6, "items": _PESTANA,
-                        "description": "De 1 a 6 pestañas (Claude o terminal) para una tarjeta"}},
+                        "description": "De 1 a 6 pestañas (Claude o terminal) para una tarjeta"},
+           "relacion": _RELACION},
           ("carpeta",))),
     ("colmena_cerrar", "cerrar", True,
      "Pide cerrar una sesión, pestaña, tarjeta o terminal (exactamente uno). Usala solo si el usuario te pida "
@@ -100,15 +107,15 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
            "tarjeta": _str(64, desc="id o nombre de una tarjeta" + _UNO),
            "terminal": _str(64, desc="id de panel o nombre de una terminal común" + _UNO)})),
     ("colmena_cursor", "cursor", True,
-     "Pide una Obrera de fondo (Cursor, Codex, Gemini o Claude) para un cambio mecánico y bien especificado. "
+     "Pide una abeja de fondo (Cursor, Codex, Gemini o Claude) para un cambio mecánico y bien especificado. "
      "En el repo de Colmena se rechaza "
      "con carpeta_colmena. Devuelve pedido_id y estado pendiente. " + _PIDE,
-     _obj({"carpeta": _str(4096, desc=_CARPETA_SIN_COLMENA + "; la Obrera parte del último commit"),
+     _obj({"carpeta": _str(4096, desc=_CARPETA_SIN_COLMENA + "; la abeja parte del último commit"),
            "nombre": _str(60, desc="Etiqueta corta del trabajo"),
            "pedido": _str(4000, desc="Qué hacer, con archivos, criterio de listo y qué no tocar"),
            "modelo": _str(80, desc="Modelo de la IA elegida (opcional)"),
            "ia": {"type": "string", "enum": ["cursor", "codex", "gemini", "claude"],
-                  "description": "IA de la Obrera (opcional; si falta, la de Ajustes)"}},
+                  "description": "IA de la abeja (opcional; si falta, la de Ajustes)"}},
           ("carpeta", "nombre", "pedido"))),
     ("colmena_mensaje", "mensaje", True,
      "Pide mandarle un mensaje a otra sesión. Devuelve pedido_id y estado pendiente. Ando lo aprueba siempre.",
@@ -141,17 +148,19 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
      "carpeta_colmena. Devuelve pedido_id y estado pendiente. " + _PIDE,
      _obj({"ticket": _str(40, desc="Id del ticket, por ejemplo ABC-123"),
            "carpeta": _str(4096, desc=_CARPETA_SIN_COLMENA),
-           "nota": _str(2000, desc="Nota para la sesión de la tarea (opcional)")}, ("ticket", "carpeta"))),
+           "nota": _str(2000, desc="Nota para la sesión de la tarea (opcional)"),
+           "relacion": _RELACION}, ("ticket", "carpeta"))),
     ("colmena_tarea", "tarea", True,
      "Pide una tarea sin ticket en una copia aparte del repo, con rama propia. Con base mi_rama la copia parte de "
      "la rama donde estás parada (lo no commiteado no viaja). " + _EN_COLMENA +
      "Devuelve pedido_id y estado pendiente. " + _PIDE,
      _obj({"carpeta": _str(4096, desc=_CARPETA),
            "tarea": _str(3500, desc="Qué tiene que hacer la sesión de la copia; tiene que bastarse sola. Pedile que al "
-                                    "terminar del todo cierre con un estado sin falta ni pide: solo así te avisa"),
+                                    "terminar del todo cierre con un estado sin pide: solo así te avisa"),
            "nombre": _str(60, desc="Etiqueta corta (opcional)"),
            "base": {"type": "string", "enum": ["defecto", "mi_rama"],
-                    "description": "defecto: rama por defecto del repo; mi_rama: la rama de esta sesión"}},
+                    "description": "defecto: rama por defecto del repo; mi_rama: la rama de esta sesión"},
+           "relacion": _RELACION},
           ("carpeta", "tarea"))),
     ("colmena_proponer_commit", "proponer_commit", False,
      "Propone el mensaje del commit que Ando va a hacer desde Colmena con lo que está preparado. Usala solo si "
@@ -160,10 +169,8 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
      _obj({"mensaje": _str(2000, desc="Mensaje completo: título Conventional Commit de hasta 72 caracteres, línea "
                                       "en blanco y cuerpo opcional")}, ("mensaje",))),
     ("colmena_revisor", "revisor", False,
-     "Lanza un Revisor independiente de fondo (Cursor, Codex o Gemini) sobre una copia descartable del repo: "
-     "no pide aprobación. Pasale el pedido de Ando en sus palabras, la base del diff y el comando de tests con su "
-     "resultado, nunca tu conclusión. Si la IA del Revisor es Claude, usá un subagente en vez de esta herramienta. "
-     "Devuelve revisor_id, ia y estado corriendo; los hallazgos llegan después como mensaje a tu sesión.",
+     "Lanza un Revisor independiente de fondo (Cursor, Codex o Gemini) sobre una copia descartable del repo, sin "
+     "aprobación. Máximo 2 rondas: la segunda revisa solo tus arreglos. Los hallazgos llegan después como mensaje.",
      _obj({"carpeta": _str(4096, desc=_CARPETA),
            "pedido": _str(2000, desc="El pedido de Ando en sus palabras"),
            "base": _str(200, desc="Base del diff (rama o commit): se revisa lo que cambió desde ahí"),
@@ -171,6 +178,15 @@ HERRAMIENTAS: tuple[tuple[str, str, bool, str, dict], ...] = (
            "ia": {"type": "string", "enum": ["cursor", "codex", "gemini"],
                   "description": "IA del Revisor (opcional; si falta, la de Ajustes)"}},
           ("carpeta", "pedido", "base", "tests"))),
+    ("colmena_reportar_problema", "reportar_problema", False,
+     "Avisale a Ando un problema que no podés resolver: un archivo que falta, una credencial que no anda, una "
+     "herramienta que falla sin dar error, el entorno roto u otro. Sobre todo si trabajás sola. No pide "
+     "aprobación: queda anotado, Ando recibe un aviso y seguís si podés. No lo uses para dudas ni para pedirle "
+     "permiso. Devuelve ok.",
+     _obj({"tipo": {"type": "string", "enum": ["falta_archivo", "credencial", "herramienta", "entorno", "otro"],
+                    "description": "Qué clase de problema es"},
+           "detalle": _str(400, desc="Qué falla, dónde y qué intentaste; sin secretos ni credenciales")},
+          ("tipo", "detalle"))),
     ("colmena_estado_pedido", "estado_pedido", False,
      "Estado de un pedido tuyo (respaldo si no hay Tasks). Devuelve estado y detalle.",
      _obj({"pedido_id": _str(64, desc="El pedido_id que devolvió la acción")}, ("pedido_id",))),
@@ -325,7 +341,8 @@ class ServidorStdio:
     def _definicion(h: tuple) -> dict:
         nombre, _op, accion, desc, esquema = h
         # Proponer un commit o lanzar un Revisor no crean un pedido, pero tampoco son solo lectura.
-        lectura = not accion and nombre not in ("colmena_proponer_commit", "colmena_revisor")
+        lectura = not accion and nombre not in ("colmena_proponer_commit", "colmena_revisor",
+                                           "colmena_reportar_problema")
         out = {"name": nombre, "description": desc, "inputSchema": esquema,
                "annotations": {"readOnlyHint": lectura, "openWorldHint": False}}
         if not accion and not lectura:

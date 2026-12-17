@@ -33,7 +33,7 @@ describe('sin rebote en movimiento frecuente', () => {
 
 describe('entradas de preguntas cortas y sin rebote', () => {
   const entradas = (f: string) =>
-    comp(f).split('\n').filter((l) => /\.from\(q\('\.pane \.opt|\.from\(sel\('\.opt|gsap\.from\(el\.parentElement/.test(l))
+    comp(f).split('\n').filter((l) => /\.from\(q\('\.pane \.opt|\.from\(sel\('\.opt|desdeSiHay\(tl, (q|sel)\('\.(pane )?\.?opt|gsap\.from\(el\.parentElement/.test(l))
   it.each(['PreguntasDock.vue', 'QuestionStepper.vue'])('%s entra con power3.out <= 0.3s', (f) => {
     const ls = entradas(f)
     expect(ls.length).toBeGreaterThan(0)
@@ -136,10 +136,8 @@ describe('lenguaje de movimiento miel', () => {
 
   const PERMITIDOS_REBOTE: string[] = [
     'components/NavMark.vue',
-    'components/logo/LogoAbeja.vue',
-    'components/logo/LogoMonograma.vue',
-    'components/logo/LogoPanal.vue',
-    'components/logo/marca.ts',
+    // Pedido de Ando: Colmena y Meet salen de adentro de un anillo "como si los escupiera".
+    'components/notch/NotchCabecera.vue',
   ]
   const fuentes = () =>
     walk('.').concat(walkTs('.')).filter((f) => !/\.test\.ts$/.test(f))
@@ -160,5 +158,44 @@ describe('lenguaje de movimiento miel', () => {
   })
   it('TopBar y RollingNumber no rebotan', () => {
     for (const f of ['TopBar.vue', 'RollingNumber.vue']) expect(comp(f)).not.toMatch(/elastic|back\.out|bounce/)
+  })
+})
+
+describe('movimiento del panel del notch', () => {
+  const panel = read('lib/notchMovimientoPanel.ts')
+  it('sin loops: ni repeat ni yoyo', () => {
+    expect(panel).not.toMatch(/repeat\s*:/)
+    expect(panel).not.toMatch(/yoyo/)
+  })
+  it('entra con power3.out y sale con power2.in', () => {
+    expect(panel).toMatch(/const ENTRA = 'power3\.out'/)
+    expect(panel).toMatch(/const SALE = 'power2\.in'/)
+  })
+  it('no anima alto ni ancho: solo la pastilla cambia de tamaño', () => {
+    expect(panel).not.toMatch(/\b(height|width|maxHeight)\s*:/)
+  })
+  it('la cascada de NotchPill entra con power3.out y respeta el tope', () => {
+    const pill = comp('notch/NotchPill.vue')
+    expect(pill).toMatch(/TOPE_CASCADA_S/)
+    expect(pill).toMatch(/stagger,\s*\n\s*delay,\s*\n\s*ease: 'power3\.out'/)
+  })
+})
+
+describe('presión y hover de los botones del notch abierto (5.7.11)', () => {
+  const ui = read('styles/ui.css')
+  it('.notch-toque escala a .97 al apretar y cambia de color en 150 ms', () => {
+    expect(ui).toMatch(/\.notch-toque\s*\{[^}]*transition:[^;]*150ms/)
+    expect(ui).toMatch(/\.notch-toque:active[^{]*\{[^}]*transform:\s*scale\(0?\.97\)/)
+  })
+  it('sin escala con movimiento reducido', () => {
+    expect(ui).toMatch(/\[data-motion='soft'\][^{]*\.notch-toque:active[^{]*\{[^}]*transform:\s*none/)
+  })
+  // Con lo de T11: NotchTrabajando, NotchHoy, NotchBarra y NotchToast (ruling P8).
+  it.each(['NotchCabecera.vue', 'NotchTeToca.vue', 'NotchTarjeta.vue', 'NotchTrabajando.vue', 'NotchHoy.vue', 'NotchBarra.vue', 'NotchToast.vue'])('todos los button de %s usan .notch-toque', (f) => {
+    const src = comp(`notch/${f}`)
+    const tpl = src.slice(src.indexOf('<template>'), src.lastIndexOf('</template>'))
+    const botones = [...tpl.matchAll(/<button\b[^>]*>/g)].map((b) => b[0])
+    expect(botones.length).toBeGreaterThan(0)
+    for (const b of botones) expect(b, f).toMatch(/\bclass="[^"]*\bnotch-toque\b/)
   })
 })

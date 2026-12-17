@@ -30,6 +30,13 @@ export default {
     descartar: 'Descartar',
     enCola: 'En cola',
     trabajando: 'Trabajando',
+    turno: {
+      termino: 'Terminó',
+      trabajo: 'Trabajó {d}',
+      h: '{n} h',
+      m: '{n} m',
+      s: '{n} s',
+    },
     irAlFinal: 'Ir al final',
     bloqueado: 'Está esperando una aprobación en la terminal',
     msg: {
@@ -46,13 +53,8 @@ export default {
       avisoTermino: 'Aviso: «{n}» terminó',
       avisoTrabo: 'Aviso: «{n}» se trabó',
       sinSalida: 'Sin salida',
-      nota: 'NOTA',
-      yaEnNotas: 'Ya está en notas',
-      guardarNota: 'Guardar como nota',
       seguirAria: 'Seguir desde acá en una pestaña nueva',
       seguirTitulo: 'Seguir desde acá',
-      errorNota: 'No pude guardar la nota. Probá de nuevo.',
-      notaRecortada: 'Guardé la nota recortada: era muy larga.',
     },
     composer: {
       esperando: 'Esperando aprobación…',
@@ -140,13 +142,10 @@ export default {
       uso: 'Usó {que}',
     },
     subs: {
-      aria: 'Agentes',
+      aria: 'Abejas de esta sesión',
+      estaSesion: 'esta sesión',
       verMenos: 'Ver menos',
       verTodos: 'Ver todos ({n})',
-      agentes: '1 agente | {n} agentes',
-      trabajando: '{a} trabajando',
-      termino: '{a} terminó | {a} terminaron',
-      sinActividad: '{a} sin actividad',
       pasoSinActividad: 'Sin actividad hace un rato',
     },
     dock: {

@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { splitAttachments } from '../lib/attachments'
 import { esAvisoColmena, resumenAviso } from '../lib/avisoColmena'
 import { bashLocal } from '../lib/bashLocal'
 import { libIdsPorDiagrama } from '../lib/biblioteca'
 import { parseSegments } from '../lib/segments'
 import { cachedLibItem } from '../state/biblioteca'
-import { crearNota, notas } from '../state/notas'
-import { notaDeMensaje, recortarNota } from '../lib/notas'
-import { destinoVisible, guardarEnNotas } from '../lib/notasMovimiento'
 import { clock } from '../lib/time'
 import type { IndexedItem } from '../lib/transcript'
 import { cascadeDelay, gsap, isSoft, useGsap } from '../motion'
@@ -22,10 +19,11 @@ const props = defineProps<{
   item: IndexedItem
   quiet?: boolean
   answer?: string | null
+  /** Por qué la sesión no puede correr un comando ahora (lo calcula el chat); vacío si puede. */
+  comandoOcupada?: string
   locked?: boolean
   /** Sesión dueña del mensaje: habilita Correr en los bloques comando. */
   sessionId?: string
-  sessionNombre?: string
   /** La lista está abriendo una copia: el botón Seguir desde acá queda deshabilitado. */
   abriendoCopia?: boolean
 }>()
@@ -58,71 +56,11 @@ const when = computed(() => {
 
 const { run } = useGsap()
 const root = ref<HTMLElement | null>(null)
-const textoEl = ref<HTMLElement | null>(null)
-const marcaEl = ref<HTMLElement | null>(null)
-
-/** Lo que se ve como texto del mensaje: la prosa de Claude (sin bloques estado/opciones/pruebas) o el texto del usuario sin adjuntos. */
-const textoVisible = computed(() => {
-  if (user.value) return user.value.text.trim()
-  return segments.value
-    .flatMap((s) => (s.type === 'md' ? [s.text.trim()] : []))
-    .filter(Boolean)
-    .join('\n\n')
-})
-const puedeGuardar = computed(() => !!props.sessionId && !bash.value && (props.item.kind === 'user' || props.item.kind === 'claude') && !!textoVisible.value)
-const tieneNota = computed(() => !!props.sessionId && !!notaDeMensaje(notas.value, props.sessionId, props.item.ts))
-const errorNota = ref('')
-const avisoNota = ref('')
-const guardando = ref(false)
-let errorTimer: ReturnType<typeof setTimeout> | undefined
-
-function textoAGuardar(): string {
-  const sel = window.getSelection()
-  const el = textoEl.value
-  if (sel && el && !sel.isCollapsed && sel.rangeCount && el.contains(sel.anchorNode) && el.contains(sel.focusNode)) {
-    const sel2 = sel.toString().trim()
-    if (sel2) return sel2
-  }
-  return textoVisible.value
-}
-
-async function guardarNota() {
-  if (!props.sessionId || guardando.value || tieneNota.value) return
-  guardando.value = true
-  errorNota.value = ''
-  avisoNota.value = ''
-  clearTimeout(errorTimer)
-  const { texto, recortado } = recortarNota(textoAGuardar())
-  try {
-    await crearNota({ tipo: 'apunte', texto, origen: { sid: props.sessionId, nombre: props.sessionNombre ?? '', ts: props.item.ts } })
-  } catch {
-    errorNota.value = t('chat.msg.errorNota')
-    errorTimer = setTimeout(() => (errorNota.value = ''), 4000)
-    guardando.value = false
-    return
-  }
-  guardando.value = false
-  if (recortado) {
-    avisoNota.value = t('chat.msg.notaRecortada')
-    errorTimer = setTimeout(() => (avisoNota.value = ''), 4000)
-  }
-  const origen = textoEl.value
-  const destinos = [...document.querySelectorAll('[data-notas-destino]')]
-  await nextTick()
-  if (!origen) return
-  try {
-    await guardarEnNotas(origen, destinos.find((d) => destinoVisible(d)) ?? null, marcaEl.value)
-  } catch {
-    // La animación es adorno: la nota ya quedó guardada.
-  }
-}
 
 const puedeSeguir = computed(() => !!props.sessionId && !!props.item.uuid && (props.item.kind === 'user' || props.item.kind === 'claude'))
 function pedirSeguir(e: MouseEvent) {
   if (props.item.uuid) emit('seguir', props.item.uuid, e.currentTarget as HTMLElement | null)
 }
-
-onBeforeUnmount(() => clearTimeout(errorTimer))
 
 onMounted(() => {
   const el = root.value
@@ -134,13 +72,18 @@ onMounted(() => {
   const q = gsap.utils.selector(el)
   const delay = cascadeDelay(0.05, 8)
   run(() => {
-    if (props.item.kind === 'user') {
-      gsap.from(q('.bubble'), { y: 18, scale: 0.9, opacity: 0, transformOrigin: '100% 100%', duration: 0.6, ease: 'power3.out', delay })
+    const burbuja = q('.bubble')
+    const rail = q('.rail')
+    const contenido = q('.content')
+    if (burbuja.length) {
+      gsap.from(burbuja, { y: 18, scale: 0.9, opacity: 0, transformOrigin: '100% 100%', duration: 0.6, ease: 'power3.out', delay })
+    } else if (rail.length || contenido.length) {
+      const tl = gsap.timeline({ delay })
+      if (rail.length) tl.from(rail, { scale: 0, opacity: 0, duration: 0.6, ease: 'orq.spring', transformOrigin: '7px 4px' })
+      if (contenido.length) tl.from(contenido, { y: 10, opacity: 0, duration: 0.55, ease: 'power3.out' }, 0.05)
     } else {
-      gsap
-        .timeline({ delay })
-        .from(q('.rail'), { scale: 0, opacity: 0, duration: 0.6, ease: 'orq.spring', transformOrigin: '7px 4px' })
-        .from(q('.content'), { y: 10, opacity: 0, duration: 0.55, ease: 'power3.out' }, 0.05)
+      // Comandos corridos con ! y avisos no tienen burbuja ni riel: aparecen enteros.
+      gsap.from(el, { opacity: 0, duration: 0.25, delay })
     }
   })
 })
@@ -173,25 +116,12 @@ onMounted(() => {
       <p v-if="avisoAbierto" :id="avisoId" class="aviso-completo">{{ aviso.texto }}</p>
     </div>
     <template v-else-if="user">
-      <div ref="textoEl" class="bubble">
+      <div class="bubble">
         <AttachThumbs v-if="user.ids.length || user.images" :ids="user.ids" :images="user.images" :solo="!user.text" />
         <p v-if="user.text" class="text">{{ user.text }}</p>
       </div>
       <div class="pie">
         <span v-if="when" class="when num">{{ when }}</span>
-        <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">{{ t('chat.msg.nota') }}</span>
-        <button
-          v-if="puedeGuardar"
-          class="guardar hit"
-          type="button"
-          data-guardar-nota
-          :aria-label="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
-          :title="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
-          :disabled="guardando || tieneNota"
-          @click="guardarNota"
-        >
-          <Icon name="nota" :size="13" />
-        </button>
         <button
           v-if="puedeSeguir"
           class="guardar seguir hit"
@@ -205,12 +135,10 @@ onMounted(() => {
           <Icon name="branch" :size="13" />
         </button>
       </div>
-      <p v-if="errorNota" class="nota-error" role="alert">{{ errorNota }}</p>
-      <p v-if="avisoNota" class="nota-aviso" role="status">{{ avisoNota }}</p>
     </template>
     <template v-else>
       <div class="rail" aria-hidden="true" />
-      <div ref="textoEl" class="content">
+      <div class="content">
         <SegmentsView
           :segments="segments"
           :diagrama-lib-ids="diagramaLibIds"
@@ -219,6 +147,7 @@ onMounted(() => {
           :cmid="item.cmid"
           :cstart="item.cstart"
           :ccwd="item.ccwd"
+          :comando-ocupada="comandoOcupada"
           :answer="answer"
           :disabled="locked"
           :quiet="quiet"
@@ -228,19 +157,6 @@ onMounted(() => {
         <LibChips v-if="item.lib_ids?.length" :ids="item.lib_ids" library />
         <div class="pie">
           <span v-if="when" class="when num">{{ when }}</span>
-          <span v-if="tieneNota" ref="marcaEl" class="marca-nota mono">{{ t('chat.msg.nota') }}</span>
-          <button
-          v-if="puedeGuardar"
-          class="guardar hit"
-          type="button"
-          data-guardar-nota
-          :aria-label="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
-          :title="tieneNota ? t('chat.msg.yaEnNotas') : t('chat.msg.guardarNota')"
-          :disabled="guardando || tieneNota"
-          @click="guardarNota"
-        >
-            <Icon name="nota" :size="13" />
-          </button>
           <button
             v-if="puedeSeguir"
             class="guardar seguir hit"
@@ -254,8 +170,6 @@ onMounted(() => {
             <Icon name="branch" :size="13" />
           </button>
         </div>
-        <p v-if="errorNota" class="nota-error" role="alert">{{ errorNota }}</p>
-        <p v-if="avisoNota" class="nota-aviso" role="status">{{ avisoNota }}</p>
       </div>
     </template>
   </article>
@@ -450,14 +364,6 @@ onMounted(() => {
 .msg[data-role='user'] .pie {
   justify-content: flex-end;
 }
-.marca-nota {
-  font-size: var(--t-xs);
-  letter-spacing: 0.08em;
-  color: var(--miel);
-  background: var(--miel-soft);
-  padding: 0 6px;
-  border-radius: var(--r-xs);
-}
 .guardar {
   position: relative;
   display: inline-flex;
@@ -482,16 +388,6 @@ onMounted(() => {
   .guardar { opacity: 0.5; transition: color 0.15s, background-color 0.15s, opacity 0.15s; }
   .msg:hover .guardar, .guardar:focus-visible { opacity: 1; }
   .guardar:hover { color: var(--miel); background: var(--miel-soft); }
-}
-.nota-error {
-  margin: 2px 0 0;
-  font-size: var(--t-xs);
-  color: var(--danger, #e66);
-}
-.nota-aviso {
-  margin: 2px 0 0;
-  font-size: var(--t-xs);
-  color: var(--text-3);
 }
 .guardar {
   touch-action: manipulation;

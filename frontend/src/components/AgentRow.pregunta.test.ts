@@ -9,23 +9,21 @@ vi.mock('../motion', () => ({
 }))
 vi.mock('../state/app', () => ({
   highlight: { value: null }, loadDigest: vi.fn(), orderFromSession: vi.fn(), viewRequest: { value: null },
-  marcarPreguntaVista: vi.fn(async () => {}),
 }))
 vi.mock('../state/cerrar', () => ({ openClose: vi.fn() }))
 vi.mock('../state/session', () => ({ openSessionChat: vi.fn(), openSessionId: { value: null } }))
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/time', () => ({ ago: () => 'hace 1 min', useNow: () => ref(Date.now()) }))
 vi.mock('../state/mrs', () => ({ irAMr: vi.fn(), mrDeSesion: () => null }))
-vi.mock('../state/mudanza', () => ({ abrirMudanza: vi.fn(), puedeMudar: () => false }))
 vi.mock('../state/terminalVivo', () => ({ abrirVivo: vi.fn(), loadTerminalConfig: vi.fn(), vivoHabilitado: { value: false } }))
 vi.mock('../state/terminalActions', () => ({ tconfig: { value: null } }))
 vi.mock('./SessionPreview.vue', () => ({ default: { render: () => null } }))
 vi.mock('./Icon.vue', () => ({ default: { props: ['name'], render() { return h('i', { class: 'icon' }) } } }))
 vi.mock('./StatusPill.vue', () => ({
   default: {
-    props: ['status'],
-    render(this: { status: string }) {
-      return h('span', { class: 'pill-mock', 'data-status': this.status })
+    props: ['status', 'label'],
+    render(this: { status: string; label?: string }) {
+      return h('span', { class: 'pill-mock', 'data-status': this.status, 'data-label': this.label })
     },
   },
 }))
@@ -34,7 +32,7 @@ vi.mock('./CtxRing.vue', () => ({ default: { render: () => null } }))
 
 import AgentRow from './AgentRow.vue'
 import { openSessionChat } from '../state/session'
-import { marcarPreguntaVista } from '../state/app'
+import { marcarRetomado, soltarRetomado } from '../state/retomando'
 
 const agente: Agent = {
   pane_id: 'w1:p1', kind: 'claude', status: 'idle', session_id: 's1', title: 'Sesión', doing: '', pending: '',
@@ -42,7 +40,7 @@ const agente: Agent = {
 }
 const montar = (extra: Partial<Agent> = {}) => mount(AgentRow, { props: { agent: { ...agente, ...extra }, wsLabel: 'W', now: Date.now() } })
 
-describe('AgentRow: Te pregunta', () => {
+describe('AgentRow: Te necesita', () => {
   beforeEach(() => vi.mocked(openSessionChat).mockClear())
 
   it('tocar "Te pregunta" abre el chat de esa sesión', async () => {
@@ -51,19 +49,40 @@ describe('AgentRow: Te pregunta', () => {
     expect(openSessionChat).toHaveBeenCalledWith('s9')
   })
 
-  it('trabajando y con pregunta muestra un solo estado: "Te pregunta"', () => {
+  it('trabajando y con pregunta muestra un solo estado: "Te necesita", con el motivo chico', () => {
     const w = montar({ status: 'working', asks_user: true })
     const pills = w.findAll('.pill-mock')
     expect(pills).toHaveLength(1)
-    expect(pills[0]!.attributes('data-status')).toBe('pregunta')
+    expect(pills[0]!.attributes('data-status')).toBe('necesita')
+    expect(w.get('.motivo').text()).toBe('Te pregunta')
   })
 
-  it('bloqueado y con pregunta muestra un solo estado: "Bloqueado"', () => {
+  it('bloqueado y con pregunta muestra un solo estado: "Te necesita" por un permiso', () => {
     const w = montar({ status: 'blocked', asks_user: true })
     const pills = w.findAll('.pill-mock')
     expect(pills).toHaveLength(1)
-    expect(pills[0]!.attributes('data-status')).toBe('blocked')
-    expect(w.findAll('[aria-label="Abrir el chat de la sesión"]')).toHaveLength(1)
+    expect(pills[0]!.attributes('data-status')).toBe('necesita')
+    expect(w.get('.motivo').text()).toBe('Espera un permiso')
+    expect(w.findAll('[aria-label="Abrir el permiso de la sesión"]')).toHaveLength(1)
+  })
+
+  it('bloqueado por un permiso: el botón dice "Revisar permiso", no "Responder", y no ofrece marcar leído', async () => {
+    const w = montar({ session_id: 's7', status: 'blocked', asks_user: true })
+    const b = w.get('button.respond')
+    expect(b.text()).toBe('Revisar permiso')
+    expect(w.find('button.marcar-leido').exists()).toBe(false)
+    await b.trigger('click')
+    expect(openSessionChat).toHaveBeenCalledWith('s7')
+  })
+
+  it('recién aprobado: la píldora pasa a "Retomando…" y ya no ofrece revisar el permiso', () => {
+    marcarRetomado('s8')
+    const w = montar({ session_id: 's8', status: 'blocked', asks_user: true })
+    const pill = w.get('.pill-mock')
+    expect(pill.attributes('data-status')).toBe('trabajando')
+    expect(pill.attributes('data-label')).toBe('Retomando…')
+    expect(w.find('button.respond').exists()).toBe(false)
+    soltarRetomado('s8')
   })
 
   it('el botón para contestar no repite el estado: dice "Responder"', () => {
@@ -76,41 +95,28 @@ describe('AgentRow: Te pregunta', () => {
   })
 })
 
-describe('AgentRow: Marcar leído y Pendiente', () => {
-  beforeEach(() => vi.mocked(marcarPreguntaVista).mockClear())
-
-  it('con pregunta ofrece "Marcar leído" y avisa al servidor', async () => {
+describe('AgentRow: cuatro estados, sin «Marcar leído» ni «Pendiente»', () => {
+  it('con pregunta no ofrece marcar leído: la sesión sigue en Te necesita hasta que la contestás', () => {
     const w = montar({ session_id: 's9', asks_user: true })
-    const b = w.get('button.marcar-leido')
-    expect(b.text()).toMatch(/Marcar leído/)
-    await b.trigger('click')
-    expect(marcarPreguntaVista).toHaveBeenCalledWith('s9')
-  })
-
-  it('tocar "Marcar leído" no abre el chat', async () => {
-    vi.mocked(openSessionChat).mockClear()
-    const w = montar({ session_id: 's9', asks_user: true })
-    await w.get('button.marcar-leido').trigger('click')
-    expect(openSessionChat).not.toHaveBeenCalled()
-  })
-
-  it('pendiente muestra la píldora Pendiente y ya no "Te pregunta" ni el botón', () => {
-    const w = montar({ session_id: 's9', asks_user: false, pendiente: true })
-    expect(w.get('.pendiente-chip').text()).toMatch(/Pendiente/)
-    expect(w.html()).not.toMatch(/Te pregunta/)
     expect(w.find('button.marcar-leido').exists()).toBe(false)
+    expect(w.text()).not.toMatch(/Marcar leído|Pendiente|Nueva respuesta/)
   })
 
-  it('tocar Pendiente abre el chat para contestar', async () => {
-    vi.mocked(openSessionChat).mockClear()
-    const w = montar({ session_id: 's9', asks_user: false, pendiente: true })
-    await w.get('.pendiente-chip').trigger('click')
-    expect(openSessionChat).toHaveBeenCalledWith('s9')
+  it('terminó con un estado limpio: píldora Terminó; quieta: sin píldora', () => {
+    expect(montar({ status: 'idle', termino: true, estado: { hizo: 'Listo' } }).get('.pill-mock').attributes('data-status')).toBe('termino')
+    expect(montar({ status: 'idle' }).find('.pill-mock').exists()).toBe(false)
+    expect(montar({ status: 'done' }).find('.pill-mock').exists()).toBe(false)
   })
 
-  it('sin pregunta ni pendiente no hay ninguna de las dos cosas', () => {
-    const w = montar()
-    expect(w.find('.pendiente-chip').exists()).toBe(false)
-    expect(w.find('button.marcar-leido').exists()).toBe(false)
+  it('quieta con abejas trabajando sigue «Trabajando»; ya no hay «En segundo plano»', () => {
+    const w = montar({ status: 'idle', subagentes_trabajando: 2 })
+    expect(w.get('.pill-mock').attributes('data-status')).toBe('trabajando')
+    expect(w.text()).not.toMatch(/segundo plano|subagentes/i)
+  })
+
+  it('la reina lleva la palabra «Reina» y ningún ícono propio', () => {
+    const w = mount(AgentRow, { props: { agent: agente, wsLabel: 'W', now: Date.now(), reina: true } })
+    expect(w.get('.rol-reina').text()).toBe('Reina')
+    expect(w.classes()).toContain('reina')
   })
 })

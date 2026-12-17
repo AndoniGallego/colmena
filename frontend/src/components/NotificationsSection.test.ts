@@ -66,6 +66,15 @@ vi.mock('../piezas', () => ({
   ],
 }))
 
+const focoMock = reactive({ activo: false, hasta: null as number | null, retenidos: 0, loaded: true, busy: false, error: '', resumen: null })
+vi.mock('../state/foco', () => ({
+  foco: focoMock,
+  cargarFoco: vi.fn(),
+  entrarEnFoco: vi.fn(),
+  salirDelFoco: vi.fn(),
+  horaFoco: () => '',
+}))
+
 vi.mock('./Icon.vue', () => ({ default: { name: 'Icon', render: () => null } }))
 
 const { default: NotificationsSection } = await import('./NotificationsSection.vue')
@@ -115,5 +124,23 @@ describe('NotificationsSection', () => {
     const out = await html()
     const kinds = [...out.matchAll(/data-kind="([a-z]+)"/g)].map((m) => m[1])
     expect(kinds.indexOf('demo')).toBe(kinds.indexOf('terminal') + 1)
+  })
+
+  it('el modo foco está arriba, aunque no haya avisos en este dispositivo', async () => {
+    pushState.status = 'off'
+    focoMock.activo = true
+    const out = await html()
+    expect(out).toContain('Modo foco')
+    expect(out).toMatch(/role="switch" aria-checked="true"[^>]*><span class="n-row-txt"[^>]*>Modo foco/)
+    expect(out).toContain('type="time"')
+    focoMock.activo = false
+  })
+
+  it('suma las filas de terminales y MRs sin urgencia, y explica que lo apagado va a la lista', async () => {
+    pushState.status = 'on'
+    const out = await html()
+    expect(out).toContain('Terminales')
+    expect(out).toContain('MRs sin urgencia')
+    expect(out).toContain('queda en la lista de actividad')
   })
 })

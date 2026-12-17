@@ -1,6 +1,6 @@
 [Unit]
 Description=Colmena: tablero de sesiones de Claude
-After=network.target colmena-guardian.service herdr-server.service
+After=network.target colmena-guardian.service
 
 [Service]
 Type=simple

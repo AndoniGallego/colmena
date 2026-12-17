@@ -23,7 +23,7 @@ MENSAJE_COMENTARIO_NUEVA = ("Colmena: hay comentarios nuevos en el MR !{iid}. Le
 
 
 class EnvioAutomatico:
-    def __init__(self, mrs, *, avisar_mr: Callable[[str, str, str], Awaitable],
+    def __init__(self, mrs, *, avisar_mr: Callable[..., Awaitable],
                  pedir_sesion: Optional[Callable[[str, str], Awaitable[Optional[str]]]] = None,
                  clock: Callable[[], float] = time.time):
         self.mrs = mrs
@@ -56,7 +56,8 @@ class EnvioAutomatico:
                 except Exception as exc:
                     log.warning("pedido de sesión para el MR falló: %s", type(exc).__name__)
             sufijo = "tocá para abrir una sesión en la rama" if pedido else "no hay copia local de este repo"
-            await self._avisar(ev, sufijo, callar=callar and not pedido)
+            # Con pedido, Ando tiene que aprobarlo: es urgente aunque lo haya dicho un bot.
+            await self._avisar(ev, sufijo, callar=callar and not pedido, urgente=True if pedido else None)
             return "sin_sesion"
         if not self._cupo(ev):
             await self._avisar(ev, f"no se lo mandé, ya van {TOPE_ENVIOS}", callar=callar)
@@ -65,7 +66,7 @@ class EnvioAutomatico:
         nombre = sesion.get("nombre") or "la sesión"
         if sesion.get("status") in OCUPADA:
             self._diferir(sid, envios)
-            await self._avisar(ev, f"se lo paso a {nombre} cuando termine")
+            await self._avisar(ev, f"se lo paso a {nombre} cuando termine", delegado=True)
             return "diferido"
         pendientes = []
         for envio in envios:
@@ -86,9 +87,9 @@ class EnvioAutomatico:
                 return "error"
         if pendientes:
             self._diferir(sid, pendientes)
-            await self._avisar(ev, f"se lo paso a {nombre} cuando termine")
+            await self._avisar(ev, f"se lo paso a {nombre} cuando termine", delegado=True)
             return "diferido"
-        await self._avisar(ev, f"se lo pasé a {nombre}")
+        await self._avisar(ev, f"se lo pasé a {nombre}", delegado=True)
         return "mandado"
 
     async def al_stop(self, session_id: str) -> None:
@@ -158,11 +159,19 @@ class EnvioAutomatico:
             return MENSAJE_PIPELINE_NUEVA.format(iid=iid)
         return MENSAJE_COMENTARIO_NUEVA.format(iid=iid)
 
-    async def _avisar(self, ev: Evento, sufijo: str = "", callar: bool = False) -> None:
+    @staticmethod
+    def _urgente(ev: Evento, delegado: bool) -> bool:
+        """Necesita a Ando: no si ya lo atiende una sesión, ni una aprobación, ni lo que dijo un bot."""
+        if delegado or ev.tipo == "aprobacion":
+            return False
+        return not (ev.tipo == "comentario" and ev.datos.get("bot") is True)
+
+    async def _avisar(self, ev: Evento, sufijo: str = "", callar: bool = False, delegado: bool = False,
+                      urgente: Optional[bool] = None) -> None:
         if callar:
             return
         cuerpo = f"{ev.cuerpo} — {sufijo}" if sufijo else ev.cuerpo
         try:
-            await self.avisar_mr(ev.titulo, cuerpo, ev.ref)
+            await self.avisar_mr(ev.titulo, cuerpo, ev.ref, self._urgente(ev, delegado) if urgente is None else urgente)
         except Exception as exc:
             log.warning("aviso de MR falló: %s", type(exc).__name__)

@@ -301,6 +301,22 @@
   }
 }
 
+.notch-toque {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease,
+    transform 150ms var(--mov-entra);
+}
+.notch-toque:active:not(:disabled) {
+  transform: scale(0.97);
+}
+:root[data-motion='soft'] .notch-toque:active:not(:disabled) {
+  transform: none;
+}
+
 :root[data-motion='soft'] .spin,
 :root[data-motion='soft'] .btn.spinning svg,
 :root[data-motion='soft'] .btn-icon.spinning svg,

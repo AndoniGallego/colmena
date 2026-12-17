@@ -1,0 +1,24 @@
+{
+ "type": "assistant",
+ "timestamp": "2026-12-15T12:00:00.000Z",
+ "sessionId": "2553341c-fd0e-4e50-ae59-1fa494a6ad9b",
+ "message": {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "tool_use",
+    "id": "toolu_01Fixture34706abcdefgh",
+    "name": "Edit",
+    "input": {
+     "replace_all": false,
+     "file_path": "/tmp/fixture/proj/notas.txt",
+     "old_string": "dos",
+     "new_string": "DOS"
+    },
+    "caller": {
+     "type": "direct"
+    }
+   }
+  ]
+ }
+}

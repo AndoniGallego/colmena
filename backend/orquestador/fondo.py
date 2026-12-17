@@ -28,7 +28,7 @@ def _texto(inp: dict) -> str:
         desc = inp.get(clave)
         if isinstance(desc, str) and desc.strip():
             return _clip(desc.strip())
-    return "En segundo plano"
+    return "Tarea de fondo"
 
 
 def _tipo(name: str, inp: dict) -> str:

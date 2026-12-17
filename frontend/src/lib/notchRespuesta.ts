@@ -33,7 +33,14 @@ export type FormaRespuesta =
       ariaAceptar: string
       ariaRechazar: string
     }
-  | { tipo: 'abrir'; motivo: string }
+  | {
+      tipo: 'abrir'
+      motivo: string
+      /** Texto de la (primera) pregunta: se muestra siempre que lo haya. */
+      pregunta?: string
+      /** Cuántas preguntas más quedan después de la primera. */
+      mas?: number
+    }
   | { tipo: 'cargando' }
 
 export function resumenEntrada(p: PedidoPermiso): string {
@@ -59,7 +66,7 @@ function formaDialogo(view: DialogView): FormaRespuesta {
         via: 'dialogo',
       }
     }
-    return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
+    return abrirConPregunta(t('notch.fila.contestala'), qs.map((q) => q.texto || q.header || ''))
   }
   if (view.tipo === 'permiso') {
     return {
@@ -83,10 +90,22 @@ function formaDialogo(view: DialogView): FormaRespuesta {
   return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
 }
 
+function abrirConPregunta(motivo: string, textos: string[]): FormaRespuesta {
+  const pregunta = textos[0]?.trim()
+  if (!pregunta) return { tipo: 'abrir', motivo }
+  return { tipo: 'abrir', motivo, pregunta, mas: textos.length - 1 }
+}
+
 function formaPregunta(p: PreguntaSesion): FormaRespuesta {
-  if (p.preguntas.length > 1) return { tipo: 'abrir', motivo: t('notch.fila.tienePreguntas', { n: p.preguntas.length }) }
+  if (p.preguntas.length > 1) {
+    return abrirConPregunta(
+      t('notch.fila.tienePreguntas', { n: p.preguntas.length }),
+      p.preguntas.map((q) => q.pregunta),
+    )
+  }
   const q = p.preguntas[0]
-  if (!q?.opciones.length) return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
+  if (!q) return { tipo: 'abrir', motivo: t('notch.fila.contestala') }
+  // Sin opciones es una pregunta abierta: se contesta escribiendo, también desde el notch.
   return { tipo: 'opciones', pregunta: q.pregunta, opciones: q.opciones.map((o) => o.label), otro: true, via: 'sesion' }
 }
 

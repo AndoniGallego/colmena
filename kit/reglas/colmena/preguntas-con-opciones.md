@@ -2,7 +2,7 @@
 
 <!-- propósito: Las preguntas con opciones llegan como botones, no como diálogos de la terminal. -->
 
-Si la pregunta es elegir, mandá un bloque `opciones`: cada botón le llega a la sesión como `<n>. <label>`.
+Si la pregunta es elegir, mandá un bloque `opciones`.
 
 ```opciones
 {"pregunta": "¿Qué hacemos con X?", "opciones": [{"label": "Recortarlo", "detalle": "Qué implica", "recomendada": true}, {"label": "Sacarlo"}]}

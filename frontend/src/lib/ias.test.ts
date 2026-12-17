@@ -12,9 +12,9 @@ const GEMINI = mk('gemini', 'Gemini', { obrera: false, logueada: null, probada: 
 const IAS_DEMO = [CLAUDE, CURSOR, CODEX, GEMINI]
 
 describe('opcionesIa', () => {
-  it('apaga lo no instalado y Gemini para Obreras', () => {
+  it('apaga lo no instalado y Gemini para abejas', () => {
     const ops = opcionesIa('obrera', IAS_DEMO)
-    expect(ops.find((o) => o.value === 'gemini')).toMatchObject({ disabled: true, motivo: 'Sin aislamiento: no sirve para Obreras' })
+    expect(ops.find((o) => o.value === 'gemini')).toMatchObject({ disabled: true, motivo: 'Sin aislamiento: no sirve para abejas' })
     expect(ops.find((o) => o.value === 'codex')).toMatchObject({ disabled: true, motivo: 'No instalada' })
     expect(ops.find((o) => o.value === 'cursor')).toMatchObject({ disabled: false, motivo: '', label: 'Cursor' })
     expect(opcionesIa('reunion', IAS_DEMO).map((o) => o.value)).toEqual(['claude', 'codex', 'gemini'])
@@ -25,7 +25,7 @@ describe('opcionesIa', () => {
     expect(opcionesIa('mrs', IAS_DEMO).find((o) => o.value === 'gemini')?.disabled).toBe(false)
   })
 
-  it('Cursor no hace textos y las Obreras van en el orden del back', () => {
+  it('Cursor no hace textos y las abejas van en el orden del back', () => {
     for (const tr of ['reunion', 'mrs', 'memorias'] as const) expect(PERMITIDAS[tr]).not.toContain('cursor')
     expect(opcionesIa('obrera', IAS_DEMO).map((o) => o.value)).toEqual(['cursor', 'codex', 'gemini', 'claude'])
   })
@@ -53,12 +53,12 @@ describe('estadoTexto', () => {
 
 describe('nombreObrera', () => {
   it('sale del catálogo por IA', () => {
-    expect(nombreObrera('cursor')).toBe('Obrera Cursor')
-    expect(nombreObrera('codex')).toBe('Obrera Codex')
-    expect(nombreObrera('gemini')).toBe('Obrera Gemini')
-    expect(nombreObrera('claude')).toBe('Obrera Claude (de fondo)')
+    expect(nombreObrera('cursor')).toBe('Abeja Cursor')
+    expect(nombreObrera('codex')).toBe('Abeja Codex')
+    expect(nombreObrera('gemini')).toBe('Abeja Gemini')
+    expect(nombreObrera('claude')).toBe('Abeja Claude (de fondo)')
     i18n.global.locale.value = 'en'
-    expect(['cursor', 'codex', 'gemini', 'claude'].map((i) => nombreObrera(i as Ia))).toEqual(['Cursor worker', 'Codex worker', 'Gemini worker', 'Claude worker (background)'])
+    expect(['cursor', 'codex', 'gemini', 'claude'].map((i) => nombreObrera(i as Ia))).toEqual(['Cursor bee', 'Codex bee', 'Gemini bee', 'Claude bee (background)'])
     i18n.global.locale.value = 'es'
   })
 })
@@ -67,15 +67,15 @@ describe('opcionesObrera y nombres', () => {
   it('apaga las no disponibles con su motivo, sin nombrar IAs a mano en el llamador', () => {
     const o = opcionesObrera({ cursor: true, codex: false, gemini: false, claude: true })
     expect(o.map((x) => x.value)).toEqual(PERMITIDAS.obrera)
-    expect(o.find((x) => x.value === 'cursor')).toMatchObject({ disabled: false, label: 'Obrera Cursor' })
+    expect(o.find((x) => x.value === 'cursor')).toMatchObject({ disabled: false, label: 'Abeja Cursor' })
     expect(o.find((x) => x.value === 'codex')).toMatchObject({ disabled: true, motivo: 'No instalada' })
-    expect(o.find((x) => x.value === 'gemini')).toMatchObject({ disabled: true, motivo: 'Sin aislamiento: no sirve para Obreras' })
+    expect(o.find((x) => x.value === 'gemini')).toMatchObject({ disabled: true, motivo: 'Sin aislamiento: no sirve para abejas' })
   })
   it('IAS es la lista única y nombreObreraDe muestra una IA desconocida sin hacerla pasar por Cursor', () => {
     expect([...IAS].sort()).toEqual(['claude', 'codex', 'cursor', 'gemini'])
-    expect(nombreObreraDe(undefined)).toBe('Obrera Cursor')
-    expect(nombreObreraDe('codex')).toBe('Obrera Codex')
-    expect(nombreObreraDe(undefined, 'zzz')).toBe('Obrera zzz (desconocida)')
+    expect(nombreObreraDe(undefined)).toBe('Abeja Cursor')
+    expect(nombreObreraDe('codex')).toBe('Abeja Codex')
+    expect(nombreObreraDe(undefined, 'zzz')).toBe('Abeja zzz (desconocida)')
   })
 })
 

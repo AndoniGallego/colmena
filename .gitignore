@@ -9,3 +9,8 @@ __pycache__/
 node_modules
 .claude/
 backend/orquestador/estaticos/
+# Planes y specs de trabajo: no se commitean (el historial de git es el archivo).
+docs/plans/
+docs/specs/
+docs/research/
+docs/superpowers/

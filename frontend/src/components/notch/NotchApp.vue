@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { idioma, t } from '../../i18n'
+import { t } from '../../i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { debeFundirTextoResumen, partesResumen, textoResumen } from '../../lib/notchCeldas'
 import {
@@ -10,8 +10,8 @@ import {
   type AccionFocoNotch,
 } from '../../lib/notchFoco'
 import { esCampoTextoNotch } from '../../lib/notchTeclado'
-import { guiaMontada } from '../../lib/notchGuia'
-import { avisarIdioma, crearPuente, escuchar as escucharApp, escucharDato } from '../../lib/notchPuente'
+import { iniciarIdiomaNotch } from '../../lib/idiomaNotch'
+import { crearPuente, escuchar as escucharApp, escucharDato } from '../../lib/notchPuente'
 import { crearReporteConexion, iniciarRegistroNotch } from '../../lib/registroPuente'
 import {
   type AccionPuerta,
@@ -23,21 +23,15 @@ import {
 } from '../../lib/notchReunionVentana'
 import { PUERTA_S } from '../../lib/reunionVuelo'
 import { useNow } from '../../lib/time'
-import { vaciarCola } from '../../lib/notasCola'
 import { auth, boardState, pcNudoActivo } from '../../state/app'
-import { crearNota, pendientes } from '../../state/notas'
 import {
   abrirColmena,
   abrirReunion,
   abrirSesion,
   alternarPanel,
-  celdas,
-  cerrarGuia,
-  cerrarNotas,
   cerrarPanel,
   cerrarReunion,
   enVivo,
-  grupos,
   modo,
   sesiones,
   puente,
@@ -48,16 +42,23 @@ import {
 import { brilloPillDesdeAviso, ETIQUETA_AVISO } from '../../lib/notchAvisos'
 import { reunion, terminar as terminarReunion } from '../../state/reunion'
 import { avisoActual, cerrarAviso, iniciarAvisosNotch } from '../../state/notchAvisos'
+import { initUsoNotch } from '../../state/usoNotch'
 import { iniciarToastAvisos } from '../../state/toastAvisos'
 import { iniciarResumenVisible, resumenVisible } from '../../state/notchResumen'
 import { initPedidosPestana } from '../../state/pedidosPestana'
+import { enfocarBarra, textoBarra } from '../../state/notchBarra'
 import { gsap, isSoft, useGsap } from '../../motion'
-import LogoPanal from '../logo/LogoPanal.vue'
+import BrandMark from '../BrandMark.vue'
+import NotchEnjambre from './NotchEnjambre.vue'
+import { escalaInicialLogo, LADO_CERRADO, LADO_COLMENA, LADO_PANEL } from '../../lib/enjambreMotor'
+import { morph } from '../../lib/notchMovimiento'
+import { caraDelNotch } from '../../lib/enjambreCara'
+import { abejas, urgente } from '../../state/notchEnjambre'
 import NotchLogin from './NotchLogin.vue'
 import NotchAviso from './NotchAviso.vue'
-import NotchCaptura from './NotchCaptura.vue'
-import NotchGuia from './NotchGuia.vue'
-import NotchNotas from './NotchNotas.vue'
+import NotchCabecera from './NotchCabecera.vue'
+import { buenDia } from '../../state/notchEstado'
+import NotchBarra from './NotchBarra.vue'
 import NotchPanel from './NotchPanel.vue'
 import NotchReunion from './NotchReunion.vue'
 import NotchPill from './NotchPill.vue'
@@ -70,10 +71,24 @@ const marca = ref<HTMLElement | null>(null)
 const { run } = useGsap()
 
 /** Con una reunión escuchando, la cara del notch lo dice aunque esté cerrado. */
+const cara = computed(() => caraDelNotch(auth.value, enVivo.value))
 const escuchando = computed(() => reunion.value.estado === 'escuchando')
 const reunionEnCurso = computed(() => reunion.value.estado === 'escuchando' || reunion.value.estado === 'pausada')
 
 const partes = computed(() => partesResumen(resumenVisible.value))
+/**
+ * Cerrado y en orden, el notch es una colmena redonda: el logo del panal con la luz de las sesiones, sin texto ni
+ * números (el resumen queda en la etiqueta accesible de la colmena; si alguien espera, el centro late en miel). Login o sin conexión siguen siendo una pastilla con
+ * texto: son excepciones que hay que poder leer.
+ */
+const circular = computed(() => modo.value === 'cerrado' && auth.value === 'ready')
+/** La cara se anuncia con el resumen ("Colmena: 1 Te toca, 3 Trabajando"): cerrada no tiene texto visible. */
+const etiquetaCara = computed(() => {
+  const r = partes.value.map((p) => p.texto).join(', ')
+  return r ? `${t('notch.pill.colmena')}: ${r}` : t('notch.pill.colmena')
+})
+/** El anillo que suelta una acción del panel late (lo pide NotchCabecera, lo dibuja NotchEnjambre). */
+const latido = ref<{ lugar: number; n: number } | null>(null)
 
 const etiquetaAviso = computed(() =>
   auth.value === 'ready' && modo.value === 'aviso' && avisoActual.value
@@ -91,24 +106,45 @@ function aplicarFoco(accion: AccionFocoNotch) {
 }
 
 function onAlternar() {
-  aplicarFoco({ tipo: 'alternar', eraPanel: modo.value === 'panel' || modo.value === 'reunion' || modo.value === 'guia' })
+  aplicarFoco({ tipo: 'alternar', eraPanel: modo.value === 'panel' || modo.value === 'reunion' })
   alternarPanel()
 }
 
 function onEsc(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || (modo.value !== 'panel' && modo.value !== 'notas' && modo.value !== 'reunion' && modo.value !== 'guia')) return
+  if (e.key !== 'Escape' || (modo.value !== 'panel' && modo.value !== 'reunion')) return
   if (esCampoTextoNotch(e.target)) return
   aplicarFoco({ tipo: 'esc' })
-  if (modo.value === 'notas') cerrarNotas()
-  else if (modo.value === 'guia') cerrarGuia()
-  else if (modo.value === 'reunion') cerrarReunion()
+  if (modo.value === 'reunion') cerrarReunion()
   else cerrarPanel()
 }
 
-function onCerrarGuia() {
-  aplicarFoco({ tipo: 'esc' })
-  cerrarGuia()
+/** El panel abierto (no un aviso ni la reunión): es cuando la barra está en el pie. */
+const panelEnCuerpo = computed(
+  () =>
+    auth.value === 'ready' &&
+    !(modo.value === 'aviso' && avisoActual.value) &&
+    modo.value !== 'reunion',
+)
+const sinConexion = computed(() => boardState.value.connection === 'reconnecting')
+
+/** Una tecla que escribe algo (AltGr incluido, que en Windows llega como Ctrl+Alt); el espacio no arranca un mensaje. */
+function escribeAlgo(e: KeyboardEvent): boolean {
+  if (e.key.length !== 1 || e.key === ' ' || e.isComposing || e.metaKey) return false
+  const altGr = e.getModifierState?.('AltGraph') ?? false
+  return altGr || (!e.ctrlKey && !e.altKey)
 }
+
+/** Tipear para escribir (5.5): con el panel abierto por Ando y ningún campo enfocado, la tecla va a la barra. */
+function onTipear(e: KeyboardEvent) {
+  if (e.defaultPrevented || modo.value !== 'panel' || !foco.value || !panelEnCuerpo.value || sinConexion.value) return
+  if (esCampoTextoNotch(e.target) || !escribeAlgo(e)) return
+  e.preventDefault()
+  textoBarra.value += e.key
+  enfocarBarra.value++
+}
+
+// El atajo Escribir (o tipear) lleva el cursor a la barra: la ventana tiene que tomar el foco.
+watch(enfocarBarra, () => aplicarFoco({ tipo: 'escribir' }))
 
 /** Con la reunión en marcha la sigue la ventana "Reunión": el notch no se expande a esa vista. */
 function onAbrirReunion() {
@@ -177,104 +213,19 @@ watch(
   },
 )
 
-// ---------- guía ----------
-/** La cajita sigue montada un rato al cerrarse, para animar su salida mientras la pastilla se achica. */
-const guiaVisible = ref(guiaMontada(modo.value, undefined, false).visible)
-let guiaTimer: ReturnType<typeof setTimeout> | undefined
-
-watch(modo, (m, prev) => {
-  clearTimeout(guiaTimer)
-  const r = guiaMontada(m, prev, guiaVisible.value)
-  guiaVisible.value = r.visible
-  if (r.quitarEn !== null) {
-    guiaTimer = setTimeout(() => {
-      if (modo.value === 'cerrado') guiaVisible.value = false
-    }, r.quitarEn)
-  }
-})
-
-// ---------- notas ----------
-/** La captura sigue montada mientras la pastilla se cierra; la clave la renueva en cada apertura. */
-const capturaVisible = ref(false)
-const capturaClave = ref(0)
-const confirmacion = ref<{ texto: string; sinConexion: boolean } | null>(null)
-const CIERRE_CAPTURA_MS = 700
-/** Tras guardar, el renglón nuevo entra en la lista y el notch se cierra este tiempo después. */
-const CIERRE_GUARDADA_MS = 700
-let capturaTimer: ReturnType<typeof setTimeout> | undefined
-let confirmacionTimer: ReturnType<typeof setTimeout> | undefined
-let guardadaTimer: ReturnType<typeof setTimeout> | undefined
-let guardadaPendiente: { tipo: 'recordatorio' | 'apunte'; sinConexion: boolean } | null = null
-
-watch(modo, (m) => {
-  clearTimeout(capturaTimer)
-  if (m !== 'notas' && guardadaPendiente) confirmarGuardada()
-  if (m === 'notas') {
-    capturaClave.value++
-    capturaVisible.value = true
-  } else if (m !== 'cerrado') {
-    capturaVisible.value = false
-  } else if (capturaVisible.value) {
-    capturaTimer = setTimeout(() => {
-      if (modo.value === 'cerrado') capturaVisible.value = false
-    }, CIERRE_CAPTURA_MS)
-  }
-})
-
-function onNotaGuardada(r: { tipo: 'recordatorio' | 'apunte'; sinConexion: boolean }) {
-  clearTimeout(guardadaTimer)
-  guardadaPendiente = r
-  guardadaTimer = setTimeout(() => {
-    confirmarGuardada()
-    cerrarNotas()
-  }, CIERRE_GUARDADA_MS)
-}
-
-/** Muestra "Guardada · …" (o el aviso sin conexión). Si el modo cambia antes del cierre, sale en el acto. */
-function confirmarGuardada() {
-  const r = guardadaPendiente
-  if (!r) return
-  guardadaPendiente = null
-  clearTimeout(guardadaTimer)
-  clearTimeout(confirmacionTimer)
-  confirmacion.value = r.sinConexion
-    ? { texto: t('notch.app.sinConexionGuardo'), sinConexion: true }
-    : { texto: r.tipo === 'recordatorio' ? t('notch.app.guardadaParaHacer') : t('notch.app.guardadaApunte'), sinConexion: false }
-  confirmacionTimer = setTimeout(() => (confirmacion.value = null), r.sinConexion ? 4000 : 2600)
-  latirMarca()
-}
-
-/** El notch se cerró tras guardar: la marca late una vez. */
-function latirMarca() {
-  if (isSoft()) return
-  run(() => {
-    if (!marca.value) return
-    gsap.killTweensOf(marca.value)
-    gsap.fromTo(
-      marca.value,
-      { scale: 1 },
-      { scale: 1.12, duration: 0.14, yoyo: true, repeat: 1, delay: 0.45, ease: 'power2.out', clearProps: 'transform' },
-    )
-  })
-}
-
-/** Manda lo que quedó en la cola sin conexión: al quedar listo y cada vez que vuelve la conexión. */
-function vaciarNotasPendientes() {
-  if (auth.value !== 'ready') return
-  void vaciarCola(crearNota)
-}
-
+/** El logo crece desde el círculo al abrir y se achica al cerrar, al ritmo de la pastilla (solo el lienzo: el hueco
+ *  ya tiene su tamaño final y las cuentas de la cabecera lo miden a él). */
 watch(
-  auth,
-  (a) => {
-    if (a === 'ready') vaciarNotasPendientes()
+  modo,
+  (m, prev) => {
+    const desde = escalaInicialLogo(prev, m)
+    const lienzo = marca.value?.querySelector<HTMLElement>('.notch-enjambre')
+    if (desde === null || !lienzo || isSoft()) return
+    const { duration, ease } = morph(false)
+    gsap.fromTo(lienzo, { scale: desde }, { scale: 1, duration, ease, overwrite: 'auto', clearProps: 'transform' })
   },
-  { immediate: true },
+  { flush: 'post' },
 )
-
-watch(enVivo, (vivo, antes) => {
-  if (vivo && antes === false) vaciarNotasPendientes()
-})
 
 // El WebSocket del tablero ya sabe si la notebook responde: 'connecting' no informa nada.
 const reportarConexion = crearReporteConexion()
@@ -307,7 +258,7 @@ const sesionAviso = computed(() => {
   return sesiones.value.find((s) => s.session_id === id) ?? null
 })
 
-/** Tocar el aviso o la captura de notas devuelve el foco a la ventana (en Windows, para poder escribir). */
+/** Tocar el aviso, la reunión o la guía devuelve el foco a la ventana (en Windows, para poder escribir). */
 function onAvisoPointerDown() {
   aplicarFoco({ tipo: 'aviso_tocado' })
 }
@@ -324,13 +275,15 @@ function abrirColmenaDesdeAviso() {
 
 let detenerRegistro: () => void = () => {}
 let detenerContador: () => void = () => {}
+let detenerIdioma: () => void = () => {}
 
 onMounted(() => {
   document.documentElement.classList.add('notch')
   setPuente(crearPuente())
-  avisarIdioma(idioma.value)
+  detenerIdioma = iniciarIdiomaNotch()
   detenerRegistro = iniciarRegistroNotch()
   iniciarEscuchaNotas()
+  initUsoNotch()
   // La ventana "Reunión" no tiene el lector: el cierre (que vuelca la cola de texto) lo hace el notch.
   void escucharApp('reunion-terminar-pedido', () => void terminarReunion())
   void escucharDato('reunion-en-notch', (p) => alEnNotch(p === true))
@@ -347,6 +300,7 @@ onMounted(() => {
   initPedidosPestana()
   iniciarResumenVisible()
   window.addEventListener('keydown', onEsc)
+  window.addEventListener('keydown', onTipear)
   window.addEventListener('blur', onBlur)
 })
 
@@ -354,21 +308,17 @@ onBeforeUnmount(() => {
   if (giro !== null) clearTimeout(giro)
   detenerRegistro()
   detenerContador()
-  clearTimeout(capturaTimer)
-  clearTimeout(guiaTimer)
+  detenerIdioma()
   clearTimeout(blurTimer)
-  clearTimeout(guardadaTimer)
-  clearTimeout(confirmacionTimer)
   document.documentElement.classList.remove('notch')
   window.removeEventListener('keydown', onEsc)
+  window.removeEventListener('keydown', onTipear)
   window.removeEventListener('blur', onBlur)
 })
 
 watch(modo, (m) => {
   aplicarFoco({ tipo: 'modo_cambio', modo: m })
 })
-
-watch(idioma, (i) => avisarIdioma(i))
 
 watch(avisoActual, (a, prev) => {
   aplicarFoco({
@@ -415,9 +365,10 @@ watch(
 <template>
   <NotchPill
     :modo="modo"
+    :circular="circular"
+    :etiqueta="etiquetaCara"
     :foco="foco"
     :brillo="brilloPill"
-    :pendientes="pendientes"
     :escuchando="escuchando"
     :ocultar-escucha="enNotch"
     @alternar="onAlternar"
@@ -431,34 +382,25 @@ watch(
       />
     </template>
     <template #cara>
-      <span ref="marca" class="mark-wrap">
-        <LogoPanal
-          v-if="auth === 'checking'"
-          :size="30"
+      <span ref="marca" class="mark-wrap" :class="{ grande: modo === 'panel', chica: modo === 'cerrado' }">
+        <BrandMark
+          v-if="cara.tipo === 'cargando'"
+          :size="50"
           :loader="true"
           :intro="false"
         />
-        <LogoPanal
-          v-else-if="auth === 'login' || auth === 'forbidden' || auth === 'offline'"
-          :size="30"
-          :live="false"
-          :intro="false"
-        />
-        <LogoPanal
-          v-else
-          :size="30"
-          :cells="celdas"
-          :live="enVivo"
-          :intro="false"
+        <NotchEnjambre
+          v-else-if="cara.tipo === 'enjambre'"
+          :abejas="abejas"
+          :urgente="urgente"
+          :live="cara.live"
+          :resumen="textoResumen(resumenVisible)"
+          :latido="latido"
+          :lado="modo === 'panel' ? LADO_PANEL : modo === 'cerrado' ? LADO_CERRADO : LADO_COLMENA"
+          :cerrado="modo !== 'panel'"
         />
       </span>
-      <span
-        v-if="confirmacion && auth !== 'login'"
-        class="lbl lbl-nota"
-        :class="{ 'sin-conexion': confirmacion.sinConexion }"
-        role="status"
-      >{{ confirmacion.texto }}</span>
-      <span v-else-if="auth === 'login'" class="lbl">{{ t('notch.app.entraPin') }}</span>
+      <span v-if="auth === 'login'" class="lbl">{{ t('notch.app.entraPin') }}</span>
       <span v-else-if="auth === 'forbidden' || auth === 'offline'" class="lbl">{{ t('notch.app.sinConexion') }}</span>
       <span
         v-else-if="etiquetaAviso"
@@ -467,8 +409,9 @@ watch(
       >
         <span class="k-dot" aria-hidden="true" />{{ etiquetaAviso }}
       </span>
-      <span v-else ref="lbl" class="lbl">
-        <template v-if="!partes.length">{{ t('notch.resumen.tranquilo') }}</template>
+      <span v-else-if="!circular" ref="lbl" class="lbl">
+        <template v-if="modo === 'panel' && buenDia">{{ t('notch.panel.buenDia') }}</template>
+        <template v-else-if="!partes.length">{{ t('notch.resumen.tranquilo') }}</template>
         <template v-else>
           <template v-for="(p, i) in partes" :key="i">
             <b v-if="p.alerta" class="need">{{ p.texto }}</b>
@@ -490,25 +433,26 @@ watch(
         @abrir-sesion="abrirDesdeAviso"
         @abrir-colmena="abrirColmenaDesdeAviso"
       />
-      <NotchNotas v-else-if="capturaVisible" :key="capturaClave" :anotar="false" @pointerdown="onAvisoPointerDown">
-        <NotchCaptura @guardada="onNotaGuardada" @cerrar="cerrarNotas" />
-      </NotchNotas>
       <NotchReunion v-else-if="auth === 'ready' && modo === 'reunion'" @pointerdown="onAvisoPointerDown" />
-      <NotchGuia
-        v-else-if="auth === 'ready' && guiaVisible"
-        :saliendo="modo !== 'guia'"
-        @pointerdown="onAvisoPointerDown"
-        @cerrar="onCerrarGuia"
-      />
       <NotchPanel
         v-else-if="auth === 'ready'"
-        :grupos="grupos"
+        :sesiones="sesiones"
         :now="now"
-        :reunion-disponible="pcNudoActivo"
+        :sin-conexion="sinConexion"
         @abrir-sesion="abrirSesion"
+      />
+    </template>
+    <template v-if="modo === 'panel' && auth === 'ready'" #acciones>
+      <NotchCabecera
+        :reunion-disponible="pcNudoActivo"
+        :ocupados="abejas.map((a) => a.lugar)"
+        @suelta="(lugar: number) => (latido = { lugar, n: (latido?.n ?? 0) + 1 })"
         @abrir-colmena="abrirColmena"
         @abrir-reunion="onAbrirReunion"
       />
+    </template>
+    <template v-if="panelEnCuerpo" #pie>
+      <NotchBarra :sin-conexion="sinConexion" />
     </template>
   </NotchPill>
 </template>
@@ -547,10 +491,22 @@ html.notch .fx-layer {
   --mark-lit: var(--accent);
   --mark-dim: color-mix(in srgb, var(--text) 15%, transparent);
   --mark-alert: var(--st-blocked);
-  width: 30px;
-  height: 30px;
+  width: 50px;
+  height: 50px;
   flex: none;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Cerrado, la colmena mide LADO_CERRADO (lib/enjambreMotor.ts): el círculo queda de 44 px, como la pastilla de antes. */
+.mark-wrap.chica {
+  width: 36px;
+  height: 36px;
+}
+/* En el panel abierto la colmena es el logo, arriba y al centro: 54 px (LADO_PANEL en lib/enjambreMotor.ts). */
+.mark-wrap.grande {
+  width: 54px;
+  height: 54px;
 }
 .lbl {
   font-size: 0.84rem;
@@ -585,13 +541,6 @@ html.notch .fx-layer {
 }
 .lbl-aviso.k-blocked {
   --k: var(--st-blocked);
-}
-.lbl-nota {
-  color: var(--text);
-  font-weight: 600;
-}
-.lbl-nota.sin-conexion {
-  color: var(--miel);
 }
 .k-dot {
   width: 7px;

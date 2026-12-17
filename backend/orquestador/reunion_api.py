@@ -6,7 +6,6 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from . import mostrar as mostrar_mod
 from .presencia import DEVICE_RE
 from .reunion import TEMA_MAX as REUNION_TEMA_MAX
 from .reunion import TEXTO_POST_MAX, ReunionError
@@ -32,20 +31,12 @@ class TocarReunionBody(BaseModel):
     reunion: str = Field(..., max_length=64)
     linea: str = Field(..., pattern=r"^l\d{1,4}$")
 
-class MostrarReunionBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    reunion: str = Field(..., max_length=64)
-    device: str = Field(..., pattern=DEVICE_RE.pattern)
-    pregunta: str = Field("", max_length=mostrar_mod.PREGUNTA_MOSTRAR_MAX)
-    foto: dict
-    imagen: dict
-
 class ReunionIdBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reunion: str = Field(..., max_length=64)
 
 
-def build_router(*, reunion, guia, repos_reunion, ctx_reunion, tctx, lanzar_reunion) -> APIRouter:
+def build_router(*, reunion, repos_reunion, ctx_reunion, tctx, lanzar_reunion) -> APIRouter:
     router = APIRouter()
 
     def error_reunion(exc: ReunionError, no_existe: int = 404) -> HTTPException:
@@ -73,7 +64,6 @@ def build_router(*, reunion, guia, repos_reunion, ctx_reunion, tctx, lanzar_reun
             resultado = await reunion.empezar(body.device, list(dict.fromkeys(body.repos)), body.todos, body.tema)
         except ReunionError as exc:
             raise error_reunion(exc) from None
-        lanzar_reunion(guia.por_reunion())
         return resultado
 
     @router.post("/reunion/texto", status_code=202)
@@ -100,14 +90,6 @@ def build_router(*, reunion, guia, repos_reunion, ctx_reunion, tctx, lanzar_reun
         except ReunionError as exc:
             raise error_reunion(exc) from None
 
-    @router.post("/reunion/anotar", status_code=202)
-    async def reunion_anotar(body: TocarReunionBody):
-        misma_reunion(body.reunion)
-        try:
-            return await reunion.anotar(body.reunion, body.linea)
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
-
     @router.post("/reunion/memoria", status_code=202)
     async def reunion_memoria(body: TocarReunionBody):
         misma_reunion(body.reunion)
@@ -121,19 +103,6 @@ def build_router(*, reunion, guia, repos_reunion, ctx_reunion, tctx, lanzar_reun
         misma_reunion(body.reunion)
         try:
             return {"linea": await reunion.preguntar_ultimo(body.reunion)}
-        except ReunionError as exc:
-            raise error_reunion(exc) from None
-
-    @router.post("/reunion/mostrar", status_code=202)
-    async def reunion_mostrar(body: MostrarReunionBody):
-        misma_reunion(body.reunion)
-        try:
-            imagen = await asyncio.to_thread(mostrar_mod.decodificar_imagen, body.imagen)
-            foto = await asyncio.to_thread(mostrar_mod.validar_foto, body.foto)
-        except ValueError:
-            raise HTTPException(status_code=422, detail="La captura no es válida.") from None
-        try:
-            return await reunion.mostrar(body.reunion, body.device, body.pregunta, foto, imagen)
         except ReunionError as exc:
             raise error_reunion(exc) from None
 

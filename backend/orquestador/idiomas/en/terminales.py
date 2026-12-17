@@ -51,7 +51,7 @@ TEXTOS = {
     "Ese grupo ya no está: no abrí nada": "That group is gone: I didn't open anything",
     # nueva tarea
     "Ya la estoy abriendo": "I'm already opening it",
-    "Nueva Obrera no está disponible": "New worker isn't available",
+    "Nueva abeja no está disponible": "New bee isn't available",
     "La tarea es muy larga: máximo {max} caracteres": "The task is too long: {max} characters at most",
     "Contá qué hay que hacer": "Tell me what needs to be done",
     "Esa carpeta no es la raíz de un repo de git": "That folder isn't the root of a git repo",
@@ -84,7 +84,7 @@ TEXTOS = {
     "Quedó abierto {abierto}; no pude seguir con «{siguiente}»": "{abierto} is open; I couldn't continue with “{siguiente}”",
     "Abrí la terminal pero Claude no arrancó: podés arrancarlo desde ahí": "I opened the terminal but Claude didn't start: you can start it from there",
     # herdr
-    "herdr no respondió a tiempo": "Herdr didn't respond in time",
+    "las terminales no respondieron a tiempo": "The terminals didn't respond in time",
     "suscripción rechazada: {motivo}": "Subscription rejected: {motivo}",
     "socket cerrado": "socket closed",
     # hardening

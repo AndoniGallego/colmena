@@ -224,7 +224,16 @@ def test_solo_stdlib():
         for n in ast.walk(arbol)
         if isinstance(n, ast.ImportFrom) and n.module
     }
-    assert mods <= {"json", "os", "re", "socket", "sys"}
+    assert mods <= {"json", "os", "re", "socket", "sys", "importlib"}
+
+
+def test_piso_solo_stdlib():
+    from orquestador.ganchos import permisos_piso
+
+    arbol = ast.parse(Path(permisos_piso.__file__).read_text())
+    mods = {a.name.split(".")[0] for n in ast.walk(arbol) if isinstance(n, ast.Import) for a in n.names}
+    mods |= {n.module.split(".")[0] for n in ast.walk(arbol) if isinstance(n, ast.ImportFrom) and n.module}
+    assert mods <= {"__future__", "ipaddress", "os", "re", "shlex", "time", "urllib"}
 
 
 def test_main_no_conecta_si_mensaje_no_entra():
@@ -298,3 +307,22 @@ def test_arranca_con_I_S_sin_socket(tmp_path):
         timeout=10,
     )
     assert (r.returncode, r.stdout) == (0, b"")
+
+
+def _pedido(cmd):
+    return {"hook_event_name": "PermissionRequest", "session_id": "s1", "tool_name": "Bash", "tool_input": {"command": cmd}}
+
+
+SIEMPRE = json.dumps({"v": 1, "decision": "siempre", "reglas": [{"toolName": "Bash", "ruleContent": "git push:*"}]}).encode() + b"\n"
+ENV_GUARDIAN = {"XDG_RUNTIME_DIR": "/run/x", "COLMENA_GANCHO_ORIGEN": "settings", "COLMENA_SESION": "g1:p1"}
+
+
+def test_siempre_sobre_un_pedido_del_piso_aprueba_una_sola_vez():
+    salida = json.loads(correr(_pedido("git push origin main"), sock=Sock(SIEMPRE), env=ENV_GUARDIAN))
+    assert salida == ALLOW
+
+
+def test_siempre_sobre_otro_pedido_sigue_guardando_la_regla():
+    regla = json.dumps({"v": 1, "decision": "siempre", "reglas": [{"toolName": "Bash", "ruleContent": "touch:*"}]}).encode() + b"\n"
+    salida = json.loads(correr(_pedido("touch x"), sock=Sock(regla), env=ENV_GUARDIAN))
+    assert salida["hookSpecificOutput"]["decision"]["updatedPermissions"][0]["type"] == "addRules"

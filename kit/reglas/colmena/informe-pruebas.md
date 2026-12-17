@@ -2,7 +2,7 @@
 
 <!-- propósito: Al terminar una ronda de pruebas, la sesión la resume en una tarjeta con ✓, ✗ y capturas. -->
 
-Al terminar una ronda de pruebas, contala en un bloque `pruebas`: Ando la ve de un vistazo y queda en la Biblioteca.
+Al terminar una ronda de pruebas, contala en un bloque `pruebas`.
 
 ```pruebas
 {"titulo": "Home en el celu", "casos": [
@@ -15,5 +15,4 @@ Al terminar una ronda de pruebas, contala en un bloque `pruebas`: Ando la ve de 
 - Un caso por cosa verificada, en lenguaje de usuario.
 - En una falla, lo que viste y lo que esperabas.
 - `evidencia`: el ID `ss_…` de una captura del Chrome o la ruta absoluta de una imagen. Si hubo captura, ponela.
-- Topes (el gancho Stop los exige): título 100, casos 1-60, nombre 120, resultado ok/falla/omitida, detalle 400.
 - Lo que no verificaste va `omitida`, nunca `ok`.

@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import AvatarAnillo from './AvatarAnillo.vue'
+import { estadoAnilloDe } from '../lib/anilloVivo'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { PLAN_ULTIMOS, vigentesDePlan, versionesDePlan } from '../lib/plan'
 import { plainPreview } from '../lib/preview'
-import { estadoEfectivo, pillSesion } from '../lib/fondo'
+import { estadoDeFila, type EstadoVisual } from '../lib/estadoVisual'
+import { abejasDeReina, pillConAbejas } from '../lib/abejas'
+import { arbolTablero } from '../state/saltos'
 import { groupThread, type IndexedItem } from '../lib/transcript'
 import { t } from '../i18n'
 import { abrirEnPc } from '../state/app'
 import { irAPcAviso, irAPcEnviando, irAPcSesion } from '../state/irAPc'
 import { debeAutofocoAlAbrir, estaEditando } from '../lib/autofocoChat'
-import { useSaltoMensaje } from './useSaltoMensaje'
 import { composerRequest, dlg } from '../state/dialogo'
 import { activeId, atenderSesion, cerrarSesionPorGesto, chat, closeSessionChat, coldLink, currentSession, discardPending, loadOlder, openSessionId, retryLoad, retryPending, sendFromSession, settledIdx, threadItems } from '../state/session'
 import { resizeAction } from '../lib/pegado'
@@ -33,6 +36,7 @@ import { nudgeSubagentes, stopSubagentes, subagentes, watchSubagentes } from '..
 import StatusLine from './StatusLine.vue'
 import StatusPill from './StatusPill.vue'
 import ToolGroup from './ToolGroup.vue'
+import TrabajandoIndicador from './TrabajandoIndicador.vue'
 import ChatFotos from './ChatFotos.vue'
 import CambiosView from './CambiosView.vue'
 import { cambios, cargarCambios, limpiarCambios } from '../state/cambios'
@@ -40,6 +44,8 @@ import { esSesionTerminal, esTerminalPropia } from '../lib/terminalPropia'
 import { abrirVivo, loadTerminalConfig, vivoHabilitado } from '../state/terminalVivo'
 import { tconfig } from '../state/terminalActions'
 import { recortarRuta } from '../lib/recortarRuta'
+import { pillConRetomando } from '../lib/retomando'
+import { retomadoEn, retomando } from '../state/retomando'
 
 const props = defineProps<{ desktop: boolean }>()
 const seguirDesde = ref<InstanceType<typeof SeguirDesde> | null>(null)
@@ -58,7 +64,8 @@ const baseline = ref(-1)
 
 const cur = computed(() => currentSession())
 const agent = computed(() => cur.value?.agent ?? null)
-const status = computed(() => (agent.value ? estadoEfectivo(agent.value) : chat.head.status))
+const status = computed(() => agent.value?.status ?? chat.head.status)
+const anillo = computed(() => (agent.value ? estadoAnilloDe(agent.value) : null))
 const title = computed(() => plainPreview(agent.value?.title ?? chat.head.title) || plainPreview(agent.value?.doing ?? '') || t('chat.sesion'))
 /** A bare number ("1") says nothing on its own: it reads as "Pestaña 1". */
 const tabName = computed(() => {
@@ -73,10 +80,27 @@ const showVivo = computed(() => esTerminalPropia(paneId.value) && vivoHabilitado
 const blocked = computed(() => status.value === 'blocked')
 const answerable = computed(() => dlg.view?.tipo === 'permiso' || dlg.view?.tipo === 'pregunta')
 const working = computed(() => status.value === 'working')
-// Turno terminado con agentes de fondo: te espera; la tira de subagentes sigue como dato.
-const pill = computed(() =>
-  pillSesion(status.value, agent.value?.fondo, subagentes.value.filter((s) => s.estado === 'trabajando').length),
+/** Lo mismo que rechazaría el servidor al correr un bloque comando, dicho antes de tocar. */
+const comandoOcupada = computed(() =>
+  working.value ? t('tarjetas.comando.trabajando') : blocked.value ? t('tarjetas.comando.esperaAprobacion') : '',
 )
+// Uno de los cuatro estados: con abejas trabajando la sesión sigue «Trabajando».
+const estadoSesion = computed<EstadoVisual>(() =>
+  estadoDeFila(agent.value ?? { status: status.value, asks_user: false, subagentes_trabajando: subagentes.value.filter((s) => s.estado === 'trabajando').length }),
+)
+const pill = computed(() => pillConAbejas(pillConRetomando({ status: estadoSesion.value }, retomando(openSessionId.value)), abejasConteo.value))
+/** Las demás abejas de esta reina (sesiones que lanzó y trabajadores de fondo), planas en la tira de arriba del input. */
+const abejasExtra = computed(() => {
+  const a = agent.value
+  if (!a) return []
+  // Los subagentes de esta sesión ya llegan por `items`; los de sus abejas sí van.
+  return abejasDeReina(a, arbolTablero.value.hijasDe.get(a.pane_id) ?? []).filter((x) => x.id !== `s:${a.pane_id}`)
+})
+/** Las abejas contadas igual que en el tablero: una sola función (`abejasDeReina`) para la barra del chat y la línea de la reina. */
+const abejasConteo = computed(() => {
+  const a = agent.value
+  return a ? abejasDeReina(a, arbolTablero.value.hijasDe.get(a.pane_id) ?? []) : undefined
+})
 const label = computed(() => `${title.value.slice(0, 150)} (${paneId.value})`)
 
 const waiting = computed(() => !chat.loaded && !chat.error && !chat.missing)
@@ -96,6 +120,9 @@ const pendingItems = computed(() =>
     return { p, item: { kind: 'user', text, name: '', summary: '', ts: '', idx: -1 } as IndexedItem }
   }),
 )
+
+/** Cuándo mandó Ando el último mensaje que aún no vuelve del servidor (los encolados a mitad de turno no empiezan uno). */
+const enviadoTs = computed(() => chat.pending.filter((p) => !p.queued && p.phase !== 'failed').reduce((ts, p) => (p.ts > ts ? p.ts : ts), ''))
 
 // Reply that followed each claude message, so an option card knows it was answered.
 const answers = computed(() => {
@@ -152,7 +179,6 @@ watch(
   { immediate: true },
 )
 
-useSaltoMensaje({ scroller, mensajes: computed(() => entries.value.length), sid: openSessionId, cargado: computed(() => chat.loaded), verCambios, stick, toBottom })
 
 const nearBottom = () => {
   const el = scroller.value
@@ -311,8 +337,10 @@ function enter() {
   const q = gsap.utils.selector(el)
   run(() => {
     // Valores finales explícitos: si se leen de la hoja de estilos en medio de una transición, quedan transparentes.
-    gsap.fromTo(q('.head > *'), { y: -10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out', stagger: 0.05, delay: 0.1, clearProps: 'opacity,transform' })
-    gsap.fromTo(q('.dock'), { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out', delay: 0.15, clearProps: 'opacity,transform' })
+    const cabeza = q('.head > *')
+    const dock = q('.dock')
+    if (cabeza.length) gsap.fromTo(cabeza, { y: -10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out', stagger: 0.05, delay: 0.1, clearProps: 'opacity,transform' })
+    if (dock.length) gsap.fromTo(dock, { y: 26, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out', delay: 0.15, clearProps: 'opacity,transform' })
   })
 }
 
@@ -358,6 +386,7 @@ useVolverSwipe(root, { desktop: () => props.desktop, onVolver: cerrarSesionPorGe
       </template>
       <template #title>
         <div v-if="desktop" class="who">
+          <AvatarAnillo v-if="agent && anillo" :id="agent.pane_id" :estado="anillo.estado" :urgente="anillo.urgente" :size="20" />
           <h1 :title="title">{{ title }}</h1>
         </div>
         <button
@@ -369,13 +398,14 @@ useVolverSwipe(root, { desktop: () => props.desktop, onVolver: cerrarSesionPorGe
           :aria-label="metaOpen ? t('chat.ocultarDetalles') : t('chat.verDetalles')"
           @click="metaOpen = !metaOpen"
         >
+          <AvatarAnillo v-if="agent && anillo" :id="agent.pane_id" :estado="anillo.estado" :urgente="anillo.urgente" :size="20" />
           <h1 :title="title">{{ title }}</h1>
           <Icon class="who-chev" name="chevron" :size="13" />
         </button>
       </template>
       <template #actions>
-        <StatusPill v-if="status !== 'unknown'" :status="pill.status" :label="pill.label" class="head-pill largo" small />
-        <StatusPill v-if="status !== 'unknown'" :status="pill.status" :title="pill.label" class="head-pill corto" small />
+        <StatusPill v-if="estadoSesion !== 'unknown'" :status="pill.status" :label="pill.label" class="head-pill largo" small />
+        <StatusPill v-if="estadoSesion !== 'unknown'" :status="pill.status" :title="pill.label" :aria-label="pill.label" role="img" class="head-pill corto" small />
         <button
           v-if="openSessionId"
           type="button"
@@ -461,8 +491,8 @@ useVolverSwipe(root, { desktop: () => props.desktop, onVolver: cerrarSesionPorGe
               :quiet="quiet(e.item)"
               :answer="answers.get(e.item.idx)"
               :session-id="openSessionId ?? undefined"
-              :session-nombre="title"
               :locked="blocked"
+              :comando-ocupada="comandoOcupada"
               :abriendo-copia="seguirDesde?.abriendo"
               @pick="pickOption"
               @other="focusComposer"
@@ -480,11 +510,7 @@ useVolverSwipe(root, { desktop: () => props.desktop, onVolver: cerrarSesionPorGe
           </div>
           <DialogCard v-if="openSessionId" :session-id="openSessionId" :status="status" :tab-id="cur?.tab.id" :vivo="showVivo" @vivo="abrirTerminalConPin" />
           <PedidosPestanaChat v-if="openSessionId" :session-id="openSessionId" />
-          <Transition name="work">
-            <p v-if="working && chat.loaded" class="working mono" role="status">
-              <span class="bars" aria-hidden="true"><i /><i /><i /></span> {{ t('chat.trabajando') }}
-            </p>
-          </Transition>
+          <TrabajandoIndicador :working="working" :items="threadItems" :session-id="openSessionId" :turno-ts="chat.turnoTs" :enviado-ts="enviadoTs" :cargado="chat.loaded" :estado="status" :retomado-ms="openSessionId ? retomadoEn[openSessionId] ?? null : null" />
         </template>
       </div>
     </div>
@@ -502,7 +528,7 @@ useVolverSwipe(root, { desktop: () => props.desktop, onVolver: cerrarSesionPorGe
       <Transition name="rise">
         <p v-if="blocked && !answerable" class="banner" role="status"><Icon name="lock" :size="14" /> {{ t('chat.bloqueado') }}</p>
       </Transition>
-      <SubagentesStrip v-if="chat.loaded" :key="openSessionId || ''" :items="subagentes" />
+      <SubagentesStrip v-if="chat.loaded" :key="openSessionId || ''" :items="subagentes" :extra="abejasExtra" :conteo="abejasConteo" />
       <PreguntasDock
         v-if="paneId"
         ref="preguntas"
@@ -605,6 +631,9 @@ useVolverSwipe(root, { desktop: () => props.desktop, onVolver: cerrarSesionPorGe
 }
 .who {
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 h1 {
   margin: 0;
@@ -625,7 +654,7 @@ h1 {
 .who-btn {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   max-width: 100%;
   min-height: 44px;
   padding: 0;
@@ -638,6 +667,7 @@ h1 {
 }
 .who-chev {
   flex: none;
+  margin-left: -4px;
   color: var(--text-4);
   rotate: 90deg;
   transition: rotate 0.25s var(--ease-out);
@@ -715,10 +745,11 @@ h1 {
     flex: 1 1 auto;
     gap: 6px;
   }
+  /* No se reparte la falta con el título: si las acciones entran en su tope, se ven enteras; si no, se desplazan. */
   .head :deep(.vh-actions) {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-width: 0;
-    max-width: 55%;
+    max-width: 45%;
     gap: 6px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
@@ -869,63 +900,25 @@ h1 {
   font-size: var(--t-sm);
   color: var(--text-4);
 }
-/* "Esperándote · 2 agentes de fondo" no empuja los botones a 390 px: se recorta con puntos. */
+/* "En segundo plano · 2 agentes" no empuja los botones a 390 px: se recorta con puntos. */
 .head-pill {
   max-width: min(52vw, 280px);
   min-width: 0;
 }
-/* En el celu va solo la palabra del estado, entera; el detalle queda en el title. */
+/* En el celu la pastilla va compacta (solo el glifo; el estado queda en aria-label y title) para que el título se lea. */
 .head-pill.corto { display: none; flex: none; max-width: none; }
 @media (max-width: 640px) {
   .head-pill.largo { display: none; }
-  .head-pill.corto { display: inline-flex; }
+  .head-pill.corto { display: inline-flex; gap: 0; padding: 0; width: 22px; height: 22px; justify-content: center; border-radius: var(--r-circulo); }
+  .head-pill.corto :deep(.text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
-.working {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin: 10px 0 0 26px;
-  font-size: var(--t-sm);
-  letter-spacing: 0.04em;
-  color: var(--accent);
-}
-.working::after {
-  content: '';
-  animation: ellipsis 1.4s steps(4, end) infinite;
-}
-@keyframes ellipsis {
-  0% { content: ''; }
-  25% { content: '.'; }
-  50% { content: '..'; }
-  75% { content: '...'; }
-}
-.bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 12px;
-}
-.bars i {
-  width: 3px;
-  height: 100%;
-  border-radius: 1px;
-  background: currentColor;
-  transform-origin: bottom;
-  animation: bar 1.1s var(--ease-in-out) infinite;
-}
-.bars i:nth-child(2) { animation-delay: 0.15s; }
-.bars i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes bar {
-  0%, 100% { transform: scaleY(0.3); }
-  50% { transform: scaleY(1); }
-}
-:root[data-motion='soft'] .bars i,
-:root[data-motion='soft'] .working::after { animation: none; }
-.work-enter-active { transition: opacity 0.3s, transform 0.5s var(--spring); }
-.work-leave-active { transition: opacity 0.15s; }
-.work-enter-from { opacity: 0; transform: translateY(6px); }
-.work-leave-to { opacity: 0; }
-
 .loading {
   position: absolute;
   inset: 0;

@@ -47,7 +47,6 @@ class Config:
     )
     tailscale_user: str = ""
     claude_bin: str = ""
-    herdr_bin: str = ""
     claude_projects_dir: str = ""
     claude_cwd: str = ""
     # Vacío por defecto: el "Super orquestador" ya no es especial. Quien lo configure fija y protege esos workspaces.
@@ -77,6 +76,12 @@ class Config:
     mrs_modelo: str = ""
     mrs_tope_mensaje_usd: float = -1.0
     mrs_tope_diario_tokens: int = -1
+    # Diario del notch: -1 hereda dios_tope_diario_tokens; 0 = sin tope.
+    diario_tope_diario_tokens: int = -1
+    # Sitio de Jira de donde salen los links a tickets (solo el host; el notch solo abre URLs de este host).
+    jira_host: str = ""
+    # Proyecto de Jira del que el diario trae tus tickets abiertos (solo lectura).
+    jira_proyecto: str = "PS9"
     nombre: str = ""
     memoria_habilitada: bool = True
     memoria_excluir: list = field(default_factory=list)

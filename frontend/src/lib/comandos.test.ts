@@ -26,8 +26,11 @@ describe('pendientesDe', () => {
     expect(e.titulo).toContain('Tienda')
     expect(e.sub).toContain('2 preguntas')
   })
-  it('una pregunta marcada como leída ya no pide atención', () => {
-    expect(pendientesDe({ board: board(agent({ asks_user: true, pendiente: true })), permisos: [], pedidos: [] })).toEqual([])
+  it('una sesión que Terminó y no miraste lleva a su chat; quieta no', () => {
+    const [e] = pendientesDe({ board: board(agent({ termino: true, estado: { hizo: 'Arreglé el parser' } })), permisos: [], pedidos: [] })
+    expect(e).toMatchObject({ grupo: 'pendiente', icono: 'check', tono: 'done', destino: { t: 'sesion', id: 's1' } })
+    expect(e!.sub).toContain('Terminó')
+    expect(pendientesDe({ board: board(agent({ status: 'done' })), permisos: [], pedidos: [] })).toEqual([])
   })
   it('sin session_id lleva al pane', () => {
     const [e] = pendientesDe({ board: board(agent({ asks_user: true, session_id: null })), permisos: [], pedidos: [] })
@@ -42,6 +45,25 @@ describe('pendientesDe', () => {
     const [e] = pendientesDe({ board: null, permisos: [], pedidos: [pedido()] })
     expect(e.destino).toEqual({ t: 'pedido', id: 'r1' })
     expect(e.titulo).toContain('Etiqueta')
+  })
+  it('una sesión bloqueada por un permiso se etiqueta Permiso, no Pregunta', () => {
+    const [e] = pendientesDe({ board: board(agent({ asks_user: true, status: 'blocked' })), permisos: [], pedidos: [] })
+    expect(e).toMatchObject({ icono: 'warn', destino: { t: 'sesion', id: 's1' } })
+    expect(e.titulo).toBe('Revisar permiso: Tienda')
+    expect(e.sub).toBe('Permiso · Ws')
+  })
+  it('una bloqueada aparece aunque el tablero no la marque como que pregunta', () => {
+    const [e] = pendientesDe({ board: board(agent({ status: 'blocked' })), permisos: [], pedidos: [] })
+    expect(e?.titulo).toBe('Revisar permiso: Tienda')
+  })
+  it('si el permiso ya viene como pedido, la sesión bloqueada no se repite', () => {
+    const todos = pendientesDe({ board: board(agent({ asks_user: true, status: 'blocked' })), permisos: [permiso()], pedidos: [] })
+    expect(todos).toHaveLength(1)
+    expect(todos[0].id).toBe('pen:perm:x1')
+  })
+  it('un pedido sin nombre se titula con la carpeta, no con la ruta cruda', () => {
+    const [e] = pendientesDe({ board: null, permisos: [], pedidos: [pedido({ nombre: undefined, carpeta: '/home/u/proyectos/tienda-demo/' })] })
+    expect(e.titulo).toBe('Revisar pedido: tienda-demo')
   })
   it('ningún destino de pendiente manda algo: solo navegar', () => {
     const todos = pendientesDe({ board: board(agent({ asks_user: true })), permisos: [permiso()], pedidos: [pedido()] })

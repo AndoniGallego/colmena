@@ -62,13 +62,6 @@ describe('SessionChatView cambios', () => {
   })
 })
 
-describe('SessionChatView salto desde una nota', () => {
-  it('usa el composable del salto y le pasa el nombre de la sesión a los mensajes', () => {
-    expect(src).toContain('useSaltoMensaje(')
-    expect(src).toContain(':session-nombre=')
-  })
-})
-
 describe('SessionChatView seguir desde acá', () => {
   it('monta una sola hoja de seguir para toda la lista y los mensajes se la piden', () => {
     expect(src.match(/<SeguirDesde\b/g)).toHaveLength(1)

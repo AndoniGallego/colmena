@@ -17,6 +17,7 @@ import {
   mensajeErrorAbrirPedidoPestana,
   pedidoIdDesdeBusqueda,
   textoVencePedidoPestana,
+  venceUrgente,
 } from './pedidosPestana'
 
 describe('lib/pedidosPestana', () => {
@@ -35,6 +36,14 @@ describe('lib/pedidosPestana', () => {
   it('textoVencePedidoPestana en minutos', () => {
     expect(textoVencePedidoPestana(1000, 520)).toBe('vence en 8 min')
     expect(textoVencePedidoPestana(100, 200)).toBe('venció')
+  })
+
+  it('venceUrgente: solo en los últimos 2 minutos antes de vencer', () => {
+    expect(venceUrgente(1000, 1000 - 121)).toBe(false)
+    expect(venceUrgente(1000, 1000 - 120)).toBe(true)
+    expect(venceUrgente(1000, 999)).toBe(true)
+    expect(venceUrgente(1000, 1000)).toBe(false)
+    expect(venceUrgente(1000, 1300)).toBe(false)
   })
 
   it('mensajes de error de abrir', () => {
@@ -90,8 +99,8 @@ describe('lib/pedidosPestana: cierre', () => {
     expect(tituloPedidoPestana(cierre('sesion'))).toBe('Cerrar sesión')
     expect(tituloPedidoPestana(cierre('pestana'))).toBe('Cerrar pestaña')
     expect(tituloPedidoPestana(cierre('tarjeta'))).toBe('Cerrar tarjeta')
-    expect(tituloPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Obrera Cursor')
-    expect(tituloPedidoPestana({ ...abrirBase, accion: 'cursor', cursor: { ia: 'codex' } })).toBe('Obrera Codex')
+    expect(tituloPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Abeja Cursor')
+    expect(tituloPedidoPestana({ ...abrirBase, accion: 'cursor', cursor: { ia: 'codex' } })).toBe('Abeja Codex')
     expect(tituloPedidoPestana({ ...abrirBase, accion: 'cerrar' })).toBe('Cerrar terminal')
     const tab = { nombre: 'a', tipo: 'terminal' as const, carpeta: '/x' }
     expect(tituloPedidoPestana({ ...abrirBase, pestanas: [tab, tab] })).toBe('Abrir pestañas')
@@ -107,7 +116,7 @@ describe('lib/pedidosPestana: cierre', () => {
   it('texto trabajando por prioridad', () => {
     expect(textoTrabajando(['unknown', 'blocked'])).toBe('Está esperando un permiso')
     expect(textoTrabajando(['fondo', 'working'])).toBe('Está trabajando')
-    expect(textoTrabajando(['fondo'])).toBe('Tiene trabajo en segundo plano')
+    expect(textoTrabajando(['fondo'])).toBe('Tiene abejas trabajando')
     expect(textoTrabajando(['unknown'])).toBe('No sé si está trabajando')
   })
   it('conteo de cierre', () => {
@@ -142,13 +151,13 @@ describe('lib/pedidosPestana: dónde y aria de un cierre', () => {
     expect(ariaAceptarPedidoPestana(cierre('pestana'))).toBe('Cerrar la pestaña')
     expect(ariaAceptarPedidoPestana(cierre('sesion'), trab)).toBe('Cerrar la sesión igual')
     expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cerrar' })).toBe('Cerrar la terminal')
-    expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Lanzar la Obrera Cursor')
-    expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cursor', cursor: { ia: 'gemini' } })).toBe('Lanzar la Obrera Gemini')
+    expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cursor' })).toBe('Lanzar la Abeja Cursor')
+    expect(ariaAceptarPedidoPestana({ ...abrirBase, accion: 'cursor', cursor: { ia: 'gemini' } })).toBe('Lanzar la Abeja Gemini')
     expect(ariaAceptarPedidoPestana(abrirBase)).toBe('Abrir pestaña')
   })
   it('un pedido de IA desconocida se titula así y no se puede lanzar', () => {
     const p = { ...abrirBase, accion: 'cursor' as const, cursor: { iaDesconocida: 'zzz' } }
-    expect(tituloPedidoPestana(p)).toBe('Obrera zzz (desconocida)')
+    expect(tituloPedidoPestana(p)).toBe('Abeja zzz (desconocida)')
     expect(pedidoNoLanzable(p)).toBe(true)
     expect(pedidoNoLanzable({ ...abrirBase, accion: 'cursor', cursor: { ia: 'codex' } })).toBe(false)
     expect(pedidoNoLanzable(abrirBase)).toBe(false)
@@ -163,8 +172,8 @@ describe('lib/pedidosPestana: dónde y aria de un cierre', () => {
 describe('tarea sin ticket: sesión en copia aparte', () => {
   const copia: PedidoPestana = { ...abrirBase, accion: 'tarea', tarea: { base: 'mi_rama', rama: 'copia/x-1abc', origen_rama: 'feature/o' } }
   it('se distingue de la tarea de un ticket', () => {
-    expect(tituloPedidoPestana(copia)).toBe('Obrera Claude en copia aparte')
-    expect(tituloPedidoPestana({ ...copia, tarea: { ticket: 'SITE-1' } })).toBe('Obrera Claude de ticket')
+    expect(tituloPedidoPestana(copia)).toBe('Abeja Claude en copia aparte')
+    expect(tituloPedidoPestana({ ...copia, tarea: { ticket: 'SITE-1' } })).toBe('Abeja Claude de ticket')
     expect(ariaAceptarPedidoPestana(copia)).toBe('Crear la copia aparte')
     expect(ariaRechazarPedidoPestana(copia)).toBe('No crear la copia')
     expect(botonPedidoPestana(copia)).toBe('Crear')

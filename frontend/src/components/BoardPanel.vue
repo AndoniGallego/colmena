@@ -18,7 +18,7 @@ import {
   wsNeedsUser,
 } from '../lib/order'
 import { corrimientoPx, deltaArrastreY } from '../lib/boardDrag'
-import { caminoHastaHija } from '../lib/arbolHijas'
+import { caminoHastaHija, claveMadre } from '../lib/arbolHijas'
 import {
   desplegarClaves,
   guardarOrden,
@@ -35,16 +35,16 @@ import { ago, useNow } from '../lib/time'
 import WorkspaceCard, { type ReorderUi } from './WorkspaceCard.vue'
 import { compartir } from '../lib/compartir'
 import LimpiezaChip from './LimpiezaChip.vue'
-import MudanzaChip from './MudanzaChip.vue'
-import MudanzaSheet from './MudanzaSheet.vue'
 import DespertarSheet from './DespertarSheet.vue'
 import { cargarDespertadores } from '../state/despertadores'
+import { abrirProblemas, cargarProblemas, sinVer } from '../state/problemas'
+import ProblemasSheet from './ProblemasSheet.vue'
+import ReglaErrorSheet from './ReglaErrorSheet.vue'
 import NuevaTerminalSheet from './NuevaTerminalSheet.vue'
 import RetomarSesionSheet from './RetomarSesionSheet.vue'
 import Icon from './Icon.vue'
 import ViewFrame from './ViewFrame.vue'
 import EmptyState from './EmptyState.vue'
-import { iniciarMudanza } from '../state/mudanza'
 import { abrirNuevaTerminal, nuevaAbierta, nuevaGrupo } from '../state/nuevaTerminal'
 import { haptic } from '../motion'
 
@@ -65,6 +65,8 @@ function abrirRetomar() {
 
 const now = useNow()
 const board = computed(() => boardState.value.board)
+/** Claves de todas las sesiones del tablero: una reina con abejas solo de fondo también puede quedar desplegada. */
+const clavesVivas = computed<ReadonlySet<string>>(() => new Set((board.value?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.agents.map(claveMadre)))))
 const workspaces = tarjetasVisibles
 const TOPE_TARJETAS = 30
 const verTodas = ref(false)
@@ -372,7 +374,7 @@ const updated = computed(() => ago(board.value?.updated_at, now.value))
 watch(highlight, async (h) => {
   if (!h) return
   const camino = caminoHastaHija(arbolTablero.value.hijasDe, (board.value?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.agents)), h.paneId)
-  if (camino) void desplegarClaves(camino.claves, arbolTablero.value.clavesMadres)
+  if (camino) void desplegarClaves(camino.claves, clavesVivas.value)
   const pane = camino?.raiz ?? h.paneId
   const ws = workspaces.value.find((w) => w.tabs.some((t) => t.agents.some((a) => a.pane_id === pane)))
   if (ws && plegadasGuardado.value.includes(ws.id)) void guardarPlegadas(plegadasGuardado.value.filter((id) => id !== ws.id))
@@ -389,8 +391,8 @@ const cards = () => [...(list.value?.$el.children ?? [])] as HTMLElement[]
 let entered = false
 
 onMounted(() => {
-  iniciarMudanza()
   void cargarDespertadores()
+  void cargarProblemas()
   const els = cards()
   if (!els.length) return
   entered = true
@@ -516,7 +518,6 @@ const tableroMeta = computed(() => {
       </button>
     </div>
     <LimpiezaChip />
-    <MudanzaChip />
 
     <Transition name="banner">
       <div v-if="reconnecting" class="banner" role="status">
@@ -541,6 +542,9 @@ const tableroMeta = computed(() => {
     </Transition>
 
     <div ref="scroller" class="scroll view-scroll">
+      <button v-if="sinVer > 0" type="button" class="problemas-aviso" @click="abrirProblemas('')">
+        <Icon name="warn" :size="15" /><span>{{ t('tablero.board.problemas', { n: sinVer }) }}</span>
+      </button>
       <TransitionGroup ref="list" tag="div" class="list" :css="false" @enter="onEnter" @leave="onLeave">
         <WorkspaceCard
           v-for="{ ws, i } in visibles"
@@ -554,7 +558,7 @@ const tableroMeta = computed(() => {
           :salto-sesiones="numerosDeSalto === 'sesiones'"
           :salto-elegido="saltoElegido"
           :hijas-de="arbolTablero.hijasDe"
-          :vivas="arbolTablero.clavesMadres"
+          :vivas="clavesVivas"
           :plegadas-err="plegadasError && plegadasGuardado.includes(ws.id) ? plegadasError : ''"
           @reorder-key="onReorderKey(i, $event)"
           @reorder-move="onReorderMove(i, $event)"
@@ -571,14 +575,34 @@ const tableroMeta = computed(() => {
         <button type="button" class="orden-reset-btn" @click="volverOrdenAutomatico">{{ t('tablero.board.ordenAuto') }}</button>
       </p>
     </div>
-    <MudanzaSheet />
     <DespertarSheet />
+    <ProblemasSheet />
+    <ReglaErrorSheet />
     <NuevaTerminalSheet :open="nuevaAbierta" :grupo-inicial="nuevaGrupo" @close="nuevaAbierta = false" />
     <RetomarSesionSheet :open="retomarAbierta" @close="retomarAbierta = false" />
   </ViewFrame>
 </template>
 
 <style scoped>
+.problemas-aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  font-size: var(--t-md);
+  font-weight: 600;
+  text-align: left;
+  color: var(--accent);
+  background: var(--accent-soft);
+  touch-action: manipulation;
+  transition: scale 0.15s ease-out;
+}
+.problemas-aviso:active { scale: var(--press-scale); }
+.problemas-aviso:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .nt-row {
   display: flex;
   flex-wrap: nowrap;

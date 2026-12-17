@@ -81,7 +81,7 @@ describe('acciones de terminal', () => {
     expect(f.repetirPreparar).not.toHaveBeenCalled()
     api({ previewTerminal: vi.fn().mockResolvedValue(preview({ protegida: true })) })
     await openAccion('ctrl-c', 'w1:p5')
-    expect(act.error).toBe('Ese workspace está protegido')
+    expect(act.error).toBe('Ese espacio está protegido')
   })
 
   it('un error del servidor se traduce y no se confirma dos veces', async () => {
@@ -114,7 +114,7 @@ describe('cerrar una terminal', () => {
 
   it('la nota de la hoja dice qué se cierra', () => {
     expect(notaCierre(preview({ cierra: 'pestana', tab: 'Logs' }))).toBe('Es la única terminal de su pestaña: se cierra la pestaña «Logs» entera.')
-    expect(notaCierre(preview({ cierra: 'espacio', workspace: 'Back' }))).toBe('Es la única terminal del workspace: se cierra el workspace «Back» entero.')
+    expect(notaCierre(preview({ cierra: 'espacio', workspace: 'Back' }))).toBe('Es la única terminal del espacio: se cierra el espacio «Back» entero.')
     expect(notaCierre(preview({ cierra: 'terminal' }))).toBe('')
   })
 

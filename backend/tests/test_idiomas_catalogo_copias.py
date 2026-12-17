@@ -12,15 +12,13 @@ def test_plantilla_con_ruta_y_rama():
 
 
 def test_valor_capturado_se_traduce():
-    assert traducir("No la corro: la corrida anterior sigue abierta", "en") == \
-        "Not running it: the previous run is still open"
-    assert traducir("No la corro: ya hay 3 corridas en curso", "en") == \
-        "Not running it: 3 runs are already in progress"
+    assert traducir("No pude despertar a «Uno»: la notebook estaba apagada o suspendida", "en") == \
+        "Couldn't wake «Uno»: the laptop was off or asleep"
 
 
 def test_exacto_y_castellano_intacto():
-    assert traducir("Esa mudanza ya se hizo", "en") == "That move was already done"
-    assert traducir("Esa mudanza ya se hizo", "es") == "Esa mudanza ya se hizo"
+    assert traducir("No pude leer la sesión", "en") == "I couldn't read the session"
+    assert traducir("No pude leer la sesión", "es") == "No pude leer la sesión"
 
 
 def test_mensaje_con_dos_marcadores_del_mismo_texto():

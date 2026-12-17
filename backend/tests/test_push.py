@@ -99,9 +99,12 @@ def observe_and_dispatch(svc, prev, new):
     return events
 
 
-def board(status="idle", asks=False, pending="", session=SID, label="Uno", fondo=None, pregunta_id=""):
+TERMINADO = {"hizo": "Listo"}
+
+
+def board(status="idle", asks=False, pending="", session=SID, label="Uno", fondo=None, pregunta_id="", estado=TERMINADO):
     agent = {"pane_id": "p1", "status": status, "asks_user": asks, "pending": pending, "session_id": session,
-             "fondo": fondo if fondo is not None else [], "pregunta_id": pregunta_id}
+             "fondo": fondo if fondo is not None else [], "pregunta_id": pregunta_id, "estado": estado}
     return {"workspaces": [{"label": label, "tabs": [{"agents": [agent]}]}]}
 
 
@@ -158,6 +161,22 @@ def test_blocked_and_asks(service, clock):
     assert events[0]["name"] == "Uno" and events[0]["pending"] == "¿Seguimos?"
     clock.now += 100
     assert service.observe(board("idle", asks=True), board("idle", asks=True)) == []
+
+
+def test_done_espera_a_que_vuelvan_subagentes_y_trabajadores(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    for abejas in ({"subagentes_trabajando": 2}, {"trabajadores": [{"id": "t", "estado": "corriendo"}]}):
+        con = board("idle")
+        con["workspaces"][0]["tabs"][0]["agents"][0].update(abejas)
+        assert svc.observe(board("working"), con) == []
+        flush_deferred_done(svc, timers)
+        assert not [a for a in svc.avisos.items if a["kind"] == "done"]
+        clock.now += 1000
+        assert svc.observe(con, board("idle")) == []
+        flush_deferred_done(svc, timers)
+        assert svc.avisos.items[-1]["kind"] == "done"
+        svc.avisos.items.clear()
+        clock.now += 1000
 
 
 def test_asks_when_digest_lags_behind_status(service):
@@ -429,7 +448,7 @@ def test_deliver_registra_entregas_no_test_ni_cerrar(service, sender):
     service.store.upsert({"endpoint": APPLE, "keys": KEYS, "device": "a", "prefs": {}})
     asyncio.run(service.send_test(None))
     assert service._entregas.get(APPLE, {}) == {}
-    asyncio.run(service.dispatch({"kind": "done", "session_id": SID, "name": "U", "pending": ""}))
+    asyncio.run(service.dispatch({"kind": "asks", "session_id": SID, "name": "U", "pending": "x"}))
     assert SID in service._entregas[APPLE]
     asyncio.run(service.cerrar([SID]))
     assert service._entregas.get(APPLE, {}) == {}
@@ -931,3 +950,67 @@ def test_marca_de_mas_de_10_minutos_no_silencia(tmp_path, sender, clock):
     svc.observe(board("working"), board("idle"))
     flush_deferred_done(svc, timers)
     assert svc.avisos.items[-1]["kind"] == "done"
+
+
+def test_api_modo_foco_prender_con_hora_y_salir(pclient, push_app):
+    svc = push_app[1]
+    assert pclient.get("/api/avisos/foco").json() == {"activo": False, "hasta": None, "retenidos": 0, "resumen": None}
+    r = pclient.post("/api/avisos/foco", json={"activo": True, "hasta": "23:59", "tz_min": -180})
+    assert r.status_code == 200 and r.json()["activo"] is True and r.json()["hasta"]
+    svc.foco.retener({"session_id": SID, "name": "Uno"})
+    assert pclient.get("/api/avisos/foco").json()["retenidos"] == 1
+    r = pclient.post("/api/avisos/foco", json={"activo": False})
+    assert r.json()["activo"] is False and r.json()["resumen"] == {"n": 1, "nombres": ["Uno"]}
+    assert pclient.post("/api/avisos/foco", json={"activo": True, "hasta": "99:00"}).status_code == 422
+    svc.foco.guardar_resumen({"n": 1, "nombres": ["Uno"]})
+    assert pclient.post("/api/avisos/foco/resumen-visto").json() == {"ok": True}
+    assert pclient.get("/api/avisos/foco").json()["resumen"] is None
+
+
+def test_suscripcion_nueva_queda_en_la_politica_nueva(pclient, push_app):
+    svc = push_app[1]
+    assert pclient.post("/api/push/subscribe", json=subscribe_body(pestana=True)).status_code == 200
+    assert svc.store.subs[0]["politica"] == 3
+    assert svc.store.subs[0]["prefs"]["pestana"] is True
+
+
+@pytest.mark.parametrize("estado", [None, {"hizo": "Medio", "pide": "¿sigo?"}])
+def test_fin_de_turno_sin_terminar_de_verdad_no_avisa(tmp_path, sender, clock, estado):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    clock.now += 30
+    svc.observe(board("working"), board("idle", estado=estado))
+    flush_deferred_done(svc, timers)
+    assert [e["kind"] for e in svc.avisos.items] == []
+
+
+def test_fin_de_turno_sin_terminar_no_avisa_tampoco_sin_diferir(service, clock):
+    service.observe(None, board("working"))
+    clock.now += 30
+    assert service.observe(board("working"), board("idle", estado=None)) == []
+    assert [e["kind"] for e in service.observe(board("working"), board("idle"))] == ["done"]
+
+
+def test_terminado_con_falta_avisa(service, clock):
+    service.observe(None, board("working"))
+    clock.now += 30
+    assert [e["kind"] for e in service.observe(board("working"), board("idle", estado={"hizo": "Listo", "falta": "probar en el celu"}))] == ["done"]
+
+
+def test_el_estado_que_llega_tarde_dentro_del_diferido_avisa(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    svc.observe(None, board("working"))
+    svc.observe(board("working"), board("idle", estado=None))
+    svc._latest_board = board("idle")
+    flush_deferred_done(svc, timers)
+    assert svc.avisos.items[-1]["kind"] == "done"
+
+
+def test_abejas_que_vuelven_sin_estado_limpio_no_avisan(tmp_path, sender, clock):
+    svc, timers = service_with_defer(tmp_path, sender, clock)
+    tarea = [{"id": "t1", "tipo": "cursor", "texto": "Tests", "desde": 1.0}]
+    svc.observe(board("working"), board("idle", fondo=tarea, estado=None))
+    clock.now += 6
+    svc.observe(board("idle", fondo=tarea, estado=None), board("idle", estado=None))
+    flush_deferred_done(svc, timers)
+    assert svc.avisos.items == []

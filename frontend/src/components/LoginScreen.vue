@@ -433,3 +433,11 @@ input::placeholder {
   animation: none;
 }
 </style>
+
+<style>
+@media (max-width: 768px) and (not (display-mode: standalone)) {
+  body:has(aside.demo) .login {
+    height: calc(var(--app-h, 100dvh) - var(--demo-alto));
+  }
+}
+</style>

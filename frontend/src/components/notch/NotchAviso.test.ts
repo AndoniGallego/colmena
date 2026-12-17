@@ -51,13 +51,20 @@ const teToca: SesionNotch = {
   session_id: 'a',
   titulo: 'Sesión a',
   donde: 'Acme · 1',
+  workspace: 'Acme',
+  pestana: '1',
+  madre: null,
   estado: 'te-toca',
   motivo: 'pregunta',
   preguntas: 0,
   desdeMs: null,
   linea: 'Te toca',
+  paso: null,
+  hizo: '',
+  subagentes: 0,
   last_activity: null,
   hue: 120,
+  traba: false,
 }
 
 const doneAviso = (): AvisoNotch => ({
@@ -131,7 +138,7 @@ describe('NotchAviso', () => {
     expect(l1Start).toBeGreaterThan(-1)
     const l1End = html.indexOf('</div>', l1Start)
     expect(html.slice(l1Start, l1End)).toContain('class="when"')
-    expect(html.slice(l1Start, l1End)).toContain('ahora')
+    expect(html.slice(l1Start, l1End)).toContain('Ahora')
     expect(html).not.toContain('class="t"')
     expect(html).toContain('class="prog"')
   })

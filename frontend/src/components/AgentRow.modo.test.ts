@@ -17,7 +17,7 @@ vi.mock('../motion', () => ({
   gsap: {}, isSoft: () => true, useGsap: () => ({ run: (fn: () => void) => fn() }), haptic: () => {}, burst: () => {}, ring: () => {},
 }))
 vi.mock('../state/app', () => ({
-  highlight: { value: null }, pasarAModoAuto: vi.fn(), loadDigest: vi.fn(), orderFromSession: vi.fn(), viewRequest: { value: null },
+  highlight: { value: null }, cambiarAutonomia: vi.fn(), loadDigest: vi.fn(), orderFromSession: vi.fn(), viewRequest: { value: null },
 }))
 vi.mock('../state/ordenTablero', () => ({
   silenciadasGuardado: ref<string[]>([]), silencioError: ref(null), silenciarSesion: vi.fn(),
@@ -28,7 +28,6 @@ vi.mock('../state/session', () => ({ openSessionChat: vi.fn(), openSessionId: { 
 vi.mock('../lib/viewport', () => ({ desktop: { value: true } }))
 vi.mock('../lib/time', () => ({ ago: () => 'hace 1 min', useNow: () => ref(Date.now()) }))
 vi.mock('../state/mrs', () => ({ irAMr: vi.fn(), mrDeSesion: () => null }))
-vi.mock('../state/mudanza', () => ({ abrirMudanza: vi.fn(), puedeMudar: () => false }))
 vi.mock('../state/terminalVivo', () => ({ abrirVivo: vi.fn(), loadTerminalConfig: vi.fn(), vivoHabilitado: { value: false } }))
 vi.mock('../state/terminalActions', () => ({ tconfig: { value: null } }))
 vi.mock('./SessionPreview.vue', () => ({ default: { render: () => null } }))
@@ -51,8 +50,8 @@ vi.mock('./TerminalPinSheet.vue', () => ({
 vi.mock('./CtxRing.vue', () => ({ default: { render: () => null } }))
 
 import AgentRow from './AgentRow.vue'
-import { pasarAModoAuto } from '../state/app'
-import { modoAutoPin } from '../state/modoAuto'
+import { cambiarAutonomia } from '../state/app'
+import { autonomiaSheet } from '../state/autonomia'
 
 const agente = (extra: Partial<Agent> = {}): Agent => ({
   pane_id: 'g1:p1', kind: 'claude', status: 'idle', session_id: 's1', title: 'Sesión', doing: '', pending: '',
@@ -61,7 +60,7 @@ const agente = (extra: Partial<Agent> = {}): Agent => ({
 const montar = (extra: Partial<Agent> = {}) => mount(AgentRow, { props: { agent: agente(extra), wsLabel: 'W', now: Date.now() } })
 
 describe('AgentRow etiqueta de modo', () => {
-  it.each([['default', 'Normal'], ['plan', 'Plan'], ['acceptEdits', 'Ediciones'], ['dontAsk', 'Sin preguntas']])(
+  it.each([['default', 'Supervisada'], ['acceptEdits', 'Acepta ediciones'], ['plan', 'Plan'], ['dontAsk', 'Sin preguntas']])(
     'con modo %s muestra %s',
     (modo, texto) => {
       const chip = montar({ modo }).get('.modo-chip')
@@ -70,63 +69,74 @@ describe('AgentRow etiqueta de modo', () => {
     },
   )
 
-  it.each(['auto', 'bypassPermissions', 'raro', undefined])('con modo %s no muestra etiqueta', (modo) => {
+  it('con auto, el nivel de arranque, no hay píldora; con los otros sí', () => {
+    expect(montar({ modo: 'auto' }).find('.modo-chip').exists()).toBe(false)
+    expect(montar({ modo: 'default' }).find('.modo-chip').exists()).toBe(true)
+  })
+
+  it.each(['bypassPermissions', 'raro', undefined])('con modo %s no muestra etiqueta', (modo) => {
     expect(montar({ modo }).find('.modo-chip').exists()).toBe(false)
   })
 })
 
-describe('AgentRow Pasar a automático', () => {
-  const boton = 'button[aria-label="Pasar a automático"]'
-  const pasar = pasarAModoAuto as ReturnType<typeof vi.fn>
+describe('AgentRow autonomía', () => {
+  const cambiar = cambiarAutonomia as ReturnType<typeof vi.fn>
 
   beforeEach(() => {
-    pasar.mockReset()
-    Object.assign(modoAutoPin, { open: false, busy: false, error: null, lockedUntil: null, sid: null })
+    cambiar.mockReset()
+    Object.assign(autonomiaSheet, { paso: null, busy: false, error: null, lockedUntil: null, sid: null, nivel: null })
   })
 
-  it('aparece en una sesión de terminal propia con modo conocido', () => {
-    expect(montar({ modo: 'default' }).find(boton).exists()).toBe(true)
+  it('ya no hay botón «Pasar a automático»; aparece el selector en una sesión de terminal propia', () => {
+    const w = montar({ modo: 'default' })
+    expect(w.find('button[aria-label="Pasar a automático"]').exists()).toBe(false)
+    expect(w.find('[role="radiogroup"]').exists()).toBe(true)
   })
 
   it.each([
-    ['modo auto', { modo: 'auto' }],
-    ['sin modo', {}],
     ['terminal ajena', { modo: 'default', pane_id: 'w1:p1' }],
     ['no es claude', { modo: 'default', kind: 'shell' }],
-  ])('no aparece con %s', (_n, extra) => {
-    expect(montar(extra as Partial<Agent>).find(boton).exists()).toBe(false)
+  ])('no hay selector con %s', (_n, extra) => {
+    expect(montar(extra as Partial<Agent>).find('[role="radiogroup"]').exists()).toBe(false)
   })
 
-  it('el click abre el PIN y el submit llama con sid y pin', async () => {
+  it('un clic en Automática abre el PIN y no pliega ni despliega la fila', async () => {
     const w = montar({ modo: 'default' })
-    expect(w.find('.pin-stub').exists()).toBe(false)
-    await w.get(boton).trigger('click')
-    pasar.mockResolvedValue(undefined)
+    const antes = w.get('.agent').classes().includes('open')
+    await w.findAll('[role="radio"]')[2].trigger('click')
+    expect(autonomiaSheet.paso).toBe('pin')
+    expect(w.get('.agent').classes().includes('open')).toBe(antes)
+  })
+
+  it('elegir Automática abre el PIN y el submit llama con sid, nivel y pin', async () => {
+    const w = montar({ modo: 'default' })
+    await w.findAll('[role="radio"]')[2].trigger('click')
+    cambiar.mockResolvedValue(undefined)
     await w.get('.pin-submit').trigger('click')
-    expect(pasar).toHaveBeenCalledWith('s1', '43215678')
+    expect(cambiar).toHaveBeenCalledWith('s1', 'auto', '43215678')
   })
 
   it('muestra el 409 del servidor', async () => {
-    pasar.mockRejectedValue(new ApiError(409, 'Esperá a que termine'))
+    cambiar.mockRejectedValue(new ApiError(409, 'Esperá a que termine'))
     const w = montar({ modo: 'default' })
-    await w.get(boton).trigger('click')
+    await w.findAll('[role="radio"]')[2].trigger('click')
     await w.get('.pin-submit').trigger('click')
     await vi.waitFor(() => expect(w.get('.pin-error').text()).toBe('Esperá a que termine'))
   })
 
   it('el 429 bloquea y avisa', async () => {
-    pasar.mockRejectedValue(new ApiError(429, 'Demasiados intentos', 30))
+    cambiar.mockRejectedValue(new ApiError(429, 'Demasiados intentos', 30))
     const w = montar({ modo: 'default' })
-    await w.get(boton).trigger('click')
+    await w.findAll('[role="radio"]')[2].trigger('click')
     await w.get('.pin-submit').trigger('click')
     await vi.waitFor(() => expect(w.get('.pin-error').text()).toBe('Demasiados intentos.'))
-    expect(modoAutoPin.lockedUntil).toBeGreaterThan(Date.now())
+    expect(autonomiaSheet.lockedUntil).toBeGreaterThan(Date.now())
   })
 
   it('el 403 muestra PIN incorrecto', async () => {
-    pasar.mockRejectedValue(new ApiError(403, 'PIN incorrecto'))
+    cambiar.mockRejectedValue(new ApiError(403, 'PIN incorrecto'))
     const w = montar({ modo: 'default' })
-    await w.get(boton).trigger('click')
+    await w.findAll('[role="radio"]')[2].trigger('click')
     await w.get('.pin-submit').trigger('click')
     await vi.waitFor(() => expect(w.get('.pin-error').text()).toBe('PIN incorrecto.'))
   })

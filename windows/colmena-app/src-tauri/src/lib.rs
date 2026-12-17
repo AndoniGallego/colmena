@@ -1,29 +1,26 @@
 mod actualizador;
 mod atajos;
 mod bandeja;
-mod captura;
 mod consumo;
 mod diagnostico;
 mod entornos;
 mod navegador;
 mod navegador_cdp;
-mod nudo;
 mod registro;
 mod reunion;
 mod toasts;
 mod tuneles;
-mod uia;
 mod ventanas;
 
-use colmena_nucleo::config::{escribir_config, leer_config, Config};
-use colmena_nucleo::notas_pendiente::AperturaNotas;
+use colmena_nucleo::config::{config_legible, escribir_config, leer_config, limpiar_idioma_viejo, Config};
+use colmena_nucleo::apertura_pendiente::AperturaPendiente;
 use colmena_nucleo::posicion::Ancla;
 use colmena_nucleo::registro::{Nivel, Origen};
-use colmena_nucleo::textos::{fijar_idioma, idioma_actual, t, Idioma};
+use colmena_nucleo::textos::{aplicar_preferencia, fijar_idioma, idioma_actual, t, Idioma};
 use colmena_nucleo::toast::{clave_toast, tag_toast, validar_pedido, validar_toast, xml_toast, AvisoToast};
 use colmena_nucleo::validar::{
-    es_url_local, mismo_origen, url_biblioteca, validar_aviso, validar_origen, validar_sesion,
-    validar_tamano,
+    es_url_local, mismo_origen, url_biblioteca, url_mr, validar_aviso, validar_origen, validar_sesion,
+    validar_tamano, validar_url_externa,
 };
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,6 +29,7 @@ use std::time::Duration;
 use tauri::ipc::CapabilityBuilder;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::{AppHandle, Listener, Manager, RunEvent, State, WebviewWindow, Wry};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_autostart::MacosLauncher;
 
 pub struct Estado {
@@ -44,12 +42,10 @@ pub struct Estado {
     pub ultima_pos: Mutex<Option<(i32, i32)>>,
     pub ancla_guardado_gen: Arc<AtomicU64>,
     pub tuneles: tuneles::Tuneles,
-    pub apertura_notas: Mutex<AperturaNotas>,
-    pub apertura_guia: Mutex<AperturaNotas>,
-    pub nudo: nudo::EstadoNudo,
+    pub apertura_escribir: Mutex<AperturaPendiente>,
     pub navegador: navegador::EstadoNavegador,
     pub aviso_atajo: Mutex<Option<String>>,
-    pub nudo_checks: Mutex<Option<(CheckMenuItem<Wry>, CheckMenuItem<Wry>)>>,
+    pub se_ve_check: Mutex<Option<CheckMenuItem<Wry>>>,
     pub toasts_check: Mutex<Option<CheckMenuItem<Wry>>>,
     pub reunion: reunion::EstadoReunion,
     pub reunion_bandeja: Mutex<Option<(Menu<Wry>, MenuItem<Wry>)>>,
@@ -63,7 +59,7 @@ pub struct Estado {
     pub reunion_vuelo_gen: Arc<AtomicU64>,
     /// Última forma de la pastilla del notch (px físicos de su ventana): adónde entra la abejita.
     pub notch_pastilla: Mutex<Option<colmena_nucleo::forma::RegionFisica>>,
-    /// Serializa quién cambia la afinidad de captura: "Mostrame", el interruptor "se ve al compartir" y
+    /// Serializa quién cambia la afinidad de captura: el interruptor "se ve al compartir" y
     /// la reunión. Nunca se toma en el hilo principal (quien lo tiene puede estar esperando a ese hilo).
     pub visibilidad: Mutex<()>,
     /// Sesiones que esperan al usuario (0..=99), según el notch: el globito del ícono de la bandeja.
@@ -150,6 +146,8 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-notch-tamano")
             .permission("allow-abrir-colmena")
             .permission("allow-abrir-biblioteca")
+            .permission("allow-abrir-mr")
+            .permission("allow-abrir-url")
             .permission("allow-mostrar-aviso")
             .permission("allow-bandeja-contador")
             .permission("allow-idioma-elegido")
@@ -162,15 +160,6 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
             .permission("allow-notch-forma")
             .permission("allow-atajos-pc-informe")
             .permission("allow-atajos-pc-cambiar")
-            .permission("allow-nudo-controles")
-            .permission("allow-nudo-senalar")
-            .permission("allow-nudo-marcar")
-            .permission("allow-nudo-mostrar")
-            .permission("allow-nudo-senalar-zona")
-            .permission("allow-nudo-marcar-zonas")
-            .permission("allow-nudo-limpiar")
-            .permission("allow-nudo-guia-paso")
-            .permission("allow-nudo-estado")
             .permission("allow-reunion-escuchar")
             .permission("allow-reunion-pausar")
             .permission("allow-reunion-seguir")
@@ -226,13 +215,6 @@ pub fn arrancar(app: &AppHandle, estado: &Estado) -> Result<(), String> {
     let cfg = leer_config_archivo(&estado.ruta_config);
     bandeja::aplicar_arranque(app, &cfg);
     atajos::arrancar(app, &cfg.atajos);
-    if let Err(e) = ventanas::crear_nudo(app) {
-        registro::anotar(
-            Nivel::Error,
-            Origen::Nudo,
-            &format!("no se pudo preparar, queda apagado: {e}"),
-        );
-    }
     actualizador::buscar(app, true);
     actualizador::arrancar_temporizador(app);
     actualizador::resultado_del_arranque(app);
@@ -310,6 +292,35 @@ async fn abrir_biblioteca(
     let origen = exige_notch(&window, &estado)?;
     let url = url_biblioteca(&origen, &item).ok_or_else(|| "ítem inválido".to_string())?;
     ventanas::abrir_colmena_url(&app, &url)
+}
+
+/// Abre Colmena en el MR `proyecto:iid`.
+#[tauri::command]
+async fn abrir_mr(
+    app: AppHandle,
+    window: WebviewWindow,
+    estado: State<'_, Estado>,
+    r: String,
+) -> Result<(), String> {
+    let origen = exige_notch(&window, &estado)?;
+    let url = url_mr(&origen, &r).ok_or_else(|| "referencia inválida".to_string())?;
+    ventanas::abrir_colmena_url(&app, &url)
+}
+
+/// Abre un enlace externo (https, sin credenciales ni IP) en el navegador del sistema.
+#[tauri::command]
+fn abrir_url(
+    app: AppHandle,
+    window: WebviewWindow,
+    estado: State<'_, Estado>,
+    url: String,
+) -> Result<(), String> {
+    exige_notch(&window, &estado)?;
+    let hosts = leer_config_archivo(&estado.ruta_config).hosts_tickets;
+    if !validar_url_externa(&url, &hosts) {
+        return Err("enlace inválido".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -409,15 +420,16 @@ fn idioma_inicial(cfg: &Config) -> Idioma {
     cfg.idioma.as_deref().and_then(Idioma::desde_codigo).unwrap_or_else(idioma_del_sistema)
 }
 
-/// El notch avisa el idioma que eligió el usuario (`es` o `en`): se guarda, y el menú de la bandeja,
-/// los títulos de ventanas y los textos nuevos pasan a ese idioma. Si ya era ese, no hace nada.
+/// El notch avisa el idioma que eligió el usuario (`es` o `en`), o `auto` para volver al de Windows (borra el
+/// guardado): el menú de la bandeja, los títulos de ventanas y los textos nuevos pasan a ese idioma. Si ya era ese,
+/// no hace nada.
 #[tauri::command]
 fn idioma_elegido(app: AppHandle, window: WebviewWindow, estado: State<'_, Estado>, idioma: String) -> Result<(), String> {
     exige_notch(&window, &estado)?;
-    let nuevo = Idioma::desde_codigo(&idioma).ok_or_else(|| "idioma inválido".to_string())?;
+    let (nuevo, guardar) = aplicar_preferencia(&idioma, idioma_del_sistema()).ok_or_else(|| "idioma inválido".to_string())?;
     let mut cfg = leer_config_archivo(&estado.ruta_config);
-    if cfg.idioma.as_deref() != Some(nuevo.codigo()) {
-        cfg.idioma = Some(nuevo.codigo().to_string());
+    if cfg.idioma.as_deref() != guardar {
+        cfg.idioma = guardar.map(str::to_string);
         escribir_config_archivo(&estado.ruta_config, &escribir_config(&cfg)).map_err(|e| e.to_string())?;
     }
     if idioma_actual() != nuevo {
@@ -507,6 +519,8 @@ pub fn run() {
             notch_arrastrar,
             abrir_colmena,
             abrir_biblioteca,
+            abrir_mr,
+            abrir_url,
             mostrar_aviso,
             bandeja_contador,
             toast_mostrar,
@@ -527,20 +541,6 @@ pub fn run() {
             atajos::reanudar_atajos,
             atajos::probar_atajo,
             atajos::guardar_atajo,
-            nudo::nudo_listo,
-            nudo::nudo_salir,
-            nudo::nudo_pagina_estado,
-            nudo::nudo_controles,
-            nudo::nudo_senalar,
-            nudo::nudo_marcar,
-            nudo::nudo_mostrar,
-            nudo::nudo_senalar_zona,
-            nudo::nudo_marcar_zonas,
-            nudo::nudo_limpiar,
-            nudo::nudo_guia_paso,
-            nudo::nudo_guia,
-            nudo::nudo_estado,
-            nudo::nudo_visibilidad,
             reunion::reunion_escuchar,
             reunion::reunion_pausar,
             reunion::reunion_seguir,
@@ -582,7 +582,19 @@ pub fn run() {
             let config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
             std::fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
             let ruta_config = config_dir.join("config.json");
-            let cfg = leer_config_archivo(&ruta_config);
+            // La limpieza del idioma solo reescribe una config que se leyó bien: con el archivo que falta, que no se
+            // pudo leer o roto, se arranca con el default sin tocar el disco.
+            let cfg = match std::fs::read_to_string(&ruta_config).ok().as_deref().and_then(config_legible) {
+                Some(mut c) => {
+                    if limpiar_idioma_viejo(&mut c) {
+                        if let Err(e) = escribir_config_archivo(&ruta_config, &escribir_config(&c)) {
+                            registro::anotar(Nivel::Aviso, Origen::App, &format!("no pude guardar la limpieza del idioma: {e}"));
+                        }
+                    }
+                    c
+                }
+                None => leer_config_archivo(&ruta_config),
+            };
             let origen = cfg.origen.clone();
             fijar_idioma(idioma_inicial(&cfg));
 
@@ -596,12 +608,10 @@ pub fn run() {
                 ultima_pos: Mutex::new(None),
                 ancla_guardado_gen: Arc::new(AtomicU64::new(0)),
                 tuneles: Default::default(),
-                apertura_notas: Mutex::new(AperturaNotas::default()),
-                apertura_guia: Mutex::new(AperturaNotas::default()),
-                nudo: Default::default(),
+                apertura_escribir: Mutex::new(AperturaPendiente::default()),
                 navegador: Default::default(),
                 aviso_atajo: Mutex::new(None),
-                nudo_checks: Mutex::new(None),
+                se_ve_check: Mutex::new(None),
                 toasts_check: Mutex::new(None),
                 reunion: Default::default(),
                 reunion_bandeja: Mutex::new(None),
@@ -613,12 +623,6 @@ pub fn run() {
                 visibilidad: Mutex::new(()),
                 bandeja_contador: Mutex::new(0),
             });
-            let _ = app
-                .state::<Estado>()
-                .nudo
-                .uia
-                .set(uia::arrancar_hilo(uia::arrancar_vigia_foreground(app.handle().clone())));
-
             let handle = app.handle().clone();
             app.manage(reunion::arrancar_hilo(handle.clone()));
             app.manage(actualizador::Actualizador::default());

@@ -1,5 +1,6 @@
 import type { AgentStatus, Board, PedidoPermiso } from '../api/types'
 import { hueDe } from './hue'
+import { t as tr } from '../i18n'
 
 export type TeTocaMotivo = 'permiso' | 'pedido' | 'pregunta' | 'terminada'
 
@@ -8,7 +9,7 @@ export interface TeTocaAgente {
   session_id: string
   status: AgentStatus
   asks_user: boolean
-  unread?: boolean
+  termino?: boolean
   last_activity: string | null
   nombre: string
   hue: number
@@ -35,7 +36,7 @@ const VENCE_MS = 3 * 60 * 60 * 1000
 const ORDEN: Record<TeTocaMotivo, number> = { permiso: 0, pedido: 1, pregunta: 2, terminada: 3 }
 const ABIERTO = new Set(['abierto', 'enviando'])
 
-const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : `tab ${label || i + 1}`)
+const tabLabel = (label: string, i: number) => (label && !/^\d+$/.test(label) ? label : tr('notch.donde.tab', { n: label || i + 1 }))
 
 function ms(iso: string | null | undefined, fallback: number): number {
   if (!iso) return fallback
@@ -47,7 +48,7 @@ function motivoDe(ag: TeTocaAgente, conPedido: boolean): TeTocaMotivo | null {
   if (ag.status === 'blocked') return 'permiso'
   if (conPedido) return 'pedido'
   if (ag.asks_user) return 'pregunta'
-  if (ag.unread) return 'terminada'
+  if (ag.termino) return 'terminada'
   return null
 }
 
@@ -108,7 +109,7 @@ export function agentesTeToca(board: Board | null | undefined): TeTocaAgente[] {
   if (!board) return []
   const out: TeTocaAgente[] = []
   for (const ws of board.workspaces) {
-    const wsLabel = ws.label || `Workspace ${ws.number}`
+    const wsLabel = ws.label || tr('notch.donde.workspace', { n: ws.number })
     ws.tabs.forEach((tab, i) => {
       const nombre = `${wsLabel} · ${tabLabel(tab.label, i)}`
       const hue = hueDe(wsLabel)
@@ -119,7 +120,7 @@ export function agentesTeToca(board: Board | null | undefined): TeTocaAgente[] {
           session_id: ag.session_id,
           status: ag.status,
           asks_user: ag.asks_user,
-          unread: ag.unread,
+          termino: ag.termino,
           last_activity: ag.last_activity,
           nombre,
           hue,

@@ -385,10 +385,12 @@ kbd {
 .ico[data-tono='working'] { color: var(--st-working); background: var(--st-working-soft); }
 .ico[data-tono='blocked'] { color: var(--st-blocked); background: var(--st-blocked-soft); }
 .ico[data-tono='done'] { color: var(--st-done); background: var(--st-done-soft); }
+.ico[data-tono='danger'] { color: var(--danger); background: var(--danger-soft); }
 .row.on .ico { color: var(--accent); transform: scale(1.06); }
 .row.on .ico[data-tono='working'] { color: var(--st-working); }
 .row.on .ico[data-tono='blocked'] { color: var(--st-blocked); }
 .row.on .ico[data-tono='done'] { color: var(--st-done); }
+.row.on .ico[data-tono='danger'] { color: var(--danger); }
 .txt {
   flex: 1;
   min-width: 0;

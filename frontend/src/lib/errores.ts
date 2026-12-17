@@ -12,6 +12,7 @@ export class ErrorUsuario extends Error {
 export const seCorto = (): string => t('compartido.errores.seCorto')
 
 const SESION = () => t('compartido.errores.sesion')
+const SIN_PERMISO = () => t('compartido.errores.sinPermiso')
 const SIN_RED = () => t('compartido.errores.sinRed')
 const SERVIDOR = () => t('compartido.errores.servidor')
 const NO_ENCONTRE = () => t('compartido.errores.noEncontre')
@@ -44,7 +45,8 @@ export function mensajeError(e: unknown, fallback?: string): string {
   if (e instanceof ErrorUsuario) return e.message
 
   if (e instanceof ApiError) {
-    if (e.status === 401 || e.status === 403) return SESION()
+    if (e.status === 401) return SESION()
+    if (e.status === 403) return SIN_PERMISO()
     if (e.status === 404 && e.sinCuerpo) return NO_ENCONTRE()
     if (esTimeout(e, e.detail)) return TARDE()
     if (e.status === 429) return MUCHOS()

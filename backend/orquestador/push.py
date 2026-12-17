@@ -14,11 +14,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from py_vapid import Vapid02
 
 from .avisos import AvisosStore, SESSION_RE, TAG_RE
+from .avisos_foco import FocoStore
 from .almacen import apartar_roto, leer_json, private_write
 from .enchufe.ids import PANE_RE, valido
 from .digest import clip_words, fin_de_turno
+from .fase import con_abejas, termino_real
 from .idiomas import normalizar as normalizar_idioma
 from .idiomas import traducir
+from .problemas import ETIQUETAS
 from .presencia import Presencia
 from .tareas import vigilar
 
@@ -27,6 +30,19 @@ MAX_SUBSCRIPTIONS = 10
 # Solo frena rebotes de estado dentro de un mismo turno; cada fin de turno avisa.
 SESSION_COOLDOWN = 10.0
 DONE_DIFERIDO_S = 3.0
+# Los «terminó» se juntan: el push sale tras este silencio (o al tope desde el primero) con todos los nombres.
+DONE_GRUPO_S = 45.0
+DONE_GRUPO_MAX_S = 180.0
+EN_FOCO = "en foco"
+AGRUPADO = "agrupado"
+SIGUIO = "siguió"
+# Política de avisos: estos tipos van solo a la lista salvo que Ando los prenda (v2). En la v3 los pedidos de
+# una sesión (pestana) vuelven a sonar: la sesión queda esperando hasta que Ando los decide.
+POLITICA = 3
+SOLO_LISTA = ("terminal", "mrsinfo", "horas")
+SOLO_LISTA_V2 = SOLO_LISTA + ("pestana",)
+SUENAN_DESDE_V3 = ("pestana",)
+ALARMAS_TERMINAL = frozenset({"terminal-pin"})
 SEND_TIMEOUT = 10
 ENTREGAS_TTL = 7 * 86400
 BODY_CHARS = 120
@@ -37,6 +53,7 @@ B64URL = re.compile(r"^[A-Za-z0-9_-]{8,200}={0,2}$")
 KINDS = ("asks", "blocked", "done")
 EN_APP = "en la app"
 GENERICO = "Revisá la sesión en Colmena."
+GENERICO_PROBLEMA = "Revisá los problemas reportados en Colmena."
 TITLES = {"asks": "{} te pregunta", "blocked": "{} espera una aprobación", "done": "{} terminó"}
 NOTCH_PRUEBA_KINDS = frozenset(("asks", "blocked", "done"))
 PRUEBA_PREFIX = "Prueba: "
@@ -71,6 +88,8 @@ class Prefs(BaseModel):
     progreso: bool = True
     pestana: bool = True
     trabada: bool = True
+    terminal: bool = False
+    mrsinfo: bool = False
 
     @model_validator(mode="after")
     def _extras_validos(self):
@@ -141,6 +160,21 @@ class PushStore:
         data = leer_json(self.path, dict)
         if data is not None:
             self.subs = list(data.get("subs", []))
+        migradas = False
+        for sub in self.subs:
+            desde = sub.get("politica")
+            desde = desde if isinstance(desde, int) else 1
+            if desde < POLITICA:
+                prefs = sub.setdefault("prefs", {})
+                if desde < 2:
+                    for k in SOLO_LISTA_V2:
+                        prefs[k] = False
+                for k in SUENAN_DESDE_V3:
+                    prefs[k] = True
+                sub["politica"] = POLITICA
+                migradas = True
+        if migradas:
+            self._save()
 
     def _save(self) -> None:
         private_write(self.path, json.dumps({"subs": self.subs}, ensure_ascii=False))
@@ -167,9 +201,10 @@ class PushStore:
         return len(self.subs) != before
 
 
-def _fondo(agent: dict) -> bool:
-    f = agent.get("fondo")
-    return isinstance(f, list) and len(f) > 0
+def quiere(sub: dict, pref: str) -> bool:
+    """Si el dispositivo quiere push de `pref`; lo que no dijo toma el valor por defecto de la política."""
+    valor = sub.get("prefs", {}).get(pref)
+    return valor if isinstance(valor, bool) else pref not in SOLO_LISTA
 
 
 def _nombre_propio(label) -> str:
@@ -287,12 +322,20 @@ class PushService:
         self._pruebas: dict = {}
         self.describe_blocked: Optional[Callable] = None
         self.silenciada: Callable[[str], bool] = lambda sid: False
+        self.foco = FocoStore(directory, wall)
+        self._fin_foco = None
+        # Ventana de «terminó» que se juntan: eventos con su id de historial, primer momento y timer.
+        self._grupo_done: Optional[dict] = None
+        self._programar_fin_foco()
 
     def _en_la_app(self) -> bool:
         return self.presencia.present()
 
+    def _quieren(self, pref: str) -> list:
+        return [s for s in list(self.store.subs) if quiere(s, pref)]
+
     def _record(self, kind: str, title: str, body: str, generic: str, entregados: int, motivo: str = "",
-                tag: str = "", **dest) -> None:
+                tag: str = "", **dest) -> Optional[dict]:
         """Un registro por evento. El cuerpo completo solo se guarda si algún dispositivo lo recibe con texto."""
         texto = any(s.get("prefs", {}).get("texto", True) for s in self.store.subs)
         try:
@@ -300,12 +343,13 @@ class PushService:
                                     **dest)
         except Exception as exc:
             log.warning("no pude registrar el aviso: %s", type(exc).__name__)
-            return
+            return None
         for listener in self.listeners:
             try:
                 listener(entry)
             except Exception as exc:
                 log.warning("listener de avisos falló: %s", type(exc).__name__)
+        return entry
 
     def _emit_aviso_listeners(self, entry: dict) -> None:
         for listener in self.listeners:
@@ -513,7 +557,7 @@ class PushService:
         status = agent.get("status")
         if status in ("working", "blocked"):
             return
-        if agent.get("asks_user"):
+        if agent.get("asks_user") or not termino_real(agent):
             return
         if agent.get("session_id") and self.silenciada(agent["session_id"]):
             return
@@ -558,12 +602,12 @@ class PushService:
                 kind = "asks"
             elif status not in ("working", "blocked") and asks and not was.get("asks_user") and not local:
                 kind = "asks"
-            elif turn_ended and _fondo(agent):
+            elif turn_ended and con_abejas(agent):
                 kind = None
             elif turn_ended:
                 kind = "done"
             elif (status in ("idle", "done") and was.get("status") in ("idle", "done")
-                  and _fondo(was) and not _fondo(agent)):
+                  and con_abejas(was) and not con_abejas(agent)):
                 kind = "done"
             if kind is None:
                 continue
@@ -579,6 +623,8 @@ class PushService:
                 sync_observe = self.call_later is _default_call_later and not _loop_corriendo()
                 if not sync_observe:
                     self._schedule_deferred_done(key, pane, name, agent.get("session_id") or "")
+                    continue
+                if not termino_real(agent):
                     continue
             last_at, last_kind = self._last_sent.get(key, (-SESSION_COOLDOWN, None))
             # El transcript puede llegar después del cambio de estado: un "terminó" se corrige a "te pregunta".
@@ -644,26 +690,197 @@ class PushService:
                 event = {**event, "dialogo_texto": await self.describe_blocked(event["session_id"])}
             except Exception as exc:
                 log.warning("no pude describir el diálogo: %s", type(exc).__name__)
+        if event["kind"] == "done":
+            # Si el foco venció sin que nadie lo revisara (servidor apagado a esa hora), sale ahora.
+            await self.revisar_foco()
         en_app = self._en_la_app()
-        targets = [] if en_app else [s for s in list(self.store.subs) if s.get("prefs", {}).get(event["kind"], True)]
-        results = await asyncio.gather(*(self._deliver(s, self.payload(event, s.get("prefs", {}))) for s in targets))
         full = self.payload(event, {"texto": True})
+        if event["kind"] == "done" and (en_app or self.foco.activo):
+            if not en_app:
+                self.foco.retener(event)
+            self._record("done", full["title"], full["body"], GENERICO, 0, motivo=EN_APP if en_app else EN_FOCO,
+                         session_id=event["session_id"], tag=full["tag"])
+            return 0
+        if event["kind"] == "done":
+            entry = self._record("done", full["title"], full["body"], GENERICO, 0, motivo=AGRUPADO,
+                                 session_id=event["session_id"], tag=full["tag"])
+            self._sumar_al_grupo(event, entry)
+            return 0
+        if event["kind"] in ("asks", "blocked"):
+            self._sacar_del_grupo(event.get("session_id") or "")
+        targets = [] if en_app else [s for s in list(self.store.subs) if quiere(s, event["kind"])]
+        results = await asyncio.gather(*(self._deliver(s, self.payload(event, s.get("prefs", {}))) for s in targets))
         self._record(event["kind"], full["title"], full["body"], GENERICO, sum(results),
                      motivo=EN_APP if en_app else "", session_id=event["session_id"], tag=full["tag"])
         return sum(results)
 
+    # ---------- «terminó» agrupados ----------
+    def _sumar_al_grupo(self, event: dict, entry: Optional[dict]) -> None:
+        now = self.clock()
+        grupo = self._grupo_done
+        if grupo is None:
+            grupo = self._grupo_done = {"eventos": [], "desde": now, "timer": None}
+        grupo["eventos"].append((event, entry["id"] if entry else 0))
+        if grupo["timer"] is not None:
+            cancel = getattr(grupo["timer"], "cancel", None)
+            if callable(cancel):
+                cancel()
+        espera = max(0.0, min(DONE_GRUPO_S, grupo["desde"] + DONE_GRUPO_MAX_S - now))
+        grupo["timer"] = self.call_later(espera, self._cerrar_grupo_done)
+
+    def _sacar_del_grupo(self, session_id: str) -> None:
+        """Lo que la sesión pide ahora es más nuevo que su «terminó»: ese ya no sale (pisaría el aviso por tag)."""
+        if not (self._grupo_done and session_id):
+            return
+        fuera = [i for e, i in self._grupo_done["eventos"] if e.get("session_id") == session_id and i]
+        self._grupo_done["eventos"] = [p for p in self._grupo_done["eventos"] if p[0].get("session_id") != session_id]
+        self.avisos.actualizar_entrega(fuera, False, SIGUIO)
+
+    def _sigue_terminada(self, event: dict) -> bool:
+        sid = event.get("session_id")
+        if not sid or self._latest_board is None:
+            return True
+        for _, agent in agentes_por_pane(self._latest_board).values():
+            if agent.get("session_id") == sid:
+                return agent.get("status") not in ("working", "blocked") and not agent.get("asks_user")
+        return True
+
+    @staticmethod
+    def _unicos(eventos: list) -> list:
+        """Un evento por sesión (el último): la misma sesión terminando dos veces cuenta una."""
+        por = {}
+        for e in eventos:
+            por.pop(e.get("session_id") or e.get("name"), None)
+            por[e.get("session_id") or e.get("name")] = e
+        return list(por.values())
+
+    def _cerrar_grupo_done(self) -> None:
+        grupo, self._grupo_done = self._grupo_done, None
+        if not grupo or not grupo["eventos"]:
+            return
+        self._lanzar(self._enviar_grupo_done(grupo["eventos"]), "PushService.grupo_done")
+
+    def _lanzar(self, coro, nombre: str) -> None:
+        try:
+            task = asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:
+            asyncio.run(coro)
+            return
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        vigilar(task, nombre)
+
+    def _mensaje_grupo(self, eventos: list, prefs: dict) -> dict:
+        if len(eventos) == 1:
+            return self.payload(eventos[0], prefs)
+        nombres = list(dict.fromkeys(e["name"] for e in eventos))
+        body = clip_words(", ".join(nombres), BODY_CHARS) if prefs.get("texto", True) else ""
+        return {"title": f"Terminaron {len(nombres)} sesiones", "body": body, "session_id": "", "kind": "done",
+                "tag": "done-grupo"}
+
+    async def _enviar_grupo_done(self, pares: list) -> int:
+        vigentes = [(e, i) for e, i in pares if self._sigue_terminada(e)]
+        self.avisos.actualizar_entrega([i for e, i in pares if i and (e, i) not in vigentes], False, SIGUIO)
+        ids = [i for _, i in vigentes if i]
+        eventos = self._unicos([e for e, _ in vigentes])
+        if not eventos:
+            return 0
+        if self._en_la_app():
+            self.avisos.actualizar_entrega(ids, False, EN_APP)
+            return 0
+        if self.foco.activo:
+            for e in eventos:
+                self.foco.retener(e)
+            self.avisos.actualizar_entrega(ids, False, EN_FOCO)
+            return 0
+        targets = [s for s in list(self.store.subs) if quiere(s, "done")]
+        results = await asyncio.gather(*(self._deliver(s, self._mensaje_grupo(eventos, s.get("prefs", {})))
+                                         for s in targets))
+        self.avisos.actualizar_entrega(ids, sum(results) > 0, "")
+        return sum(results)
+
+    # ---------- modo foco ----------
+    def poner_foco(self, activo: bool, hasta: Optional[float] = None) -> None:
+        if not activo:
+            raise ValueError("para salir del foco usá salir_foco")
+        self.foco.poner(True, hasta)
+        self._programar_fin_foco()
+
+    def _programar_fin_foco(self) -> None:
+        if self._fin_foco is not None:
+            cancel = getattr(self._fin_foco, "cancel", None)
+            if callable(cancel):
+                cancel()
+            self._fin_foco = None
+        if not self.foco.activo or self.foco.hasta is None:
+            return
+        espera = max(0.0, self.foco.hasta - self.wall())
+        try:
+            self._fin_foco = self.call_later(espera, lambda: self._lanzar(self.revisar_foco(), "PushService.foco"))
+        except RuntimeError:
+            # Sin loop (arranque síncrono): lo revisa la próxima consulta del estado.
+            self._fin_foco = None
+
+    async def revisar_foco(self) -> Optional[dict]:
+        """Si el foco venció, sale y manda el resumen."""
+        if self.foco.vencido():
+            return await self.salir_foco()
+        return None
+
+    async def salir_foco(self) -> dict:
+        """Apaga el foco; si no estás mirando la app, un push con lo que terminó mientras tanto."""
+        retenidos = self.foco.salir()
+        self._programar_fin_foco()
+        nombres = list(dict.fromkeys(r["name"] for r in self._unicos(retenidos) if r.get("name")))
+        resumen = {"n": len(nombres), "nombres": nombres}
+        if not nombres:
+            return resumen
+        # Queda para la app (al salir o en la próxima consulta) hasta que lo descarte, llegue o no el push.
+        self.foco.guardar_resumen(resumen)
+        if self._en_la_app():
+            return resumen
+        titulo = f"Mientras estabas en foco terminaron {len(nombres)}"
+
+        async def one(sub: dict) -> bool:
+            body = clip_words(", ".join(nombres), BODY_CHARS) if sub.get("prefs", {}).get("texto", True) else ""
+            return await self._deliver(sub, {"title": titulo, "body": body, "session_id": "", "kind": "done",
+                                             "tag": "foco-resumen"})
+        await asyncio.gather(*(one(s) for s in list(self.store.subs) if quiere(s, "done")))
+        return resumen
+
     async def dispatch_terminal(self, title: str, body: str, tag: str, pane_id: str = "") -> int:
-        """Aviso de una acción sobre una terminal: sin preferencia para apagarlo; `texto` apagado deja el cuerpo genérico."""
+        """Aviso de una acción sobre una terminal: va solo a la lista salvo la pref `terminal` o una alarma;
+        `texto` apagado deja el cuerpo genérico."""
         async def one(sub: dict) -> bool:
             text = body if sub.get("prefs", {}).get("texto", True) else "Revisá la actividad de terminales."
             message = {"title": title, "body": text, "session_id": "", "kind": "terminal", "tag": tag,
                        "pane_id": pane_id if valido(PANE_RE, pane_id or "") else ""}
             return await self._deliver(sub, message)
         en_app = self._en_la_app()
-        results = await asyncio.gather(*(one(s) for s in ([] if en_app else list(self.store.subs))))
+        # Un PIN equivocado es una alarma de seguridad: suena aunque la terminal vaya solo a la lista.
+        destinos = list(self.store.subs) if tag in ALARMAS_TERMINAL else self._quieren("terminal")
+        results = await asyncio.gather(*(one(s) for s in ([] if en_app else destinos)))
         self._record("terminal", title, body, "Revisá la actividad de terminales.", sum(results),
                      motivo=EN_APP if en_app else "", tag=tag,
                      pane_id=pane_id if valido(PANE_RE, pane_id or "") else "")
+        return sum(results)
+
+    async def dispatch_problema(self, nombre: str, tipo: str, detalle: str, tag: str, pane_id: str = "") -> int:
+        """Problema que una sesión reportó: título con la etiqueta legible del tipo; `texto` apagado deja título y cuerpo genéricos."""
+        etiqueta = ETIQUETAS.get(tipo, tipo)
+        title = f"Problema en {nombre}: {etiqueta}"
+        pane = pane_id if valido(PANE_RE, pane_id or "") else ""
+
+        async def one(sub: dict) -> bool:
+            con_texto = sub.get("prefs", {}).get("texto", True)
+            return await self._deliver(sub, {"title": title if con_texto else "Una sesión reportó un problema",
+                                             "body": detalle if con_texto else GENERICO_PROBLEMA, "session_id": "",
+                                             "kind": "terminal", "tag": tag, "pane_id": pane})
+
+        en_app = self._en_la_app()
+        results = await asyncio.gather(*(one(s) for s in ([] if en_app else list(self.store.subs))))
+        self._record("terminal", title, detalle, GENERICO_PROBLEMA, sum(results), motivo=EN_APP if en_app else "",
+                     tag=tag, pane_id=pane)
         return sum(results)
 
     async def dispatch_simple(self, kind: str, message: dict, pref: str, endpoint: Optional[str] = None,
@@ -672,7 +889,7 @@ class PushService:
         aunque lo tenga apagado. Si estás en la app no manda push, pero queda en el historial."""
         en_app = endpoint is None and self._en_la_app()
         if endpoint is None:
-            targets = [] if en_app else [s for s in list(self.store.subs) if s.get("prefs", {}).get(pref, True)]
+            targets = [] if en_app else [s for s in list(self.store.subs) if quiere(s, pref)]
         else:
             targets = [s for s in list(self.store.subs) if s["endpoint"] == endpoint]
         results = await asyncio.gather(*(self._deliver(s, message) for s in targets))
@@ -694,7 +911,7 @@ class PushService:
                                              "tag": tag, "url": url})
 
         en_app = self._en_la_app()
-        targets = [] if en_app else [s for s in list(self.store.subs) if s.get("prefs", {}).get("pestana", True)]
+        targets = [] if en_app else [s for s in list(self.store.subs) if quiere(s, "pestana")]
         results = await asyncio.gather(*(one(s) for s in targets))
         self._record("pestana", titulo, cuerpo, generic, sum(results), motivo=EN_APP if en_app else "",
                      session_id=sid, pane_id=pane, pedido=pedido_id, tag=tag)
@@ -715,8 +932,9 @@ class PushService:
             self.marcar(tag="cierre")
         return sum(results)
 
-    async def dispatch_mr(self, title: str, body: str, ref: str) -> int:
-        """Novedad de un MR de GitLab; `texto` apagado deja el cuerpo genérico."""
+    async def dispatch_mr(self, title: str, body: str, ref: str, urgente: bool = True) -> int:
+        """Novedad de un MR de GitLab; `texto` apagado deja el cuerpo genérico. Lo no urgente (una aprobación, un
+        bot, algo que ya se le pasó a una sesión) usa la preferencia `mrsinfo`, apagada por defecto."""
         generic = "Revisá tus MRs en Colmena."
         tag = f"mr-{ref}"
 
@@ -725,7 +943,7 @@ class PushService:
             return await self._deliver(sub, {"title": title, "body": text, "session_id": "", "kind": "mr",
                                              "tag": tag, "mr": ref})
         mirando = self.presencia.endpoints_visibles()
-        quieren = [s for s in list(self.store.subs) if s.get("prefs", {}).get("mrs", True)]
+        quieren = self._quieren("mrs" if urgente else "mrsinfo")
         targets = [s for s in quieren if s.get("endpoint") not in mirando]
         results = await asyncio.gather(*(one(s) for s in targets))
         en_app = not targets and bool(quieren) and self._en_la_app()

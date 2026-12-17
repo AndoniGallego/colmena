@@ -1,4 +1,4 @@
-"""Pedido de Obrera Cursor: `[colmena-pestana] {"accion":"cursor",…}` → pedido pendiente → Ando aprueba."""
+"""Pedido de abeja Cursor: `[colmena-pestana] {"accion":"cursor",…}` → pedido pendiente → Ando aprueba."""
 from __future__ import annotations
 
 import pytest
@@ -54,7 +54,7 @@ def test_hook_crea_pedido_cursor_con_carpeta_permitida(apagada_app, tmp_path):
     assert p["accion"] == "cursor" and p["carpeta"] == str(repo) and p["nombre"] == "Renombrar"
     assert p["mensaje"] == "Hacé X" and p["cursor"] == {"modelo": "composer-2.5-fast", "ia": "cursor"}
     aviso = [e for e in push.avisos.items if e["kind"] == "pestana"][0]
-    assert aviso["titulo"] == "Pedido de Obrera Cursor"
+    assert aviso["titulo"] == "Pedido de abeja Cursor"
     assert aviso["cuerpo"].endswith("quiere que Cursor haga: Renombrar")
 
 
@@ -295,5 +295,5 @@ def test_el_aviso_nombra_a_la_obrera_elegida(apagada_app, tmp_path):
     c, app, push, _, _ = apagada_app
     _pedido(c, app, tmp_path, ia="codex")
     aviso = [e for e in push.avisos.items if e["kind"] == "pestana"][0]
-    assert aviso["titulo"] == "Pedido de Obrera Codex"
+    assert aviso["titulo"] == "Pedido de abeja Codex"
     assert aviso["cuerpo"].endswith("quiere que Codex haga: Renombrar")

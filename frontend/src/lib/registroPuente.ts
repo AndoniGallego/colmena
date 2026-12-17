@@ -1,6 +1,6 @@
 import { ApiError } from '../api/types'
 import { pedirCrudo } from '../api/cliente'
-import type { Invoke } from './nudoPuente'
+import type { Invoke } from './pcPuente'
 
 export type NivelRegistro = 'info' | 'aviso' | 'error'
 type Post = (url: string, body: unknown) => Promise<unknown>

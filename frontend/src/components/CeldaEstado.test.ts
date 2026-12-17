@@ -20,29 +20,21 @@ function bloque(inicio: string): string {
 
 describe('CeldaEstado', () => {
   it('toma el tono de estadoVisual', () => {
-    const w = mount(CeldaEstado, { props: { status: 'pregunta' } })
+    const w = mount(CeldaEstado, { props: { status: 'necesita' } })
     expect(w.get('.celda').attributes('data-st')).toBe('blocked')
+    expect(mount(CeldaEstado, { props: { status: 'trabada' } }).get('.celda').attributes('data-st')).toBe('danger')
   })
 
   it('mide 8 px por defecto y admite 10', () => {
-    expect(mount(CeldaEstado, { props: { status: 'idle' } }).get('.celda').classes()).toContain('s8')
-    expect(mount(CeldaEstado, { props: { status: 'idle', size: 10 } }).get('.celda').classes()).toContain('s10')
+    expect(mount(CeldaEstado, { props: { status: 'quieta' } }).get('.celda').classes()).toContain('s8')
+    expect(mount(CeldaEstado, { props: { status: 'quieta', size: 10 } }).get('.celda').classes()).toContain('s10')
   })
 
-  it('late si la sesión trabaja y más lento en segundo plano; el resto queda fijo', () => {
+  it('late solo si la sesión trabaja; el resto queda fijo (ya no hay segundo plano)', () => {
     const late = (status: string) => mount(CeldaEstado, { props: { status: status as never } }).get('.celda').attributes('data-late')
-    expect(late('working')).toBe('working')
-    expect(late('fondo')).toBe('fondo')
-    for (const st of ['idle', 'done', 'blocked', 'pregunta', 'unknown']) expect(late(st)).toBe('false')
-  })
-
-  it('working y fondo animan con duraciones distintas', () => {
-    const dur = (st: string) => bloque(`.celda[data-late='${st}']`).match(/animation:\s*celda-[\w-]+\s+var\((--[\w-]+)\)/)?.[1]
-    const tiempo = (v: string) => fuente.match(new RegExp(`${v}:\\s*([\\d.]+)s`))?.[1]
-    expect(dur('working')).toBeTruthy()
-    expect(dur('fondo')).toBeTruthy()
-    expect(tiempo(dur('working')!)).toBe('1.8')
-    expect(tiempo(dur('fondo')!)).toBe('2.8')
+    expect(late('trabajando')).toBe('working')
+    for (const st of ['quieta', 'termino', 'necesita', 'trabada', 'unknown']) expect(late(st)).toBe('false')
+    expect(fuente).not.toMatch(/fondo/)
   })
 
   it('es un hexágono con clip-path y sube con --mov-asienta', () => {

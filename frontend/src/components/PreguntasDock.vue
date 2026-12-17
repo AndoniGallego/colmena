@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { clearProgreso, initial, loadProgreso, minLabel, restore, saveProgreso, type StepperState } from '../lib/stepper'
 import { chipLabel, type LoteDock } from '../lib/dock'
 import { desktop } from '../lib/viewport'
-import { finePointer, gsap, haptic, isSoft, useGsap } from '../motion'
+import { finePointer, gsap, haptic, isSoft, useGsap, desdeSiHay } from '../motion'
 import { coincide } from '../lib/teclas'
 import { capturandoAtajo, comboDe } from '../state/atajosEstado'
 import Icon from './Icon.vue'
@@ -144,18 +144,16 @@ async function toCard(animate: boolean) {
   const q = gsap.utils.selector(el)
   run(() => {
     gsap.to(host.value, { height: h1, duration: 0.62, ease: 'orq.spring', clearProps: 'height' })
-    gsap
-      .timeline()
-      .fromTo(
-        el,
-        { scaleX: (w0 * 0.72) / w1, scaleY: Math.min(1, (h0 * 0.3) / h1), opacity: 0, transformOrigin: '50% 100%' },
-        { scaleX: 1, scaleY: 1, opacity: 1, duration: 0.7, ease: 'orq.spring', clearProps: 'transform,opacity' },
-      )
-      .from(q('.top > *'), { y: 8, opacity: 0, duration: 0.4, ease: 'power3.out', stagger: 0.04, clearProps: 'transform,opacity' }, 0.12)
-      .from(q('.prog .seg'), { scaleX: 0, opacity: 0, transformOrigin: '0% 50%', duration: 0.45, ease: 'orq.spring', stagger: 0.04, clearProps: 'transform,opacity' }, 0.16)
-      .from(q('.pane .q'), { y: 10, opacity: 0, duration: 0.45, ease: 'power3.out', clearProps: 'transform,opacity' }, 0.18)
-      .from(q('.pane .opt, .pane .row'), { y: 16, opacity: 0, scale: 0.96, duration: 0.3, ease: 'power3.out', stagger: 0.06, clearProps: 'transform,opacity' }, 0.22)
-      .from(q('.other, .nav, .hint'), { opacity: 0, duration: 0.35, clearProps: 'opacity' }, 0.42)
+    const tl = gsap.timeline().fromTo(
+      el,
+      { scaleX: (w0 * 0.72) / w1, scaleY: Math.min(1, (h0 * 0.3) / h1), opacity: 0, transformOrigin: '50% 100%' },
+      { scaleX: 1, scaleY: 1, opacity: 1, duration: 0.7, ease: 'orq.spring', clearProps: 'transform,opacity' },
+    )
+    desdeSiHay(tl, q('.top > *'), { y: 8, opacity: 0, duration: 0.4, ease: 'power3.out', stagger: 0.04, clearProps: 'transform,opacity' }, 0.12)
+    desdeSiHay(tl, q('.prog .seg'), { scaleX: 0, opacity: 0, transformOrigin: '0% 50%', duration: 0.45, ease: 'orq.spring', stagger: 0.04, clearProps: 'transform,opacity' }, 0.16)
+    desdeSiHay(tl, q('.pane .q'), { y: 10, opacity: 0, duration: 0.45, ease: 'power3.out', clearProps: 'transform,opacity' }, 0.18)
+    desdeSiHay(tl, q('.pane .opt, .pane .row'), { y: 16, opacity: 0, scale: 0.96, duration: 0.3, ease: 'power3.out', stagger: 0.06, clearProps: 'transform,opacity' }, 0.22)
+    desdeSiHay(tl, q('.other, .nav, .hint'), { opacity: 0, duration: 0.35, clearProps: 'opacity' }, 0.42)
   })
   haptic(8)
   if (finePointer() && props.active) card.value?.focus()
@@ -221,10 +219,8 @@ watch(
     const q = gsap.utils.selector(el)
     run(() => {
       gsap.fromTo(host.value, { height: h0 }, { height: h1, duration: 0.5, ease: 'orq.spring', clearProps: 'height' })
-      gsap
-        .timeline()
-        .fromTo(el, { x: swapDir * 46, opacity: 0 }, { x: 0, opacity: 1, duration: 0.3, ease: 'power3.out', clearProps: 'transform,opacity' })
-        .from(q('.pane .opt, .pane .free'), { y: 12, opacity: 0, scale: 0.97, duration: 0.3, ease: 'power3.out', stagger: 0.045, clearProps: 'transform,opacity' }, 0.08)
+      const tl = gsap.timeline().fromTo(el, { x: swapDir * 46, opacity: 0 }, { x: 0, opacity: 1, duration: 0.3, ease: 'power3.out', clearProps: 'transform,opacity' })
+      desdeSiHay(tl, q('.pane .opt, .pane .free'), { y: 12, opacity: 0, scale: 0.97, duration: 0.3, ease: 'power3.out', stagger: 0.045, clearProps: 'transform,opacity' }, 0.08)
     })
   },
   { flush: 'pre' },

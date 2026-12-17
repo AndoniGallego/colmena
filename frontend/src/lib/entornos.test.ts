@@ -80,7 +80,7 @@ describe('entornos', () => {
     )
     expect(mensajeErrorRed(new ApiError(502, 'Bad Gateway'))).toBe('Colmena tuvo un problema. Probá de nuevo.')
     expect(mensajeErrorRed(new ApiError(401, 'Unauthorized'))).toBe('Tu sesión venció. Volvé a entrar.')
-    expect(mensajeErrorRed(new ApiError(403, 'Forbidden'))).toBe('Tu sesión venció. Volvé a entrar.')
+    expect(mensajeErrorRed(new ApiError(403, 'Forbidden'))).toBe('No tenés permiso para hacer esto.')
     expect(mensajeErrorRed(new ApiError(404, 'no encontrado'))).toBe('no encontrado')
   })
 

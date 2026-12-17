@@ -417,3 +417,58 @@ def test_registro_distingue_si_el_prompt_fue_un_aviso_de_colmena(agg):
     r.t += 5
     a.recibir(ev("UserPromptSubmit"), "w1:p1")
     assert reg.es_aviso is None
+
+
+def test_registra_la_hora_de_pared_del_ultimo_prompt():
+    r = Reloj()
+    a = EstadoSesiones(clock=r, wall_clock=lambda: 1_700_000_000.0)
+    a.recibir(ev("SessionStart"), "w1:p1")
+    assert a.estado_de("w1:p1").prompt_en is None
+    a.recibir(ev("UserPromptSubmit"), "w1:p1")
+    assert a.estado_de("w1:p1").prompt_en == 1_700_000_000.0
+
+
+def test_prompt_humano_en_solo_cuenta_prompts_que_no_son_avisos():
+    r = Reloj()
+    a = EstadoSesiones(clock=r, wall_clock=lambda: 50.0 + r.t)
+    a.recibir(ev("UserPromptSubmit", es_aviso_colmena=True), "w1:p1")
+    reg = a.estado_de("w1:p1")
+    assert reg.prompt_en == 150.0 and reg.prompt_humano_en is None
+    r.t += 5
+    a.recibir(ev("UserPromptSubmit", es_aviso_colmena=False), "w1:p1")
+    assert reg.prompt_humano_en == 155.0
+
+
+def test_prompt_que_colmena_reclama_no_cuenta_como_humano_y_se_consulta_en_cada_prompt():
+    r = Reloj()
+    a = EstadoSesiones(clock=r, wall_clock=lambda: 50.0 + r.t)
+    consultas = []
+    a.prompt_de_colmena = lambda pane: consultas.append(pane) or len(consultas) == 1
+    a.recibir(ev("UserPromptSubmit"), "w1:p1")
+    reg = a.estado_de("w1:p1")
+    assert reg.prompt_en == 150.0 and reg.prompt_humano_en is None
+    r.t += 5
+    a.recibir(ev("UserPromptSubmit"), "w1:p1")
+    assert reg.prompt_humano_en == 155.0 and consultas == ["w1:p1", "w1:p1"]
+
+
+def test_dos_prompts_distintos_en_menos_de_un_segundo_se_atribuyen_cada_uno():
+    r = Reloj()
+    a = EstadoSesiones(clock=r, wall_clock=lambda: 50.0 + r.t)
+    consultas = []
+    a.prompt_de_colmena = lambda pane: consultas.append(pane) or True
+    assert a.recibir(ev("UserPromptSubmit", prompt_id="aaa"), "w1:p1") is True
+    r.t += 0.3
+    assert a.recibir(ev("UserPromptSubmit", prompt_id="bbb"), "w1:p1") is True
+    assert consultas == ["w1:p1", "w1:p1"]
+
+
+def test_entrega_duplicada_del_mismo_prompt_no_consume_dos_escrituras():
+    r = Reloj()
+    a = EstadoSesiones(clock=r, wall_clock=lambda: 50.0 + r.t)
+    consultas = []
+    a.prompt_de_colmena = lambda pane: consultas.append(pane) or True
+    assert a.recibir(ev("UserPromptSubmit", prompt_id="aaa"), "w1:p1") is True
+    r.t += 0.3
+    assert a.recibir(ev("UserPromptSubmit", prompt_id="aaa"), "w1:p1") is False
+    assert consultas == ["w1:p1"]
